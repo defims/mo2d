@@ -4,7 +4,7 @@ title: "Relations are Functions: The Predefined Relation Library and Custom Rela
 description: mo2d's behavior model — relation = function (takes lines and parameters as input, outputs derived structure and values); sets/layers/groups = predefined relations, relation parameters = set parameters; the predefined relation standard library (now incl. interaction: respond + oscillate, established 2026-11-17), custom relations, DAG evaluation, event-prefix folding and conflict handling.
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-11-25T16:18:23Z }
+generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:49:00Z }
 sources:
   - id: m-bone
     resource: file:///Users/wei/maohou/plan/moho/m-bone.md
@@ -67,6 +67,9 @@ entities — structurally identical to layers. Line and shape are split apart.**
 
 - **Line = pure geometry**: ordered nodes + segments/handles, carrying **no fill/stroke
   semantics**;
+- **Node-level `width` / `color` are shape paint too** (owner, 2026-12-01): per-node stroke width and color are
+  per-boundary-node attributes of the shape's paint, not attributes of the line — so two shapes on one curve may
+  carry different widths (the per-node color family `colorStrength`/`colored` travels with `color` — a corollary);
 - **Shape = an independent entity**: boundary reference (whole curve / a segment with
   direction / multi-curve compound with holes — Moho's `edges {curve, segment, flag}`
   [^mohoproj-format]) + **paint (fill + stroke) + zOrder**;
@@ -95,9 +98,10 @@ entities — structurally identical to layers. Line and shape are split apart.**
   (well-defined); the fill rule is a parameter of the shape relation (logic payload).
 
 **Knock-on revisions (incremental)**: (1) line-level vocabulary shrinks —
-fillOn/strokeOn/fillColor/strokeColor/lineWidth migrate to shape paint
+fillOn/strokeOn/fillColor/strokeColor/lineWidth — and, since 2026-12-01, node-level width/color — migrate to shape paint
 ([moho-mapping.md](moho-mapping.md) §7.1 note); (2) the gradient relation's target moves
-to shapes (the landed engine version targets line fill/stroke roles — one refactor);
+to shapes (the landed engine version targets line fill/stroke roles — one refactor; the landed track relation's node-level
+`width`/`color` targets are affected the same way);
 (3) deleting a curve leaves referencing shapes boundary-less → validator reports
 "missing boundary".
 

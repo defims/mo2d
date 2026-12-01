@@ -4,7 +4,7 @@ title: "Everything is Lines: The Unified Model of Lines, Nodes, and Relations"
 description: mo2d core concept document — a line = an ordered sequence of nodes, with three-level attributes (line-level defaults / node-level overrides with interpolation / segment-level direct storage); bones/skeletons/timelines/gradients/layers/meshes/simulation are all projections of lines; the non-line boundary (three categories after the 2026-11-17 revisions) with criteria; plus a Moho concept mapping and absorption table.
 tags: [line-model, node, segment, attribute, core-concepts]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-17T13:25:00Z }
+generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:51:28Z }
 sources:
   - id: m-bone
     resource: file:///Users/wei/maohou/plan/moho/m-bone.md
@@ -82,6 +82,8 @@ bitmap meshes, gradients, layers — concepts that are mutually heterogeneous in
 | Line-level attributes | Default values for the whole line | Brush (brush style), base width, color, opacity |
 | Node-level attributes | Per-point overrides of same-named attributes, **interpolated** between segments; fall back to the line-level value when absent | Node width, node color, pressure |
 | Segment-level attributes | **Direct state values** for each segment, not interpolated between segments (they are the segment's own values) | Segment type (straight/curved), segment visibility, segment interpolation mode (track), segment fill participation |
+
+> **D12 revision (2026-11-24; node-level width/color decided 2026-12-01)**: the line is now pure geometry. The paint attributes exemplified in the table above (line-level brush / base width / color; node-level width / color) live on **shape entities** — a shape = boundary reference + paint + zOrder; see [relations.md](relations.md) §1.0.1. The table stays as the record of the three-level model itself.
 
 - Resolution order: **segment-level → node-level (interpolated between both ends) → line-level**; lower levels fall back upward when absent.
 - Attributes are themselves **drivable parameters**: samplable, animatable over time (see [relations.md](relations.md) § Track).

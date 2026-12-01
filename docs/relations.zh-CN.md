@@ -4,7 +4,7 @@ title: "关系即函数:预定义关系库与自定义关系"
 description: mo2d 的行为模型——关系=函数(输入线与参数,输出派生结构与值);集合/层/群组=预定义关系,关系参数=集合参数;预定义关系标准库(2026-11-17 新增交互类:respond+oscillate)、自定义关系、DAG 求值、事件前缀折叠与冲突处理。
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-11-25T16:18:23Z }
+generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:49:00Z }
 sources:
   - id: m-bone
     resource: file:///Users/wei/maohou/plan/moho/m-bone.md
@@ -61,6 +61,9 @@ sources:
 **一个曲线多个图形的本质:一条曲线 + 一个图形群组,与层完全同构——将线和图形拆开来。**
 
 - **线 = 纯几何**:有序节点序列 + 段/手柄,**不再携带 fill/stroke 语义**;
+- **节点级 `width`/`color` 同属图形画笔**(owner,2026-12-01):逐节点的描边宽度与颜色是图形画笔的
+  逐边界节点属性,不是线的属性——所以同一条曲线上的两个图形可以有不同的粗细
+  (逐节点颜色一族 `colorStrength`/`colored` 随 `color` 一并——推论);
 - **图形(shape)= 独立实体**:边界引用(整条曲线/某段带方向/多线复合带洞,对应 Moho
   `edges {curve, segment, flag}`[^mohoproj-format])+ **画笔(填充+描边)+ zOrder**;
 - **一曲线 N 图形** = 该曲线被 N 个 shape 实体引用(改曲线一处,N 个形状同变);
@@ -81,9 +84,9 @@ sources:
 - 同曲线的两个重叠填充域都渲染、按 zOrder 定先后(良定义);填充规则为 shape
   关系的参数(逻辑载荷)。
 
-**连锁修订(渐进)**:①线级词表缩编——fillOn/strokeOn/fillColor/strokeColor/lineWidth
-迁移至图形画笔([moho-mapping.zh-CN.md](moho-mapping.zh-CN.md) §7.1 注记);②gradient
-关系目标改挂图形(引擎已落地版落在线 fill/stroke 角色,需一次重构);③删线时引用它的
+**连锁修订(渐进)**:①线级词表缩编——fillOn/strokeOn/fillColor/strokeColor/lineWidth,连同 2026-12-01 起的
+节点级 width/color,迁移至图形画笔([moho-mapping.zh-CN.md](moho-mapping.zh-CN.md) §7.1 注记);②gradient
+关系目标改挂图形(引擎已落地版落在线 fill/stroke 角色,需一次重构;已落地的 track 关系的节点级 `width`/`color` 目标同样受影响);③删线时引用它的
 图形失边 → 校验器报"缺边界"。
 
 对照 Moho 语义的映射依据:

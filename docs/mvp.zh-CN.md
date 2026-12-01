@@ -4,7 +4,7 @@ title: "MVP 定稿(v5):触手 + 3D 场景,命令协议全程构建"
 description: MVP v5 整理稿——六件范围(线内核 3D 就绪/关系热路径/Tick 时间/命令协议+校验器/格式+导出/最小舞台),六步验收门(A1 含 3D 场景哈希门,A6 手搓与 AI 命令流同构),八条完成定义,十三项已冻结决策清单,基础 3D 硬边界与防蔓延条款。
 tags: [mvp, scope, stage, mcp, ticks, 3d]
 status: draft
-generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:18:09Z }
+generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:51:28Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -61,7 +61,7 @@ AI 与手双通道同构,引擎确定性执行、离线可播。
    - 结构:节点/段/闭合;三级属性最小子集([moho-mapping.md](moho-mapping.zh-CN.md) §7.1–7.3):
      线级 `closed、width、color、strokeOn、fillOn`;节点级 `position(Vec3,2D 恒 z=0)、
      width、color、handle{type, offsetIn, offsetOut}`;段级 `type(straight/curve)、visible`;
-    - **修订(2026-12-01,D12——线/图形拆分,方案 A)**:上列是**已实现**的 MVP 词表,也是引擎当前的实现(`model.rs` 仍为线级 `fill_on`/`stroke_on`)。D12 之下线是纯几何,填充/描边画笔住图形实体。目标词表:线级 `closed`;节点级 `position、handle{…}`;段级 `type、visible`;画笔(填充、描边、线宽)在图形上。重构待做。未定:节点级 `width`/`color` 是否一并迁往图形画笔——由方案 A 推出的推论,尚未确认(见 [relations.zh-CN.md](relations.zh-CN.md) §1.0.1);
+    - **修订(2026-12-01,D12——线/图形拆分,方案 A)**:上列是**已实现**的 MVP 词表,也是引擎当前的实现(`model.rs` 仍为线级 `fill_on`/`stroke_on`)。D12 之下线是纯几何,填充/描边画笔住图形实体。目标词表:线级 `closed`;节点级 `position、handle{…}`;段级 `type、visible`;画笔(填充、描边、线宽,以及节点级 width/color)在图形上。重构待做。owner 于 2026-12-01 确定:节点级 `width`/`color` 同属图形画笔(见 [relations.zh-CN.md](relations.zh-CN.md) §1.0.1);
    - 渲染:变宽线三角带;闭合填充非零(**3 节点闭合线=三角形面**);
    - **渲染器即 3D**:z-buffer+透视除法+背面剔除+平色无光照;相机透视/正交;
      2D 恒 z=0 同管线([3d-extension.md](3d-extension.zh-CN.md));
@@ -158,7 +158,7 @@ BLOB 区、工程目录形态、协作;**3D 侧**:灯光、材质、3D 导航、
 | D9 | 演示物含闭合吸盘(填充验收物)+ z≠0 静态场景(3D 验收物) | P0-3 / D6 |
 | D10 | **交互事件是时间线**:一次手势的相位边沿(悬停/按下/抬起/移出)是手势时间线上的关键帧,与动画共用同一 tick 轴;手势的时长=按下段的长度;经 `event.fire` 原子双写物化为**只读**的步进(im=3)轨道线 `gesture/<target>`(广播事件落 `gesture/pointer`);时长判别=press→release 事件对测距(`minHold`/`maxHold`,fold 回看) | Owner 设计会话 2026-11-17("交互事件其实也是时间线……点击事件的时间长短对应时间线的长短");已落地(C8,2026-11-17) |
 | D11 | **3D 永不单独支持——转为 2D 支持**:既然 3D 可以用 2D 表示和操控(投影线/侧影轮廓/转面表;参数线与绘制即指令;拖投影点由模型解析),就永远不做 3D 创作与交互界面——没有 3D 导航、没有工作平面、没有作为 3D 原生概念的深度拾取、没有作为引擎特性的灯光/材质。渲染器内部保持 3D(D6 不变——遮挡与相机天然保持正确);原 Phase D 化为小型的 2D 原生切片(生成关系 lift/view;表面盖章;相机挂架即线;射线吸附操纵) | owner 2026-11-18("既然3d可以由2d表示和操控，那3d就不用单独支持，而是转为2d支持");解散路线图 Phase D |
-| D12 | **线/图形拆分——方案 A:画笔住图形**:线是纯几何;图形是独立实体(边界引用+画笔(填充+描边)+zOrder);一曲线 N 图形 = 一条曲线 + 一个图形群组(与层同构);裸线描边由引擎生成隐式图形。*引擎重构待做*(已实现的 MVP 仍为线级 fill/stroke) | owner 于 2026-11-24 选定方案 A(relations §1.0.1) |
+| D12 | **线/图形拆分——方案 A:画笔住图形**:线是纯几何;图形是独立实体(边界引用+画笔(填充+描边)+zOrder);一曲线 N 图形 = 一条曲线 + 一个图形群组(与层同构);裸线描边由引擎生成隐式图形;节点级 width/color 同属图形画笔(owner,2026-12-01)。*引擎重构待做*(已实现的 MVP 仍为线级 fill/stroke) | owner 于 2026-11-24 选定方案 A(relations §1.0.1) |
 | D13 | **自举走 flecs 模式;线是实体的可视化**:引擎簿记(关系类型注册表、校验器规则、填充注册表、能力注册表)成为实体+组件;原生种子(Tick 时钟、SoA 存储、求值核心、命令分发、光栅化)永不自举。*仅为设计——未实现*;排期在 C1 之后 | owner 于 2026-12-01 采纳(architecture §2.2.1) |
 
 **本文档冻结即可开工 A1。**

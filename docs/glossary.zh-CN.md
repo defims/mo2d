@@ -4,7 +4,7 @@ title: "术语表(中英对照)"
 description: mo2d 全部术语的一句话定义——线/节点/段/三级属性(线级/节点级/段级)/笔触/参数/关系/函数/预定义与自定义关系/九类关系/轨道/关键帧/控制棒/变换方框/三类非线边界(2026-11-17 修订)/GPU 相关/命令与会话状态。
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-19T08:37:30Z }
+generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:51:28Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -25,8 +25,8 @@ sources:
 | 线 | Line | 有序节点序列 + 线级属性;mo2d 唯一的结构原语 |
 | 节点 | Node | 线上的点:位置 + 节点级属性 + 语义标签;关节/关键帧/锚点/色标的统一抽象 |
 | 段 | Segment | 相邻节点之间的部分,可直可曲;自身持有段级属性 |
-| 线级属性 | Line Attribute | 整条线的默认属性(笔触/基准宽度/颜色/不透明度) |
-| 节点级属性 | Node Attribute | 与线级同名的局部覆盖,段间插值,缺省回落线级 |
+| 线级属性 | Line Attribute | 整条线的默认属性(笔触/基准宽度/颜色/不透明度);其中画笔类自 D12(2026-11-24)起住图形上,见 relations §1.0.1 |
+| 节点级属性 | Node Attribute | 与线级同名的局部覆盖,段间插值,缺省回落线级;节点级 width/color 自 2026-12-01 起属图形画笔 |
 | 段级属性 | Segment Attribute | 每条线段的直接状态值(段类型/可见/插值/填充参与),不在段间插值 |
 | 笔触 | Brush Stroke | 线级样式 + 节点级压力/宽度变化 |
 | 压力 | Pressure | 节点级宽度参数(笔尖输入):宽度 = 线宽 × 压力;显式节点宽度优先(B2 落地) |

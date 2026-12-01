@@ -4,7 +4,7 @@ title: "Moho 概念逐项映射:点线属性关系全表"
 description: Moho Pro 14.4 全部概念逐个理解并归入 mo2d 的线/节点/三级属性(线级/节点级/段级)/九类关系/通道/载荷——覆盖 31 顶层键、project_data 25 键、10 层型 49 公共键、mesh 三层结构、Bone 61 键、styles 34 键、通道码 135 项,产出 mo2d 侧完整属性值与关系参数清单。
 tags: [moho, mapping, attributes, segment, relations, reference-table]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-11-24T16:31:22Z }
+generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:49:00Z }
 sources:
   - id: fmt
     resource: file:///Users/wei/maohou/plan/moho/mohoproj-format.md
@@ -341,6 +341,8 @@ trimStart⟨ch⟩、trimEnd⟨ch⟩、colorDrift⟨ch⟩、zOrder⟨ch⟩、offs
 brush{name(→外部引用),align,jitter,spacing,angleDrift,randomize,mergedAlpha,tint,randOrder,sizeAmp,sizeScale,randomInterval,hueDrift,satDrift,valDrift}
 
 ### 7.2 节点级属性词表(全部可⟨ch⟩)
+
+> **D12 修订(2026-11-24;节点级 width/color 于 2026-12-01 确定)**:`width`、`color`(及逐节点颜色一族 `colorStrength`、`colored`)属于**图形(shape)实体的画笔**(逐边界节点的画笔属性);线上的节点级几何只剩 `position` 与 `handle{…}`(见 [relations.zh-CN.md](relations.zh-CN.md) §1.0.1)。下表保留原始落位,作为历史记录。
 
 position、width、color、colorStrength、colored、
 handle{type(smoothness)、offsetIn、offsetOut、weightIn、weightOut}

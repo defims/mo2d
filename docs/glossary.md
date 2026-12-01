@@ -4,7 +4,7 @@ title: "Glossary (English–Chinese)"
 description: One-sentence definitions of every mo2d term — line/node/segment/three-level attributes (line-level/node-level/segment-level)/brush stroke/parameter/relation/function/predefined & custom relations/nine kinds of relations/track/keyframe/control bar/transform box/three kinds of non-line boundaries (revised 2026-11-17)/GPU-related/command & session state.
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-19T08:37:30Z }
+generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:51:28Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -25,8 +25,8 @@ sources:
 | Line | 线 | An ordered sequence of nodes + line-level attributes; the only structural primitive of mo2d |
 | Node | 节点 | A point on a line: position + node-level attributes + semantic tag; the unified abstraction of joints/keyframes/anchors/color stops |
 | Segment | 段 | The portion between adjacent nodes, straight or curved; holds its own segment-level attributes |
-| Line Attribute | 线级属性 | Default attributes of the whole line (brush/base width/color/opacity) |
-| Node Attribute | 节点级属性 | A local override with the same name as its line-level counterpart; interpolated across segments; falls back to line level when absent |
+| Line Attribute | 线级属性 | Default attributes of the whole line (brush/base width/color/opacity); the paint ones live on shapes since D12 (2026-11-24), see relations §1.0.1 |
+| Node Attribute | 节点级属性 | A local override with the same name as its line-level counterpart; interpolated across segments; falls back to line level when absent; node-level width/color are shape paint since 2026-12-01 |
 | Segment Attribute | 段级属性 | The direct state value held by each segment (segment type/visibility/interpolation/fill participation); not interpolated across segments |
 | Brush Stroke | 笔触 | Line-level style + node-level pressure/width variation |
 | Pressure | 压力 | Node-level width parameter (stylus input): width = line width × pressure; an explicit node width wins (landed in B2) |

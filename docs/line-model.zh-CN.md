@@ -4,7 +4,7 @@ title: "万物皆线:线、节点与关系的统一模型"
 description: mo2d 核心概念文档——线=有序节点序列,三级属性(线级默认/节点级覆盖插值/段级直存);骨骼/骨架/时间轴/渐变/层/网格/模拟皆为线的投影;非线边界(2026-11-17 两次修订后为三类)与判定标准;附 Moho 概念对照吸收表。
 tags: [line-model, node, segment, attribute, core-concepts]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-17T13:25:00Z }
+generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:51:28Z }
 sources:
   - id: m-bone
     resource: file:///Users/wei/maohou/plan/moho/m-bone.md
@@ -70,6 +70,8 @@ mo2d 的核心主张:**一切结构与控制皆可归约为线**(Line)。骨骼�
 | 线级属性 | 整条线的默认值 | 笔触(brush style)、基准宽度、颜色、不透明度 |
 | 节点级属性 | 同名属性的逐点覆盖,在段之间**插值**;缺省回落线级值 | 节点宽度、节点颜色、压力 |
 | 段级属性 | 每条线段的**直接状态值**,不在段间插值(它就是段自身的值) | 段类型(直/曲)、段可见、段插值模式(轨道)、段填充参与 |
+
+> **D12 修订(2026-11-24;节点级 width/color 于 2026-12-01 确定)**:线现在是纯几何。上表中举例的画笔类属性(线级的笔触/基准宽度/颜色;节点级的宽度/颜色)住在**图形实体**上——图形 = 边界引用 + 画笔 + zOrder;见 [relations.zh-CN.md](relations.zh-CN.md) §1.0.1。上表保留为三级模型本身的记录。
 
 - 解析顺序:**段级 → 节点级(两端插值)→ 线级**;下级缺省向上回落。
 - 属性本身就是**可驱动的参数(Channel)**:可采样、可随时间动画(见 [relations.md](relations.zh-CN.md) §轨道)。
