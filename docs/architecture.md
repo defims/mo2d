@@ -4,7 +4,7 @@ title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format P
 description: The mo2d architecture draft — document model = a flat line collection + relation graph (no rigid tree); L0-L4 layering; a dedicated GPU-strategy section (SoA / unified vertex format / DAG parallelism / PBD-compute / CPU oracle + damage rendering / instancing, referencing BUI); storage-format principles; tech stack leaning toward Rust + wgpu/wasm (to be decided).
 tags: [architecture, gpu, damage-rendering, storage-format, layering, events]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-12-01T06:32:58Z }
+generated: { by: zcode-agent/glm-5.3, at: 2026-12-01T11:50:52Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -199,6 +199,51 @@ adjudicate.
 **What stays outside bootstrap** (referenced, not self-hosted): media payloads (blobs,
 external refs), hot path (native seed), wasm relation bodies (compiled artifacts — cached,
 regenerable), platform transports.
+
+**The concrete bootstrap = one built-in canonical command script** (deterministic, frozen per
+engine version; the world-creation replays it). Since lines are the visualization of entities,
+bootstrapping contains no "draw lines" step — every action is an ordinary command (create
+entities, attach components, declare relations):
+
+```text
+# mo2d bootstrap script v1 (replayed on world creation; same version -> same bytes)
+(1) rel.create  { id: "mo2d/root", type: "root" }     # root relation: document params
+(2) ns.reserve  "mo2d"                                 # core namespace (validator-enforced)
+(3) ns.reserve  "gesture"                              # gesture namespace (landed)
+(4) reltype.register { id: "bind",    reads: [skeleton.xform],
+                      writes: [node.position], params: [strength] }
+(5) reltype.register { id: "track",   reads: [track@tick], writes: [target.attr] }
+(6) reltype.register { id: "gradient", … }   # one per predefined relation
+(7) fill.register  { kind: "solid" } { kind: "gradient" } { kind: "video" } …
+(8) validate.register { rule: "single-writer" } …
+```
+
+The script uses **ordinary commands only** — identical protocol to user drawing/animation
+commands. Bootstrap is not a special code path: it is the first segment of the command stream
+that the engine replays on world creation (flecs's "after bootstrap, regular ECS operations
+apply", applied to mo2d).
+
+**Seed (the 1% that cannot self-host, native forever)**: Tick clock, SoA storage, relation-DAG
+traversal, command dispatch, JSON parse, rasterization. Something must execute commands; the
+command executor cannot create itself (flecs's 966-line bootstrap.c is the same seed).
+
+**Fit with "lines are the visualization of entities"**: the bootstrap script contains no "draw
+lines" action — it creates entities; lines **appear** as the stage projects LineCore. Open a
+stage mid-bootstrap and you would see `mo2d/root` and the registry entities already as lines —
+there is no second kind of thing.
+
+**Post-bootstrap self-check** (flecs sanity-check analogue): run the full structural validator
+(namespaces reserved / single-writer / reference integrity); **frozen hash** — the same engine
+version's bootstrap script yields the same initial-world bytes, so bootstrap itself is
+deterministic; **version upgrade** = append steps to the script (old documents skip executed
+steps, unknown commands pass through).
+
+**Payoff (the C1 prerequisite)**: the relation-type registry is **self-describing** — each
+relation type is an entity with "declared read/write sets + parameter schema" components. The
+AI's questions ("which relations exist? what do they read/write? what connects to what?") change
+from "read engine source" to **one ordinary line query** — the flecs payoff ("internals are
+queryable") applied to mo2d, and the safety precondition for C1 (AI generates against a
+self-described vocabulary, then passes the gates).
 ## 3. GPU strategy (dedicated section)
 
 owner: "线和线关系其实就可以最大化地利用 GPU,概念契合,提高性能。"

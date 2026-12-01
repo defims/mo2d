@@ -4,7 +4,7 @@ title: "架构草案:分层、文档模型、GPU 策略与格式原则"
 description: mo2d 架构草案——文档模型=扁平线集合+关系图(无刚性树);L0-L4 分层;GPU 策略专节(SoA/统一顶点格式/DAG 并行/PBD-compute/CPU oracle+损伤渲染/实例化参照 BUI);存储格式原则;技术栈倾向 Rust+wgpu/wasm(待定)。
 tags: [architecture, gpu, damage-rendering, storage-format, layering, events]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-12-01T06:32:58Z }
+generated: { by: zcode-agent/glm-5.3, at: 2026-12-01T11:50:52Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -175,6 +175,42 @@ version+generator 头、逐 key 容忍解析;注释只进糖层不进真值)编�
 
 **不参与自举的部分**(引用即可,不自我承载):媒体载荷(blob/外部引用)、热路径(原生
 种子)、wasm 关系体(编译产物——缓存、可再生)、平台传输。
+
+**具体自举 = 一段内置的规范命令脚本**(确定性、随引擎版本冻结;建世界时回放)。既然线是
+实体的可视化,引导期就没有"画线"动作——每个动作都是普通命令(建实体、挂组件、声明关系):
+
+```text
+# mo2d 引导脚本 v1(建世界时回放;同版本 → 同字节)
+(1) rel.create  { id: "mo2d/root", type: "root" }     # 根关系:文档参数挂载点
+(2) ns.reserve  "mo2d"                                 # 核心命名空间(校验器强制保留)
+(3) ns.reserve  "gesture"                              # 手势命名空间(已有)
+(4) reltype.register { id: "bind",    reads: [skeleton.xform],
+                      writes: [node.position], params: [strength] }
+(5) reltype.register { id: "track",   reads: [track@tick], writes: [target.attr] }
+(6) reltype.register { id: "gradient", … }   # 每个预定义关系一条
+(7) fill.register  { kind: "solid" } { kind: "gradient" } { kind: "video" } …
+(8) validate.register { rule: "single-writer" } …       # 校验器规则数据化
+```
+
+脚本**只用普通命令**——与用户画线/打关键帧是同一套命令协议。引导不是特殊代码路径:它是
+引擎建世界时**回放的第一段命令流**(flecs 的"引导完成后常规 ECS 操作即可使用"的 mo2d 版)。
+
+**种子(不能自举的 1%,原生,永不)**:Tick 时钟、SoA 存储、关系 DAG 遍历、命令分发、
+JSON 解析、光栅化。能执行命令的东西无法用命令创建(命令执行器造不出自己)——flecs 的
+966 行 bootstrap.c 是同款种子。
+
+**与"线是实体的可视化"的咬合**:引导脚本从头到尾没有"画线"动作——它只建实体、挂组件、
+声明关系。线**自动出现**:舞台(A6 视图)投影 LineCore,引导完打开舞台,`mo2d/root` 与
+注册表实体**已经作为线在那里**——没有第二种东西。
+
+**引导后自检**(flecs sanity check 对应物):结构校验器全量跑(命名空间保留/单写者/引用
+完整);**冻结哈希**——同引擎版本的引导脚本 → 同样的初始世界字节,引导自身确定;
+**版本升级** = 引导脚本追加步骤(旧文档跳过已执行步骤,未知命令透传)。
+
+**回报(C1 的前置件)**:关系类型注册表是**自描述的**——每个关系类型是一个实体,带
+"声明读写集+参数模式"组件。AI 的问题("存在哪些关系?读写什么?能连什么?")从"读引擎
+源码"变为**一次普通的线查询**——flecs 的"内部可查询"落到 mo2d,也是 C1(AI 生成关系)
+的安全前提:AI 先查自描述词汇表,再生成,再过门。
 ## 3. GPU 策略(专节)
 
 owner:"线和线关系其实就可以最大化地利用 GPU,概念契合,提高性能。"
