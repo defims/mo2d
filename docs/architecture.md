@@ -4,7 +4,7 @@ title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format P
 description: The mo2d architecture draft — document model = a flat line collection + relation graph (no rigid tree); L0-L4 layering; a dedicated GPU-strategy section (SoA / unified vertex format / DAG parallelism / PBD-compute / CPU oracle + damage rendering / instancing, referencing BUI); storage-format principles; tech stack leaning toward Rust + wgpu/wasm (to be decided).
 tags: [architecture, gpu, damage-rendering, storage-format, layering, events]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-11-28T15:50:00Z }
+generated: { by: zcode-agent/glm-5.3, at: 2026-12-01T06:32:58Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -165,6 +165,40 @@ shared read/write emerges dependency, concrete pairing declared via relationship
 nodes = visualizations of system instances (entities themselves). §2.2 is owner-validated.
 
 
+### 2.2.1 Bootstrap — adopting the flecs pattern; lines as the visualization of entities (established 2026-11-28/12-01 by the owner)
+
+**Owner framing (2026-11-28)**: "线本质是实体的可视化表现,目的是为了查改一体,便于人的操控,
+免于 ai 不停抽卡" — *lines are essentially the visualization of entities; their purpose is
+query-modify unity, convenient human manipulation, sparing the AI endless re-rolls.*
+
+**Therefore mo2d adopts the flecs bootstrap pattern.** The line is the human-facing **view
+over entities** (the LineCore bundle of §2.2) — not a separate storage unit; engine
+bookkeeping joins it in the same substrate, as entities + components:
+
+| flecs bootstrap | mo2d adoption |
+|---|---|
+| seed: hand-written low-level tables for the first core components (`bootstrap.c`, 966 lines) | **native seed, never self-hosts**: Tick clock, SoA storage, eval core, tessellation/rasterizer, skinning math, GPU backend |
+| description mechanism: `type_info` + identifiers | **relations + channels + command protocol** (the owner's "description mechanism": lines + relations themselves) |
+| self-construction: modules/traits/predicates via the public API | registries & rules & vocabularies **as entities + components**: relation-type registry, validator rules, fill-kind registry, capability registry (L1/L2/L3), gesture lines (landed), reference layers, derivation-chain lineage |
+| reserved id range | `gesture/*` namespace reserved; `mo2d/*` core segments |
+| sanity check after bootstrap | **frozen gate** + structural validator |
+
+**The structural guarantee behind 查改一体**: the line view must be a **projection, not shadow
+state** — the stage reads LineCore every frame; edits dispatch commands (component writes);
+view = data read, edit = data write, so no sync divergence can exist. Adding shadow state
+would break 查改一体 and smuggle in nondeterminism — forbidden.
+
+**The anti-抽卡 chain** (why the AI never re-rolls): AI edits are component writes via
+commands (small, structured, reviewable) → deterministic → gates verify → humans fine-tune
+through the line view. Compare h2o: its AI re-authors canvas code per segment (mitigated by
+gates — a rework loop that is a mild re-roll). In mo2d only the AI's *initial proposal* is
+generative; render, replay, and edits are deterministic. This is also why the vision model's
+precision demand stays low (h2o survey §6): vision proposes, measurement disposes, gates
+adjudicate.
+
+**What stays outside bootstrap** (referenced, not self-hosted): media payloads (blobs,
+external refs), hot path (native seed), wasm relation bodies (compiled artifacts — cached,
+regenerable), platform transports.
 ## 3. GPU strategy (dedicated section)
 
 owner: "线和线关系其实就可以最大化地利用 GPU,概念契合,提高性能。"
