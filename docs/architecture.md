@@ -4,7 +4,7 @@ title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format P
 description: The mo2d architecture draft — document model = a flat line collection + relation graph (no rigid tree); L0-L4 layering; a dedicated GPU-strategy section (SoA / unified vertex format / DAG parallelism / PBD-compute / CPU oracle + damage rendering / instancing, referencing BUI); storage-format principles; tech stack leaning toward Rust + wgpu/wasm (to be decided).
 tags: [architecture, gpu, damage-rendering, storage-format, layering, events]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-12-01T12:05:41Z }
+generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:14:34Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -165,13 +165,13 @@ shared read/write emerges dependency, concrete pairing declared via relationship
 nodes = visualizations of system instances (entities themselves). §2.2 is owner-validated.
 
 
-### 2.2.1 Bootstrap — the flecs pattern; lines as the visualization of entities (owner proposal 2026-12-01, posed as a question; agent-drafted design — **adoption pending the owner's confirmation**)
+### 2.2.1 Bootstrap — the flecs pattern; lines as the visualization of entities (owner proposed 2026-12-01; **adopted by the owner 2026-12-01 — D13**, sequenced after C1; design only, not implemented)
 
 **Owner framing (2026-12-01, posed as a question)**: "是不是也可以采用flecs的自举模式，因为线本质是实体的可视化表现，目的是为了查改一体，便于人的操控，免于ai不停抽卡" — *could it also adopt flecs' bootstrap pattern, since lines are essentially the visualization of entities; their purpose is query-modify unity, convenient human manipulation, sparing the AI endless re-rolls.*
 
-**Status: design only — not implemented.** The engine today has none of the commands below, no relation-type registry entities, and no LineCore bundle (verified: no such identifiers in `engine/src` or `engine/tests`). This section is the agent's judgment that the proposal is feasible plus a drafted mapping. The owner has not explicitly confirmed adoption.
+**Status: design only — not implemented.** The engine today has none of the commands below, no relation-type registry entities, and no LineCore bundle (verified: no such identifiers in `engine/src` or `engine/tests`). This section is the agent's judgment that the proposal is feasible plus a drafted mapping. **Adopted by the owner on 2026-12-01** (in answer to the first open question below; sequenced after C1 as recommended). The mapping itself is still the agent's draft; the remaining open questions stand.
 
-**Proposed: mo2d adopts the flecs bootstrap pattern.** The line is the human-facing **view
+**mo2d adopts the flecs bootstrap pattern** (owner, 2026-12-01). The line is the human-facing **view
 over entities** (the LineCore bundle of §2.2) — not a separate storage unit; engine
 bookkeeping joins it in the same substrate, as entities + components:
 
@@ -245,8 +245,7 @@ queryable") applied to mo2d, and the safety precondition for C1 (AI generates ag
 self-described vocabulary, then passes the gates).
 **Open questions (2026-12-01, after self-review)**:
 
-- [ ] **Is the owner adopting this pattern?** The owner posed it as a question ("是不是也可以采用flecs的自举模式…");
-  the follow-up ("那mo2d具体怎么自举") presupposed it. Explicit confirmation is still outstanding.
+- [x] **Is the owner adopting this pattern?** Yes — the owner answered "采纳" on 2026-12-01 (having posed it as a question: "是不是也可以采用flecs的自举模式…").
 - [ ] **Does the registry live in the document or in the engine?** Either each `.mo2d` persists its registry
   entities (self-describing files; user-defined relation types survive; core entries need an upgrade story), or
   the engine replays the bootstrap on every world creation and stores nothing (no upgrade story needed, but the
