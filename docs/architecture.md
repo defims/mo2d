@@ -4,7 +4,7 @@ title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format P
 description: The mo2d architecture draft — document model = a flat line collection + relation graph (no rigid tree); L0-L4 layering; a dedicated GPU-strategy section (SoA / unified vertex format / DAG parallelism / PBD-compute / CPU oracle + damage rendering / instancing, referencing BUI); storage-format principles; tech stack leaning toward Rust + wgpu/wasm (to be decided).
 tags: [architecture, gpu, damage-rendering, storage-format, layering, events]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-12-01T11:50:52Z }
+generated: { by: zcode-agent/glm-5.3, at: 2026-12-01T12:05:41Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -165,13 +165,13 @@ shared read/write emerges dependency, concrete pairing declared via relationship
 nodes = visualizations of system instances (entities themselves). §2.2 is owner-validated.
 
 
-### 2.2.1 Bootstrap — adopting the flecs pattern; lines as the visualization of entities (established 2026-11-28/12-01 by the owner)
+### 2.2.1 Bootstrap — the flecs pattern; lines as the visualization of entities (owner proposal 2026-12-01, posed as a question; agent-drafted design — **adoption pending the owner's confirmation**)
 
-**Owner framing (2026-11-28)**: "线本质是实体的可视化表现,目的是为了查改一体,便于人的操控,
-免于 ai 不停抽卡" — *lines are essentially the visualization of entities; their purpose is
-query-modify unity, convenient human manipulation, sparing the AI endless re-rolls.*
+**Owner framing (2026-12-01, posed as a question)**: "是不是也可以采用flecs的自举模式，因为线本质是实体的可视化表现，目的是为了查改一体，便于人的操控，免于ai不停抽卡" — *could it also adopt flecs' bootstrap pattern, since lines are essentially the visualization of entities; their purpose is query-modify unity, convenient human manipulation, sparing the AI endless re-rolls.*
 
-**Therefore mo2d adopts the flecs bootstrap pattern.** The line is the human-facing **view
+**Status: design only — not implemented.** The engine today has none of the commands below, no relation-type registry entities, and no LineCore bundle (verified: no such identifiers in `engine/src` or `engine/tests`). This section is the agent's judgment that the proposal is feasible plus a drafted mapping. The owner has not explicitly confirmed adoption.
+
+**Proposed: mo2d adopts the flecs bootstrap pattern.** The line is the human-facing **view
 over entities** (the LineCore bundle of §2.2) — not a separate storage unit; engine
 bookkeeping joins it in the same substrate, as entities + components:
 
@@ -235,8 +235,7 @@ there is no second kind of thing.
 **Post-bootstrap self-check** (flecs sanity-check analogue): run the full structural validator
 (namespaces reserved / single-writer / reference integrity); **frozen hash** — the same engine
 version's bootstrap script yields the same initial-world bytes, so bootstrap itself is
-deterministic; **version upgrade** = append steps to the script (old documents skip executed
-steps, unknown commands pass through).
+deterministic; **version upgrade** — **open** (an earlier sentence here conflated two designs; see Open questions below).
 
 **Payoff (the C1 prerequisite)**: the relation-type registry is **self-describing** — each
 relation type is an entity with "declared read/write sets + parameter schema" components. The
@@ -244,6 +243,21 @@ AI's questions ("which relations exist? what do they read/write? what connects t
 from "read engine source" to **one ordinary line query** — the flecs payoff ("internals are
 queryable") applied to mo2d, and the safety precondition for C1 (AI generates against a
 self-described vocabulary, then passes the gates).
+**Open questions (2026-12-01, after self-review)**:
+
+- [ ] **Is the owner adopting this pattern?** The owner posed it as a question ("是不是也可以采用flecs的自举模式…");
+  the follow-up ("那mo2d具体怎么自举") presupposed it. Explicit confirmation is still outstanding.
+- [ ] **Does the registry live in the document or in the engine?** Either each `.mo2d` persists its registry
+  entities (self-describing files; user-defined relation types survive; core entries need an upgrade story), or
+  the engine replays the bootstrap on every world creation and stores nothing (no upgrade story needed, but the
+  "AI queries the registry" payoff then holds only at runtime, not from the file). An earlier version of this
+  section conflated the two.
+- [ ] **Registry as data vs. as a compiled table**: the simplest option keeps relation types as a build-time
+  table inside the seed, exposed through a read-only query command — most of the payoff, none of the
+  bootstrap-ordering risk.
+- [ ] **Sequencing**: the bootstrap script is worth building only once a consumer exists (C1's self-described
+  vocabulary); nothing depends on it before then.
+
 ## 3. GPU strategy (dedicated section)
 
 owner: "线和线关系其实就可以最大化地利用 GPU,概念契合,提高性能。"

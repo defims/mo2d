@@ -4,7 +4,7 @@ title: "调研:h2o-video-decompose——为 1:1 canvas2d+js 复刻测量 2D 动�
 description: h2o-video-decompose skill 的源码级调研——测量+派工+验收系统(无 canvas 模板;AI 依据测量数据手写 JS)。管线、经典 CV 测量层、canvas 合同、四道验收门与反作弊机制、曲线绘制的视觉/测量分工。
 tags: [h2o, survey, measurement, canvas2d, acceptance, reference]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-11-25T00:12:00Z }
+generated: { by: zcode-agent/glm-5.3, at: 2026-11-24T16:59:18Z }
 sources:
   - id: h2o-repo
     resource: https://github.com/Poseima/h2o-video-decompose

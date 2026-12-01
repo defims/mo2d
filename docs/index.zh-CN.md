@@ -4,7 +4,7 @@ title: "mo2d 知识库(中文目录)"
 description: mo2d 文档库中文版目录——英语为主语言,本页为 docs/index.md 的中文孪生。
 tags: [index, zh-CN]
 status: stable
-generated: { by: zcode-agent/glm-5.3, at: 2026-11-24T17:05:00Z }
+generated: { by: zcode-agent/glm-5.3, at: 2026-11-24T16:59:18Z }
 ---
 
 [English](index.md) | **简体中文**
