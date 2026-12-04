@@ -4,7 +4,7 @@ title: "关系即函数:预定义关系库与自定义关系"
 description: mo2d 的行为模型——关系=函数(输入线与参数,输出派生结构与值);集合/层/群组=预定义关系,关系参数=集合参数;预定义关系标准库(2026-11-17 新增交互类:respond+oscillate)、自定义关系、DAG 求值、事件前缀折叠与冲突处理。
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:49:00Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-04T15:54:19Z }
 sources:
   - id: m-bone
     resource: file:///Users/wei/maohou/plan/moho/m-bone.md
@@ -33,6 +33,17 @@ sources:
 > **嵌套层、父子层本质是线与线的关系映射。**
 >
 > **就像ae有合成层一样,视频、图形、群组其实是中间结果当作整体来处理的,相当于中间变量。**
+>
+> **既然一切皆实体，线是实体的可视化，所以一切皆线。**
+> (owner,2026-12-03 原句的前半,后接"排查下文档整体逻辑不严密的地方";关于**看与改**的命题,
+> 不是关于存储的命题;见 [line-projection.zh-CN.md](line-projection.zh-CN.md) §1。)
+>
+> **投影线和控制线要分开。** (owner,2026-12-04。)
+>
+> **纯色图形的 zOrder可以用竖直线来表达，每个节点表示一个zOrder，在线上的顺序来表示；opacity用3节点的横线表达，中间点和左边点重合表示0，和右边点重合表示1。**
+> (owner,2026-12-04;完整原语集见 [line-projection.zh-CN.md](line-projection.zh-CN.md) §2。)
+>
+> **GPU 论证缩范围。** (owner,2026-12-04;见 [line-projection.zh-CN.md](line-projection.zh-CN.md) §4。)
 
 由此:层/群组不是容器类型,而是**组织类预定义关系**;"层的不透明度/混合模式"
 是该关系函数的参数;"帧率/色彩空间"等文档级参数是**根关系**的参数。
@@ -64,6 +75,9 @@ sources:
 - **节点级 `width`/`color` 同属图形画笔**(owner,2026-12-01):逐节点的描边宽度与颜色是图形画笔的
   逐边界节点属性,不是线的属性——所以同一条曲线上的两个图形可以有不同的粗细
   (逐节点颜色一族 `colorStrength`/`colored` 随 `color` 一并——推论);
+- **上一条的范围(2026-12-04)**:只适用于**几何线**的边界节点;在**控制线**(渐变控制棒、
+  轨道线)上,节点级 color/width 是该线自己的数据——色标颜色就是节点颜色,关键帧值就是节点属性
+  ([line-projection.zh-CN.md](line-projection.zh-CN.md) §1);
 - **图形(shape)= 独立实体**:边界引用(整条曲线/某段带方向/多线复合带洞,对应 Moho
   `edges {curve, segment, flag}`[^mohoproj-format])+ **画笔(填充+描边)+ zOrder**;
 - **一曲线 N 图形** = 该曲线被 N 个 shape 实体引用(改曲线一处,N 个形状同变);
@@ -250,6 +264,11 @@ owner 规范表述:**模拟过程本质是线和线的关系**——不是线之
   (与种子重放同一哲学;若漫长事件史实测变慢,日后可加同类的逐 tick 检查点缓存);
   手势线相位键(C8)骑在事件 tick 上——**不新增**折叠时刻;带 `minHold`/`maxHold` 的
   release respond 给 fold 增加一次确定性回看(per-target press 配对,§1.2);
+- **两种求值调度(2026-12-04)**:一条关系实例要么是 `per-tick`(在 `f(doc, tick, 事件前缀)`
+  内求值),要么是 `on-command`(显式命令触发整段输入测量,产物写成普通文档实体)。
+  `on-command` 关系不进帧签名、运行时不读前后帧、不调 AI——一票否决不动。视频→白模派生
+  关系即范例([reference-derive.zh-CN.md](reference-derive.zh-CN.md) §3/§4、
+  [line-projection.zh-CN.md](line-projection.zh-CN.md) §6);
 - **环与冲突**:关系图原则上禁止环(检测即报错);同一节点的多条写入关系
   按关系优先级+确定性顺序合成(细则工程期定,先记录原则:**确定性、可解释、可并行**);
 - **反向依赖失效(已落地,B1)**:DAG 兼作变更传播索引——一次编辑恰好标脏其传递下游

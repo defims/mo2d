@@ -24,6 +24,7 @@ editing any .md here) and [log.md](log.md) for the change journal.
 * [ai-era.md](ai-era.md) - The AI-era replacement audit: every animation concept & stage judged against the SVML pattern (word-anchored source, timeline as projection); replace/semi/keep verdicts + proposals P1-P5 (pending owner)
 * [vector-tools.md](vector-tools.md) - Mainstream vector editors: tool inventory comparison and the minimal tool set (six tools + four panels + undo; mo2d mapping with landed/pending)
 * [line-model.md](line-model.md) - **Everything is lines** (core): lines, nodes, three-level attributes, nine mappings, non-line boundary
+* [line-projection.md](line-projection.md) - Three classes of lines (geometry/control/projection), projection primitives for every entity, a scoped GPU argument, session state, and two evaluation schedules (2026-12-04)
 * [moho-mapping.md](moho-mapping.md) - Moho concept mapping: complete attribute/relation value inventories
 * [relations.md](relations.md) - Relations are functions: the standard relation library and custom relations
 * [ai-interaction.md](ai-interaction.md) - AI-native interaction: the stage is the interface; controls are lines

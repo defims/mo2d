@@ -4,7 +4,7 @@ title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format P
 description: The mo2d architecture draft — document model = a flat line collection + relation graph (no rigid tree); L0-L4 layering; a dedicated GPU-strategy section (SoA / unified vertex format / DAG parallelism / PBD-compute / CPU oracle + damage rendering / instancing, referencing BUI); storage-format principles; tech stack leaning toward Rust + wgpu/wasm (to be decided).
 tags: [architecture, gpu, damage-rendering, storage-format, layering, events]
 status: draft
-generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:14:34Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-04T15:54:19Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -155,9 +155,19 @@ components* (LayerParams…), never type hierarchies. Consequences:
   LineCore only, applied uniformly to everything; no per-type dispatch;
 - **Domain tags are mandatory precision** (stage / time / UV): track lines live in the time domain, mesh lines in UV;
   line functions apply per matching domain (hit-testing is a stage-domain function);
-- **Set geometry is derived**: a group's bounds = a derived line over members — lazy/cached, not stored, outside the
-  canonical hash;
+- **Set geometry is derived**: a group's bounds = a **projection line** over members (read-only,
+  lazy/cached, not stored, outside the canonical hash) — it is not the group's transform box,
+  which is a stored **control line** feeding the group relation (dragging the box drives members;
+  deriving the box from member bounds would be a cycle) — [line-projection.md](line-projection.md) §1;
 - **AI payoff**: one geometry language for the whole scene — the AI asks line-questions and hits every entity kind.
+
+**Scope correction (2026-12-04, owner: "GPU 论证缩范围")**: "every entity without exception
+carries LineCore" is scoped to **geometry-bearing entities**. Under the three-class line model
+([line-projection.md](line-projection.md) §1) a shape (D12) carries a boundary reference instead
+of its own nodes, events are timestamped facts, style templates are attribute packs, and registry
+entries are metadata — they have their own component shapes and must not be forced into one
+`LineCore` struct. The unified-geometry dividend belongs to the **render layer** (§3), where
+geometry lines, control lines and displayed projection lines flatten into one segment buffer.
 
 **Owner re-derivation (2026-11-28)**: via a ComfyUI comparison the owner independently re-derived
 this model — entities = lines/groups/payloads, components = parameters, systems = relation evaluation,
@@ -187,6 +197,11 @@ bookkeeping joins it in the same substrate, as entities + components:
 state** — the stage reads LineCore every frame; edits dispatch commands (component writes);
 view = data read, edit = data write, so no sync divergence can exist. Adding shadow state
 would break 查改一体 and smuggle in nondeterminism — forbidden.
+
+**Three classes behind "lines are the visualization of entities" (2026-12-04, owner:
+"投影线和控制线要分开")**: geometry lines and control lines are stored document entities;
+projection lines are session views over components and are never stored. Only the last class is
+the "view" of this bootstrap section. See [line-projection.md](line-projection.md) §1.
 
 **The anti-抽卡 chain** (why the AI never re-rolls): AI edits are component writes via
 commands (small, structured, reviewable) → deterministic → gates verify → humans fine-tune
@@ -264,6 +279,13 @@ owner: "线和线关系其实就可以最大化地利用 GPU,概念契合,提高
 *("Lines and line relations can in fact maximize GPU utilization — the concepts fit, and performance improves.")*
 
 **Core argument: conceptual unification ⇒ isomorphic data ⇒ maximized GPU throughput.**
+
+**Scope (2026-12-04, owner: "GPU 论证缩范围")**: this argument holds for the **render layer** —
+geometry lines, control lines, and the projection lines currently displayed on the stage flatten
+into one segment/curve buffer and go through one instanced pipeline. It does **not** apply to
+storage or evaluation: under "everything is an entity" the document splits into component tables
+(archetype/SoA), and shapes/events/styles/registry entries have their own component shapes;
+nothing forces them into a single `LineCore` struct. See [line-projection.md](line-projection.md) §4.
 
 1. **Unified data layout**: node-level attributes = SoA arrays (one array each for positions/widths/colors/values),
    directly mapped to vertex attributes/storage buffers, uploading the whole scene at once;
@@ -376,6 +398,13 @@ in-file interactivity essential. The engine answer keeps the pull model intact:
   (guarded respond relations applying their writes), then the topological evaluation runs as
   before ([relations.md](relations.md) §4 event dimension, §1.2). The empty prefix reduces
   exactly to the previous `f(doc, tick)` — **every existing gate and frozen hash is untouched**;
+- **Two evaluation schedules (2026-12-04)**: `per-tick` relations are evaluated inside this
+  signature; `on-command` relations are triggered by an explicit command (`derive.run`), read
+  whole-clip inputs (including neighbouring frames) at authoring time, write their outputs as
+  ordinary document entities, and **never enter `f(doc, tick, eventPrefix)`** — the runtime
+  therefore never calls AI (vision §6 veto intact). Worked example: reference-video → white-model
+  measurement and per-tick alignment ([reference-derive.md](reference-derive.md) §3/§4,
+  [line-projection.md](line-projection.md) §6);
 - **Events are commands**: `event.fire` enters the registry and the command history — replay
   includes behavior, undo keeps working for everything else, and an event is an irreversible
   fact (inverse = `noop`);

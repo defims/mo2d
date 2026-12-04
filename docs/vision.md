@@ -4,7 +4,7 @@ title: "Vision: An AI-Native 2D Vector Animation Engine"
 description: mo2d's positioning and the definition of what an AI-era engine is (six components — semantic language / deterministic runtime / command protocol / validator / performance machine / generatable views); four core ideas; division-of-labor principles; success criteria; open decision items.
 tags: [vision, positioning, ai-native, engine-definition, novice-gates]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-19T16:15:12Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-04T15:54:19Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -88,6 +88,9 @@ Features are AI's output, not the engine's building blocks.** Six components, no
 determinism/truth/performance/safety remain **scarce goods** (AI cannot supply them). **The engine holds the scarce; AI produces the abundant.**
 "Everything is Lines" is the enabling decision: conceptual unification feeds both ends at once — AI wants a small, stable compilation target,
 the GPU wants an isomorphic data shape; one unification, dividends collected at both ends.
+**Scope refinement (2026-12-04, owner: "GPU 论证缩范围")**: everything is entities, a line is an
+entity's visualization, hence everything is lines — as a claim about viewing/editing, not storage;
+the GPU dividend is collected at the render layer only ([line-projection.md](line-projection.md) §4).
 
 ## 3. Four Core Ideas
 
@@ -101,6 +104,10 @@ the GPU wants an isomorphic data shape; one unification, dividends collected at 
    conceptual unification ⇒ data isomorphism ⇒ maximal GPU throughput (owner: "Lines and line relations can in fact maximize GPU utilization; the concepts fit, improving performance").
 
 ## 4. Concepts Fit the Hardware (Four Arguments)
+
+**Scope (2026-12-04)**: these four arguments describe the **render layer**. At the storage and
+evaluation layer everything is an entity with its own component shape; the unified data shape is a
+property of renderable geometry, not of all entities ([line-projection.md](line-projection.md) §4).
 
 | Stage | Argument |
 |---|---|

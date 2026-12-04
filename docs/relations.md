@@ -4,7 +4,7 @@ title: "Relations are Functions: The Predefined Relation Library and Custom Rela
 description: mo2d's behavior model — relation = function (takes lines and parameters as input, outputs derived structure and values); sets/layers/groups = predefined relations, relation parameters = set parameters; the predefined relation standard library (now incl. interaction: respond + oscillate, established 2026-11-17), custom relations, DAG evaluation, event-prefix folding and conflict handling.
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:49:00Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-04T15:54:19Z }
 sources:
   - id: m-bone
     resource: file:///Users/wei/maohou/plan/moho/m-bone.md
@@ -37,6 +37,19 @@ Document = the relation graph formed by all lines + all relations; animation = f
 > **就像ae有合成层一样,视频、图形、群组其实是中间结果当作整体来处理的,相当于中间变量。**
 > *Like AE's precompositions: video, shapes and groups are intermediate results treated as wholes — intermediate variables.*
 > *Nested layers and parent-child layers are essentially relation mappings between lines.*
+>
+> **既然一切皆实体，线是实体的可视化，所以一切皆线。**
+> *Since everything is an entity and a line is the visualization of an entity, everything is lines.*
+> (Owner, 2026-12-03 — the first clause of a longer sentence that goes on "排查下文档整体逻辑不严密的地方"; a claim about viewing/editing, not about storage; see [line-projection.md](line-projection.md) §1.)
+>
+> **投影线和控制线要分开。**
+> *Projection lines and control lines must be separated.* (Owner, 2026-12-04.)
+>
+> **纯色图形的 zOrder可以用竖直线来表达，每个节点表示一个zOrder，在线上的顺序来表示；opacity用3节点的横线表达，中间点和左边点重合表示0，和右边点重合表示1。**
+> *A solid shape's zOrder can be expressed as a vertical line — each node represents one zOrder and their order along the line is the stacking order; opacity is a 3-node horizontal line, with the middle node coinciding with the left endpoint for 0 and the right endpoint for 1.* (Owner, 2026-12-04; the full primitive set is in [line-projection.md](line-projection.md) §2.)
+>
+> **GPU 论证缩范围。**
+> *Narrow the scope of the GPU argument.* (Owner, 2026-12-04; [line-projection.md](line-projection.md) §4.)
 
 Hence: layers/groups are not container types but **organizational predefined relations**; "a layer's opacity/blend mode"
 is a parameter of that relation function; document-level parameters such as "frame rate/color space" are parameters of the **root relation**.
@@ -70,6 +83,10 @@ entities — structurally identical to layers. Line and shape are split apart.**
 - **Node-level `width` / `color` are shape paint too** (owner, 2026-12-01): per-node stroke width and color are
   per-boundary-node attributes of the shape's paint, not attributes of the line — so two shapes on one curve may
   carry different widths (the per-node color family `colorStrength`/`colored` travels with `color` — a corollary);
+- **Scope of the previous bullet (2026-12-04)**: it applies to the boundary nodes of a **geometry
+  line**; on a **control line** (gradient control bar, track line) node-level color/width are that
+  line's own data — a stop color is a node color, a keyframe value is a node attribute
+  ([line-projection.md](line-projection.md) §1);
 - **Shape = an independent entity**: boundary reference (whole curve / a segment with
   direction / multi-curve compound with holes — Moho's `edges {curve, segment, flag}`
   [^mohoproj-format]) + **paint (fill + stroke) + zOrder**;
@@ -299,6 +316,13 @@ the non-line boundary no longer lists code; see the revised line-model §4).
   gesture-line phase keys (C8) ride event ticks — they add **no** fold moments; a release
   respond with `minHold`/`maxHold` adds one deterministic lookback to the fold (per-target
   press pairing, §1.2);
+- **Two evaluation schedules (2026-12-04)**: a relation instance is either `per-tick`
+  (evaluated inside `f(doc, tick, eventPrefix)`) or `on-command` (an explicit command triggers a
+  whole-input measurement whose outputs are written as ordinary document entities). `on-command`
+  relations never enter the frame signature, never read neighbouring frames at runtime and never
+  call AI — the one-vote veto is untouched. The reference-video → white-model derive relation is
+  the worked example ([reference-derive.md](reference-derive.md) §3/§4,
+  [line-projection.md](line-projection.md) §6);
 - **Cycles and conflicts**: cycles are in principle forbidden in the relation graph (detected → error); multiple writing relations on the same node
   are composed by relation priority + a deterministic order (details during engineering; the principles recorded now: **determinism, explainability, parallelizability**);
 - **Reverse-dependency invalidation (landed, B1)**: the DAG doubles as the change-propagation index — an edit to a line dirties exactly its

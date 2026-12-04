@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "Glossary (English–Chinese)"
-description: One-sentence definitions of every mo2d term — line/node/segment/three-level attributes (line-level/node-level/segment-level)/brush stroke/parameter/relation/function/predefined & custom relations/nine kinds of relations/track/keyframe/control bar/transform box/three kinds of non-line boundaries (revised 2026-11-17)/GPU-related/command & session state.
+description: One-sentence definitions of every mo2d term — line/node/segment/three-level attributes (line-level/node-level/segment-level)/brush stroke/parameter/relation/function/predefined & custom relations/nine kinds of relations/three line classes & projection primitives (2026-12-04)/track/keyframe/control bar/transform box/three kinds of non-line boundaries (revised 2026-11-17)/GPU-related/command & session state.
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:51:28Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-04T15:54:19Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -57,7 +57,7 @@ sources:
 | Bind | 绑定 | Nodes move with a bone line/mesh line/control bar (skinning/texture anchoring/gradient mounting) |
 | Constraint | 约束 | Geometric restrictions such as angle/length/tangency (a static relation) |
 | Propagate | 传导 | One control line drives multiple target lines (a generalization of smart bones) |
-| Derive | 派生 | The output line is computed from input lines (medial axis/envelope/loft/text→outline) |
+| Derive | 派生 | The output line is computed from input lines (medial axis/envelope/loft/text→outline); two evaluation schedules: `on-command` (whole-input measurement → ordinary entities) and `per-tick` (deterministic alignment) — [line-projection.md](line-projection.md) §6 |
 | Track | 轨道 | Temporal relation: a straight line + keyframe nodes, carrying the time series of one parameter |
 | Keyframe | 关键帧 | A node on the track line: time position + animation value |
 | Simulate | 模拟 | Dynamic relation: springs/damping/gravity/wind/collisions/particles, integrated frame by frame by a solver |
@@ -65,6 +65,20 @@ sources:
 | Particle | 粒子 | A directed short line segment emitted by an emitter line (position + velocity vector) |
 | Solver | 求解器 | The program that integrates dynamic relations (a logic payload) |
 | External Asset Reference | 外部资产引用 | Reference relation: an endpoint that is an entity outside the document (a file:// path) |
+
+## Line classes & projection primitives (2026-12-04)
+
+| Term | 中文 | Definition |
+|---|---|---|
+| Geometry Line | 几何线 | A stored line entity whose geometry is what gets rendered (outline/bone/particle segment); [line-projection.md](line-projection.md) §1 |
+| Control Line | 控制线 | A stored line entity that is a relation's **input** — dragging it drives targets (transform box/gradient bar/camera box/track); never a projection of member bounds |
+| Projection Line | 投影线 | A session view over an entity's components — **never stored**; read = component → line, write = drag → component write |
+| Order Line | 序线 | Vertical projection line: each node = one ordering value, the order along the line = the order (`zOrder`) |
+| Continuous Slider Line | 连续滑块线 | 3-node horizontal line: `(mid−left)/(right−left)` = scalar; mid at left = 0, at right = 1 (`opacity`, H/S/L) |
+| Discrete Detent Line | 离散档位线 | N equally spaced tick nodes; the snapped node = the enum value (`blend`, `cap`, `fillRule`) |
+| Directed Wire | 有向连线 | Projection of one relation instance: source → target; drag endpoints to rebind, delete to remove |
+| Sample Line / Prototype Line | 样本线 / 原型线 | A short segment rendering a style template / a registry entry as a line with port nodes and default sliders |
+| `on-command` / `per-tick` | 命令调度 / 逐帧调度 | The two evaluation schedules of a derive relation: explicit whole-input measurement vs. every-frame deterministic alignment |
 
 ## Domain projections (line-model mapping)
 
@@ -88,7 +102,7 @@ sources:
 | Payload | 载荷 | Non-geometric content bound to structure through relations (media payloads like fill; the loaded file behind an external ref) |
 | Media Field | 媒体场 | Sampling payloads (bitmap pixels/audio samples/video frames) — like fill: relation-bound, anchored/deformed/driven by lines and rendered by the relation (statement 12; not a boundary item) |
 | Logic | 逻辑 | The function body of a relation — expressions/scripts/solvers/fill rules live inside relations (statement 11), not in the boundary |
-| Session State | 会话状态 | Editor state outside the document (view/selection/undo stack/clipboard) |
+| Session State | 会话状态 | Editor/host state outside the document — not saved, resets on reopen: view (playhead/current tick/zoom/pan), selection, undo/redo stack, clipboard, chat context, caches, and the projection-line views themselves. Boundary test: delete it → same doc + same tick → identical pixels. `Document.events` is document truth, not session state — [line-projection.md](line-projection.md) §5 |
 
 ## Evaluation & rendering
 

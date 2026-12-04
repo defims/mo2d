@@ -4,7 +4,7 @@ title: "愿景:AI 原生的 2D 矢量动画引擎"
 description: mo2d 定位与 AI 时代引擎的形态定义(六部件:语义语言/确定性运行时/命令协议/校验器/性能机器/可生成视图);四条核心理念;分工原则;成功判据;待定决策项。
 tags: [vision, positioning, ai-native, engine-definition, novice-gates]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-19T16:15:12Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-04T15:54:19Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -86,6 +86,9 @@ mo2d 是一个 **AI 原生的 2D 矢量动画引擎**:骨骼动画、矢量图�
 确定性/真值/性能/安全仍是**稀缺品**(AI 给不了)。**引擎持有稀缺,AI 生产充裕。**
 "万物皆线"是使能决策:概念统一同时喂饱两端——AI 要小而稳的编译目标,
 GPU 要同构的数据形状;一次统一,两头收红利。
+**范围收紧(2026-12-04,owner:"GPU 论证缩范围")**:一切皆实体,线是实体的可视化,所以一切
+皆线——这是关于看与改的命题,不是存储命题;GPU 红利只在渲染层收取
+([line-projection.zh-CN.md](line-projection.zh-CN.md) §4)。
 
 ## 3. 四条核心理念
 
@@ -99,6 +102,10 @@ GPU 要同构的数据形状;一次统一,两头收红利。
    概念统一 ⇒ 数据同构 ⇒ GPU 吞吐最大化(owner:"线和线关系其实就可以最大化地利用 GPU,概念契合,提高性能")。
 
 ## 4. 概念契合硬件(四条论据)
+
+**范围(2026-12-04)**:以下四条论据描述**渲染层**。在存储层与求值层,一切皆实体且各有自己的
+组件形状;统一数据形状是可渲染几何的性质,不是所有实体的性质
+([line-projection.zh-CN.md](line-projection.zh-CN.md) §4)。
 
 | 环节 | 论据 |
 |---|---|
