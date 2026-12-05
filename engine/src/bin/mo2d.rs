@@ -322,7 +322,7 @@ fn contact_sheet_png(frames: &[mo2d::hull::Frame]) -> Vec<u8> {
 
 fn usage() -> ! {
     eprintln!(
-        "mo2d — everything is a line (headless engine)
+        "mo2d — A 2D engine for humans and AI as first-class users (bootstrapped ECS truth, 2D line visualization). Headless engine implementation.
 
 USAGE:
   mo2d apply    --doc FILE --stream FILE          apply a command stream, validate + save
@@ -332,7 +332,7 @@ USAGE:
                                                           PNG sequence + manifest (+ GIF)
   mo2d verify   --doc FILE                        schema validation + determinism gate
   mo2d bench    [--nodes N]                       throughput: single-frame eval of a synthetic doc
-  mo2d stage    --doc FILE [--port N]             A6 minimal stage (four operations)
+  mo2d stage    --doc FILE [--port N]             A6 minimal stage (five operations)
   mo2d serve-mcp --doc FILE [--out-dir DIR]       MCP server (apply/list/screenshot) on stdio
   mo2d registry                                  print the command registry
   mo2d hash     FILE                              sha256 of a file

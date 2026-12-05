@@ -4,14 +4,14 @@ title: "The Everyday-Concept Layer: Zero-Jargon Authoring for Novices"
 description: The novice vision made concrete — owner normative statement; first-principles definitions of learning cost / controllability / familiarity; the everyday-word → engine-compilation dictionary (pull/follow/bounce/appear/tap…); the six-step novice interaction loop; ten design rules; progressive disclosure without terminology; five acceptance gates and the concept budget.
 tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
   - id: landscape-doc
     resource: /landscape.md
     title: "本 bundle:动画软件全景调研(F1–F13 发现)"
   - id: line-model-doc
     resource: /line-model.md
-    title: "本 bundle:万物皆线(九大映射)"
+    title: "本 bundle:万物皆线(十大映射)"
   - id: relations-doc
     resource: /relations.md
     title: "本 bundle:关系即函数(标准关系库)"

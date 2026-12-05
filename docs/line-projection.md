@@ -4,7 +4,7 @@ title: "Three Classes of Lines: Geometry, Control, Projection"
 description: The human-facing half of the first principle — every attribute of every entity, including non-spatial ones, is visualized as a line primitive so any attribute can be a linkage endpoint; three line classes strictly separated (geometry and control lines are stored document truth, projection lines are session views over components and are never stored); order/scalar/multi-dimensional/enum line primitives with expand-on-demand/collapse for a quiet stage; the complete entity-to-line mapping; session state defined; the GPU argument scoped to the render layer; the engine keeps one per-tick evaluation schedule and AI analysis is an authoring-time toolchain.
 tags: [line, entity, projection, control-line, gpu, session-state, query-modify]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T11:09:21Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T13:14:39Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -27,9 +27,10 @@ sources:
 
 # Three Classes of Lines
 
-> **Canonical position** — mo2d is a 2D engine whose first-class users are a human and an AI: one
-> truth with two isomorphic faces (bootstrapped ECS for AI/runtime, 2D lines for humans), hence
-> everything is lines in the view/edit layer. Full statement: [vision.md](vision.md) §0.
+> **Canonical position** — mo2d is a 2D engine built for both humans and AI as first-class
+> users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for
+> humans (everything is an entity, every entity is visualizable, hence everything is lines).
+> Full statement: [vision.md](vision.md) §0.
 
 > **This document's scope**: how every entity becomes a human-friendly 2D line — the three line
 > classes, the projection forms, the complete entity-to-line mapping, session state and the
@@ -232,12 +233,17 @@ relation class: an earlier two-schedule experiment is superseded ([log.md](log.m
 
 ## 7. Open questions
 
-- [ ] **Panels**: is `vector-tools.md`'s "six tools + four panels" the direction (revising "no panels"
-  / MVP D8), or are all panels generatable views with a permanently panel-free stage? Pending owner.
+- [x] **Panels (settled 2026-12-05)**: `vector-tools.md`'s "four panels" are industry inventory
+  shorthand, not mo2d UI — the stage stays permanently panel-free. They correspond to **four groups
+  of projection lines, expanded on demand and collapsed after use**: ① shape paint (`zOrder` order
+  line / `opacity` slider line / `fillColor` slider or color-stop bar / `blend` detent line);
+  ② layers & ownership (directed wires + order lines); ③ align/transform (control boxes + constraint
+  wires); ④ time & history (track lines, event/gesture lanes, command-stream undo). Each group is a
+  session view over ECS components ([vector-tools.md](vector-tools.md) §4, §2 above).
 - [x] **Non-line boundary (settled 2026-12-05)**: names/tags/style templates are document entities
   with their own projection lines, never a boundary category; the boundary has exactly two
   categories — out-of-document session state and binary asset endpoints
   ([line-model.md](line-model.md) §4).
 - [ ] The mechanical sweep of counts/statuses/notation flagged by the 2026-12-03 logic audit
-  (single-writer sentence, `events` in the format envelope, 3d-extension header/body) — a separate
-  batch.
+  (single-writer sentence, `events` in the format envelope; the 3d-extension header/body mismatch
+  is settled 2026-12-05) — a separate batch.

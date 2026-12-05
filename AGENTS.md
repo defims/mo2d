@@ -2,7 +2,9 @@
 
 # mo2d Engineering Rules (read this first — every session / contributor)
 
-mo2d — an AI-native 2D vector animation engine (everything is lines).
+**mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style
+bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an
+entity, every entity is visualizable, hence everything is lines).**
 **The documentation library lives in [`docs/`](docs/index.md)**, organized per
 Open Knowledge Format v0.2. Read [docs/AGENTS.md](docs/AGENTS.md) before editing
 any .md under docs/; after every edit run `python3 docs/check-okf.py`

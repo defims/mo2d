@@ -4,11 +4,11 @@ title: "AI-Native Interaction: The Stage Is the Interface"
 description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + MCP with apply/list/screenshot + first-class Query ECS read); unified undo/history.
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T11:09:21Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
-  - id: vectorcraft-mcp
-    resource: /ai-interaction.md
-    title: "本 bundle:AI 原生交互(命令协议/MCP 工程范式的仓库内汇总)"
+  - id: mcp-spec
+    resource: https://modelcontextprotocol.io
+    title: "Model Context Protocol(官方规范)——MCP server 模式"
   - id: line-model-doc
     resource: /line-model.md
     title: "本 bundle:万物皆线"
@@ -83,8 +83,8 @@ primitives too, so every attribute can be a linkage endpoint and expand into a t
   modify nodes, build relations, set keyframes, play, export — all are commands;
 - **Replayable**: the command stream is the history — undo = inverse commands, collaboration = command-stream merging,
   AI context = command-stream summaries;
-- **MCP server mode**: the engine exposes commands as an MCP server (following the engineering practice of
-  vectorcraft/maohou[^vectorcraft-mcp]); AI hosts (zcode etc.) perform all operations over MCP;
+- **MCP server mode**: the engine exposes commands as an MCP server (per the MCP specification[^mcp-spec],
+  the same engineering practice as vectorcraft/maohou); AI hosts (zcode etc.) perform all operations over MCP;
 - **Determinism**: same document + same command stream → same result (verified by the CPU oracle);
 - **Events are commands too (established 2026-11-17, C7)**: interactions enter the same command
   stream as `event.fire` commands — the replayed history includes behavior, determinism covers

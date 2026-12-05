@@ -4,14 +4,17 @@ title: "mo2d 知识库(中文目录)"
 description: mo2d 文档库中文版目录——英语为主语言,本页为 docs/index.md 的中文孪生。
 tags: [index, zh-CN]
 status: stable
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T13:14:39Z }
 ---
 
 [English](index.md) | **简体中文**
 
 # mo2d 知识库
 
-mo2d——AI 原生的 2D 矢量动画引擎(万物皆线)——的正式文档库。
+mo2d 的正式文档库。
+
+**mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。**
+
 按 [Open Knowledge Format v0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format) 组织;
 维护规程见 [AGENTS.md](AGENTS.zh-CN.md)(任何会话改本目录下的 .md 前必读),变更历史见 [log.md](log.md)。
 
@@ -22,10 +25,10 @@ mo2d——AI 原生的 2D 矢量动画引擎(万物皆线)——的正式文档�
 
 # 概念文档(建议阅读顺序)
 
-* [vision.md](vision.zh-CN.md) - 愿景:人和 AI 同为一等用户的 2D 引擎——第一性原理、AI 时代引擎六部件、分工原则
+* [vision.md](vision.zh-CN.md) - 愿景:人和 AI 同为一等用户的 2D 引擎（自举 ECS 真值，2D 线可视化）——第一性原理、AI 时代引擎六部件、分工原则
 * [landscape.md](landscape.zh-CN.md) - 全景调研:传统与 AI 动画软件——概念清单、本质 vs 偶然、学习成本证据、AI 工具可控性判定(F1–F13)
 * [ai-era.md](ai-era.zh-CN.md) - AI 时代替代审计:动画软件全部概念与环节按 SVML 模式逐项判定(词锚定源、时间轴投影化);替换/半替/保持判定+提案 P1-P5(待 owner)
-* [vector-tools.md](vector-tools.zh-CN.md) - 主流矢量编辑器工具清单对比与最小工具集(六工具+四面板+撤销;mo2d 映射含落地状态)
+* [vector-tools.md](vector-tools.zh-CN.md) - 主流矢量编辑器工具清单对比与最小工具集(六工具+四面板+撤销;mo2d 中四面板即四组按需展开投影线;mo2d 映射含落地状态)
 * [line-model.md](line-model.zh-CN.md) - **万物皆线**(核心):线、节点、三级属性(线/节点/段)、十大映射与两类非线边界(会话态/二进制资产端点)
 * [line-projection.md](line-projection.zh-CN.md) - 三类线(几何/控制/投影):一切属性(含非空间属性)皆线原语、皆可作联动端点(按需展开);GPU 论证缩范围、会话态、单一 per-tick 调度
 * [moho-mapping.md](moho-mapping.zh-CN.md) - Moho 概念逐项映射:点线属性关系全表(完整属性值/关系参数词表)
@@ -36,7 +39,7 @@ mo2d——AI 原生的 2D 矢量动画引擎(万物皆线)——的正式文档�
 * [file-format.md](file-format.zh-CN.md) - 文件格式:设计建议与参照(信封草案/Tick 时间/双形态/glTF·vectorcraft·maop 参照表)
 * [mvp.md](mvp.zh-CN.md) - MVP 定稿 v5:触手+3D 场景,六件范围/六步门/八条完成定义/十三项冻结决策
 * [roadmap.md](roadmap.zh-CN.md) - 路线图 v4:六部件→阶段映射;A MVP(含舞台)/B 性能与词表/C AI 生态
-* [3d-extension.md](3d-extension.zh-CN.md) - 3D 扩展路径:四条语义规则+六项预防决策(Vec3 从第一天);Phase D 远期
+* [3d-extension.md](3d-extension.zh-CN.md) - 3D 扩展路径:四条语义规则+六项预防决策(Vec3 从第一天);D11:渲染器保留 3D,永不做 3D 创作交互界面与 Phase D,mo2d 名实俱为 2D
 * [lines.md](lines.zh-CN.md) - vision §0 之下的时间与流算子专题(fold 与 slice)——两个普适算子及其在已交付门上的落点;为编号未定的候选生成关系切片铺垫
 * [legal-risks.md](legal-risks.zh-CN.md) - 法务风险登记册:GPL 隔离/商标/净室/语料红线/许可证待办(八项行动清单)
 * [h2o-decompose-survey.zh-CN.md](h2o-decompose-survey.zh-CN.md) - 调研:h2o-video-decompose(测量+派工+验收;canvas2d+js 合同)

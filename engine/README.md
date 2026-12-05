@@ -1,7 +1,8 @@
-# mo2d engine (MVP + Phase B: performance & vocabulary rollout)
+# mo2d engine — A 2D engine for humans and AI as first-class users (bootstrapped ECS truth, 2D line visualization)
 
-Headless implementation of the mo2d MVP — docs/mvp.md v5 — plus Phase B
-(docs/roadmap.md): **performance machinery (B1 CPU side), the vocabulary
+> **mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an entity, every entity is visualizable, hence everything is lines).**
+
+MVP + Phase B: performance & vocabulary rollout (docs/mvp.md v5, docs/roadmap.md). Headless implementation: **performance machinery (B1 CPU side), the vocabulary
 rollout (B2 brush / B3 gradient / B4 groups / B5 bitmap mesh / B6
 simulation), format formalization (B7 packages, pack/unpack, schema,
 migration chain), and the B1 GPU half on the **owner-approved wgpu path**
@@ -10,7 +11,7 @@ migration chain), and the B1 GPU half on the **owner-approved wgpu path**
 p50/p90 = 0)**, and the 100k-node frame at **4.17 ms median in release**
 (60 fps budget 16 ms) — the CPU oracle stays the byte-level source of
 truth; the GPU is the parity-verified accelerator.
-One sentence: **a moving tentacle (2D) + a z≠0 static scene (3D), built
+MVP in one sentence: **a moving tentacle (2D) + a z≠0 static scene (3D), built
 entirely through the command protocol, AI and hand channels isomorphic,
 deterministic execution, offline playable — now with brush styles, animatable
 gradients, transform-box groups, and seeded simulation.**
@@ -45,7 +46,7 @@ mo2d render   --doc FILE [--tick N] [--out PNG] [--camera JSON]
 mo2d export   --doc FILE --dir DIR [--gif FILE] [--seconds N] [--from --to --step]
 mo2d verify   --doc FILE                     schema + determinism gate
 mo2d bench    [--nodes N]                    throughput (10k nodes < 16ms/frame; 100k eval ≈ 5ms)
-mo2d stage    --doc FILE [--port N]          A6 minimal stage (four operations)
+mo2d stage    --doc FILE [--port N]          A6 minimal stage (five operations)
 mo2d serve-mcp --doc FILE                    MCP server (apply/list/screenshot) on stdio
 mo2d registry                                print the command registry
 ```
@@ -68,7 +69,7 @@ Camera JSON: `{"type":"ortho2d"}` or
 | Command protocol v1 (D2 versioned) + validator + determinism gate | `src/command.rs`, `src/validate.rs` |
 | `.mo2d` envelope, byte-stable, unknown-key passthrough, atomic write | `src/format.rs` |
 | Export: PNG sequence primary + GIF bonus | `src/export.rs`, `src/png.rs`, `src/gif.rs` |
-| A6 minimal stage: four operations, zero controls; render cache (doc epoch+tick) | `src/stage.rs`, `src/stage.html` |
+| A6 minimal stage: five operations, zero controls; render cache (doc epoch+tick) | `src/stage.rs`, `src/stage.html` |
 | AI channel: MCP server over stdio | `src/mcp.rs` |
 
 ## Command protocol v1
@@ -162,7 +163,7 @@ target/release/mo2d stage --doc ../demo/out/tentacle.mo2d --port 7788
 # open http://127.0.0.1:7788
 ```
 
-Four operations (zero standard controls — the time baseline and playhead are
+Five operations (zero standard controls — the time baseline and playhead are
 themselves lines):
 
 1. **draw** — drag on empty canvas → `line.create` (drop the end on the start
@@ -171,6 +172,7 @@ themselves lines):
 3. **connect** — line→line = `bind`; node dropped on another node = `share`;
    node dropped on the timeline = `track.create`;
 4. **play** — tap the time baseline; drag it to scrub.
+5. **tap** — tap a line (no drag) → `event.fire` (C7); `respond` relations react in-file.
 
 Every interaction is POSTed as a protocol command; `/history` returns the
 recorded stream, which replays to the staged document byte-for-byte (gate A6).

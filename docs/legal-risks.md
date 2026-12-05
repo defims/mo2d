@@ -1,23 +1,14 @@
 ---
 type: Risk Register
 title: "Legal Risk Register (2026-11-12 audit)"
-description: Ten legal risks for the mo2d project — GPL isolation (BUI/Blender), the Moho trademark and "mo" naming, EULA/clean-room discipline, the tutorial-corpus redline, copyright in format fact tables, reference-project licenses (MIT/Apache verified on disk), a no-patent-search disclosure, own license pending, AI privacy as a long-term item; each with level/mitigation/redline and a to-do list.
+description: Ten legal risks for the mo2d project — GPL isolation (BUI/Blender), the Moho trademark and "mo" naming, EULA/clean-room discipline, the tutorial-corpus redline, copyright in format fact tables, reference-project licenses (MIT/Apache verified on disk), a no-patent-search disclosure, the landed MIT OR Apache-2.0 dual license + NOTICE, AI privacy as a long-term item; each with level/mitigation/redline and a to-do list.
 tags: [legal, risk-register, license, gpl, trademark, clean-room]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
-  - id: vc-license
-    resource: /legal-risks.md
-    title: "本 bundle:法务风险登记册(外部宽松许可先例的仓库内说明)"
-  - id: maohou-license
-    resource: /legal-risks.md
-    title: "本 bundle:法务风险登记册(外部宽松许可先例的仓库内说明)"
   - id: bui-repo
     resource: https://github.com/ppmpreetham/BUI
     title: "BUI(GPL-3.0,含 Blender GPL-2+ 衍生代码——仅设计参照)"
-  - id: naming
-    resource: /legal-risks.md
-    title: "本 bundle:法务风险登记册(命名/商标与域名的仓库内说明)"
   - id: arch-doc
     resource: /architecture.md
     title: "本 bundle:架构草案(§3.1 BUI 借鉴红线)"
@@ -29,9 +20,14 @@ sources:
 
 The owner asked for a careful review of this project's legal risks. Method: identify item by item → gather on-disk evidence → level/mitigation/redline.
 **Evidence conclusion first**: vectorcraft and maohou (an AniCraft fork) both hold
-`LICENSE-MIT` + `LICENSE-APACHE` on disk (MIT OR Apache-2.0) [^vc-license][^maohou-license] —
-the existing documents' claim that "vectorcraft code may legally be used as a reference" **holds**;
-mo2d itself **has no LICENSE file and no git repository**.
+`LICENSE-MIT` + `LICENSE-APACHE` on disk (MIT OR Apache-2.0) — the existing documents' claim that
+"vectorcraft code may legally be used as a reference" **holds**; mo2d itself is a git repository
+with **LICENSE-MIT + LICENSE-APACHE dual licensing and the root NOTICE** in place (2026-11-12, see §2 R8).
+
+> **Provenance note**: the two external projects' license files (on-disk evidence gathered
+> 2026-11-12) and the maohou naming memo cited in R2 are owner-side evidence recorded in this
+> register, not public or bundle sources. They are explained in the body rather than listed in
+> `sources` — a document must never cite itself.
 
 ## 1. Risk summary table
 
@@ -65,8 +61,9 @@ mo2d itself **has no LICENSE file and no git repository**.
 
 ### R2 Moho trademark and "mo" naming — must be handled before productization
 
-- **Facts**: the maohou naming memo has already ruled: "the mo- family of roots is fenced off (mo2d/homo/mhp/morph/morpho)";
-  mo2d.com may serve only as a neutral auxiliary domain, never as a brand — the trademark is weak (a generic 2D word + Moho adjacency) [^naming].
+- **Facts**: the maohou naming memo (an owner-internal memo recorded in this register's R2 analysis)
+  has already ruled: "the mo- family of roots is fenced off (mo2d/homo/mhp/morph/morpho)";
+  mo2d.com may serve only as a neutral auxiliary domain, never as a brand — the trademark is weak (a generic 2D word + Moho adjacency).
   That ruling targets the maohou brand, but **the trademark-weakness analysis applies equally to mo2d as a product name**.
 - **Current state**: this project's documents already position "mo2d as the engine **codename**, product branding to be decided separately"
   (a vision open item) — correct.
@@ -80,7 +77,7 @@ mo2d itself **has no LICENSE file and no git repository**.
 
 - **Facts**: all of mo2d's Moho knowledge comes from the **clean-room research** of the maohou knowledge base (same owner):
   the field tables come from JSON empirical work on 8 self-made fixtures + the mohoscripting.com community docs;
-  but the maohou process includes a "**live-app gate**" (a legitimately licensed Moho 14.4 on this machine; GUI automation only opens and
+  but the maohou process includes a "**live-app gate**" (a legitimately licensed Moho 14.4 installation; GUI automation only opens and
   never saves; Lua generates fixtures; FileRender produces comparison images) — this is **black-box use**, essentially different from
   decompilation; **the reverse-engineering clauses of the Moho EULA have not been reviewed** (this register assumes nothing about their content).
 - **Clean-room discipline on the mo2d side (should be written into engineering standards)**: ① consume the **format facts**
@@ -107,10 +104,9 @@ mo2d itself **has no LICENSE file and no git repository**.
 
 ### R6 Misreading of reference licenses — eliminated
 
-vectorcraft and maohou are both MIT OR Apache-2.0 (dual-license files verified on disk, evidence gathered 2026-11-12)
-[^vc-license][^maohou-license] — "vectorcraft format-implementation code may legally be used as a reference" holds;
-even directly porting its BLOB area/atomic-write implementation is compatible with the MIT/Apache that mo2d plans to adopt
-(retaining the copyright notices is enough).
+vectorcraft and maohou are both MIT OR Apache-2.0 (dual-license files verified on disk, evidence gathered 2026-11-12) — "vectorcraft format-implementation code may legally be used as a reference" holds;
+even directly porting its BLOB area/atomic-write implementation is compatible with mo2d's landed
+MIT OR Apache-2.0 dual license (retaining the copyright notices and the root NOTICE is enough).
 
 ### R7 Patents — not searched (honest disclosure)
 
@@ -134,7 +130,7 @@ A long-term to-do; it does not block engineering.
 
 ### R10 maohou results embedded in the documents — no risk
 
-The maohou knowledge base is the same owner's own work on this machine (its upstream AniCraft is MIT/Apache);
+The maohou knowledge base is the same owner's own work (its upstream AniCraft is MIT/Apache);
 cross-project reuse raises no third-party rights issues — recorded on file.
 
 ## 3. Immediate action list

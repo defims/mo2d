@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Relations are Functions: The Predefined Relation Library and Custom Relations"
-description: mo2d's behavior model — relation = function (takes lines and parameters as input, outputs derived structure and values); sets/layers/groups = predefined relations, relation parameters = set parameters; the predefined relation standard library (now incl. interaction: respond + oscillate, established 2026-11-17), custom relations, DAG evaluation, event-prefix folding and conflict handling.
+description: mo2d's behavior model — relation = a pure function over entities/components; sets/layers/groups = predefined relations; the standard library splits into structural relations (topology/reference edges) and per-tick evaluation relations (declared read/write component sets); unified attribute addressing `(EntityId, Component, FieldPath?, NodeIndex?)` (§0.1); custom relations, DAG evaluation, event-prefix folding and conflict handling.
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T11:09:21Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T13:14:39Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -21,9 +21,10 @@ sources:
 
 # Relations are Functions
 
-> **Canonical position** — mo2d is a 2D engine whose first-class users are a human and an AI: one
-> truth with two isomorphic faces (bootstrapped ECS for AI/runtime, 2D lines for humans), hence
-> everything is lines in the view/edit layer. Full statement: [vision.md](vision.md) §0.
+> **Canonical position** — mo2d is a 2D engine built for both humans and AI as first-class
+> users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for
+> humans (everything is an entity, every entity is visualizable, hence everything is lines).
+> Full statement: [vision.md](vision.md) §0.
 
 > **This document's scope**: the behavior half of the truth layer — relations/systems as pure
 > functions over entities and components, the standard relation library, custom relations, DAG
@@ -59,7 +60,7 @@ frame-by-frame evaluation over time.
 > *A solid shape's zOrder can be expressed as a vertical line — each node represents one zOrder and their order along the line is the stacking order; opacity is a 3-node horizontal line, with the middle node coinciding with the left endpoint for 0 and the right endpoint for 1.* (Owner, 2026-12-04; the full primitive set is in [line-projection.md](line-projection.md) §2.)
 >
 > **GPU 论证缩范围。**
-> *Narrow the scope of the GPU argument.* (Owner, 2026-12-04; [line-projection.md](line-projection.md) §4.)
+> *Narrow the scope of the GPU argument.* (Owner, 2026-12-04; [line-projection.md](line-projection.md) §5.)
 
 Hence: layers/groups are not container types but **organizational predefined relations**; "a layer's opacity/blend mode"
 is a parameter of that relation function; document-level parameters such as "frame rate/color space" are parameters of the **root relation**.

@@ -4,7 +4,7 @@ title: "架构草案:分层、文档模型、GPU 策略与格式原则"
 description: 真值层的工程化——flecs 式自举 ECS(一切皆实体,注册表与校验规则也是实体;极小原生种子)、L0–L4 分层、D13 持久化边界(内置项回放生成、不落盘)、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
 tags: [architecture, gpu, damage-rendering, storage-format, layering, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T11:09:21Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T13:14:39Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -12,12 +12,6 @@ sources:
   - id: relations-doc
     resource: /relations.md
     title: "本 bundle:关系即函数"
-  - id: maohou-readme
-    resource: /architecture.md
-    title: "本 bundle:架构草案(CPU oracle + wgpu 双轨、命令/MCP 工程范式)"
-  - id: vectorcraft-arch
-    resource: /architecture.md
-    title: "本 bundle:架构草案(分层/命令注册表/版本化 JSON 工程范式的仓库内汇总)"
   - id: bui
     resource: https://github.com/ppmpreetham/BUI
     title: "BUI(Blender UI 解耦库)——损伤渲染/实例化 uber-shader/双渲染器奇偶校验的工程参照(GPL,净室借鉴)"
@@ -27,8 +21,8 @@ sources:
 
 # 架构草案
 
-> **统一定位**——mo2d 是人和 AI 同为一等用户的 2D 引擎:一份真值、两个同构面(面向 AI/运行时的
-> 自举 ECS 与面向人的 2D 线),故看/改层一切皆线。完整陈述见 [vision.md](vision.zh-CN.md) §0。
+> **统一定位**——mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。
+> 完整陈述见 [vision.md](vision.zh-CN.md) §0。
 
 > **本文职责**:真值层的工程化——分层、ECS 存储、自举及其持久化边界、AI 的 Query ECS
 > 通道、GPU 策略、格式原则。人这一侧的线投影规格见
@@ -40,7 +34,7 @@ sources:
 
 **扁平线集合 + 关系图 + 参数表 + 载荷库 + 外部资产引用表。**
 
-- 没有 vectorcraft 式的刚性 Node 树[^vectorcraft-arch]:层/群组只是**组织类预定义关系**,
+- 没有 vectorcraft 式的刚性 Node 树:层/群组只是**组织类预定义关系**,
   嵌套是关系的映射([relations.md](relations.zh-CN.md));
 - 文档级参数(帧率、色彩空间、舞台尺寸)= **根关系**的参数;
 - 数据骨架见 [line-model.md](line-model.zh-CN.md) §5。
@@ -282,7 +276,7 @@ owner:"线和线关系其实就可以最大化地利用 GPU,概念契合,提高�
 舞台当前展开的投影线拍平成同一种段/曲线缓冲,走同一条 instanced 管线。它**不适用于**
 存储层与求值层:在"一切皆实体"之下文档按组件分表(archetype/SoA),图形/事件/样式/注册表项
 各有自己的组件形状;没有任何东西要求把它们强塞进同一个 `LineCore` 结构体。见
-[line-projection.zh-CN.md](line-projection.zh-CN.md) §4。
+[line-projection.zh-CN.md](line-projection.zh-CN.md) §5。
 
 1. **统一数据布局**:节点级属性 = SoA 数组(位置/宽度/颜色/值各一数组),
    直接映射顶点属性/存储缓冲,一次上传全场景;
@@ -292,7 +286,7 @@ owner:"线和线关系其实就可以最大化地利用 GPU,概念契合,提高�
 4. **模拟**:粒子 = 有向线段 = 实例化渲染 + compute 积分;弹簧/约束 = PBD 式并行求解;
 5. **蒙皮/网格变形**:绑定 = 顶点混合,GPU 顶点阶段天然擅长。
 
-**双轨纪律**(参照 maohou 的 CPU oracle + wgpu 双轨实践[^maohou-readme]):
+**双轨纪律**(CPU oracle 作确定性真值 + wgpu 加速路径):
 CPU oracle 渲染器/求值器为**确定性真值源**,GPU 实现 = 加速器;两者输出必须一致
 (逐像素/逐数值门)。MVP 期 CPU 起步、SoA 布局保 GPU 路(见 [mvp.md](mvp.zh-CN.md) §取舍)。
 
@@ -452,7 +446,7 @@ observers 与瞬态事件(与字节确定性/能力即数据冲突——mo2d 把
 
 **Rust;CPU 确定性参考路径零外部依赖,GPU 加速路径为 wgpu + pollster(owner 2026-11-12 批准)**,理由:
 - 与既有生态(vectorcraft/maohou)的工程经验直接复用:分层纪律、命令注册表、
-  MCP 协议、确定性求值文化[^maohou-readme][^vectorcraft-arch];
+  MCP 协议、确定性求值文化(bundle 内设计汇总,在正文说明、不列入 `sources`——文档不能自引);
 - wasm 目标 = 浏览器直跑,分发与 AI 宿主接入最省;
 - `unsafe` 纪律与净室流程可延续。
 

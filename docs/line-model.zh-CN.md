@@ -4,7 +4,7 @@ title: "万物皆线:线、节点与关系的统一模型"
 description: mo2d 核心概念文档——线=有序节点序列,三级属性(线级默认/节点级覆盖插值/段级直存);骨骼/骨架/时间轴/渐变/层/网格/模拟皆为线的投影;非线边界(两类:文档外会话态与文档外二进制资产端点)与判定标准——命名/标签/样式模板是带线投影的文档实体;附 Moho 概念对照吸收表。
 tags: [line-model, node, segment, attribute, core-concepts]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T13:14:39Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -21,8 +21,8 @@ sources:
 
 # 万物皆线
 
-> **统一定位**——mo2d 是人和 AI 同为一等用户的 2D 引擎:一份真值、两个同构面(面向 AI/运行时的
-> 自举 ECS 与面向人的 2D 线),故看/改层一切皆线。完整陈述见 [vision.md](vision.zh-CN.md) §0。
+> **统一定位**——mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。
+> 完整陈述见 [vision.md](vision.zh-CN.md) §0。
 
 > **本文职责**:2D 线作为实体的、面向人的投影——线是什么(有序节点 + 段)、三级属性、
 > 十大映射、非线边界。其背后的真值层是 [architecture.md](architecture.zh-CN.md) 的 ECS,

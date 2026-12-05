@@ -4,14 +4,11 @@ title: "Survey: h2o-video-decompose — measuring a 2D animation for 1:1 canvas2
 description: Source-level survey of the h2o-video-decompose skill — a measurement + dispatch + acceptance system (no canvas template; the AI authors JS from measured data). Pipeline, classical-CV measurement layer, the canvas contract, four acceptance gates with anti-gaming mechanics, and the curve-drawing vision/measurement division of labor.
 tags: [h2o, survey, measurement, canvas2d, acceptance, reference]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
   - id: h2o-repo
     resource: https://github.com/Poseima/h2o-video-decompose
-    title: "h2o-video-decompose (no LICENSE file found — treat as all-rights-reserved: reference ideas/public documentation only, zero code)"
-  - id: h2o-tree
-    resource: https://github.com/Poseima/h2o-video-decompose
-    title: "h2o-video-decompose(公开仓库;无 LICENSE——仅参照思想与公开文档,零代码)"
+    title: "h2o-video-decompose (public repository + tree; no LICENSE file found — treat as all-rights-reserved: reference ideas/public documentation only, zero code)"
 ---
 
 # Survey: h2o-video-decompose

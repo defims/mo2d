@@ -1,23 +1,14 @@
 ---
 type: Risk Register
 title: "法务风险登记册(2026-11-12 审计)"
-description: mo2d 项目法务风险十项——GPL 隔离(BUI/Blender)、Moho 商标与"mo"命名、EULA/净室纪律、教程语料红线、格式事实表版权、参照许可证(已盘面验证 MIT/Apache)、专利未检索声明、自身许可证待定、AI 隐私远期;各附等级/缓解/红线与待办清单。
+description: mo2d 项目法务风险十项——GPL 隔离(BUI/Blender)、Moho 商标与"mo"命名、EULA/净室纪律、教程语料红线、格式事实表版权、参照许可证(已盘面验证 MIT/Apache)、专利未检索声明、自身 MIT OR Apache-2.0 双许可 + NOTICE 已落地、AI 隐私远期;各附等级/缓解/红线与待办清单。
 tags: [legal, risk-register, license, gpl, trademark, clean-room]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
-  - id: vc-license
-    resource: /legal-risks.md
-    title: "本 bundle:法务风险登记册(外部宽松许可先例的仓库内说明)"
-  - id: maohou-license
-    resource: /legal-risks.md
-    title: "本 bundle:法务风险登记册(外部宽松许可先例的仓库内说明)"
   - id: bui-repo
     resource: https://github.com/ppmpreetham/BUI
     title: "BUI(GPL-3.0,含 Blender GPL-2+ 衍生代码——仅设计参照)"
-  - id: naming
-    resource: /legal-risks.md
-    title: "本 bundle:法务风险登记册(命名/商标与域名的仓库内说明)"
   - id: arch-doc
     resource: /architecture.md
     title: "本 bundle:架构草案(§3.1 BUI 借鉴红线)"
@@ -29,8 +20,13 @@ sources:
 
 owner 要求仔细检查本项目法务风险。方法:逐项识别→盘面取证→等级/缓解/红线。
 **取证结论先行**:vectorcraft 与 maohou(AniCraft fork)均在盘面持有
-`LICENSE-MIT` + `LICENSE-APACHE`(MIT OR Apache-2.0)[^vc-license][^maohou-license]——
-既有文档中"vectorcraft 代码可合法参照"的声明**成立**;mo2d 自身**无 LICENSE 文件、未建 git 仓库**。
+`LICENSE-MIT` + `LICENSE-APACHE`(MIT OR Apache-2.0)——既有文档中"vectorcraft 代码可合法参照"
+的声明**成立**;mo2d 自身**已建 git 仓库,并落地 LICENSE-MIT + LICENSE-APACHE 双许可与根 NOTICE**
+(2026-11-12,见 §2 R8)。
+
+> **溯源说明**:两个外部工程的许可证文件(2026-11-12 盘面取证)与 R2 引用的 maohou 命名备忘
+> 均为登记在册的 owner 侧证据,不是公开来源或 bundle 来源,故在正文说明、不列入 `sources`
+> ——文档绝不能自引。
 
 ## 1. 风险总表
 
@@ -64,8 +60,8 @@ owner 要求仔细检查本项目法务风险。方法:逐项识别→盘面取�
 
 ### R2 Moho 商标与 "mo" 命名——产品化前必须处理
 
-- **事实**:maohou 命名备忘已裁定:"mo 系词根封区(mo2d/homo/mhp/morph/morpho)";
-  mo2d.com 仅可作中性辅助域名、绝不做品牌——商标弱(2D 通用词 + Moho 邻接)[^naming]。
+- **事实**:maohou 命名备忘(owner 内部备忘,记录于本登记册 R2)已裁定:"mo 系词根封区(mo2d/homo/mhp/morph/morpho)";
+  mo2d.com 仅可作中性辅助域名、绝不做品牌——商标弱(2D 通用词 + Moho 邻接)。
   该裁定针对 maohou 品牌,但**商标弱性分析对 mo2d 作为产品名同样成立**。
 - **现状**:本项目文档已定位"mo2d 为引擎**代号**,产品品牌另议"(vision 待定项)——正确。
 - **残余风险**:①若以 mo2d 上市销售,存在与 Moho 商标(Lost Marble/Smith Micro)
@@ -78,7 +74,7 @@ owner 要求仔细检查本项目法务风险。方法:逐项识别→盘面取�
 
 - **事实**:mo2d 的 Moho 知识全部来自 maohou 知识库(同 owner)的**净室研究**:
   字段表来自 8 个自造 fixture 的 JSON 实证 + mohoscripting.com 社区文档;
-  但 maohou 流程含"**实机门**"(本机正版 Moho 14.4,GUI 自动化只开不存、Lua 生成
+  但 maohou 流程含"**实机门**"(合法授权的正版 Moho 14.4 环境,GUI 自动化只开不存、Lua 生成
   fixture、FileRender 出图对照)——属**黑盒使用**,与反编译有本质区别;
   **Moho EULA 的逆向条款未经审阅**(本登记册不假设其内容)。
 - **mo2d 侧的净室纪律(应写入工程规范)**:①消费 maohou 文档中的**格式事实**
@@ -105,9 +101,9 @@ owner 要求仔细检查本项目法务风险。方法:逐项识别→盘面取�
 
 ### R6 参照许可证误读——已消除
 
-vectorcraft、maohou 均 MIT OR Apache-2.0(盘面双许可证文件,2026-11-12 取证)
-[^vc-license][^maohou-license]——"vectorcraft 格式实现代码可合法参照"成立;
-即使直接移植其 BLOB 区/原子写实现,与 mo2d 拟采用的 MIT/Apache 兼容(保留版权声明即可)。
+vectorcraft、maohou 均 MIT OR Apache-2.0(盘面双许可证文件,2026-11-12 取证)——"vectorcraft 格式实现代码可合法参照"成立;
+即使直接移植其 BLOB 区/原子写实现,与 mo2d 已落地的 MIT OR Apache-2.0 双许可兼容
+(保留版权声明与根 NOTICE 即可)。
 
 ### R7 专利——未检索(诚实声明)
 
@@ -130,7 +126,7 @@ vectorcraft、maohou 均 MIT OR Apache-2.0(盘面双许可证文件,2026-11-12 �
 
 ### R10 文档内嵌 maohou 成果——无风险
 
-maohou 知识库为本机同 owner 自有成果(其上游 AniCraft 为 MIT/Apache);
+maohou 知识库为同一 owner 自有的成果(其上游 AniCraft 为 MIT/Apache);
 跨项目复用无第三方权利问题,记录在案。
 
 ## 3. 立即行动清单

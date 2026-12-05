@@ -4,7 +4,7 @@ title: "MVP Final (v5): Tentacle + 3D Scene, Built End-to-End via the Command Pr
 description: MVP v5 consolidated draft — six items in scope (3D-ready line kernel / hot-path relations / Tick time / command protocol + validator / format + export / minimal stage), six gated acceptance steps (A1 includes the 3D scene hash gate, A6 hand-built and AI command streams isomorphic), an eight-item Definition of Done, a thirteen-item frozen decision list, and the basic-3D hard boundary plus anti-scope-creep clauses.
 tags: [mvp, scope, stage, mcp, ticks, 3d]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -74,7 +74,7 @@ AI and hand as two isomorphic channels, deterministic engine execution, playable
 5. **Format + export**: minimal envelope subset `{format, version, minReader, generator, root{width,height,ticksPerSecond,fps}, lines, relations}` (no BLOB/refs/history);
    byte-level determinism (stable field order, atomic writes); **PNG sequence as primary** (verifiable frame-by-frame hashes), GIF as a bonus;
 6. **Minimal stage** (A6 deliverable, first example of a generatable view): a thin viewport wrapping the headless kernel —
-   draw lines / drag nodes / connect lines to build relations / play, **four operations**, zero standard controls, every interaction = a command.
+   draw lines / drag nodes / connect lines to build relations / play / tap, **five operations** (D8), zero standard controls, every interaction = a command.
 
 **All out**: bitmap mesh, simulation, gradients, custom relations, brush-stroke style library, importers, multi-layer/groups,
 BLOB area, project-directory layout, collaboration; **3D side**: lights, materials, 3D navigation, work planes, depth picking, glTF
@@ -105,7 +105,7 @@ BLOB area, project-directory layout, collaboration; **3D side**: lights, materia
 
 ## 5. Key trade-offs
 
-- **Headless first, A6 wraps a thin viewport**: strictly the five operations (four + tap since the 2026-11-17 D8 revision); **whatever is missing, have the AI emit commands — add no controls to the viewport**;
+- **Headless first, A6 wraps a thin viewport**: strictly the five operations (draw / drag / connect / play / tap — D8, 2026-11-17); **whatever is missing, have the AI emit commands — add no controls to the viewport**;
 - **No GPU in the MVP**: CPU oracle single-track; SoA layout keeps the path open (roadmap B1);
 - **Minimal interpolation set**: Linear/Bezier (im 0/9); **step (im=3) added with the C7 interactivity slice (2026-11-17)** — discrete parameters; Smooth and the rest deferred (moho-mapping §5.2);
 - **Simplest linear bind**: single bone + projected-distance weights; multi-bone blending / weight painting deferred;

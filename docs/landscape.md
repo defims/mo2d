@@ -4,7 +4,7 @@ title: "Animation Software Landscape Survey: Traditional & AI Tools and Concepts
 description: First-principles survey of 20+ traditional and AI-era animation tools — paradigms, concept inventories, essential-vs-incidental decomposition, novice learning-cost evidence, and a control-dimension verdict on AI tools; distills the irreducible core of animation authoring and feeds the everyday-concept layer (vernacular.md).
 tags: [landscape, survey, first-principles, essential-incidental, ai-tools, learning-cost, interactivity]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-17T12:47:04Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
   - id: adobe-animate
     resource: https://helpx.adobe.com/animate/desktop.html
@@ -435,7 +435,7 @@ representation the user then manipulates by hand** — never a side artifact.
 ## 4. Consolidated concept inventory (essential vs incidental → mo2d reduction)
 
 Judgment keys: **E** = essential, **D** = derivable/optional depth, **I** = incidental. "mo2d" column
-references the nine mappings of [line-model.md](line-model.md) §3 (N1–N9) and the relation library of
+references the ten mappings of [line-model.md](line-model.md) §3 (N1–N10) and the relation library of
 [relations.md](relations.md) §1.
 
 | Concept | Tools | Fundamental role | Jdg | mo2d reduction |
@@ -523,7 +523,7 @@ Both are addressed in §6.
 
 ## 6. What this survey means for mo2d
 
-- **R1 — Kernel coverage confirmed.** Every essential concept of §4 reduces via the nine mappings; no
+- **R1 — Kernel coverage confirmed.** Every essential concept of §4 reduces via the ten mappings; no
   format change is implied by the survey (consistent with the streaming conclusion of architecture §3.2:
   zero format changes).
 - **R2 — Gap: in-file interactivity.** The interaction cluster (events / state machines / listeners) is
