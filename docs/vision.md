@@ -4,7 +4,7 @@ title: "Vision: A 2D Engine with Two First-Class Users (Human and AI)"
 description: mo2d's first principle — one truth, two isomorphic faces (bootstrapped ECS for AI + runtime, 2D lines for humans), hence everything is lines; the AI-era engine's six components; four core ideas with the GPU argument scoped to the render layer; division of labor; success criteria; open decision items.
 tags: [vision, positioning, ai-native, engine-definition, novice-gates]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T06:06:55Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -39,6 +39,12 @@ claim about the human-facing view/edit layer, not about storage. Both users are 
 the same world through a first-class **Query ECS** interface ([architecture.md](architecture.md) §2.3,
 [ai-interaction.md](ai-interaction.md) §4.1); the human reads it through the 2D stage. Neither face
 is a shadow copy of the other — there is no second truth to keep in sync.
+
+That covers **non-spatial attributes** too: color, opacity, blend mode and enums are line primitives
+as well, never widget exceptions. Only a line can be a relation-wire endpoint and expand into a
+track line — which is what keeps linked attributes (bone angle → opacity, event → blend, curve
+length → hue) directly connectable. A quiet stage comes from expand-on-demand/collapse, not from
+falling back to conventional controls ([line-projection.md](line-projection.md) §2).
 
 **GPU scope**: "isomorphic data ⇒ maximal GPU throughput" holds at the **render layer** — geometry
 lines, control lines and the projection primitives currently expanded on the stage flatten into one

@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Three Classes of Lines: Geometry, Control, Projection"
-description: The human-facing half of the first principle — every entity projects to a human-friendly 2D line; three line classes strictly separated (geometry and control lines are stored document truth, projection lines are session views over components and are never stored); projection forms governed by "human-friendly first", never dogmatic 1D splits; the complete entity-to-line mapping; session state defined; the GPU argument scoped to the render layer; the engine keeps one per-tick evaluation schedule and AI analysis is an authoring-time toolchain.
+description: The human-facing half of the first principle — every attribute of every entity, including non-spatial ones, is visualized as a line primitive so any attribute can be a linkage endpoint; three line classes strictly separated (geometry and control lines are stored document truth, projection lines are session views over components and are never stored); order/scalar/multi-dimensional/enum line primitives with expand-on-demand/collapse for a quiet stage; the complete entity-to-line mapping; session state defined; the GPU argument scoped to the render layer; the engine keeps one per-tick evaluation schedule and AI analysis is an authoring-time toolchain.
 tags: [line, entity, projection, control-line, gpu, session-state, query-modify]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T06:06:55Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -27,21 +27,9 @@ sources:
 
 # Three Classes of Lines
 
-> **Canonical position** — mo2d is **a 2D engine whose first-class users are both a human and an AI**:
-> timelines, bones, physics, collisions, events and state machines are native 2D-engine capabilities,
-> not features bolted onto a "vector animation tool". There is exactly **one truth** with two
-> isomorphic faces: the **truth layer** (AI + runtime) is a flecs-style bootstrapped ECS in which
-> everything — including component definitions, relation types, validator rules and registries — is
-> an entity, with only a minimal native seed that never self-hosts (Tick clock, SoA storage, DAG
-> scheduling, command dispatch, parsing, rasterization); it is structured, queryable, statically
-> analyzable and byte-deterministic. The **human layer** is 2D lines: every entity projects to a
-> human-friendly 2D visualization (a line is the visualization of an entity), query-modify unified
-> and bidirectionally bound. Because everything is an entity and every entity can be visualized,
-> **everything is lines** — a claim about the human-facing view/edit layer, not about storage.
-> Dragging a 2D line writes a component; AI reads/writes of the world are reflected on the 2D lines
-> at once. Both users are peers: the AI reads the same world through a first-class **Query ECS**
-> interface. The GPU "isomorphic data" dividend applies at the **render layer** only; storage and
-> evaluation split into ECS component tables (SoA). Full statement: [vision.md](vision.md) §0.
+> **Canonical position** — mo2d is a 2D engine whose first-class users are a human and an AI: one
+> truth with two isomorphic faces (bootstrapped ECS for AI/runtime, 2D lines for humans), hence
+> everything is lines in the view/edit layer. Full statement: [vision.md](vision.md) §0.
 
 > **This document's scope**: how every entity becomes a human-friendly 2D line — the three line
 > classes, the projection forms, the complete entity-to-line mapping, session state and the
@@ -105,31 +93,36 @@ Two consequences:
 Everything-is-entities is the substrate; "everything is lines" is the **query-modify interface**.
 Geometry and control lines are entities that *are* lines; every other entity *has* a line projection.
 
-## 2. Human-friendly projections (not a dogma)
+## 2. Every attribute is a line (expand on demand)
 
-"Human-friendly" is the supreme criterion for what gets a line form and what does not:
+"Everything is lines" covers **every attribute, including non-spatial ones** — there is no widget
+exception[^line-model-doc]. A human is a first-class user, query and modify are unified, and most
+attribute changes in this engine are **linked**: a bone angle drives opacity, an event drives the
+blend mode, a curve length drives hue. A dropdown or a pop-up color picker would fall outside the
+uniform line interaction model: it cannot be an endpoint of a relation wire, and it cannot expand
+seamlessly into a track line[^relations-doc].
 
-- **Natural line forms** — anything spatial or temporal is drawn as a line, because a line is the
-  honest 2D representation of it: contours, bones/skeletons, colliders, tracks (keyframes),
-  transform boxes, gradient bars, relation wires between entities, the event lane on the time axis.
-- **Non-spatial attributes stay attached to their entity** — color, enums, hierarchy, metadata do
-  not get their own always-on geometry. They live beside the entity, **expand on demand when the
-  entity is selected or queried, bind bidirectionally to the ECS, and are put away after use** —
-  no forest of global panels.
-- **But intuition wins over dogma**: where a widget is the friendlier 2D form, use the widget.
-  A color is edited with one intuitive color strip (a gradient bar anchored beside the entity —
-  H/S/L stay internal component fields), not by splitting it into three separate 1D slider lines.
-  The owner's two verbatim forms above (the zOrder order line and the opacity slider line) remain
-  exact instances of this rule: each is the intuitive form for its quantity — not proof that
-  every attribute must become a slider.
+- **Uniform line primitives** — all attributes use the same families of lines:
+  - `zOrder` → a vertical order line;
+  - `opacity` and other scalars → a 3-node continuous slider line;
+  - `fillColor` and other multi-dimensional quantities → parallel slider lines (H/S/L, each
+    independently linkable or keyframeable) or a control bar with color-stop nodes;
+  - `blend` / `cap` / `fillRule` and other enums → a discrete detent line;
+  - **linking** → pull a directed wire from the source entity/attribute line onto a node of the
+    target attribute line. This connectability is the core reason for the uniform form.
+  The owner's two verbatim forms in §0 (the zOrder order line, the opacity slider line) are exact
+  instances of this rule. Spatial/temporal things — contours, bones, colliders, tracks, transform
+  boxes, gradient bars, relation wires, event lanes — are lines by the same argument.
+- **A quiet stage without exceptions** — non-spatial attribute lines default to **collapsed**,
+  attached to their entity; they expand beside the entity on selection, when a link is created or
+  when dependencies are traced, stay bidirectionally bound to the ECS, and are put away after use.
+  An attribute line that already participates in a linkage can stay visible or be highlighted on
+  demand — no forest of global panels, and no fallback to conventional controls.
 
-Where a scalar reads naturally as a position on a bar, the bar is a line; where it reads better
-as a snapped tick, it is a tick; where neither is friendlier than a compact widget, it is a
-widget. The ECS stays the truth in all cases.
-
-**Static ↔ animated is one quantity in two states**: a static parameter is shown by its friendly
-form; giving it keyframes expands it into a **track line** (a stored control line); deleting the
-keys collapses it back. Track lines are control lines — they drive targets.
+**Static ↔ animated is one quantity in two states**: a static parameter is shown by its line
+primitive; giving it keyframes expands it into a **track line** (a stored control line); deleting
+the keys collapses it back. Track lines are control lines — they drive targets. The ECS stays the
+truth in all cases.
 
 ## 3. Complete entity → line-form mapping
 
@@ -141,9 +134,9 @@ keys collapses it back. Track lines are control lines — they drive targets.
 | Particle | Short directed segment | Geometry |
 | Group transform box, gradient control bar, camera box | Box / bar line | Control |
 | Track line (keyframes), time-remap track | Straight line with keyframe nodes | Control |
-| Shape (D12: boundary reference + paint + zOrder) | Boundary = the referenced geometry line; paint projects as: `zOrder` order line / `opacity` slider line / one intuitive color strip (fill color) / blend-mode picker beside the entity | Projection |
+| Shape (D12: boundary reference + paint + zOrder) | Boundary = the referenced geometry line; paint projects as: `zOrder` order line / `opacity` 3-node slider line / `fillColor` parallel slider lines (H/S/L, each independently linkable or keyframeable) or a color-stop control bar / `blend` discrete detent line beside the entity | Projection |
 | Relation instance | Directed wire (source → target); multi-input converges at a centre node | Projection |
-| Parameter (static scalar / enum / vec / color) | Its friendly form: slider / detent / compact widget; when keyframed → track line | Projection → Control |
+| Parameter (static scalar / enum / vec / color) | Scalar → 3-node slider line; enum → discrete detent line; vec/color → parallel slider lines or a color-stop control bar; every line can be a linkage endpoint; when keyframed → track line | Projection → Control |
 | Event (`Document.events`) | Event lane: horizontal time line, each node = one event occurrence (position = tick, tag = event type/payload); a wire from an event node to a target = a `respond` relation | Projection (pure, derived from the event stream) |
 | Style template | Sample line | Projection |
 | Tag | Tag anchor + membership directed wires | Projection |

@@ -4,7 +4,7 @@ title: "AI-Native Interaction: The Stage Is the Interface"
 description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + MCP with apply/list/screenshot + first-class Query ECS read); unified undo/history.
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T06:06:55Z }
 sources:
   - id: vectorcraft-mcp
     resource: /ai-interaction.md
@@ -73,6 +73,9 @@ Temporary controls **are themselves lines**, generated on demand by AI and disca
 
 [Inference] Controls and content are isomorphic — the natural extension of "everything is lines" to the interaction layer:
 if you can draw a line, you can make a control; AI generating a control = AI drawing a line.
+Therefore non-spatial attributes have no widget exception either: color, opacity and enums are line
+primitives too, so every attribute can be a linkage endpoint and expand into a track line
+([line-projection.md](line-projection.md) §2).
 
 ## 4. Every operation is a command
 

@@ -4,7 +4,7 @@ title: "愿景:人和 AI 同为一等用户的 2D 引擎"
 description: mo2d 第一性原理——一份真值两个同构面(面向 AI 与运行时的自举 ECS、面向人的 2D 线),故一切皆线;AI 时代引擎六部件;四条核心理念(GPU 论证限于渲染层);分工原则;成功判据;待定决策项。
 tags: [vision, positioning, ai-native, engine-definition, novice-gates]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T06:06:55Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -37,6 +37,11 @@ mo2d 是**人和 AI 同为一等用户的 2D 引擎**。动画与游戏的边界
 不是关于存储的命题。两个用户对等:AI 经一等 **Query ECS** 只读接口读同一个世界
 ([architecture.md](architecture.zh-CN.md) §2.3、[ai-interaction.md](ai-interaction.zh-CN.md) §4.1),
 人经 2D 舞台读同一个世界。任一面都不是另一面的影子副本——不存在第二份需要同步的真值。
+
+这也覆盖**非空间属性**:颜色、不透明度、混合模式、枚举同样以线原语表达,绝不设"控件例外"。
+只有线才能作关系连线的端点、才能展开成轨道线——骨骼角度 → 不透明度、事件 → 混合模式、
+曲线长度 → 色相这类属性联动因此始终可直接连线。舞台简洁靠按需展开/折叠实现,不靠退回传统控件
+([line-projection.md](line-projection.zh-CN.md) §2)。
 
 **GPU 范围**:"数据同构 ⇒ GPU 吞吐最大化"只在**渲染层**成立——几何线、控制线、舞台上
 当前展开的投影图元拍平成同一种段/曲线缓冲,走一条 instanced 管线。存储与求值层一切皆实体、

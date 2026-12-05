@@ -4,7 +4,7 @@ title: "AI 原生交互:舞台即界面"
 description: mo2d 交互模型——两个一等用户(人的舞台、AI 的协议);展示编辑一体(同一渲染核心的多个客户端);双通道(直接操纵+自然语言);控件即线(临时控件由 AI 按需生成);一切操作皆命令(JSON 命令流 + MCP:apply/list/screenshot + 一等 Query ECS 只读查询);撤销/历史统一。
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T06:06:55Z }
 sources:
   - id: vectorcraft-mcp
     resource: /ai-interaction.md
@@ -68,7 +68,8 @@ owner 的出发点:**有了 AI,不仅 GUI 控件等几乎就不怎么需要了,�
 | 播放控制 | 时间基准线 + 播放头短线 |
 
 [推导] 控件与内容同构,是"万物皆线"在交互层的自然延伸:能画线就能做控件,
-AI 生成控件 = AI 画线。
+AI 生成控件 = AI 画线。因此非空间属性同样没有"控件例外":颜色、不透明度、枚举都是线原语,
+任一属性都能作联动端点、都能展开成轨道线([line-projection.md](line-projection.zh-CN.md) §2)。
 
 ## 4. 一切操作皆命令
 
