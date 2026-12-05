@@ -4,14 +4,14 @@ title: "生活概念层:小白的零术语创作"
 description: 小白愿景的具体化——owner 规范表述;学习成本/可控性/熟悉度的第一性原理定义;生活词→引擎编译字典(拉/跟随/弹/出现/点击…);小白交互六步循环;十条设计规则;无术语的渐进披露;五道验收门与概念预算。
 tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
   - id: landscape-doc
     resource: /landscape.zh-CN.md
     title: "本 bundle:动画软件全景调研(F1–F13 发现)"
   - id: line-model-doc
     resource: /line-model.zh-CN.md
-    title: "本 bundle:万物皆线(九大映射)"
+    title: "本 bundle:万物皆线(十大映射)"
   - id: relations-doc
     resource: /relations.zh-CN.md
     title: "本 bundle:关系即函数(标准关系库)"
@@ -41,7 +41,7 @@ sources:
     title: "Rive:Listeners(指针条件→动作)"
 ---
 
-**English** | [vernacular.md](vernacular.md)
+[English](vernacular.md) | **简体中文**
 
 # 生活概念层:小白的零术语创作
 

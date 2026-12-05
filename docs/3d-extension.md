@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "3D Extension Path: What to Adjust and What to Do Now"
-description: Conclusions of the 3D extension — all primitives survive (3D bone = line segment / skeleton = polyline / surface = line net); only four semantic rules are adjusted (closed-line fill generalized to triangular faces / surface = line net / occlusion becomes depth testing / camera = frustum wireframe) plus three new relations (projection/aim/pole vector); six preemptive decisions (Vec3 from day one, rotation representation, etc.) are made now; 3D does not enter the current three phases and is recorded as long-term Phase D.
+description: Conclusions of the 3D extension — all primitives survive (3D bone = line segment / skeleton = polyline / surface = line net); only four semantic rules are adjusted (closed-line fill generalized to triangular faces / surface = line net / occlusion becomes depth testing / camera = frustum wireframe) plus three new relations (projection/aim/pole vector); six preemptive decisions (Vec3 from day one, rotation representation, etc.) are made now; D11 is in force: the engine keeps its 3D renderer / Vec3 / triangular faces, but there is never a 3D authoring or interaction surface and no Phase D; mo2d is 2D in name and in fact.
 tags: [3d, extension, vec3, line-net, roadmap-d]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -74,8 +74,9 @@ aim, and pole vector (a 3D IK supplement).
   implementation detail); glTF chose quaternion storage because its consumers are engines, while mo2d's consumers are the AI + the parameter
   model, hence it sides with Moho;
 - **Gimbal-lock fallback**: mo2d bone orientation is **derived** from the positions of the two end nodes rather than stored, so hinge-style
-  animation naturally dodges most of the problem; if a free-tumbling requirement truly appears (Phase D), add an **optional quaternion parameter
-  value type** (Vec4 + unit constraint + q/−q canonicalization with w≥0) as a parameter-type extension, without overturning Euler.
+  animation naturally dodges most of the problem; if a free-tumbling requirement truly appears, add an **optional quaternion parameter
+  value type** (Vec4 + unit constraint + q/−q canonicalization with w≥0) as a 2D-native
+  parameter-type extension — D11 rules out any separate 3D phase — without overturning Euler.
 
 ## 3. Preventive decisions (do them now, nearly zero cost, no migration later)
 
@@ -103,7 +104,8 @@ After the owner decided to "directly support basic 3D since the cost is low," 3D
 | Layer | Status |
 |---|---|
 | **Engine-side basic 3D** | **In the MVP (v4.1, [mvp.md](mvp.md) §2.1)**: the renderer is 3D (z-buffer/perspective/back-face culling/flat color with no lighting, 2D always z=0 through the same pipeline), Vec3 nodes, triangular faces, perspective/orthographic cameras, the 3D static-scene hash gate; the AI can build z≠0 scenes via the command stream alone (headless) |
-| 3D interaction & deepening | **Phase D (long-term, not chartered)**: orbit navigation, drawing on work planes, depth picking, lights/materials/shadows, glTF — the cost is in the interaction, not the math; trigger conditions to be set once 2D is on solid ground |
+| 3D interaction & deepening | **Never built (D11, 2026-11-18)**: no Phase D and no 3D authoring/interaction surface — orbit navigation, work-plane drawing, depth picking, lights/materials/shadows and glTF as 3D-native features are all out of scope. The engine keeps only the 3D renderer / Vec3 / triangular faces; what was on that list converts into small 2D-native slices (see roadmap) |
 
-> The very existence of this document is a signal: the "2d" in mo2d's naming is honesty about the present, not a ceiling;
-> if Phase D is chartered, the renaming question will be handled together with the branding decision.
+> **D11 in force**: the engine keeps its 3D renderer / Vec3 / triangular faces, but there is never a
+> 3D authoring or interaction surface and no Phase D — mo2d is 2D in name and in fact; the renaming
+> question is moot.

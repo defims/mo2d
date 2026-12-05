@@ -4,14 +4,11 @@ title: "docs/ Knowledge Base Maintenance Playbook (OKF v0.2)"
 description: This directory is organized per Open Knowledge Format v0.2; any session (human or agent) that adds, deletes, or modifies .md files under docs/ must follow this playbook and validate with check-okf.py.
 tags: [okf, governance, workflow]
 status: stable
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
   - id: okf-spec
     resource: https://github.com/GoogleCloudPlatform/open-knowledge-format
     title: Open Knowledge Format v0.2(官方 SPEC.md)
-  - id: maohou-okf
-    resource: /AGENTS.md
-    title: "本 bundle:OKF 维护规程(与外部 maohou 知识库同版执行的规程范本)"
 ---
 
 **English** | [简体中文](AGENTS.zh-CN.md)
@@ -20,7 +17,7 @@ sources:
 
 The entire `docs/` directory (the project's official documentation library; committed to the repository once git is initialized). **Any new session** that creates or modifies any `.md` file in this directory **must** follow this playbook. If the mo2d repository later creates a root AGENTS.md that conflicts with this document, the root file takes precedence.
 
-> If the upstream OKF specification publishes a version newer than v0.2, review this playbook and check-okf.py before upgrading `okf_version` (when the bundle was created on 2026-11-11 the network window was not open, so v0.2 as practiced in the maohou knowledge base is authoritative[^maohou-okf]).
+> If the upstream OKF specification publishes a version newer than v0.2, review this playbook and check-okf.py before upgrading `okf_version` (when the bundle was created on 2026-11-11 the network window was not open, so v0.2 as practiced in the maohou knowledge base is authoritative[^okf-spec]; the provenance is recorded in `log.md`).
 
 # Hard rules (OKF v0.2 compliance)
 
@@ -30,7 +27,7 @@ The entire `docs/` directory (the project's official documentation library; comm
 2. **Recommended** fields: `title`, `description` (one sentence, for the index and retrieval), `tags` (YAML list).
 3. **Provenance**: sources go into the frontmatter `sources` (`resource` is required on each entry; relative paths inside the bundle,
    `file://` absolute paths or URLs outside it; each factual claim in the body is footnoted `[^id]` back to `sources[].id`).
-   Normative statements dictated by the owner are recorded verbatim in blockquotes in the body, and collected in a leading "Normative Statements" section.
+   Normative statements dictated by the owner are recorded verbatim in blockquotes in the body, and collected in a leading "Normative Statements" section. A document must never cite itself in `sources`; in-bundle summaries and owner-side evidence are explained in the body instead.
 4. **Trust/lifecycle**: the session that writes/modifies content **must** update `generated: { by, at }`; actor conventions —
    agent `zcode-agent/<model>`, human `human:<id>`, automated process `process:<id>`; `at` is the real UTC time
    (`date -u +"%Y-%m-%dT%H:%M:%SZ"`, fabricating it is forbidden). Content explicitly verified by the owner **should** append
@@ -61,4 +58,4 @@ The entire `docs/` directory (the project's official documentation library; comm
 - Bundle root = `docs/` (the root `index.md` declares `okf_version: "0.2"`).
 - The directory stays flat; open subdirectories only when topics grow, each with its own subdirectory `index.md`.
 - Concept evolution path: a new normative statement from the owner → update the "Normative Statements" section of the corresponding concept document and sync the body → record in the log;
-  superseded old statements are not deleted from history, but kept with a "revised" annotation.
+  **normative bodies keep only the single current truth, and superseded historical evolution is archived uniformly in `log.md`**.

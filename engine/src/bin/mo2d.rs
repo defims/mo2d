@@ -322,7 +322,7 @@ fn contact_sheet_png(frames: &[mo2d::hull::Frame]) -> Vec<u8> {
 
 fn usage() -> ! {
     eprintln!(
-        "mo2d — everything is a line (headless engine)
+        "mo2d — A 2D engine for humans and AI as first-class users (bootstrapped ECS truth, 2D line visualization). Headless engine implementation.
 
 USAGE:
   mo2d apply    --doc FILE --stream FILE          apply a command stream, validate + save

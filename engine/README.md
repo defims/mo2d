@@ -1,7 +1,8 @@
-# mo2d engine (MVP + Phase B: performance & vocabulary rollout)
+# mo2d engine — A 2D engine for humans and AI as first-class users (bootstrapped ECS truth, 2D line visualization)
 
-Headless implementation of the mo2d MVP — docs/mvp.md v5 — plus Phase B
-(docs/roadmap.md): **performance machinery (B1 CPU side), the vocabulary
+> **mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an entity, every entity is visualizable, hence everything is lines).**
+
+MVP + Phase B: performance & vocabulary rollout (docs/mvp.md v5, docs/roadmap.md). Headless implementation: **performance machinery (B1 CPU side), the vocabulary
 rollout (B2 brush / B3 gradient / B4 groups / B5 bitmap mesh / B6
 simulation), format formalization (B7 packages, pack/unpack, schema,
 migration chain), and the B1 GPU half on the **owner-approved wgpu path**
@@ -10,7 +11,7 @@ migration chain), and the B1 GPU half on the **owner-approved wgpu path**
 p50/p90 = 0)**, and the 100k-node frame at **4.17 ms median in release**
 (60 fps budget 16 ms) — the CPU oracle stays the byte-level source of
 truth; the GPU is the parity-verified accelerator.
-One sentence: **a moving tentacle (2D) + a z≠0 static scene (3D), built
+MVP in one sentence: **a moving tentacle (2D) + a z≠0 static scene (3D), built
 entirely through the command protocol, AI and hand channels isomorphic,
 deterministic execution, offline playable — now with brush styles, animatable
 gradients, transform-box groups, and seeded simulation.**

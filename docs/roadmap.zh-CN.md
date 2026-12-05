@@ -4,7 +4,7 @@ title: "路线图:三阶段推进(2026-11-11 v4,舞台提前入 MVP)"
 description: Phase A=MVP 触手 v4(AI 编译引擎执行 + A6 最小舞台=生成的视图第一例);Phase B=性能与词表铺开(渲染与失效正式化/笔触/渐变/层群组/位图网格/模拟/格式正式化);Phase C=AI 生态(关系 IR/控件即线/导入/音频/协作/wasm);六部件→阶段映射与性能指标。
 tags: [roadmap, phases, mvp, long-term, interactivity]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T11:09:21Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
   - id: mvp-doc
     resource: /mvp.md
@@ -43,7 +43,7 @@ sources:
 
 任务书与验收门见 [mvp.md](mvp.zh-CN.md) v4:A1 线内核(离屏)→ A2 骨架绑定 →
 A3 轨道/Tick/播放 → A4 命令协议+MCP+校验器 → A5 格式+导出+离线闭环 →
-**A6 最小舞台(原 Phase B1 提前:四操作,手搓与 AI 命令流同构)**。
+**A6 最小舞台(原 Phase B1 提前:五操作(画/拖/连/播放/点按),手搓与 AI 命令流同构)**。
 完成定义七条:AI 经 MCP 全程建动画、重放字节相等、**离线播放一致(能力即数据)**、
 round-trip 字节相等、求值吞吐、校验器在岗、**直接操纵等价**。
 

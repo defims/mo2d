@@ -1,6 +1,8 @@
-//! mo2d headless engine —万物皆线 (everything is a line).
+//! mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style
+//! bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is
+//! an entity, every entity is visualizable, hence everything is lines).
 //!
-//! Layered per docs/architecture.md:
+//! This crate is the headless engine implementation, layered per docs/architecture.md:
 //! - L0 geometry/L1 document: `model`, `format`
 //! - L2 evaluation: `eval` (relation DAG, track sampling, bind)
 //! - L3 rendering: `render` (CPU oracle, 3D from day one) + `png`/`gif`,

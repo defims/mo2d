@@ -1,7 +1,7 @@
 # mo2d 工程规范(任何会话/贡献者必读)
 
-mo2d——AI 原生的 2D 矢量动画引擎(万物皆线)。**文档库在 [`docs/`](docs/index.md),
-按 Open Knowledge Format v0.2 组织**;改 docs/ 下任何 .md 前必读
+**mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。**
+**文档库在 [`docs/`](docs/index.md),按 Open Knowledge Format v0.2 组织**;改 docs/ 下任何 .md 前必读
 [docs/AGENTS.md](docs/AGENTS.md),改完必须跑 `python3 docs/check-okf.py`(0 errors 才算完成)。
 
 ## 许可证与署名

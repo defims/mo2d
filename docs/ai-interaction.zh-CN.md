@@ -4,11 +4,11 @@ title: "AI 原生交互:舞台即界面"
 description: mo2d 交互模型——两个一等用户(人的舞台、AI 的协议);展示编辑一体(同一渲染核心的多个客户端);双通道(直接操纵+自然语言);控件即线(临时控件由 AI 按需生成);一切操作皆命令(JSON 命令流 + MCP:apply/list/screenshot + 一等 Query ECS 只读查询);撤销/历史统一。
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T11:09:21Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
-  - id: vectorcraft-mcp
-    resource: /ai-interaction.md
-    title: "本 bundle:AI 原生交互(命令协议/MCP 工程范式的仓库内汇总)"
+  - id: mcp-spec
+    resource: https://modelcontextprotocol.io
+    title: "Model Context Protocol(官方规范)——MCP server 模式"
   - id: line-model-doc
     resource: /line-model.md
     title: "本 bundle:万物皆线"
@@ -76,8 +76,8 @@ AI 生成控件 = AI 画线。因此非空间属性同样没有"控件例外":�
 - **命令协议**:引擎唯一入口是命令(JSON 命令流);建线/删线、改节点、建关系、
   打关键帧、播放、导出——全部是命令;
 - **可回放**:命令流即历史——撤销=逆命令,协作=命令流合并,AI 上下文=命令流摘要;
-- **MCP server 模式**:引擎作为 MCP server 暴露命令(参照 vectorcraft/maohou 的
-  工程实践[^vectorcraft-mcp]),AI 宿主(zcode 等)经 MCP 完成全部操作;
+- **MCP server 模式**:引擎作为 MCP server 暴露命令(依 MCP 规范[^mcp-spec],
+  与 vectorcraft/maohou 的工程实践一致),AI 宿主(zcode 等)经 MCP 完成全部操作;
 - **确定性**:同一文档 + 同一命令流 → 同一结果(CPU oracle 验证);
 - **事件也是命令(2026-11-17 确立,C7)**:交互以 `event.fire` 命令进入同一命令流——
   重放的历史包含行为,确定性覆盖事件处理([relations.zh-CN.md](relations.zh-CN.md) §1.2、

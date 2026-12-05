@@ -4,32 +4,11 @@ title: "Moho 概念逐项映射:点线属性关系全表"
 description: Moho Pro 14.4 全部概念逐个理解并归入 mo2d 的线/节点/三级属性(线级/节点级/段级)/预定义关系库/通道/载荷——覆盖 31 顶层键、project_data 25 键、10 层型 49 公共键、mesh 三层结构、Bone 61 键、styles 34 键、通道码 135 项,产出 mo2d 侧完整属性值与关系参数清单。
 tags: [moho, mapping, attributes, segment, relations, reference-table]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
-  - id: fmt
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
-  - id: chan
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
-  - id: interp
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
-  - id: mbone
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
-  - id: mskel
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
-  - id: mlayer
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
-  - id: achan
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
-  - id: parity
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
+  - id: mohoscripting
+    resource: https://mohoscripting.com
+    title: "Moho scripting 社区文档(公开)——maohou 净室事实归档的两项输入之一(溯源:legal-risks §2 R3/R5)"
 ---
 
 [English](moho-mapping.md) | **简体中文**
@@ -40,6 +19,20 @@ sources:
 mo2d 侧**完整的属性值与关系参数清单**。事实全部来自 maohou 知识库的实证归档
 (8 个 corpus fixtures 为 Moho 14.4 原生保存,置信度高[^fmt]);
 映射判断是 mo2d 的设计内容(标注:吸收=直接建模 / 简化=换更简形态 / 退化=转为标签或参数 / 边界=留在非线边界内)。
+
+> **事实脚注的溯源说明(2026-12-05)**:`[^fmt]`…`[^parity]` 是文内指向事实组的指针,事实来自
+> maohou 知识库的净室实证归档(8 个自造 Moho 14.4 fixtures + 公开 Moho scripting 社区文档[^mohoscripting]);
+> 该链条记录在 [legal-risks.md](legal-risks.zh-CN.md) §2 R3/R5。文档不能自引,故这些指针在此定义,
+> 不再作为 `sources` 条目出现。
+
+[^fmt]: Moho 文件格式键表(Point/Curve/Shape/Style/layer/project_data …)——maohou 实证归档。
+[^chan]: 通道码族与数字码——maohou 实证归档。
+[^interp]: 插值码 / InterpSetting——maohou 实证归档。
+[^mbone]: Bone 的 61 个键——maohou 实证归档。
+[^mskel]: 骨架 / 骨骼组 API 事实——maohou 实证归档 + 社区文档。
+[^mlayer]: MohoLayer API / 层 49 个通用键——maohou 实证归档 + 社区文档。
+[^achan]: 通道对象结构与值类型——maohou 实证归档。
+[^parity]: 8 个 fixture 的语料覆盖 / 零实例核对——maohou 实证归档。
 
 ## 0. 槽位判定规则
 

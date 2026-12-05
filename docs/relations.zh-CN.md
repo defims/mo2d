@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "关系即函数:预定义关系库与自定义关系"
-description: mo2d 的行为模型——关系=函数(输入线与参数,输出派生结构与值);集合/层/群组=预定义关系,关系参数=集合参数;预定义关系标准库(2026-11-17 新增交互类:respond+oscillate)、自定义关系、DAG 求值、事件前缀折叠与冲突处理。
+description: mo2d 的行为模型——关系=实体与组件之上的纯函数;集合/层/群组=预定义关系;标准库分**结构关系**(拓扑与引用边)与**求值关系**(纯 per-tick 函数、声明读写组件集)两组;统一属性寻址 `(EntityId, Component, FieldPath?, NodeIndex?)`(§0.1);自定义关系、DAG 求值、事件前缀折叠与冲突处理。
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T11:09:21Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T13:14:39Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -21,8 +21,8 @@ sources:
 
 # 关系即函数
 
-> **统一定位**——mo2d 是人和 AI 同为一等用户的 2D 引擎:一份真值、两个同构面(面向 AI/运行时的
-> 自举 ECS 与面向人的 2D 线),故看/改层一切皆线。完整陈述见 [vision.md](vision.zh-CN.md) §0。
+> **统一定位**——mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。
+> 完整陈述见 [vision.md](vision.zh-CN.md) §0。
 
 > **本文职责**:真值层的行为一半——关系/系统作为实体与组件之上的纯函数、标准关系库、
 > 自定义关系、DAG 求值与事件前缀折叠。每条关系实例本身也是实体,并有 2D 线投影
@@ -50,7 +50,7 @@ sources:
 > **纯色图形的 zOrder可以用竖直线来表达，每个节点表示一个zOrder，在线上的顺序来表示；opacity用3节点的横线表达，中间点和左边点重合表示0，和右边点重合表示1。**
 > (owner,2026-12-04;完整原语集见 [line-projection.zh-CN.md](line-projection.zh-CN.md) §2。)
 >
-> **GPU 论证缩范围。** (owner,2026-12-04;见 [line-projection.zh-CN.md](line-projection.zh-CN.md) §4。)
+> **GPU 论证缩范围。** (owner,2026-12-04;见 [line-projection.zh-CN.md](line-projection.zh-CN.md) §5。)
 
 由此:层/群组不是容器类型,而是**组织类预定义关系**;"层的不透明度/混合模式"
 是该关系函数的参数;"帧率/色彩空间"等文档级参数是**根关系**的参数。

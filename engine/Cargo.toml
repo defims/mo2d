@@ -2,7 +2,7 @@
 name = "mo2d"
 version = "0.1.0"
 edition = "2021"
-description = "mo2d headless engine — everything is a line (万物皆线). MVP: a moving tentacle + a z≠0 static scene, built entirely via the command protocol."
+description = "A 2D engine for humans and AI as first-class users (bootstrapped ECS truth, 2D line visualization). Headless engine implementation: a moving tentacle + a z≠0 static scene, built entirely via the command protocol."
 license = "MIT OR Apache-2.0"
 
 # CPU oracle determinism is dependency-free (see gpumetal history / log.md).

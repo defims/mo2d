@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "主流矢量编辑器工具清单对比与最小工具集"
-description: 主流矢量编辑器逐个工具清单(Illustrator ~35、Inkscape ~22、Affinity/CorelDRAW ~25、Figma ~10、Boxy SVG ~14、Vectr ~8),跨编辑器交集,以及推导出的最小工具集——六个交互工具+四个面板+撤销,每个都映射到 mo2d 原语并标注落地状态。
+description: 主流矢量编辑器逐个工具清单(Illustrator ~35、Inkscape ~22、Affinity/CorelDRAW ~25、Figma ~10、Boxy SVG ~14、Vectr ~8),跨编辑器交集,以及推导出的最小工具集——六个交互工具+四个面板+撤销,每个都映射到 mo2d 原语并标注落地状态;在 mo2d 中四面板即四组按需展开的投影线,绝不是常驻界面(§4)。
 tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-22T15:30:00Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
   - id: adobe-tools
     resource: https://helpx.adobe.com/illustrator/desktop/get-started/learn-the-basics/select-and-use-tools-in-the-toolbar.html
@@ -83,6 +83,10 @@ sources:
 9. **对齐面板** ——对齐/分布(+吸附);
 10. **撤销(历史)** ——每个操作可逆。
 
+> **mo2d 读法(2026-12-05 定案)**:所谓"四面板"是四组按需展开、用完即收的投影线
+> ——图形画笔 / 层与归属 / 对齐与变换 / 时间与历史——舞台永久零常驻面板
+> ([line-projection.md](line-projection.zh-CN.md) §7)。
+
 为什么这是"最小"(证据而非口味):Vectr 恰好只装这些并被宣传为最简编辑器;Boxy 只在其上加了参数形状广度;Illustrator 的 35 个工具全部可分解为这套之上的宏/参数手柄(宽度工具=可拖的描边宽手柄;旋转/缩放/镜像=变换手势;混合=插值实例;橡皮/剪刀=路径分割修剪;网格=结构化参数网格;吸管=样式复制;油漆桶=填充指派;符号喷枪=实例副本;画板/切片=文档导出管理)。
 
 ## 4. mo2d 映射——最小集住在哪里
@@ -95,7 +99,7 @@ sources:
 | 形状 | `line.create` 参数节点序列(rect/circle 构造器已在 svgimport;参数形状命令是薄 AI/宏层) | ✅(逐形状糖待) |
 | 文字 | **derive** 关系(文字→轮廓)——库 §1,引擎待 | 📋 C-队列 |
 | 视口 | 会话状态(永不入文档) | ✅ |
-| 填充/描边 | 线三级属性+`style.apply` 模板(吸管=样式复制) | ✅ B2 |
+| 填充/描边 | **D12 图形画笔**:填充/描边/宽度/颜色/不透明度是图形(shape)实体 Paint 组件的字段,投影为滑块/档位/色标棒线;`style.apply` 复制具名画笔模板(吸管=样式复制)。*已落地 B2 仍写线 fill/stroke 角色——一次重构*([relations.md](relations.zh-CN.md) §1.0.1) | ✅ B2(as-built)/D12 目标 |
 | 层 | layer/group 关系+变换盒 | ✅ B4 |
 | 对齐 | 确定性几何运算(AI/命令层);吸附=会话状态 | 部分(命令层) |
 | 撤销 | 命令流逆命令(每个操作可逆) | ✅ A4 |

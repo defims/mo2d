@@ -1,10 +1,10 @@
 ---
 type: Design Document
-title: "愿景:人和 AI 同为一等用户的 2D 引擎"
-description: mo2d 第一性原理——一份真值两个同构面(面向 AI 与运行时的自举 ECS、面向人的 2D 线),故一切皆线;AI 时代引擎六部件;四条核心理念(GPU 论证限于渲染层);分工原则;成功判据;待定决策项。
+title: "愿景:人和 AI 同为一等用户的 2D 引擎（自举 ECS 真值，2D 线可视化）"
+description: mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。AI 时代引擎六部件;四条核心理念(GPU 论证限于渲染层);分工原则;成功判据;待定决策项。
 tags: [vision, positioning, ai-native, engine-definition, novice-gates]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T13:14:39Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -19,11 +19,12 @@ sources:
 
 [English](vision.md) | **简体中文**
 
-# 愿景:人和 AI 同为一等用户的 2D 引擎
+# 愿景:人和 AI 同为一等用户的 2D 引擎（自举 ECS 真值，2D 线可视化）
 
 ## 0. 第一性原理——一份真值,两个一等用户
 
-mo2d 是**人和 AI 同为一等用户的 2D 引擎**。动画与游戏的边界已经模糊:时间轴、骨骼、
+**mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。**
+动画与游戏的边界已经模糊:时间轴、骨骼、
 物理、碰撞、事件、状态机,在这里统统是 2D 引擎的原生能力,不是"矢量动画工具"外挂的特性。
 
 只有**一份真值**,两个同构面:
@@ -46,7 +47,7 @@ mo2d 是**人和 AI 同为一等用户的 2D 引擎**。动画与游戏的边界
 **GPU 范围**:"数据同构 ⇒ GPU 吞吐最大化"只在**渲染层**成立——几何线、控制线、舞台上
 当前展开的投影图元拍平成同一种段/曲线缓冲,走一条 instanced 管线。存储与求值层一切皆实体、
 按组件分表(SoA);图形、事件、样式、注册表项各有自己的组件形状,绝不强行塞进同一个
-`LineCore` 结构体([line-projection.md](line-projection.zh-CN.md) §4)。
+`LineCore` 结构体([line-projection.md](line-projection.zh-CN.md) §5)。
 
 下文依次给出该原理对引擎形态(§2)、核心理念(§3)、硬件契合(§4)、内核(§5)、
 AI/引擎分工(§6)的推论。
@@ -128,7 +129,7 @@ AI/引擎分工(§6)的推论。
 
 以下四条论据描述**渲染层**。在存储层与求值层,一切皆实体且各有自己的组件形状;
 统一数据形状是可渲染几何的性质,不是所有实体的性质
-([line-projection.zh-CN.md](line-projection.zh-CN.md) §4)。
+([line-projection.zh-CN.md](line-projection.zh-CN.md) §5)。
 
 | 环节 | 论据 |
 |---|---|

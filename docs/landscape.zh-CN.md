@@ -4,7 +4,7 @@ title: "动画软件全景调研:传统与 AI 工具及概念"
 description: 对 20+ 款传统与 AI 时代动画工具的第一性原理调研——范式、概念清单、本质/偶然而判定、新手学习成本证据、AI 工具的五维可控性判定;提炼动画创作的不可约内核,支撑生活概念层(vernacular.md)。
 tags: [landscape, survey, first-principles, essential-incidental, ai-tools, learning-cost, interactivity]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-17T12:47:04Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
   - id: adobe-animate
     resource: https://helpx.adobe.com/animate/desktop.html
@@ -296,7 +296,7 @@ Motion Diffusion Models(文本→动作,transformer 骨干)[^mdm];涂鸦→绑�
 
 ## 4. 概念总清单(本质 vs 偶然→mo2d 归约)
 
-判定键:**E** 本质,**D** 可推导/选学深度,**I** 偶然。"mo2d"列引用 [line-model.zh-CN.md](line-model.zh-CN.md) §3 的九大映射(N1–N9)与 [relations.zh-CN.md](relations.zh-CN.md) §1 的关系库。
+判定键:**E** 本质,**D** 可推导/选学深度,**I** 偶然。"mo2d"列引用 [line-model.zh-CN.md](line-model.zh-CN.md) §3 的十大映射(N1–N10)与 [relations.zh-CN.md](relations.zh-CN.md) §1 的关系库。
 
 | 概念 | 使用工具 | 根本作用 | 判定 | mo2d 归约 |
 |---|---|---|---|---|
@@ -330,7 +330,7 @@ Motion Diffusion Models(文本→动作,transformer 骨干)[^mdm];涂鸦→绑�
 | 场景 / 合成套合成 | Animate·AE·Dreams | 文档分段 | I | 文档=一个舞台;复用靠 group |
 | 纸质血统(xsheet/pegbar/台面/秒表) | OpenToonz·TVPaint | 数字化经典工作流 | I | 留功能,绝不留名字 |
 
-**读表**:§4 每一个本质行都能经九大映射归约——内核**无需格式改动**即可表达业界认为本质的一切。关系库里尚未一等公民化的能力簇只有两团:**交互簇**(事件/状态机/监听器)与**捕获簇**(表演录制)。§6 处理两者。
+**读表**:§4 每一个本质行都能经十大映射归约——内核**无需格式改动**即可表达业界认为本质的一切。关系库里尚未一等公民化的能力簇只有两团:**交互簇**(事件/状态机/监听器)与**捕获簇**(表演录制)。§6 处理两者。
 
 ## 5. 第一性原理发现
 
@@ -350,7 +350,7 @@ Motion Diffusion Models(文本→动作,transformer 骨干)[^mdm];涂鸦→绑�
 
 ## 6. 这份调研对 mo2d 意味着什么
 
-- **R1 — 内核覆盖确认。** §4 每个本质概念都能经九大映射归约;调研不暗示任何格式改动(与 architecture §3.2 流式渲染"零格式改造"结论一致)。
+- **R1 — 内核覆盖确认。** §4 每个本质概念都能经十大映射归约;调研不暗示任何格式改动(与 architecture §3.2 流式渲染"零格式改造"结论一致)。
 - **R2 — 缺口:文件内交互。** 交互簇(事件/状态机/监听器)对愿景("交互动画")是本质的,但缺席于标准关系库与 roadmap。**owner 2026-11-17 确认:respond 关系族**——(事件源:点击·触摸·松开·悬停·拖拽·按键·时间点·动画播完)×(条件)→(动作:写参数 / 切离散轨道 / 触发另一事件);"状态机"即离散参数+带守卫的 respond 关系;"监听器"即目标线上的 respond 关系。完全契合"关系即函数",无需改模型;**落路线图 C7**(词表在 relations.zh-CN.md §1.2,事件驱动求值在 architecture §3.3,纯播放器确定性事件处理)。
 - **R3 — 缺口:周期驱动器。** 生活动词(摆/呼吸/飘/浮沉)要循环轨道模式或 `oscillate` 热路径关系(周期/振幅/相位参数)——**2026-11-17 确认**:`oscillate` 关系(路线图 C7)。
 - **R4 — 带可见确认检查点的自动绑定**(Mixamo/Animated Drawings 模式):AI 能力(vision §6 已划给 AI)增加要求:提案绑定以普通线+bind 关系落地,播放前有一眼可校的确认[推导]。

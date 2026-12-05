@@ -4,32 +4,11 @@ title: "Moho Concept-by-Concept Mapping: Complete Table of Point/Line Attributes
 description: Every concept of Moho Pro 14.4 understood one by one and classified into mo2d's lines/nodes/three attribute levels (line-level/node-level/segment-level)/the predefined relation library/channels/payloads — covering 31 top-level keys, 25 project_data keys, 10 layer types and 49 common keys, the mesh three-layer structure, 61 Bone keys, 34 style keys, and 135 channel codes, producing a complete mo2d-side list of attribute values and relation parameters.
 tags: [moho, mapping, attributes, segment, relations, reference-table]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
-  - id: fmt
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
-  - id: chan
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
-  - id: interp
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
-  - id: mbone
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
-  - id: mskel
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
-  - id: mlayer
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
-  - id: achan
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
-  - id: parity
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
+  - id: mohoscripting
+    resource: https://mohoscripting.com
+    title: "Moho scripting community docs (public) — one of the two inputs to the maohou clean-room fact archive (provenance: legal-risks §2 R3/R5)"
 ---
 
 **English** | [简体中文](moho-mapping.zh-CN.md)
@@ -41,6 +20,21 @@ model slot, then compiles a **complete list of attribute values and relation par
 All facts come from the empirical archives of the maohou knowledge base
 (8 corpus fixtures saved natively by Moho 14.4, high confidence[^fmt]);
 the mapping judgments are mo2d design content (annotations: absorb = model directly / simplify = swap to a simpler form / degrade = reduce to a tag or parameter / boundary = stays inside the non-line boundary).
+
+> **Provenance of the fact footnotes (2026-12-05)**: the `[^fmt]`…`[^parity]` markers are
+> in-document pointers to fact groups from the maohou knowledge base's clean-room empirical archives
+> (8 self-made Moho 14.4 fixtures + the public Moho scripting community docs[^mohoscripting]); the
+> chain is recorded in [legal-risks.md](legal-risks.md) §2 R3/R5. A document cannot cite itself, so
+> these pointers are defined here instead of appearing as `sources` entries.
+
+[^fmt]: Moho file-format key tables (Point/Curve/Shape/Style/layer/project_data …) — maohou empirical archive.
+[^chan]: Channel-code families and numeric codes — maohou empirical archive.
+[^interp]: Interpolation codes / InterpSetting — maohou empirical archive.
+[^mbone]: Bone's 61 keys — maohou empirical archive.
+[^mskel]: Skeleton / bone-group API facts — maohou empirical archive + community docs.
+[^mlayer]: MohoLayer API / 49 common layer keys — maohou empirical archive + community docs.
+[^achan]: Channel object structure and value types — maohou empirical archive.
+[^parity]: Corpus coverage / zero-instance checks over the 8 fixtures — maohou empirical archive.
 
 ## 0. Slot decision rules
 

@@ -4,7 +4,7 @@ title: "Glossary (English–Chinese)"
 description: One-sentence definitions of every mo2d term — entity/component/relation first; line/node/segment/three-level attributes; the three line classes and human-friendly projection forms; the predefined relation library; the gesture lane as a pure event projection; the two non-line boundary categories (session state / binary asset endpoints); GPU scope; command & session state.
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -22,18 +22,22 @@ sources:
 
 | Term | 中文 | Definition |
 |---|---|---|
-| Line | 线 | An ordered sequence of nodes + line-level attributes; the only structural primitive of mo2d |
+| Entity | 实体 | The single truth primitive: every document thing (geometry/control lines, shapes, events, styles, relation instances, registry entries) is an entity with an EntityId; component definitions and validator rules are entities too ([vision.md](vision.md) §0) |
+| Component | 组件 | A typed data table attached to an entity (LineCore/Paint/Shape/events/…); its fields are the addressable, drivable values that relations read and write |
+| Line | 线 | A geometry/control entity carrying a geometry component (几何线/控制线), and the unified human-facing 2D visualization/projection layer over every entity's components — the view/edit face of the one truth, never a storage primitive ([vision.md](vision.md) §0, [line-projection.md](line-projection.md) §1) |
 | Node | 节点 | A point on a line: position + node-level attributes + semantic tag; the unified abstraction of joints/keyframes/anchors/color stops |
 | Segment | 段 | The portion between adjacent nodes, straight or curved; holds its own segment-level attributes |
-| Line Attribute | 线级属性 | Default attributes of the whole line (brush/base width/color/opacity); the paint ones live on shapes since D12 (2026-11-24), see relations §1.0.1 |
-| Node Attribute | 节点级属性 | A local override with the same name as its line-level counterpart; interpolated across segments; falls back to line level when absent; node-level width/color are shape paint since 2026-12-01 |
+| Line Attribute | 线级属性 | Under D12 a geometry line holds only geometry state (`closed`); all paint (fill/stroke/width/color/opacity) is a field of a shape entity's Paint component, addressed by `(EntityId, Component, FieldPath?, NodeIndex?)` ([relations.md](relations.md) §1.0.1) |
+| Node Attribute | 节点级属性 | Per-node component fields addressed by `(EntityId, Component, FieldPath?, NodeIndex?)`: a geometry line carries `position`/`handle` (interpolated across segments); per-node width/color belong to the shape's Paint, not the line (D12); on control lines they are that line's own data ([relations.md](relations.md) §1.0.1) |
 | Segment Attribute | 段级属性 | The direct state value held by each segment (segment type/visibility/interpolation/fill participation); not interpolated across segments |
 | Brush Stroke | 笔触 | Line-level style + node-level pressure/width variation |
 | Pressure | 压力 | Node-level width parameter (stylus input): width = line width × pressure; an explicit node width wins (landed in B2) |
 | Style Template | 样式模板 | A named line-attribute template; `style.apply` copies its defined fields onto a line — switching brush strokes = applying another template (B2) |
 | Fallback | 回落 | The rule that a missing node attribute takes the line-level default value |
-| Parameter (Channel) | 参数（通道） | A parameter in its drivable form — an addressable, animatable quantity at (line, node?, attribute). Three roles stay distinct: the (attribute ↔ line) pairing is its **address**; the parameter itself is the **quantity** being driven; the **mapping** that writes values into it is a relation (track/respond/oscillate/sim — D1: the track is data, the relation is the wire). "Channel" (the Moho/AE term) survives only as the legacy alias |
+| Parameter (Channel) | 参数（通道） | A drivable component field addressed by the unified tuple `(EntityId, Component, FieldPath?, NodeIndex?)` (e.g. `(shape_a, Paint, opacity)`). Three roles stay distinct: the tuple is its **address**; the field value is the **quantity** being driven; the **mapping** that writes it is a relation (track/respond/oscillate/sim — D1: the track is data, the relation is the wire). "Channel" (the Moho/AE term) survives only as the legacy alias |
 | Semantic Tag | 语义标签 | A role annotation attached to a line (bone/skeleton/track/mesh-warp…) |
+
+> **D12 status**: the rows above are the target vocabulary; the landed engine still writes line-level fill/stroke roles — one refactor ([relations.md](relations.md) §1.0.1).
 
 ## Relation primitives
 
@@ -107,7 +111,7 @@ none of them is a separate boundary class ([line-model.md](line-model.md) §4).
 | Payload | 载荷 | Non-geometric content bound to structure through relations (media payloads like fill; the loaded file behind an external ref) |
 | Media Field | 媒体场 | Sampling payloads (bitmap pixels/audio samples/video frames) — like fill: relation-bound, anchored/deformed/driven by lines and rendered by the relation (statement 12; not a boundary item) |
 | Logic | 逻辑 | The function body of a relation — expressions/scripts/solvers/fill rules live inside relations (statement 11), not in the boundary |
-| Session State | 会话状态 | Editor/host state outside the document — not saved, resets on reopen: view (playhead/current tick/zoom/pan), selection, undo/redo stack, clipboard, chat context, caches, and the projection-line views themselves. Boundary test: delete it → same doc + same tick → identical pixels. `Document.events` is document truth, not session state — [line-projection.md](line-projection.md) §5 |
+| Session State | 会话状态 | Editor/host state outside the document — not saved, resets on reopen: view (playhead/current tick/zoom/pan), selection, undo/redo stack, clipboard, chat context, caches, and the projection-line views themselves. Boundary test: delete it → same doc + same tick → identical pixels. `Document.events` is document truth, not session state — [line-projection.md](line-projection.md) §4 |
 
 ## Evaluation & rendering
 

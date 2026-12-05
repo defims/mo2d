@@ -4,7 +4,7 @@ title: "Roadmap: Three-Phase Advance (2026-11-11 v4, stage pulled forward into t
 description: Phase A = MVP tentacle v4 (AI compiles, engine executes + A6 minimal stage = first example of a generatable view); Phase B = performance and vocabulary rollout (rendering & invalidation formalization / brush strokes / gradients / layers & groups / bitmap mesh / simulation / format formalization); Phase C = AI ecosystem (relation IR / controls-as-lines / import / audio / collaboration / wasm); six-components → phase mapping and performance metrics.
 tags: [roadmap, phases, mvp, long-term, interactivity]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T11:09:21Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
   - id: mvp-doc
     resource: /mvp.md
@@ -45,7 +45,7 @@ no passing the gate, no next step. v4 is resequenced per the six-components engi
 For the task brief and acceptance gates see [mvp.md](mvp.md) v4: A1 line kernel (offscreen) →
 A2 skeleton binding → A3 tracks/Tick/playback → A4 command protocol + MCP + validator →
 A5 format + export + offline closed loop → **A6 minimal stage (formerly Phase B1, pulled forward:
-four operations, hand-built and AI command streams isomorphic)**.
+five operations (draw / drag / connect / play / tap), hand-built and AI command streams isomorphic)**.
 Definition of Done, seven items: the AI builds the animation end-to-end via MCP, replay byte-equality,
 **offline playback consistency (capability as data)**, round-trip byte-equality, evaluation throughput,
 validator on duty, **direct-manipulation equivalence**.

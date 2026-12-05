@@ -6,8 +6,13 @@ okf_version: "0.2"
 
 # mo2d Knowledge Base
 
-The official documentation library of mo2d — an AI-native 2D vector animation
-engine (everything is lines). Organized per
+The official documentation library of mo2d.
+
+**mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style
+bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an
+entity, every entity is visualizable, hence everything is lines).**
+
+Organized per
 [Open Knowledge Format v0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format);
 see [AGENTS.md](AGENTS.md) for maintenance rules (any session must read it before
 editing any .md here) and [log.md](log.md) for the change journal.
@@ -19,10 +24,10 @@ editing any .md here) and [log.md](log.md) for the change journal.
 
 # Concept documents (suggested reading order)
 
-* [vision.md](vision.md) - Vision: a 2D engine with two first-class users (human + AI) — the first principle, the AI-era engine's six components, division of labor
+* [vision.md](vision.md) - Vision: A 2D engine for humans and AI as first-class users (bootstrapped ECS truth, 2D line visualization) — the first principle, the AI-era engine's six components, division of labor
 * [landscape.md](landscape.md) - Landscape survey: traditional & AI animation software — concept inventories, essential vs incidental, learning-cost evidence, AI control verdict (F1–F13)
 * [ai-era.md](ai-era.md) - The AI-era replacement audit: every animation concept & stage judged against the SVML pattern (word-anchored source, timeline as projection); replace/semi/keep verdicts + proposals P1-P5 (pending owner)
-* [vector-tools.md](vector-tools.md) - Mainstream vector editors: tool inventory comparison and the minimal tool set (six tools + four panels + undo; mo2d mapping with landed/pending)
+* [vector-tools.md](vector-tools.md) - Mainstream vector editors: tool inventory comparison and the minimal tool set (six tools + four panels + undo; in mo2d the four panels are four on-demand projection-line groups; mo2d mapping with landed/pending)
 * [line-model.md](line-model.md) - **Everything is lines** (core): lines, nodes, three-level attributes, the ten mappings, the two-category non-line boundary (session state / binary asset endpoints)
 * [line-projection.md](line-projection.md) - Three classes of lines (geometry/control/projection): every attribute, including non-spatial ones, is a line primitive and a possible linkage endpoint (expand on demand); a scoped GPU argument, session state, one per-tick schedule
 * [moho-mapping.md](moho-mapping.md) - Moho concept mapping: complete attribute/relation value inventories
@@ -34,7 +39,7 @@ editing any .md here) and [log.md](log.md) for the change journal.
 * [mvp.md](mvp.md) - MVP (v5): tentacle + 3D scene via the command protocol
 * [roadmap.md](roadmap.md) - Roadmap (v4): phase A/B/C (Phase D dissolved by D11 — 3D converts into 2D support)
 * [glossary.md](glossary.md) - Glossary (EN/中文)
-* [3d-extension.md](3d-extension.md) - 3D extension path + preemptive decisions (Vec3 from day one)
+* [3d-extension.md](3d-extension.md) - 3D extension path + preemptive decisions (Vec3 from day one); D11: renderer stays 3D, no 3D authoring UI or Phase D, mo2d is 2D in name and in fact
 * [lines.md](lines.md) - A topical study of time/stream operators (fold & slice) under vision §0 — the two universal operators and their grounding in shipped gates; grounds a candidate generation-relation slice (numbering open)
 * [legal-risks.md](legal-risks.md) - Legal risk register (GPL isolation, trademark, corpus redlines)
 * [h2o-decompose-survey.md](h2o-decompose-survey.md) - Survey: h2o-video-decompose (measurement + dispatch + acceptance; the canvas2d+js contract)

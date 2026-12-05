@@ -2,7 +2,11 @@
 
 # mo2d
 
-**An AI-native 2D vector animation engine — everything is lines.**
+**A 2D engine for humans and AI as first-class users (bootstrapped ECS truth, 2D line visualization).**
+
+**mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style
+bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an
+entity, every entity is visualizable, hence everything is lines).**
 
 A bone is a 2-node line segment; a skeleton is a polyline. A timeline is a set of
 straight lines whose nodes are keyframes. Gradients are control bars (line segments).

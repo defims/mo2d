@@ -4,7 +4,7 @@ title: "Everything is Lines: The Unified Model of Lines, Nodes, and Relations"
 description: mo2d core concept document — a line = an ordered sequence of nodes, with three-level attributes (line-level defaults / node-level overrides with interpolation / segment-level direct storage); bones/skeletons/timelines/gradients/layers/meshes/simulation are all projections of lines; the non-line boundary (two categories: out-of-document session state and binary asset endpoints) with criteria — names/tags/style templates are document entities with line projections; plus a Moho concept mapping and absorption table.
 tags: [line-model, node, segment, attribute, core-concepts]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T13:14:39Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -21,9 +21,10 @@ sources:
 
 # Everything is Lines
 
-> **Canonical position** — mo2d is a 2D engine whose first-class users are a human and an AI: one
-> truth with two isomorphic faces (bootstrapped ECS for AI/runtime, 2D lines for humans), hence
-> everything is lines in the view/edit layer. Full statement: [vision.md](vision.md) §0.
+> **Canonical position** — mo2d is a 2D engine built for both humans and AI as first-class
+> users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for
+> humans (everything is an entity, every entity is visualizable, hence everything is lines).
+> Full statement: [vision.md](vision.md) §0.
 
 > **This document's scope**: the 2D line as the human-facing projection of an entity — what a line
 > is (ordered nodes + segments), its three-level attributes, the ten domain mappings and the

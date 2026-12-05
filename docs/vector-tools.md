@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "Mainstream Vector Editors: Tool Inventory Comparison and the Minimal Tool Set"
-description: Tool-by-tool inventory of the mainstream vector editors (Illustrator ~35 tools, Inkscape ~22, Affinity/CorelDRAW ~25, Figma ~10, Boxy SVG ~14, Vectr ~8), the cross-editor intersection, and the derived minimal tool set — six interaction tools + four panels + undo — each mapped to mo2d's primitives with landed/pending status.
+description: Tool-by-tool inventory of the mainstream vector editors (Illustrator ~35 tools, Inkscape ~22, Affinity/CorelDRAW ~25, Figma ~10, Boxy SVG ~14, Vectr ~8), the cross-editor intersection, and the derived minimal tool set — six interaction tools + four panels + undo — each mapped to mo2d's primitives with landed/pending status; in mo2d the four panels are four on-demand projection-line groups, never resident UI (§4).
 tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-22T15:30:00Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
   - id: adobe-tools
     resource: https://helpx.adobe.com/illustrator/desktop/get-started/learn-the-basics/select-and-use-tools-in-the-toolbar.html
@@ -86,6 +86,11 @@ capability of every editor above — everything else is a macro or a parameter p
 9. **对齐面板 (align)** — align/distribute (+ snapping);
 10. **撤销 (undo/history)** — every operation reversible.
 
+> **mo2d reading (settled 2026-12-05)**: these four "panels" are four groups of projection lines
+> expanded on demand and collapsed after use — paint / layers & ownership / align & transform /
+> time & history — so the stage stays permanently panel-free
+> ([line-projection.md](line-projection.md) §7).
+
 Why this is *the* minimum (evidence, not taste): Vectr ships exactly these and is marketed as
 the simplest editor; Boxy adds only parametric-shape breadth on top; Illustrator's 35 tools all
 decompose into macros/parameter handles over this set (the width tool = a draggable stroke-width
@@ -103,7 +108,7 @@ fill assignment; symbol sprayer = instanced copies; artboard/slice = document/ex
 | 形状 shapes | `line.create` parametric node sequences (rect/circle builders live in svgimport for SVG; parametric shape commands are a thin AI/macro layer) | ✅ (per-shape sugar pending) |
 | 文本 text | **derive** relation (text→outline) — library §1, engine pending | 📋 C-队列 |
 | 视口 viewport | session state (never document) | ✅ |
-| 填充/描边 paint | line three-level attrs + `style.apply` templates (eyedropper = style copy) | ✅ B2 |
+| 填充/描边 paint | **D12 shape paint**: fill/stroke/width/color/opacity are fields of a shape entity's Paint component, projected as slider/detent/color-stop lines; `style.apply` copies a named paint template (eyedropper = style copy). *As-built B2 still writes line fill/stroke roles — one refactor* ([relations.md](relations.md) §1.0.1) | ✅ B2 (as-built) / D12 目标 |
 | 层 layers | layer/group relation + transform box | ✅ B4 |
 | 对齐 align | deterministic geometry ops (AI/command layer); snapping = session state | 部分 (命令层) |
 | 撤销 undo | command stream inverses (every op reversible) | ✅ A4 |

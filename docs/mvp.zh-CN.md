@@ -4,7 +4,7 @@ title: "MVP 定稿(v5):触手 + 3D 场景,命令协议全程构建"
 description: MVP v5 整理稿——六件范围(线内核 3D 就绪/关系热路径/Tick 时间/命令协议+校验器/格式+导出/最小舞台),六步验收门(A1 含 3D 场景哈希门,A6 手搓与 AI 命令流同构),八条完成定义,十三项已冻结决策清单,基础 3D 硬边界与防蔓延条款。
 tags: [mvp, scope, stage, mcp, ticks, 3d]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -73,7 +73,7 @@ AI 与手双通道同构,引擎确定性执行、离线可播。
    root{width,height,ticksPerSecond,fps}, lines, relations}`(无 BLOB/refs/history);
    字节级确定性(稳定字段序、原子写);**PNG 序列为主**(逐帧哈希可验),GIF 附赠;
 6. **最小舞台**(A6 交付物,生成的视图第一例):薄视口包无头内核——
-   画线/拖节点/连线建关系/播放**四操作**,零标准控件,每个交互=命令。
+   画线/拖节点/连线建关系/播放/点按**五操作**(D8),零标准控件,每个交互=命令。
 
 **全出**:位图网格、模拟、渐变、自定义关系、笔触样式库、导入器、多层/群组、
 BLOB 区、工程目录形态、协作;**3D 侧**:灯光、材质、3D 导航、工作平面、深度拾取、glTF
@@ -104,7 +104,7 @@ BLOB 区、工程目录形态、协作;**3D 侧**:灯光、材质、3D 导航、
 
 ## 5. 关键取舍
 
-- **无头先行,A6 包薄视口**:严守五操作(四操作+tap,自 2026-11-17 D8 修订);**缺什么让 AI 出命令,不往视口加控件**;
+- **无头先行,A6 包薄视口**:严守五操作(画/拖/连/播放/点按,自 2026-11-17 D8 修订);**缺什么让 AI 出命令,不往视口加控件**;
 - **GPU 不进 MVP**:CPU oracle 单轨;SoA 布局保路(roadmap B1);
 - **插值最小集**:Linear/Bezier(im 0/9);**step(im=3) 随 C7 交互切片加入(2026-11-17)**——离散参数;Smooth 等后置(moho-mapping §5.2);
 - **绑定线性最简**:单骨骼+投影距离权重;多骨骼混合/权重绘制后置;

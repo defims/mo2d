@@ -1,10 +1,10 @@
 ---
 type: Design Document
-title: "Vision: A 2D Engine with Two First-Class Users (Human and AI)"
-description: mo2d's first principle — one truth, two isomorphic faces (bootstrapped ECS for AI + runtime, 2D lines for humans), hence everything is lines; the AI-era engine's six components; four core ideas with the GPU argument scoped to the render layer; division of labor; success criteria; open decision items.
+title: "Vision: A 2D engine for humans and AI as first-class users (bootstrapped ECS truth, 2D line visualization)"
+description: mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an entity, every entity is visualizable, hence everything is lines). The AI-era engine's six components; four core ideas with the GPU argument scoped to the render layer; division of labor; success criteria; open decision items.
 tags: [vision, positioning, ai-native, engine-definition, novice-gates]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T13:14:39Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -19,11 +19,13 @@ sources:
 
 **English** | [简体中文](vision.zh-CN.md)
 
-# Vision: A 2D Engine with Two First-Class Users (Human and AI)
+# Vision: A 2D engine for humans and AI as first-class users (bootstrapped ECS truth, 2D line visualization)
 
 ## 0. First principle — one truth, two first-class users
 
-mo2d is **a 2D engine whose first-class users are both a human and an AI**. The boundary between
+**mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style
+bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an
+entity, every entity is visualizable, hence everything is lines).** The boundary between
 animation and games has dissolved: timelines, bones, physics, collisions, events and state machines
 are all native 2D-engine capabilities here, not features bolted onto a "vector animation tool".
 
@@ -51,7 +53,7 @@ lines, control lines and the projection primitives currently expanded on the sta
 segment/curve buffer and one instanced pipeline. At the storage/evaluation layer everything is an
 entity split across component tables (SoA); shapes, events, styles and registry entries have their
 own component shapes and are never forced into a single `LineCore` struct
-([line-projection.md](line-projection.md) §4).
+([line-projection.md](line-projection.md) §5).
 
 The rest of this document states what that principle implies for the engine's shape (§2), its core
 ideas (§3), its hardware fit (§4), its kernel (§5) and the AI/engine division of labor (§6).
@@ -137,7 +139,7 @@ the storage/evaluation layer stays an ECS component-table world (§0, §4).
 
 These four arguments describe the **render layer**. At the storage and evaluation layer everything
 is an entity with its own component shape; the unified data shape is a property of renderable
-geometry, not of all entities ([line-projection.md](line-projection.md) §4).
+geometry, not of all entities ([line-projection.md](line-projection.md) §5).
 
 | Stage | Argument |
 |---|---|
