@@ -141,7 +141,18 @@ fn raw_http(port: u16, method: &str, path: &str, declared: usize, body: &[u8]) -
     stream.write_all(head.as_bytes()).unwrap();
     stream.write_all(body).unwrap();
     let mut buf = Vec::new();
-    stream.read_to_end(&mut buf).unwrap();
+    let mut chunk = [0u8; 4096];
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => buf.extend_from_slice(&chunk[..n]),
+            // A refused lying Content-Length leaves unread inbound bytes, so
+            // closing the socket resets it; the 413 response already received
+            // is still the answer we want.
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::UnexpectedEof) => break,
+            Err(e) => panic!("read response: {}", e),
+        }
+    }
     let split = buf.windows(4).position(|w| w == b"\r\n\r\n").expect("header end");
     let status: u16 = std::str::from_utf8(&buf[..split]).unwrap().split_whitespace().nth(1).unwrap().parse().unwrap();
     (status, buf[split + 4..].to_vec())
