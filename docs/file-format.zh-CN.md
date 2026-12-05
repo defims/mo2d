@@ -1,20 +1,20 @@
 ---
 type: Design Document
 title: "文件格式:设计建议与参照"
-description: mo2d 原生格式设计——三层格式架构(.mo2d 单文件交付包=交付即工程/可选工程目录形态/SVG 帧视图)、尾部 BLOB 区、Tick 整数时间、字节级确定性、扩展命名空间、JSON Schema 校验与版本迁移纪律;参照表覆盖 glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada,各注明取什么与避什么。
+description: mo2d 原生格式设计——三层格式架构(.mo2d 单文件交付包=交付即工程/可选工程目录形态/SVG 帧视图)、尾部 BLOB 区、Tick 整数时间、字节级确定性、扩展命名空间、JSON Schema 校验与版本迁移纪律;v1(已落地扁平 lines + relations 信封)与目标 v2(ECS entities/components)的分野、确定性 MIGRATIONS 升级与旧 v1 永可读;参照表覆盖 glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada,各注明取什么与避什么。
 tags: [file-format, storage, reference, gltf, ticks, svg-view]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
 sources:
   - id: gltf
     resource: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
     title: "glTF 2.0 规范(Khronos)——asset.version/扩展机制/JSON+BIN 分离/官方校验器"
   - id: vc-format
-    resource: /file-format.md
-    title: "本 bundle:文件格式(版本化格式工程范式的仓库内汇总)"
+    resource: /architecture.md
+    title: "本 bundle:架构草案(版本化格式/原子写等工程范式的仓库内汇总,仅事实)"
   - id: maop-spec
-    resource: /file-format.md
-    title: "本 bundle:文件格式(Tick 时间模型与 .maop 规范事实的仓库内汇总)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho/maop 外部格式事实的仓库内汇总(Tick 时间模型等,仅事实)"
   - id: mohoproj-format
     resource: /moho-mapping.md
     title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
@@ -125,6 +125,14 @@ mo2d 因尾部 BLOB 设计,包比 ZIP 更 git/AI 友好)[^mohoproj-format]。
 (细则 7 的机制,首次升版压入 v1→v2);更新的版本被拒绝、绝不猜测。`mo2d schema` 输出 v1 JSON
 Schema;history 入文件仍属后续。
 
+**v1(已落地) vs v2(ECS,目标)**:v1 即上文描述的扁平文档——`lines` / `relations` / `styles` /
+`events` / `root` / `refs` + 尾部 `--BLOBS--` 区,是历史 MVP 的 `lines + relations` 模型。
+目标 v2 信封收敛到 ECS 真值层:顶层 `entities` + `components` + `relations` + `events` +
+`payloads/blobs`([architecture.md](architecture.zh-CN.md) §2.2、[vision.md](vision.zh-CN.md) §0)。
+迁移是在既有 **MIGRATIONS** 链上压入的**显式确定性 v1 → v2** 一步(细则 7):旧 v1 文档永可读、
+更新的版本拒绝而非猜测、冻结门钉住迁移前后哈希。两个版本都不存会话态与屏幕像素尺寸
+([line-projection.md](line-projection.zh-CN.md) §4)。
+
 ## 3. 参照表:项目与规范
 
 | 参照 | 许可 | 取什么 | 避什么/教训 |
@@ -135,7 +143,7 @@ Schema;history 入文件仍属后续。
 | **Moho `.moho/.mohoproj`**[^mohoproj-format] | 事实参照(不引代码) | 双形态(ZIP 容器 + 单文件 JSON)并存;preview 外置/内嵌两可;读端宽松(未知键容忍) | ①保存**剥离外来键**;②编辑器状态(documentviewstate 48 键/洋葱皮)混进文档——mo2d 已划会话状态,格式只带文档;③空层列表被拒收之类的容器怪癖 |
 | **Lottie**(JSON 动画)[^lottie] | 规范开放 | 关键帧/插值/预合成的 JSON 编码工业对照;若将来要 Web 互通,是最现实的交换目标 | 无严格 schema、概念历史堆积;其"形状=图层树"与线模型不合,只借鉴编码不借鉴模型 |
 | **OpenRaster(ORA)**[^ora] | 规范开放 | ZIP 容器纪律:mimetype 为首条目且不压缩、mergedimage.png 预览、层文件分立——将来若设打包形态照此办 | — |
-| **AniCraft `.anicraft`**[^anicraft] | 本机(fork) | FORMAT_VERSION 逐版读端迁移 + 旁存(sidecar)承载兼容数据 | — |
+| **AniCraft `.anicraft`**[^anicraft] | 外部工程范式(仅格式事实) | FORMAT_VERSION 逐版读端迁移 + 旁存(sidecar)承载兼容数据 | — |
 | **USD** | 规范开放 | 分层组合/引用(若远期做协作组合可再看) | 过重——mo2d 的引用需求用 refs 关系即可,现在不引入 |
 | **Collada / .blend DNA** | — | (.blend 的自描述版本化是好想法) | Collada=XML 过度工程的教训;.blend 二进制自描述与"AI 可读"冲突——都是反面参照 |
 | **BUI**(GPL)[^arch-doc] | **GPL-3.0** | (性能设计另见 architecture §3.1) | 格式上无参照价值;GPL 不可引代码 |

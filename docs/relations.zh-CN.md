@@ -4,7 +4,7 @@ title: "关系即函数:预定义关系库与自定义关系"
 description: mo2d 的行为模型——关系=函数(输入线与参数,输出派生结构与值);集合/层/群组=预定义关系,关系参数=集合参数;预定义关系标准库(2026-11-17 新增交互类:respond+oscillate)、自定义关系、DAG 求值、事件前缀折叠与冲突处理。
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -21,17 +21,8 @@ sources:
 
 # 关系即函数
 
-> **统一定位**——mo2d 是**人和 AI 同为一等用户的 2D 引擎**:时间轴、骨骼、物理、碰撞、
-> 事件、状态机都是 2D 引擎的原生能力,不是"矢量动画工具"外挂的特性。只有**一份真值**,
-> 两个同构面:**真值层**(面向 AI 与运行时)是 flecs 式自举 ECS——一切皆实体,连组件定义、
-> 关系类型、校验规则、注册表等元信息本身也是实体,仅保留极小原生种子永不自举(Tick 时钟、
-> SoA 存储、DAG 调度、命令分发、解析、光栅化);结构化、可查询、可静态分析、字节级确定性。
-> **人的一层**是 2D 线:每个实体都能投影为对人友好的 2D 可视化(线是实体的可视化),
-> 查改一体、双向绑定。因为一切皆实体,而实体皆可可视化,所以**一切皆线**——这是关于
-> 人的看/改层的命题,不是关于存储的命题。人操作 2D 线即修改组件,AI 读写代码/数据即实时
-> 反映到 2D 线上。两个用户对等:AI 经一等 **Query ECS** 只读接口读同一个世界。GPU
-> "数据同构"红利只在**渲染层**成立;存储与求值层按 ECS 组件分表(SoA)。完整陈述见
-> [vision.md](vision.zh-CN.md) §0。
+> **统一定位**——mo2d 是人和 AI 同为一等用户的 2D 引擎:一份真值、两个同构面(面向 AI/运行时的
+> 自举 ECS 与面向人的 2D 线),故看/改层一切皆线。完整陈述见 [vision.md](vision.zh-CN.md) §0。
 
 > **本文职责**:真值层的行为一半——关系/系统作为实体与组件之上的纯函数、标准关系库、
 > 自定义关系、DAG 求值与事件前缀折叠。每条关系实例本身也是实体,并有 2D 线投影
@@ -63,6 +54,18 @@ sources:
 
 由此:层/群组不是容器类型,而是**组织类预定义关系**;"层的不透明度/混合模式"
 是该关系函数的参数;"帧率/色彩空间"等文档级参数是**根关系**的参数。
+
+## 0.1 统一属性寻址
+
+**一次读写,一套地址**:目标 ECS 架构下,`track`、传导 `propagate`、交互响应 `respond`、
+命令协议与 `Query ECS` 一律用元组 **`(EntityId, Component, FieldPath?, NodeIndex?)`** 寻址
+——例如 `(shape_a, Paint, opacity)`、`(shape_a, Paint, fillColor.h)`、`(skel_1, LineCore, pos, 2)`。
+每条关系把读写集声明为这些元组的列表,于是**任一组件字段(含非空间属性)**都能作联动端点、
+被轨道线打关键帧、或被查询读取,无需为每类关系另造字段
+([architecture.md](architecture.zh-CN.md) §2.3、[line-projection.md](line-projection.zh-CN.md) §2)。
+v1 引擎的 `target{line, node?, attr}` / `write{line, attr}` / `trigger` 字段是历史 MVP 形态
+(§1.1);v1 → v2/ECS 迁移后统一为该元组,旧 v1 文档经 MIGRATIONS 链永久可读
+([file-format.md](file-format.zh-CN.md) §2)。
 
 ## 1. 预定义关系(标准关系库)
 

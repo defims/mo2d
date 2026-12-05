@@ -4,7 +4,7 @@ title: "Reference objects & derivation chains — video layer, white-model pipel
 description: mo2d design resolution — "reference" is a role, not a type (any entity may serve as reference and continue deriving); the video layer (frame box + payload + time-remap track, own timeline); the white-model pipeline as an authoring-time AI toolchain that emits commands into the document (the engine keeps one per-tick schedule); derivation chains with live-link vs snapshot and re-run rules; fill kinds reconciled as components (query-modify unified, ownership split).
 tags: [reference, derivation, video-layer, white-model, fill, reconciliation]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:02:41Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
 sources:
   - id: h2o-survey
     resource: /h2o-decompose-survey.md
@@ -90,8 +90,9 @@ video layer = frame-box line (4-node closed line; placement/scale)
 - The payload is a media field — an external byte stream bound to structure through relations;
   semantics (parts/joints) are never parsed into the format — they are derived relations on top
   (§3). It has no line projection of its own ([line-projection.md](line-projection.md) §3).
-  Its boundary classification is pending the owner's decision on the non-line boundary item
-  ([line-projection.md](line-projection.md) §7), so no "class 1" label is asserted here.
+  It belongs to the second non-line boundary category — out-of-document binary asset endpoints —
+  of the two settled in [line-model.md](line-model.md) §4; names/tags/style templates are document
+  entities, not boundary items.
 
 ## 3. The white-model pipeline — an authoring-time AI toolchain that emits commands
 

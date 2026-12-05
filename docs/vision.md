@@ -4,7 +4,7 @@ title: "Vision: A 2D Engine with Two First-Class Users (Human and AI)"
 description: mo2d's first principle — one truth, two isomorphic faces (bootstrapped ECS for AI + runtime, 2D lines for humans), hence everything is lines; the AI-era engine's six components; four core ideas with the GPU argument scoped to the render layer; division of labor; success criteria; open decision items.
 tags: [vision, positioning, ai-native, engine-definition, novice-gates]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T06:06:55Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -63,7 +63,7 @@ ideas (§3), its hardware fit (§4), its kernel (§5) and the AI/engine division
 
 | Pillar | mo2d's answer | Where it lives |
 |---|---|---|
-| **Few primitives** — comprehension cost | Four primitives: lines / relations / parameters / payloads — minimal and closed; extensions add relations, never primitives | [line-model.md](line-model.md), [relations.md](relations.md) §3; the novice concept budget (N5) |
+| **Few primitives** — comprehension cost | Truth layer = three primitives: **Entity + Component + Relation** (plus out-of-document binary asset payloads); **Line** is the human-facing 2D view/edit layer, not a truth primitive — geometry/control lines are entities carrying geometry components, every other entity gets a projection line from the component projector; extensions add relation types, never primitives | §0 (this document), [architecture.md](architecture.md) §2.2, [line-projection.md](line-projection.md) §2; the novice concept budget (N5) |
 | **Flexible extensibility** | Features are AI's output: custom relations (restricted IR + determinism gate), every new capability compiled into lines | §6; roadmap C1 |
 | **Human-friendly 2D manipulation** | The stage is the interface: five operations (draw / drag / connect / scrub / tap), perform-record, everything is a command | [ai-interaction.md](ai-interaction.md); A6 / D8 |
 | **Integrated inspect-and-edit** | Display = edit: multiple clients of one rendering core, no edit-mode/playback-mode pair, overlays are lines | [ai-interaction.md](ai-interaction.md) §1.5 |
@@ -148,11 +148,15 @@ geometry, not of all entities ([line-projection.md](line-projection.md) §4).
 
 ## 5. Minimal Kernel
 
-**Entities + components + relations/systems** carry all domain concepts. On the human side every
-entity has a 2D line projection; parameters are drivable component fields; media payloads are
-external byte streams bound by relations. Whatever is not an entity honestly stays outside the
-boundary: session state (environment) and out-of-document endpoints ([line-model.md](line-model.md)
-§4). The line is the view/edit face, not a fifth primitive.
+**Minimal truth primitives: Entity + Component + Relation** (plus out-of-document binary asset
+payloads bound by relations). Every domain concept is an entity with components; relation/system
+evaluation is a pure function over those components. On the human side a **component projector**
+turns *any* entity into a 2D line: geometry and control lines are entities that carry geometry
+components, while shapes, events, styles and bootstrapped registry entities get projection lines
+from their own component shapes — a line is the view/edit face, never a truth primitive
+([line-projection.md](line-projection.md) §1–2). Parameters are drivable component fields.
+Whatever is not an entity honestly stays outside the boundary: session state and out-of-document
+binary asset endpoints ([line-model.md](line-model.md) §4).
 
 ## 6. Division of Labor Between AI and the Engine
 

@@ -4,7 +4,7 @@ title: "可参考对象与派生链——视频层、白模管线、填充对账
 description: mo2d 设计决议——"参考"是角色不是类型(任意实体可作参考并继续派生);视频层(帧框线+载荷+时间映射轨道,自带时间线);白模管线=创作期 AI 工具链,把命令写进文档(引擎只保留单一 per-tick 调度);派生链的活链接/快照/重跑规则;填充类型=组件对账(查改一体,所有权两分)。
 tags: [reference, derivation, video-layer, white-model, fill, reconciliation]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:02:41Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
 sources:
   - id: h2o-survey
     resource: /h2o-decompose-survey.zh-CN.md
@@ -83,8 +83,9 @@ sources:
   也可循环;
 - 载荷是媒体场——经关系绑定到结构上的外部字节流;语义(部件/关节)永远不解析进格式
   ——它们是建立在其上的派生关系(§3)。它自身没有线投影
-  ([line-projection.zh-CN.md](line-projection.zh-CN.md) §3)。其边界分类待 owner 就非线边界
-  一项拍板([line-projection.zh-CN.md](line-projection.zh-CN.md) §7),故此处不再断言"第一类"。
+  ([line-projection.zh-CN.md](line-projection.zh-CN.md) §3)。它属于
+  [line-model.md](line-model.zh-CN.md) §4 已定的两类非线边界中的第二类——文档外二进制资产端点;
+  命名/标签/样式模板是文档实体,不是边界项。
 
 ## 3. 白模管线——把命令写进文档的创作期 AI 工具链
 

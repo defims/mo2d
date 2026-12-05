@@ -4,7 +4,7 @@ title: "线到底：空间、时间、生成、流"
 description: 四句本体论把整个引擎统一在一个名词和两个动词上——万物皆线(空间)、动即行走(时间线)、生即切片(lift/view)、流即行迹(帧流/事件流)；fold 与 slice 是仅有的两个普适算子，确定性即可走性。描述性综合，不是协议改动；为将来的生成关系切片铺概念地基(编号未定——C8 已被手势时间线占用)。
 tags: [lines, ontology, timeline, fold, slice, streaming, events, generation]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-11-17T14:30:41Z }
+generated: { by: zcode-agent/glm-5.3, at: 2026-12-05T09:39:22Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -63,7 +63,7 @@ sources:
 | 空间 | 画的线:笔画、轮廓、骨架 | L0 模型——Line/Node,九大映射[^line-model-doc] |
 | 时间 | 时间线:`t ↦ lines`,形状空间中的扫掠 | 参数+轨道采样;时间真值是原始 tick 整数(D7)[^mvp-doc] |
 | 生成 | 生成线:时间线→时间线的算子 | hull 探针的 `lift`/`view`(转面→视觉外壳→三条派生时间线)[^log-doc] |
-| 流 | 行走的线:帧流=时间线的采样行走;事件流=按 (tick, seq) 排序的事实线 | §3.2 流式渲染惰性帧流[^architecture-doc];C7 折叠事件前缀[^relations-doc];C8 P1 已实例化本句——事件流双写成只读 step 轨道线(`gesture/<target>`),事实线变成可求值的线[^roadmap-doc] |
+| 流 | 行走的线:帧流=时间线的采样行走;事件流=按 (tick, seq) 排序的事实线 | §3.2 流式渲染惰性帧流[^architecture-doc];C7 折叠事件前缀[^relations-doc];C8 P1 已实例化本句——事件流在视图时刻投影为只读 step 轨道泳道(`gesture/<target>`),绝不落文档(无双写),事实线变成可求值的线[^roadmap-doc] |
 
 线与流的区别只是离散化与遍历:时间线是连续扫掠,帧流是它按 tick 的行走,
 事件流是不可逆事实的离散线。**确定性即可走性**:行走是纯函数,同一位置必得

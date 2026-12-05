@@ -4,7 +4,7 @@ title: "Lines All the Way: Space, Time, Generation, Stream"
 description: The four-clause ontology that unifies the whole engine on one noun and two verbs — everything is lines (space), motion is walking (timelines), generation is slicing (lift/view), streams are the trace (frame/event streams); fold and slice are the only two universal operators, and determinism is walkability. Descriptive synthesis, not a protocol change; grounds a future generation-relation slice (numbering open — C8 is taken by gesture timelines).
 tags: [lines, ontology, timeline, fold, slice, streaming, events, generation]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-11-17T14:30:41Z }
+generated: { by: zcode-agent/glm-5.3, at: 2026-12-05T09:39:22Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -68,7 +68,7 @@ motion is walking, generation is slicing, streaming is the trace.
 | Space | Drawn lines: strokes, contours, skeletons | L0 model — Line/Node, the nine mappings[^line-model-doc] |
 | Time | Timelines: `t ↦ lines`, a sweep through shape space | Parameters + track sampling; Tick truth is raw integers (D7)[^mvp-doc] |
 | Generation | Generating lines: operators mapping timelines to timelines | `lift`/`view` in the hull probe (turnaround → visual hull → three derived timelines)[^log-doc] |
-| Stream | Traversed lines: frame stream = sampled walk of a timeline; event stream = fact line ordered by (tick, seq) | §3.2 streaming renders the lazy frame stream[^architecture-doc]; C7 folds the event prefix[^relations-doc]; C8 P1 already instantiates the clause — the event stream is dual-written into read-only step-track lines (`gesture/<target>`), the fact line becomes an evaluable line[^roadmap-doc] |
+| Stream | Traversed lines: frame stream = sampled walk of a timeline; event stream = fact line ordered by (tick, seq) | §3.2 streaming renders the lazy frame stream[^architecture-doc]; C7 folds the event prefix[^relations-doc]; C8 P1 already instantiates the clause — the event stream projects at view time into read-only step-track lanes (`gesture/<target>`), never stored (no dual-write), the fact line becomes an evaluable line[^roadmap-doc] |
 
 The difference between a line and a stream is only discretization and traversal:
 a timeline is the continuous sweep, a frame stream is its per-tick walk, an

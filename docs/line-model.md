@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Everything is Lines: The Unified Model of Lines, Nodes, and Relations"
-description: mo2d core concept document — a line = an ordered sequence of nodes, with three-level attributes (line-level defaults / node-level overrides with interpolation / segment-level direct storage); bones/skeletons/timelines/gradients/layers/meshes/simulation are all projections of lines; the non-line boundary (three categories after the 2026-11-17 revisions) with criteria; plus a Moho concept mapping and absorption table.
+description: mo2d core concept document — a line = an ordered sequence of nodes, with three-level attributes (line-level defaults / node-level overrides with interpolation / segment-level direct storage); bones/skeletons/timelines/gradients/layers/meshes/simulation are all projections of lines; the non-line boundary (two categories: out-of-document session state and binary asset endpoints) with criteria — names/tags/style templates are document entities with line projections; plus a Moho concept mapping and absorption table.
 tags: [line-model, node, segment, attribute, core-concepts]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -21,21 +21,9 @@ sources:
 
 # Everything is Lines
 
-> **Canonical position** — mo2d is **a 2D engine whose first-class users are both a human and an AI**:
-> timelines, bones, physics, collisions, events and state machines are native 2D-engine capabilities,
-> not features bolted onto a "vector animation tool". There is exactly **one truth** with two
-> isomorphic faces: the **truth layer** (AI + runtime) is a flecs-style bootstrapped ECS in which
-> everything — including component definitions, relation types, validator rules and registries — is
-> an entity, with only a minimal native seed that never self-hosts (Tick clock, SoA storage, DAG
-> scheduling, command dispatch, parsing, rasterization); it is structured, queryable, statically
-> analyzable and byte-deterministic. The **human layer** is 2D lines: every entity projects to a
-> human-friendly 2D visualization (a line is the visualization of an entity), query-modify unified
-> and bidirectionally bound. Because everything is an entity and every entity can be visualized,
-> **everything is lines** — a claim about the human-facing view/edit layer, not about storage.
-> Dragging a 2D line writes a component; AI reads/writes of the world are reflected on the 2D lines
-> at once. Both users are peers: the AI reads the same world through a first-class **Query ECS**
-> interface. The GPU "isomorphic data" dividend applies at the **render layer** only; storage and
-> evaluation split into ECS component tables (SoA). Full statement: [vision.md](vision.md) §0.
+> **Canonical position** — mo2d is a 2D engine whose first-class users are a human and an AI: one
+> truth with two isomorphic faces (bootstrapped ECS for AI/runtime, 2D lines for humans), hence
+> everything is lines in the view/edit layer. Full statement: [vision.md](vision.md) §0.
 
 > **This document's scope**: the 2D line as the human-facing projection of an entity — what a line
 > is (ordered nodes + segments), its three-level attributes, the ten domain mappings and the
@@ -89,7 +77,7 @@ sources:
 - **Node = position + node-level attributes + semantic tag**.
 - The **segment (Segment)** between adjacent nodes is also a first-class attribute carrier: **each segment has its own attribute values**;
   a segment can be straight or curved, its curvature determined by the handles of the nodes at its two ends (handles are stored on nodes and act on segments).
-- A line can be **open** or **closed**; a closed line encloses a **fill region** (the fill rule belongs to logical payload, see §4);
+- A line can be **open** or **closed**; a closed line encloses a **fill region** (the fill rule is a parameter of the shape entity, see [relations.md](relations.md) §1.0.1);
   **Generalization note**: a 3-node closed line = a triangular face — the natural entry into 3D surface representation ([3d-extension.md](3d-extension.md) §2).
 
 **Three-level attribute model** (owner: "Lines have attributes, e.g. brush; nodes also have corresponding attributes" + "One line: every node has attributes, and every segment also has attribute values"):
@@ -116,9 +104,11 @@ a pending refactor — two shapes on one curve will then carry different strokes
   channel overrides = precedent for the line/node two levels; `segments_on` (segment visibility) and interpolation settings "one per key, acting on the outgoing segment"
   ([moho-mapping.md](moho-mapping.md) §5.2) = engineering precedent for segment-level attributes.
 
-**GPU fit** (owner: "Lines and line relations can maximize GPU utilization; the concepts fit"):
-node-level attributes are naturally SoA (Structure-of-Arrays) arrays — a position array, a width array, a color array —
-mapping directly onto GPU vertex attributes/storage buffers and uploading the whole scene at once; see [architecture.md](architecture.md) § GPU strategy.
+**GPU fit (render layer only)**: geometry lines, control lines and the projection lines currently
+expanded on the stage flatten into one segment/curve buffer and go through one instanced pipeline
+([line-projection.md](line-projection.md) §5, [architecture.md](architecture.md) §3). Storage and
+evaluation stay split into ECS component tables (SoA): node-level `position`/`handle` belong to
+geometry, while width/color are shape paint (D12) — none of them is flattened in the truth layer.
 
 ## 2. The Relation Primitive
 
@@ -133,7 +123,7 @@ Each traditional concept = a projection of lines (or relations). The first four 
 
 | # | Traditional concept | mo2d formulation | Basis |
 |---|---|---|---|
-| 1 | Vector graphics | **Line**: open line → stroke, closed line → fill region; variable width = node width parameter; brush = line-level style + node-level pressure | Normative statement |
+| 1 | Vector graphics | **Shape (D12)**: a geometry line supplies the boundary (ordered nodes + segments); a separate **shape entity** holds the paint (fill/stroke, node-level width/color) and `zOrder`; one curve may be referenced by N shapes | Normative statement (D12) |
 | 2 | Bone | **A segment of 2 nodes**; joints are nodes | Normative statement |
 | 3 | Skeleton | **A polyline**; bone chains connect end to end; branching (e.g. two arms) = multiple polylines **sharing nodes** | Normative statement |
 | 4 | Timeline | **Multiple straight lines containing multiple nodes**; each straight line = a track, **node = keyframe** (position = tick, value = node-level attribute); **interpolation/easing = segment-level attribute** (per-component handles); the track predefined relation = wiring the track line to the attribute being animated for reference/sampling; the (t,v) easing curve = a derived view of the track | Normative statement + resolved ([mvp.md](mvp.md) §2.2 P0-1) |
@@ -156,20 +146,30 @@ Each traditional concept = a projection of lines (or relations). The first four 
 | Brush scattering | Stamping along a line at intervals of a spacing parameter |
 | Lipsync/Switch | Nodes carrying discrete values on a track's straight line |
 
-## 4. The Non-Line Boundary (Three Categories)
+## 4. The Non-Line Boundary (Two Categories)
 
-Converged through stress testing (two rounds of the owner asking "which further concepts cannot be associated with lines / have nothing to do with lines"); **revised twice on 2026-11-17** — statement 11 ("代码是关系里的,关系即函数"): code, solvers and fill rules are relation bodies/parameters, the behavior layer; statement 12 ("位图像素、音频样本、视频帧和填充类似"): sampling payloads are **like fill** — relation-bound payloads that lines anchor/deform/drive (B5 precedent: texture ref + uv anchors) and the relation renders. **In structure and in relations, everything is lines; the following three categories cannot be annexed any further — any further annexation is a stretch** (an MP3 clip is not a line, but as a payload it is bound like fill — it is not a boundary item either).
+The document world is entities + components + relations, and **every entity has a 2D line
+projection** ([line-projection.md](line-projection.md) §3). Names/IDs, tags and style templates are
+**not** a boundary category: they are document entities (or component fields) with their own
+projection lines — a name is a text label on the entity's line, a tag is an anchor plus membership
+wires, a style template is a sample line. Code, solvers and fill rules are relation bodies or
+parameters (statement 11); sampling payloads are relation-bound like fill (statement 12) and are
+not boundary items either. Only two kinds of thing genuinely lie outside the document entity world:
 
 | # | Category | Contents | Why it cannot be absorbed |
 |---|---|---|---|
-| 1 | **Symbols and semantics** | Text strings and fonts (glyph outlines can be derived as lines; the semantic source is not lines), naming/annotations/semantic tags (metadata attached to lines), style templates (named attribute payloads) | Not geometry — semantics/data, and not functions. Code, solvers and fill rules are NOT here (statement 11) — a relation is a function, so they are relations; event scripts materialize as gesture track lines (mapping 10, C8) |
-| 2 | **Out-of-document processes and state** | Session state (view camera/selection set/undo stack/clipboard/snapping settings), collaboration and versioning, export and publishing configuration | Not document — environment |
-| 3 | **Out-of-document endpoints** | External asset references — out-of-document entities such as bitmap/audio/font files | Not inside the document — one end of a relation may point to a non-line entity; once loaded, the payload is like fill (statement 12): lines anchor/deform/drive, the relation renders |
+| 1 | **Out-of-document session state** | View (zoom/pan/current tick/expand-collapse), selection, hover, undo stack, clipboard, AI chat context, caches and the projection-line views themselves; also collaboration/versioning and export/publishing configuration | Not document truth — it is the host/environment state. Criterion: delete it, re-render the same document at the same tick → identical pixels ([line-projection.md](line-projection.md) §4) |
+| 2 | **Out-of-document binary asset endpoints** | External bitmap/audio/video/font byte streams referenced by the document (the `--BLOBS--` area or external refs) | The bytes are not entities; the document holds an anchor/reference endpoint and relations bind and render the payload like fill ([file-format.md](file-format.md) §2) |
 
-Criteria: **semantics/data that are not functions / not document / out-of-document endpoint**. Sampling payloads are like fill — bound by relations, rendered by them (statement 12).
-Document-level parameters (frame rate, color space) are not an independent category — they are **parameters of the root relation** (see [relations.md](relations.md)).
+Criteria: **not document truth / not an entity** — anything that is an entity (including names,
+tags and styles) is inside the document and always has a line projection. Document-level parameters
+(frame rate, color space) are component fields of the root entity/root relation, not a third
+category ([relations.md](relations.md)).
 
 ## 5. Data Model Skeleton (stack-agnostic pseudo-types)
+
+**Current engine v1** — the flat `lines + relations` document of the historical MVP, not the target
+truth model:
 
 ```ts
 Line {
@@ -208,6 +208,12 @@ Document {                       // document = all lines + all relations
   relations: [Relation]          // includes the root relation (document-level parameters hang on it)
 }
 ```
+
+**Target ECS skeleton (v2, design)**: one entity world — `Entity { id, components: [Component] }`,
+`Component { type, fields }`, `Relation { read/write addresses }` — where `Line`, `Node` and the
+flat `Relation` above are only the v1 projection of that world, never a second truth. All reads and
+writes use the uniform address tuple of [architecture.md](architecture.md) §2.3; the conversion is
+the deterministic v1 → v2/ECS migration of [file-format.md](file-format.md) §2.
 
 ## 6. Moho Concept Mapping and Absorption Table
 

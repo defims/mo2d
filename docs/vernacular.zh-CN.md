@@ -4,7 +4,7 @@ title: "生活概念层:小白的零术语创作"
 description: 小白愿景的具体化——owner 规范表述;学习成本/可控性/熟悉度的第一性原理定义;生活词→引擎编译字典(拉/跟随/弹/出现/点击…);小白交互六步循环;十条设计规则;无术语的渐进披露;五道验收门与概念预算。
 tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-17T12:09:29Z }
+generated: { by: zcode-agent/glm-5.3-flash, at: 2026-12-05T09:39:22Z }
 sources:
   - id: landscape-doc
     resource: /landscape.zh-CN.md
@@ -112,7 +112,7 @@ sources:
 | 等一下再… | 延迟响应 | `time-point(t)` / `track-end(轨道)` 事件的 respond | exit time / delay |
 | 动一下就停下 | 一次性行为 | 触发语义:发一次即复位 | trigger 输入 |
 
-**安放之处**:事件是单 tick 的不可逆事实;**手势是时间线**——它的相位边沿物化为时间轴上的**只读参考泳道**(`gesture/<目标线>`,step im=3,路线图 C8),按下段的长度就是按了多久。respond 关系是从(事件×守卫,含时长)到参数写入/触发的函数——正是"关系即函数"([relations.zh-CN.md](relations.zh-CN.md) §1.2)。纯播放器确定性地求值 respond 关系(同事件→同行为)——离线播放交互不丢,能力即数据(vision 规则 3)。
+**安放之处**:事件是单 tick 的不可逆事实;**手势是时间线**——它的相位边沿在视图时刻投影为时间轴上的**只读参考泳道**(`gesture/<目标线>`,step im=3,路线图 C8),按下段的长度就是按了多久。respond 关系是从(事件×守卫,含时长)到参数写入/触发的函数——正是"关系即函数"([relations.zh-CN.md](relations.zh-CN.md) §1.2)。纯播放器确定性地求值 respond 关系(同事件→同行为)——离线播放交互不丢,能力即数据(vision 规则 3)。
 
 ### 2.4 流程词(拼起来)
 

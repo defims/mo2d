@@ -4,7 +4,7 @@ title: "AI-Native Interaction: The Stage Is the Interface"
 description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + MCP with apply/list/screenshot + first-class Query ECS read); unified undo/history.
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T06:06:55Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
 sources:
   - id: vectorcraft-mcp
     resource: /ai-interaction.md
@@ -107,7 +107,7 @@ landing with the registry work).
 
 ## 5. Drawing the boundary between document state and session state
 
-Based on [line-model.md](line-model.md) §4, the **second** class of the non-line boundary:
+Based on [line-model.md](line-model.md) §4, the **first** class of the non-line boundary (out-of-document session state):
 
 - **Document state** (persisted): lines, relations, parameters, payloads;
 - **Session state** (not persisted): view camera, selection set, undo stack, clipboard, AI conversation context;

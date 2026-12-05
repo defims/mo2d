@@ -4,7 +4,7 @@ title: "AI 原生交互:舞台即界面"
 description: mo2d 交互模型——两个一等用户(人的舞台、AI 的协议);展示编辑一体(同一渲染核心的多个客户端);双通道(直接操纵+自然语言);控件即线(临时控件由 AI 按需生成);一切操作皆命令(JSON 命令流 + MCP:apply/list/screenshot + 一等 Query ECS 只读查询);撤销/历史统一。
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T06:06:55Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
 sources:
   - id: vectorcraft-mcp
     resource: /ai-interaction.md
@@ -96,7 +96,7 @@ AI 生成控件 = AI 画线。因此非空间属性同样没有"控件例外":�
 
 ## 5. 文档状态与会话状态的划界
 
-依据 [line-model.md](line-model.zh-CN.md) §4 非线边界**第二**类:
+依据 [line-model.md](line-model.zh-CN.md) §4 非线边界**第一**类(文档外会话态):
 
 - **文档状态**(入库):线、关系、参数、载荷;
 - **会话状态**(不入库):视图相机、选择集、撤销栈、剪贴板、AI 对话上下文;

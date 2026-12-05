@@ -4,7 +4,7 @@ title: "The Everyday-Concept Layer: Zero-Jargon Authoring for Novices"
 description: The novice vision made concrete — owner normative statement; first-principles definitions of learning cost / controllability / familiarity; the everyday-word → engine-compilation dictionary (pull/follow/bounce/appear/tap…); the six-step novice interaction loop; ten design rules; progressive disclosure without terminology; five acceptance gates and the concept budget.
 tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-17T12:09:29Z }
+generated: { by: zcode-agent/glm-5.3-flash, at: 2026-12-05T09:39:22Z }
 sources:
   - id: landscape-doc
     resource: /landscape.md
@@ -134,7 +134,7 @@ The perceive→decide→respond minimum model (F11). Owner-confirmed mapping (20
 | 动一下就停下 stop after a while | one-shot behavior | trigger semantics: fires once, resets | trigger input |
 
 **Where it lives**: an event is a single-tick irreversible fact; a **gesture is a timeline** — its
-phase edges materialize as a **read-only reference lane on the time axis** (`gesture/<target>`,
+phase edges project at view time as a **read-only reference lane on the time axis** (`gesture/<target>`,
 step im=3, roadmap C8), and the pressed segment's length *is* how long it was held. A respond
 relation is a function from (event × guard, incl. hold length) to parameter writes / fires —
 squarely "relations are functions" ([relations.md](relations.md) §1.2). The plain player evaluates

@@ -4,7 +4,7 @@ title: "Three Classes of Lines: Geometry, Control, Projection"
 description: The human-facing half of the first principle — every attribute of every entity, including non-spatial ones, is visualized as a line primitive so any attribute can be a linkage endpoint; three line classes strictly separated (geometry and control lines are stored document truth, projection lines are session views over components and are never stored); order/scalar/multi-dimensional/enum line primitives with expand-on-demand/collapse for a quiet stage; the complete entity-to-line mapping; session state defined; the GPU argument scoped to the render layer; the engine keeps one per-tick evaluation schedule and AI analysis is an authoring-time toolchain.
 tags: [line, entity, projection, control-line, gpu, session-state, query-modify]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T06:06:55Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -124,6 +124,15 @@ primitive; giving it keyframes expands it into a **track line** (a stored contro
 the keys collapses it back. Track lines are control lines — they drive targets. The ECS stays the
 truth in all cases.
 
+**Spatial anchoring of projection lines**: an expanded non-spatial attribute line (order line,
+slider line, parallel slider lines, detent line) is anchored to its entity's world position — or
+to an anchor point of its bounding box — while its length and node sizes are drawn at a
+**constant screen-pixel scale**, so canvas zoom/pan changes neither its shape nor its hit area.
+Projection lines share the geometry lines' single 2D stage hit test and connect gesture: a wire
+can be dragged from any node of an attribute line to any other entity's attribute line, which is
+what makes arbitrary cross-entity linkage work. Screen-space size and expand/collapse are session
+state (§4), never document truth; the ECS holds only the component value.
+
 ## 3. Complete entity → line-form mapping
 
 | Entity | Line form | Class |
@@ -185,9 +194,10 @@ holds, but only in one layer[^vision-doc]:
   splits into component tables (archetype / SoA). A shape has `BoundaryRef + Paint + zOrder`, an
   event is a timestamped fact, a style template is an attribute pack, a registry entry is metadata.
   They do **not** have one shape of data, they do not enter the geometry buffer, and they must not
-  be forced into a single `LineCore` struct. `architecture.md` §2.2's "every entity without
-  exception carries `{nodes, segment attrs, domain tag}`" is therefore scoped to geometry-bearing
-  entities; `architecture.md` §3 and `vision.md` §3/§4 carry the same scope note[^arch-doc].
+  be forced into a single `LineCore` struct. `architecture.md` §2.2 states the current truth:
+  `LineCore` belongs to geometry-bearing entities only, and every other entity reaches the stage
+  through the component projector; `architecture.md` §3 and `vision.md` §3/§4 carry the same
+  scope note[^arch-doc].
 
 In short: **the unified data shape is a property of renderable geometry, not a property of all
 entities.**
@@ -216,8 +226,10 @@ relation class: an earlier two-schedule experiment is superseded ([log.md](log.m
 
 - [ ] **Panels**: is `vector-tools.md`'s "six tools + four panels" the direction (revising "no panels"
   / MVP D8), or are all panels generatable views with a permanently panel-free stage? Pending owner.
-- [ ] **Non-line boundary**: do symbols/names/tags/style templates dissolve into entities now that
-  everything is an entity? Pending owner; `line-model.md` §4 keeps the current three categories.
+- [x] **Non-line boundary (settled 2026-12-05)**: names/tags/style templates are document entities
+  with their own projection lines, never a boundary category; the boundary has exactly two
+  categories — out-of-document session state and binary asset endpoints
+  ([line-model.md](line-model.md) §4).
 - [ ] The mechanical sweep of counts/statuses/notation flagged by the 2026-12-03 logic audit
   (single-writer sentence, `events` in the format envelope, 3d-extension header/body) — a separate
   batch.

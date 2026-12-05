@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "术语表(中英对照)"
-description: mo2d 全部术语的一句话定义——实体/组件/关系优先;线/节点/段/三级属性;三类线与对人友好投影形态;预定义关系库;手势泳道=事件纯投影;非线边界类别;GPU 范围;命令与会话状态。
+description: mo2d 全部术语的一句话定义——实体/组件/关系优先;线/节点/段/三级属性;三类线与对人友好投影形态;预定义关系库;手势泳道=事件纯投影;两类非线边界(会话态/二进制资产端点);GPU 范围;命令与会话状态。
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -95,7 +95,11 @@ sources:
 | 填充域 | Fill Region | 闭合线围合的区域;解释规则(非零/奇偶)属逻辑载荷 |
 | 摄像机 | Camera | 一个方框线,推拉摇移=其节点动画 |
 
-## 非线边界(三类)
+## 非线边界(两类)
+
+真正不在文档实体世界内的只有两类:文档外会话态(第一类)与文档外二进制资产端点(第二类)。
+命名/标签/样式模板是带线投影的文档实体;载荷、媒体场、逻辑分别由关系绑定或属于关系函数体
+——都不是独立边界类别([line-model.md](line-model.zh-CN.md) §4)。
 
 | 术语 | 英文 | 一句话定义 |
 |---|---|---|

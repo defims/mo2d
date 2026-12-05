@@ -4,7 +4,7 @@ title: "架构草案:分层、文档模型、GPU 策略与格式原则"
 description: 真值层的工程化——flecs 式自举 ECS(一切皆实体,注册表与校验规则也是实体;极小原生种子)、L0–L4 分层、D13 持久化边界(内置项回放生成、不落盘)、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
 tags: [architecture, gpu, damage-rendering, storage-format, layering, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -27,17 +27,8 @@ sources:
 
 # 架构草案
 
-> **统一定位**——mo2d 是**人和 AI 同为一等用户的 2D 引擎**:时间轴、骨骼、物理、碰撞、
-> 事件、状态机都是 2D 引擎的原生能力,不是"矢量动画工具"外挂的特性。只有**一份真值**,
-> 两个同构面:**真值层**(面向 AI 与运行时)是 flecs 式自举 ECS——一切皆实体,连组件定义、
-> 关系类型、校验规则、注册表等元信息本身也是实体,仅保留极小原生种子永不自举(Tick 时钟、
-> SoA 存储、DAG 调度、命令分发、解析、光栅化);结构化、可查询、可静态分析、字节级确定性。
-> **人的一层**是 2D 线:每个实体都能投影为对人友好的 2D 可视化(线是实体的可视化),
-> 查改一体、双向绑定。因为一切皆实体,而实体皆可可视化,所以**一切皆线**——这是关于
-> 人的看/改层的命题,不是关于存储的命题。人操作 2D 线即修改组件,AI 读写代码/数据即实时
-> 反映到 2D 线上。两个用户对等:AI 经一等 **Query ECS** 只读接口读同一个世界。GPU
-> "数据同构"红利只在**渲染层**成立;存储与求值层按 ECS 组件分表(SoA)。完整陈述见
-> [vision.md](vision.zh-CN.md) §0。
+> **统一定位**——mo2d 是人和 AI 同为一等用户的 2D 引擎:一份真值、两个同构面(面向 AI/运行时的
+> 自举 ECS 与面向人的 2D 线),故看/改层一切皆线。完整陈述见 [vision.md](vision.zh-CN.md) §0。
 
 > **本文职责**:真值层的工程化——分层、ECS 存储、自举及其持久化边界、AI 的 Query ECS
 > 通道、GPU 策略、格式原则。人这一侧的线投影规格见
@@ -131,10 +122,13 @@ replay 配方)。
 **一种语义,两种投影**:源码给人/AI/diff;字节给机器/沙箱/速度。可选的 s-expr 书写糖(KiCad 式带名节点、
 version+generator 头、逐 key 容忍解析;注释只进糖层不进真值)编译到同一份 JSON 真值。
 
-### 2.2 组件化存储与声明式调度(ECS 作内部投影)
+### 2.2 组件化存储与声明式调度(ECS 为单一真值层)
 
-**采纳**:ECS 组织**参数(存储)**与**关系调度**,不动语义层。关系图、命令协议、`.mo2d` 格式原样保留;
-这是内部投影(又见"一种语义两种投影")。
+**目标架构**:自举 ECS 是**单一真值层**——实体 + 组件 + 关系——组件投影器产出面向人的 2D 线视图
+([vision.md](vision.zh-CN.md) §0、[line-projection.md](line-projection.zh-CN.md) §2)。现有引擎 v1 是
+历史 MVP:扁平 `lines + relations` 文档 + 关系专有字段。它不是并存的第二套模型:收束靠**显式的
+v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移后命令协议、关系图与文档
+统一寻址同一份实体/组件真值;旧 v1 文档经 MIGRATIONS 链永久可读。
 
 - **组件列(SoA)**:宽度/颜色/zOrder/变换/速度各成列——还清 WASM 评估点名的胖 AoS `Node`(~96B/求值节点)
   旧账,GPU 上传天然 SoA;
@@ -147,24 +141,22 @@ version+generator 头、逐 key 容忍解析;注释只进糖层不进真值)编�
 - **落地四步(每步过 47+ 测试与冻结门)**:①标量列先行(zOrder/width/opacity);②bind/track 改写为
   查询+函数模板;③inval.rs 重实现为变更检测;④胖 Node 退役。
 
-**LineCore 万有组件束(2026-11-23,owner:"所有实体都有线相关属性,可被线相关函数处理")**:每个实体无一
-例外——层(变换方框)、群组、骨骼、轨道、相机、渐变棒、网格族、文本轮廓——携带 `{nodes, 段属性, 域标签}`。
-类型差异=**附加组件**(LayerParams…),不是类型继承。推论:
+**LineCore 只属于带几何的实体**(owner 2026-11-23"所有实体都有线相关属性,可被线相关函数处理";
+2026-12-04"GPU 论证缩范围"决议将范围收紧):几何线与控制线是携带 `LineCore` 组件
+`{nodes, 段属性, 域标签}` 的实体;类型差异 = **附加组件**(LayerParams…),不是类型继承。推论:
 
-- **线函数普适**:命中测试、包围盒、空间索引、细分、导出、上传——只查 LineCore 的系统,对一切实体通用,
-  零类型分派;
+- **线函数对带几何的实体普适**:命中测试、包围盒、空间索引、细分、导出、上传——只查 `LineCore`
+  的系统、零类型分派;
 - **域标签是必需的精度**(舞台/时间/UV):轨道线在时间域、网格线在 UV 域;线函数按域匹配生效
   (命中测试是舞台域函数);
 - **集合几何是派生的**:群组包围 = 成员之上的**投影线**(只读、惰性/缓存、不落存储、
   不计规范哈希)——它不是群组的变换方框;方框是落文档的**控制线**,作为 group 关系的输入
   (拖方框驱动成员;由成员包围反推方框会成环)——[line-projection.zh-CN.md](line-projection.zh-CN.md) §1;
-- **AI 红利**:全场景一种几何语言——AI 问线问题,命中一切实体。
-
-**范围更正(2026-12-04,owner:"GPU 论证缩范围")**:"每个实体无一例外携带 LineCore"缩到
-**带几何的实体**。在三类线模型([line-projection.zh-CN.md](line-projection.zh-CN.md) §1)下,
-图形(D12)携带的是边界引用而非自身节点,事件是时间戳事实,样式模板是属性包,注册表项是
-元数据——各有自己的组件形状,不该被强塞进同一个 `LineCore` 结构体。统一几何红利属于
-**渲染层**(§3):几何线、控制线、舞台上展开的投影线在那里拍平成同一段缓冲。
+- **其余实体一律经组件投影器上舞台**:图形(D12 边界引用 + 画笔 + zOrder)、事件(时间戳事实)、
+  样式模板(属性包)、自举注册表实体(元数据)各有自己的组件形状;**投影器(Projector)**把任意
+  组件形状映射为 2D 投影线([line-projection.zh-CN.md](line-projection.zh-CN.md) §2–3)。因此舞台
+  从不"只读 LineCore":它经投影器读整个组件世界。统一几何红利属于**渲染层**(§3):几何线、
+  控制线与舞台上展开的投影线在那里拍平成同一段缓冲;`LineCore` 绝不强加到非几何实体上。
 
 经 owner 独立 ComfyUI 复推验证(2026-11-28——实体=线/群组/负载、组件=参数、系统=关系求值;
 见 [log.md](log.md))。
@@ -176,20 +168,20 @@ version+generator 头、逐 key 容忍解析;注释只进糖层不进真值)编�
 LineCore 组件束(已核实:`engine/src` 与 `engine/tests` 中无这些标识符)。owner 已采纳(D13,
 2026-12-01);排期在 C1 之后。下表即起草的设计。
 
-**mo2d 采纳 flecs 的自举模式**(owner,2026-12-01)。 线是面向人的**实体视图**(§2.2 的 LineCore 组件束)
-——不是独立的存储单元;引擎簿记加入同一基底,以实体+组件的形态存在:
+**mo2d 采纳 flecs 的自举模式**(owner,2026-12-01)。线是面向人的**实体视图**,由 §2.2 的组件投影器
+产出——不是独立的存储单元;引擎簿记加入同一基底,以实体+组件的形态存在:
 
 | flecs 自举 | mo2d 采纳 |
 |---|---|
 | 种子:手写低层表建头几个核心组件(`bootstrap.c`,966 行) | **原生种子,永不自举**:Tick 时钟、SoA 存储、求值核心、细分/光栅化、蒙皮数学、GPU 后端 |
 | 描述机制:`type_info` + 标识符 | **关系 + 通道 + 命令协议**(owner 的"描述机制":线与关系本身) |
-| 自建:模块/trait/谓词全走公共 API | 注册表与规则与词汇表**以实体+组件落档**:关系类型注册表、校验器规则、填充注册表、能力注册表(L1/L2/L3)、手势线(已落地)、参考层、派生链血统 |
-| 保留 id 段 | `mo2d/*` 核心段(`gesture/` 命名空间补丁废止——手势线是派生视图,不是落文档实体) |
+| 自建:模块/trait/谓词全走公共 API | 注册表与规则与词汇表**以实体+组件落档**:关系类型注册表、校验器规则、填充注册表、能力注册表(L1/L2/L3)、参考层、派生链血统、用户/AI 扩展实体 |
+| 保留 id 段 | 仅 `mo2d/*` 核心段——**不保留 `gesture/` 命名空间**:手势泳道是 `Document.events` 的纯投影,绝不落文档([relations.md](relations.zh-CN.md) §1.2) |
 | 引导后自检 | **冻结门** + 结构校验器 |
 
-**查改一体的结构保证**:线视图必须是**投影,不是影子状态**——舞台每帧读 LineCore;编辑
-走命令(组件写);视图=读数据,编辑=写数据,因此不存在同步分歧的可能。引入影子状态会破坏
-查改一体并夹带非确定性——禁止。
+**查改一体的结构保证**:线视图必须是**投影,不是影子状态**——舞台每帧经组件投影器把任意实体
+投影为 2D 线;编辑走命令(组件写);视图=读数据,编辑=写数据,因此不存在同步分歧的可能。
+引入影子状态会破坏查改一体并夹带非确定性——禁止。
 
 **"线是实体的可视化"背后的三类线(2026-12-04,owner:"投影线和控制线要分开")**:几何线与
 控制线是落文档的实体;投影线是组件之上的会话视图,绝不落文档。本节自举所说的"视图"仅指
@@ -209,14 +201,14 @@ LineCore 组件束(已核实:`engine/src` 与 `engine/tests` 中无这些标识�
 ```text
 # mo2d 引导脚本 v1(建世界时回放;同版本 → 同字节)
 (1) rel.create  { id: "mo2d/root", type: "root" }     # 根关系:文档参数挂载点
-(2) ns.reserve  "mo2d"                                 # 核心命名空间(校验器强制保留)
-(3) ns.reserve  "gesture"                              # 手势命名空间(已有)
-(4) reltype.register { id: "bind",    reads: [skeleton.xform],
-                      writes: [node.position], params: [strength] }
-(5) reltype.register { id: "track",   reads: [track@tick], writes: [target.attr] }
-(6) reltype.register { id: "gradient", … }   # 每个预定义关系一条
-(7) fill.register  { kind: "solid" } { kind: "gradient" } { kind: "video" } …
-(8) validate.register { rule: "single-writer" } …       # 校验器规则数据化
+(2) ns.reserve  "mo2d"                                 # 仅保留核心命名空间(校验器强制)
+(3) reltype.register { id: "bind",    reads: [(skel_1, Bone, WorldXform)],
+                      writes: [(line_a, LineCore, pos, 2)], params: [strength] }
+(4) reltype.register { id: "track",   reads: [(track_1, Track, value)],
+                      writes: [(shape_a, Paint, opacity)] }
+(5) reltype.register { id: "gradient", … }   # 每个预定义关系一条
+(6) fill.register  { kind: "solid" } { kind: "gradient" } { kind: "video" } …
+(7) validate.register { rule: "single-writer" } …       # 校验器规则数据化
 ```
 
 脚本**只用普通命令**——与用户画线/打关键帧是同一套命令协议。引导不是特殊代码路径:它是
@@ -227,8 +219,8 @@ JSON 解析、光栅化。能执行命令的东西无法用命令创建(命令�
 966 行 bootstrap.c 是同款种子。
 
 **与"线是实体的可视化"的咬合**:引导脚本从头到尾没有"画线"动作——它只建实体、挂组件、
-声明关系。线**自动出现**:舞台(A6 视图)投影 LineCore,引导完打开舞台,`mo2d/root` 与
-注册表实体**已经作为线在那里**——没有第二种东西。
+声明关系。线**自动出现**:舞台(A6 视图)经组件投影器投影任意实体,引导完打开舞台,`mo2d/root`
+与注册表实体**已经作为线在那里**——没有第二种东西。
 
 **引导后自检**(flecs sanity check 对应物):结构校验器全量跑(命名空间保留/单写者/引用
 完整);**冻结哈希**——同引擎版本的引导脚本 → 同样的初始世界字节,引导自身确定;
@@ -260,6 +252,15 @@ AI 的舞台视图与人类的 2D 舞台视图完全对等:各自经自己的原
 query  { entities: 按组件 / 按关系 / 按 id / 按命名空间 }
        → 组件值、声明的读写集、关系接线、注册表条目
 ```
+
+**统一属性寻址(目标架构)**:`track`、传导 `propagate`、交互响应 `respond`、命令协议与
+`Query ECS` 一律用同一个元组寻址:**`(EntityId, Component, FieldPath?, NodeIndex?)`**——例如
+`(shape_a, Paint, opacity)`、`(shape_a, Paint, fillColor.h)`、`(skel_1, LineCore, pos, 2)`。
+它取代 v1 中 `line + node + attr` 目标与关系专有字段(`trackLine`、`target.attr`、`write.line`…)
+的割裂寻址:每条关系用同一套语法声明读写地址,于是**任一组件字段(含非空间属性)**都能作联动
+端点、在轨道线上打关键帧、或被查询读取([relations.md](relations.zh-CN.md) §1、
+[line-projection.md](line-projection.zh-CN.md) §2)。v1 命令词表保留旧字段,直到 v1 → v2/ECS
+迁移(§2.2)收束。
 
 ## 3. GPU 策略(专节)
 

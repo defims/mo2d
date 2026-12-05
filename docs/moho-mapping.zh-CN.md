@@ -4,7 +4,7 @@ title: "Moho 概念逐项映射:点线属性关系全表"
 description: Moho Pro 14.4 全部概念逐个理解并归入 mo2d 的线/节点/三级属性(线级/节点级/段级)/预定义关系库/通道/载荷——覆盖 31 顶层键、project_data 25 键、10 层型 49 公共键、mesh 三层结构、Bone 61 键、styles 34 键、通道码 135 项,产出 mo2d 侧完整属性值与关系参数清单。
 tags: [moho, mapping, attributes, segment, relations, reference-table]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
 sources:
   - id: fmt
     resource: /moho-mapping.md
@@ -327,7 +327,7 @@ maop 扩展 maop_color(色彩管理)→ 根参数 color。**信封元数据**:mi
 网格(gridOn/gridSize/gridStyle/gridSnappingOn)、安全区/三分线/仅输出区、播放范围(playStart/playEnd)、
 四视口(zoom/viewOffset/rotation/stereo/outsideView*)、洋葱皮(onions_enabled/sellayer/filled/colored/relative/behind + frame0..7 偏移)、
 层面板 expanded、选中族(_SEL)、metadata 编辑器状态、`shown_in_timeline`。
-→ mo2d 全部落**会话状态**(非线边界第三类);保存/载出不携带(或另存会话文件)。
+→ mo2d 全部落**会话状态**(非线边界第一类);保存/载出不携带(或另存会话文件)。
 
 ## 7. mo2d 侧完整清单(归并结果)
 

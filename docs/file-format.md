@@ -1,20 +1,20 @@
 ---
 type: Design Document
 title: "File Format: Design Recommendations and References"
-description: Design of the mo2d native format — three-layer format architecture (.mo2d single-file deliverable package = delivery equals project / optional project-directory (unpacked) form / SVG frame view), trailing BLOB area, Tick integer time, byte-level determinism, extension namespaces, JSON Schema validation and version-migration discipline; the reference table covers glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada, each annotated with what to take and what to avoid.
+description: Design of the mo2d native format — three-layer format architecture (.mo2d single-file deliverable package = delivery equals project / optional project-directory (unpacked) form / SVG frame view), trailing BLOB area, Tick integer time, byte-level determinism, extension namespaces, JSON Schema validation and version-migration discipline; v1 (landed flat lines + relations envelope) vs the target v2 (ECS entities/components) with a deterministic MIGRATIONS upgrade and permanent v1 readability; the reference table covers glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada, each annotated with what to take and what to avoid.
 tags: [file-format, storage, reference, gltf, ticks, svg-view]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
 sources:
   - id: gltf
     resource: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
     title: "glTF 2.0 规范(Khronos)——asset.version/扩展机制/JSON+BIN 分离/官方校验器"
   - id: vc-format
-    resource: /file-format.md
-    title: "本 bundle:文件格式(版本化格式工程范式的仓库内汇总)"
+    resource: /architecture.md
+    title: "本 bundle:架构草案(版本化格式/原子写等工程范式的仓库内汇总,仅事实)"
   - id: maop-spec
-    resource: /file-format.md
-    title: "本 bundle:文件格式(Tick 时间模型与 .maop 规范事实的仓库内汇总)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho/maop 外部格式事实的仓库内汇总(Tick 时间模型等,仅事实)"
   - id: mohoproj-format
     resource: /moho-mapping.md
     title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
@@ -138,6 +138,16 @@ filter (rule 5: foreign keys of any name pass through). The reader carries an em
 chain indexed by version (rule 7's mechanism, first bump will push v1→v2); newer versions are refused,
 never guessed. `mo2d schema` emits the v1 JSON Schema; history-in-file remains future scope.
 
+**v1 (landed) vs v2 (ECS, target)**: v1 is the flat document described above — `lines`,
+`relations`, `styles`, `events`, `root`, `refs` + the trailing `--BLOBS--` area — the historical
+MVP's `lines + relations` model. The target v2 envelope converges on the ECS truth layer: top-level
+`entities`, `components`, `relations`, `events`, `payloads/blobs`
+([architecture.md](architecture.md) §2.2, [vision.md](vision.md) §0). The move is an explicit,
+deterministic v1 → v2 step pushed onto the existing **MIGRATIONS** chain (rule 7); old v1 documents
+stay readable forever, newer versions are refused rather than guessed, and the frozen gate pins the
+before/after hashes. Neither version stores session state or screen-space projection sizes
+([line-projection.md](line-projection.md) §4).
+
 ## 3. Reference table: projects and specifications
 
 | Reference | License | What to take | What to avoid / lessons |
@@ -148,7 +158,7 @@ never guessed. `mo2d schema` emits the v1 JSON Schema; history-in-file remains f
 | **Moho `.moho/.mohoproj`**[^mohoproj-format] | factual reference (no code referenced) | two forms coexisting (ZIP container + single-file JSON); preview either external or embedded; lenient readers (unknown-key tolerance) | ① **strips foreign keys** on save; ② editor state (documentviewstate 48 keys / onion skin) leaks into the document — mo2d already separates session state, the format carries document only; ③ container quirks such as empty layer lists being rejected |
 | **Lottie** (JSON animation)[^lottie] | open specification | an industrial comparison for the JSON encoding of keyframes/interpolation/precomps; the most realistic exchange target if Web interoperability is wanted later | no strict schema, accretion of historical concepts; its "shape = layer tree" does not fit the line model — borrow the encoding, not the model |
 | **OpenRaster (ORA)**[^ora] | open specification | ZIP container discipline: mimetype as the first, uncompressed entry; mergedimage.png preview; separate layer files — follow this if a packaged form is ever defined | — |
-| **AniCraft `.anicraft`**[^anicraft] | local (fork) | FORMAT_VERSION per-version reader migration + sidecar files carrying compatibility data | — |
+| **AniCraft `.anicraft`**[^anicraft] | external engineering precedent (format facts only) | FORMAT_VERSION per-version reader migration + sidecar files carrying compatibility data | — |
 | **USD** | open specification | layered composition/references (worth another look if collaborative composition is done in the far future) | too heavy — mo2d's referencing needs are met by the refs relation; not introducing it now |
 | **Collada / .blend DNA** | — | (.blend's self-describing versioning is a good idea) | Collada = a lesson in XML over-engineering; .blend's binary self-description conflicts with "AI-readable" — both are negative references |
 | **BUI** (GPL)[^arch-doc] | **GPL-3.0** | (for the performance design see architecture §3.1) | no reference value for the format; GPL, code cannot be referenced |

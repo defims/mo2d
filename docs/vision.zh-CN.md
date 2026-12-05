@@ -4,7 +4,7 @@ title: "愿景:人和 AI 同为一等用户的 2D 引擎"
 description: mo2d 第一性原理——一份真值两个同构面(面向 AI 与运行时的自举 ECS、面向人的 2D 线),故一切皆线;AI 时代引擎六部件;四条核心理念(GPU 论证限于渲染层);分工原则;成功判据;待定决策项。
 tags: [vision, positioning, ai-native, engine-definition, novice-gates]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T06:06:55Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -57,7 +57,7 @@ AI/引擎分工(§6)的推论。
 
 | 支柱 | mo2d 的回答 | 落点 |
 |---|---|---|
-| **少量原语**——降低理解成本 | 四原语:线/关系/参数/载荷——极小且封闭;扩展不加原语只加关系 | [line-model.md](line-model.zh-CN.md)、[relations.md](relations.zh-CN.md) §3;小白概念预算(N5) |
+| **少量原语**——降低理解成本 | 真值层三原语 = **实体(Entity)+ 组件(Component)+ 关系(Relation)**(另加文档外二进制资产载荷);**线(Line)**是面向人的 2D 看/改层,不是真值原语——几何线与控制线是携带几何组件的实体,其余实体经组件投影器生成投影线;扩展只加关系类型、不加原语 | §0(本文)、[architecture.md](architecture.zh-CN.md) §2.2、[line-projection.md](line-projection.zh-CN.md) §2;小白概念预算(N5) |
 | **灵活扩展能力** | 特性是 AI 的产出物:自定义关系(受限 IR+确定性门),新能力一律编译为线 | §6;路线图 C1 |
 | **人友好的 2D 操控** | 舞台即界面:五操作(画/拖/连/scrub/点),表演录制,一切操作皆命令 | [ai-interaction.md](ai-interaction.zh-CN.md);A6/D8 |
 | **直观的查改一体** | 展示=编辑:同一渲染核心的多个客户端,无编辑态/播放态两套表示,叠加物也是线 | [ai-interaction.md](ai-interaction.zh-CN.md) §1.5 |
@@ -139,9 +139,12 @@ AI/引擎分工(§6)的推论。
 
 ## 5. 内核极简
 
-**实体 + 组件 + 关系/系统**承载全部领域概念。在人这一侧,每个实体都有 2D 线投影;
-参数是可驱动的组件字段;媒体载荷是关系绑定的外部字节流。不是实体的东西诚实地留在边界之外:
-会话态(环境)与文档外端点([line-model.md](line-model.zh-CN.md) §4)。线是看/改面,不是第五原语。
+**真值层最小原语:实体 + 组件 + 关系**(另加由关系绑定的文档外二进制资产载荷)。一切领域概念
+都是带组件的实体;关系/系统求值是组件之上的纯函数。在人这一侧,**组件投影器**把*任意*实体
+投影为 2D 线:几何线与控制线是携带几何组件的实体,图形、事件、样式模板与自举注册表实体则
+由各自的组件形状生成投影线——线是看/改面,绝不是真值原语
+([line-projection.md](line-projection.zh-CN.md) §1–2)。参数是可驱动的组件字段。不是实体的
+东西诚实地留在边界之外:会话态与文档外二进制资产端点([line-model.md](line-model.zh-CN.md) §4)。
 
 ## 6. AI 与引擎的分工
 

@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "Glossary (English–Chinese)"
-description: One-sentence definitions of every mo2d term — entity/component/relation first; line/node/segment/three-level attributes; the three line classes and human-friendly projection forms; the predefined relation library; the gesture lane as a pure event projection; non-line boundary categories; GPU scope; command & session state.
+description: One-sentence definitions of every mo2d term — entity/component/relation first; line/node/segment/three-level attributes; the three line classes and human-friendly projection forms; the predefined relation library; the gesture lane as a pure event projection; the two non-line boundary categories (session state / binary asset endpoints); GPU scope; command & session state.
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -95,7 +95,12 @@ sources:
 | Fill Region | 填充域 | The region enclosed by a closed line; interpretation rules (non-zero/even-odd) belong to the logic payload |
 | Camera | 摄像机 | A box line; push/pull/pan/truck = its node animation |
 
-## Non-line boundaries (three kinds)
+## Non-line boundaries (two kinds)
+
+Only two kinds of thing lie outside the document entity world: out-of-document session state
+(class 1) and binary asset endpoints (class 2). Names/tags/style templates are document entities
+with line projections; payloads, media fields and logic are relation-bound or relation bodies —
+none of them is a separate boundary class ([line-model.md](line-model.md) §4).
 
 | Term | 中文 | Definition |
 |---|---|---|

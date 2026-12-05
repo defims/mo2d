@@ -4,7 +4,7 @@ title: "Relations are Functions: The Predefined Relation Library and Custom Rela
 description: mo2d's behavior model — relation = function (takes lines and parameters as input, outputs derived structure and values); sets/layers/groups = predefined relations, relation parameters = set parameters; the predefined relation standard library (now incl. interaction: respond + oscillate, established 2026-11-17), custom relations, DAG evaluation, event-prefix folding and conflict handling.
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -21,21 +21,9 @@ sources:
 
 # Relations are Functions
 
-> **Canonical position** — mo2d is **a 2D engine whose first-class users are both a human and an AI**:
-> timelines, bones, physics, collisions, events and state machines are native 2D-engine capabilities,
-> not features bolted onto a "vector animation tool". There is exactly **one truth** with two
-> isomorphic faces: the **truth layer** (AI + runtime) is a flecs-style bootstrapped ECS in which
-> everything — including component definitions, relation types, validator rules and registries — is
-> an entity, with only a minimal native seed that never self-hosts (Tick clock, SoA storage, DAG
-> scheduling, command dispatch, parsing, rasterization); it is structured, queryable, statically
-> analyzable and byte-deterministic. The **human layer** is 2D lines: every entity projects to a
-> human-friendly 2D visualization (a line is the visualization of an entity), query-modify unified
-> and bidirectionally bound. Because everything is an entity and every entity can be visualized,
-> **everything is lines** — a claim about the human-facing view/edit layer, not about storage.
-> Dragging a 2D line writes a component; AI reads/writes of the world are reflected on the 2D lines
-> at once. Both users are peers: the AI reads the same world through a first-class **Query ECS**
-> interface. The GPU "isomorphic data" dividend applies at the **render layer** only; storage and
-> evaluation split into ECS component tables (SoA). Full statement: [vision.md](vision.md) §0.
+> **Canonical position** — mo2d is a 2D engine whose first-class users are a human and an AI: one
+> truth with two isomorphic faces (bootstrapped ECS for AI/runtime, 2D lines for humans), hence
+> everything is lines in the view/edit layer. Full statement: [vision.md](vision.md) §0.
 
 > **This document's scope**: the behavior half of the truth layer — relations/systems as pure
 > functions over entities and components, the standard relation library, custom relations, DAG
@@ -75,6 +63,19 @@ frame-by-frame evaluation over time.
 
 Hence: layers/groups are not container types but **organizational predefined relations**; "a layer's opacity/blend mode"
 is a parameter of that relation function; document-level parameters such as "frame rate/color space" are parameters of the **root relation**.
+
+## 0.1 Unified attribute addressing
+
+**One address syntax for every read and write**: in the target ECS architecture, `track`,
+`propagate`, `respond`, the command protocol and Query ECS all address a value with the tuple
+`(EntityId, Component, FieldPath?, NodeIndex?)` — e.g. `(shape_a, Paint, opacity)`,
+`(shape_a, Paint, fillColor.h)`, `(skel_1, LineCore, pos, 2)`. A relation declares its read and
+write sets as lists of these tuples, so any component field — including non-spatial attributes —
+can be a linkage endpoint, keyframed by a track line, or queried, without per-relation field
+inventions ([architecture.md](architecture.md) §2.3, [line-projection.md](line-projection.md) §2).
+The v1 engine's `target{line, node?, attr}` / `write{line, attr}` / `trigger` fields are the
+historical MVP form (§1.1); they are superseded by this tuple in the v1 → v2/ECS migration, and
+old v1 documents stay readable through the MIGRATIONS chain ([file-format.md](file-format.md) §2).
 
 ## 1. Predefined Relations (the Standard Relation Library)
 

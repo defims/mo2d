@@ -4,7 +4,7 @@ title: "Moho Concept-by-Concept Mapping: Complete Table of Point/Line Attributes
 description: Every concept of Moho Pro 14.4 understood one by one and classified into mo2d's lines/nodes/three attribute levels (line-level/node-level/segment-level)/the predefined relation library/channels/payloads — covering 31 top-level keys, 25 project_data keys, 10 layer types and 49 common keys, the mesh three-layer structure, 61 Bone keys, 34 style keys, and 135 channel codes, producing a complete mo2d-side list of attribute values and relation parameters.
 tags: [moho, mapping, attributes, segment, relations, reference-table]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
 sources:
   - id: fmt
     resource: /moho-mapping.md
@@ -341,7 +341,7 @@ Grid (gridOn/gridSize/gridStyle/gridSnappingOn), safe area / rule-of-thirds line
 playback range (playStart/playEnd), four viewports (zoom/viewOffset/rotation/stereo/outsideView*),
 onion skin (onions_enabled/sellayer/filled/colored/relative/behind + frame0..7 offsets),
 layer panel expanded, selection family (_SEL), metadata editor state, `shown_in_timeline`.
-→ In mo2d all of these land in **session state** (the second class of the non-line boundary); they are not
+→ In mo2d all of these land in **session state** (the first class of the non-line boundary); they are not
 carried by save/load (or are saved to a separate session file).
 
 ## 7. Complete mo2d-side inventories (merged result)
