@@ -46,7 +46,7 @@ mo2d render   --doc FILE [--tick N] [--out PNG] [--camera JSON]
 mo2d export   --doc FILE --dir DIR [--gif FILE] [--seconds N] [--from --to --step]
 mo2d verify   --doc FILE                     schema + determinism gate
 mo2d bench    [--nodes N]                    throughput (10k nodes < 16ms/frame; 100k eval ≈ 5ms)
-mo2d stage    --doc FILE [--port N]          A6 minimal stage (four operations)
+mo2d stage    --doc FILE [--port N]          A6 minimal stage (five operations)
 mo2d serve-mcp --doc FILE                    MCP server (apply/list/screenshot) on stdio
 mo2d registry                                print the command registry
 ```
@@ -69,7 +69,7 @@ Camera JSON: `{"type":"ortho2d"}` or
 | Command protocol v1 (D2 versioned) + validator + determinism gate | `src/command.rs`, `src/validate.rs` |
 | `.mo2d` envelope, byte-stable, unknown-key passthrough, atomic write | `src/format.rs` |
 | Export: PNG sequence primary + GIF bonus | `src/export.rs`, `src/png.rs`, `src/gif.rs` |
-| A6 minimal stage: four operations, zero controls; render cache (doc epoch+tick) | `src/stage.rs`, `src/stage.html` |
+| A6 minimal stage: five operations, zero controls; render cache (doc epoch+tick) | `src/stage.rs`, `src/stage.html` |
 | AI channel: MCP server over stdio | `src/mcp.rs` |
 
 ## Command protocol v1
@@ -163,7 +163,7 @@ target/release/mo2d stage --doc ../demo/out/tentacle.mo2d --port 7788
 # open http://127.0.0.1:7788
 ```
 
-Four operations (zero standard controls — the time baseline and playhead are
+Five operations (zero standard controls — the time baseline and playhead are
 themselves lines):
 
 1. **draw** — drag on empty canvas → `line.create` (drop the end on the start
@@ -172,6 +172,7 @@ themselves lines):
 3. **connect** — line→line = `bind`; node dropped on another node = `share`;
    node dropped on the timeline = `track.create`;
 4. **play** — tap the time baseline; drag it to scrub.
+5. **tap** — tap a line (no drag) → `event.fire` (C7); `respond` relations react in-file.
 
 Every interaction is POSTed as a protocol command; `/history` returns the
 recorded stream, which replays to the staged document byte-for-byte (gate A6).

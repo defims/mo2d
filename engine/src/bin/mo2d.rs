@@ -332,7 +332,7 @@ USAGE:
                                                           PNG sequence + manifest (+ GIF)
   mo2d verify   --doc FILE                        schema validation + determinism gate
   mo2d bench    [--nodes N]                       throughput: single-frame eval of a synthetic doc
-  mo2d stage    --doc FILE [--port N]             A6 minimal stage (four operations)
+  mo2d stage    --doc FILE [--port N]             A6 minimal stage (five operations)
   mo2d serve-mcp --doc FILE [--out-dir DIR]       MCP server (apply/list/screenshot) on stdio
   mo2d registry                                  print the command registry
   mo2d hash     FILE                              sha256 of a file
