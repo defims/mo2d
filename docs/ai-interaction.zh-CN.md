@@ -1,14 +1,14 @@
 ---
 type: Design Document
 title: "AI 原生交互:舞台即界面"
-description: mo2d 交互模型——无标准工具栏/菜单,展示编辑一体(同一渲染核心的多个客户端),双通道(直接操纵+自然语言),控件即线(临时控件由 AI 按需生成),一切操作皆命令(JSON 命令流+MCP),撤销/历史统一。
+description: mo2d 交互模型——两个一等用户(人的舞台、AI 的协议);展示编辑一体(同一渲染核心的多个客户端);双通道(直接操纵+自然语言);控件即线(临时控件由 AI 按需生成);一切操作皆命令(JSON 命令流 + MCP:apply/list/screenshot + 一等 Query ECS 只读查询);撤销/历史统一。
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-17T12:09:29Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: vectorcraft-mcp
-    resource: file:///Users/wei/vectorcraft/docs/mcp.md
-    title: "vectorcraft MCP 文档(命令协议工程范式参照)"
+    resource: /ai-interaction.md
+    title: "本 bundle:AI 原生交互(命令协议/MCP 工程范式的仓库内汇总)"
   - id: line-model-doc
     resource: /line-model.md
     title: "本 bundle:万物皆线"
@@ -81,13 +81,21 @@ AI 生成控件 = AI 画线。
 - **事件也是命令(2026-11-17 确立,C7)**:交互以 `event.fire` 命令进入同一命令流——
   重放的历史包含行为,确定性覆盖事件处理([relations.zh-CN.md](relations.zh-CN.md) §1.2、
   architecture §3.3);舞台的 tap 即第五手势(MVP D8 修订,仍零按钮零面板)。
-  **且每个手势本身就是时间线(C8)**:相位边沿物化为时间轴上的只读参考泳道
-  (`gesture/<目标线>`,relations §1.2)——点击的时长作为普通的线长度直接可见,
-  手势线只随事件生长,不可直接编辑。
+  **且每个手势本身就是时间线(C8)**:相位边沿投影为**由 `Document.events` 确定性派生的
+  纯只读视图**——时间轴上的参考泳道(`gesture/<目标线>`,relations §1.2)——点击的
+  时长作为普通的线长度直接可见;泳道是派生的,不落文档、不可直接编辑。
+
+### 4.1 Query ECS——AI 的一等只读通道
+
+`apply`/`list`/`screenshot` 是写侧与渲染侧。一等 AI 用户还需要一等**读**侧:直接 **Query ECS**
+查询活的 ECS 世界——按实体、按组件、按关系,包括自举生成的元数据实体(关系类型注册表、
+校验规则、填充类型)。它与人类的 2D 舞台视图完全对等:两个用户各自经自己的原生接口读同一个
+世界,任何一方都不是第二份真值。不新增任何存储——查询读的正是渲染管线读的真值
+([architecture.md](architecture.zh-CN.md) §2.3;设计,随注册表工作落地)。
 
 ## 5. 文档状态与会话状态的划界
 
-依据 [line-model.md](line-model.zh-CN.md) §4 非线边界第三类:
+依据 [line-model.md](line-model.zh-CN.md) §4 非线边界**第二**类:
 
 - **文档状态**(入库):线、关系、参数、载荷;
 - **会话状态**(不入库):视图相机、选择集、撤销栈、剪贴板、AI 对话上下文;

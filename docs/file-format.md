@@ -4,20 +4,20 @@ title: "File Format: Design Recommendations and References"
 description: Design of the mo2d native format — three-layer format architecture (.mo2d single-file deliverable package = delivery equals project / optional project-directory (unpacked) form / SVG frame view), trailing BLOB area, Tick integer time, byte-level determinism, extension namespaces, JSON Schema validation and version-migration discipline; the reference table covers glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada, each annotated with what to take and what to avoid.
 tags: [file-format, storage, reference, gltf, ticks, svg-view]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-11-12T10:34:00Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: gltf
     resource: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
     title: "glTF 2.0 规范(Khronos)——asset.version/扩展机制/JSON+BIN 分离/官方校验器"
   - id: vc-format
-    resource: file:///Users/wei/vectorcraft/crates/format/src/lib.rs
-    title: "vectorcraft .vectorcraft 格式实现(信封/尾部 BLOB 区/原子写/未知键透传;MIT/Apache 可合法参照代码)"
+    resource: /file-format.md
+    title: "本 bundle:文件格式(版本化格式工程范式的仓库内汇总)"
   - id: maop-spec
-    resource: file:///Users/wei/maohou/plan/moho/maop-spec.md
-    title: ".maop 规范 v1(Tick 时间模型/键升序与读端修复/时间钳制)"
+    resource: /file-format.md
+    title: "本 bundle:文件格式(Tick 时间模型与 .maop 规范事实的仓库内汇总)"
   - id: mohoproj-format
-    resource: file:///Users/wei/maohou/plan/moho/mohoproj-format.md
-    title: ".mohoproj 格式规范(双形态/保存剥外来键的教训/documentviewstate 混入文档的反例)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: lottie
     resource: https://lottie.github.io/lottie-spec/
     title: "Lottie(JSON 动画互换格式)——关键帧 JSON 编码的工业对照"
@@ -25,8 +25,8 @@ sources:
     resource: https://www.openraster.org/
     title: "OpenRaster(ORA)——ZIP 容器纪律(mimetype 首条未压缩/合成预览/层文件)"
   - id: anicraft
-    resource: file:///Users/wei/maohou/README.md
-    title: "AniCraft .anicraft FORMAT_VERSION v4→v7 逐版读端迁移的实践样本"
+    resource: /architecture.md
+    title: "本 bundle:架构草案(CPU oracle + wgpu 双轨、命令/MCP 工程范式)"
   - id: line-model-doc
     resource: /line-model.md
     title: "本 bundle:万物皆线"
@@ -144,7 +144,7 @@ never guessed. `mo2d schema` emits the v1 JSON Schema; history-in-file remains f
 |---|---|---|---|
 | **glTF 2.0** (Khronos)[^gltf] | open specification | the `asset.version/minVersion` mandatory discipline; the extensionsUsed/Required mechanism; JSON header + BIN data separation; official JSON Schema + validator culture | its 3D concept system (accessor/bufferView indirection layers) is too heavy for mo2d — a simplified trailing BLOB area is enough |
 | **vectorcraft `.vectorcraft`**[^vc-format] | MIT/Apache (**code can legally be referenced**) | envelope shape; trailing BLOB area (magic number + offset/length + INLINE_MAX threshold); atomic writes; the `document.unknown` slot for foreign data; step-by-step v1→v4 evolution | — |
-| **maohou `.maop` spec**[^maop-spec] | local knowledge base | the **Tick time model** (bare integers / 254,016,000,000 per second / clamp-and-repair); keys in ascending time order; specification-first documents with a per-field must-write/never-write annotation style | its double-written extension keys (standard + extension) exist to accommodate Moho's key stripping — mo2d has no such baggage and writes once |
+| **maohou `.maop` spec**[^maop-spec] | external format notes (facts only) | the **Tick time model** (bare integers / 254,016,000,000 per second / clamp-and-repair); keys in ascending time order; specification-first documents with a per-field must-write/never-write annotation style | its double-written extension keys (standard + extension) exist to accommodate Moho's key stripping — mo2d has no such baggage and writes once |
 | **Moho `.moho/.mohoproj`**[^mohoproj-format] | factual reference (no code referenced) | two forms coexisting (ZIP container + single-file JSON); preview either external or embedded; lenient readers (unknown-key tolerance) | ① **strips foreign keys** on save; ② editor state (documentviewstate 48 keys / onion skin) leaks into the document — mo2d already separates session state, the format carries document only; ③ container quirks such as empty layer lists being rejected |
 | **Lottie** (JSON animation)[^lottie] | open specification | an industrial comparison for the JSON encoding of keyframes/interpolation/precomps; the most realistic exchange target if Web interoperability is wanted later | no strict schema, accretion of historical concepts; its "shape = layer tree" does not fit the line model — borrow the encoding, not the model |
 | **OpenRaster (ORA)**[^ora] | open specification | ZIP container discipline: mimetype as the first, uncompressed entry; mergedimage.png preview; separate layer files — follow this if a packaged form is ever defined | — |

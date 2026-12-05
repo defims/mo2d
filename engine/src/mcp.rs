@@ -77,15 +77,32 @@ impl McpSession {
             command::parse_stream(&json::to_string(&obj)?)?
         };
 
-        let effects = command::apply_stream(&mut self.doc, &cmds)?;
-        self.log.extend(cmds.iter().cloned());
-        let applied = effects.len();
-        self.save_if_needed()?;
-        let doc_bytes = crate::format::doc_to_bytes(&self.doc)?;
-        let mut out = Value::obj();
-        out.set("applied", Value::Int(applied as i64));
-        out.set("docSha256", Value::Str(sha256_hex(&doc_bytes)));
-        Ok(out)
+        // Transaction: apply → validate → commit log/save, with a full rollback
+        // of both document and command log on ANY failure (including a failed
+        // save). Validation runs unconditionally — the autosave flag only
+        // controls persistence, never correctness.
+        let backup_doc = self.doc.clone();
+        let backup_log = self.log.clone();
+        let result = (|| -> Result<Value, String> {
+            let effects = command::apply_stream(&mut self.doc, &cmds)?;
+            let problems = crate::validate::validate(&self.doc);
+            if !problems.is_empty() {
+                return Err(format!("validator rejected the result:\n{}", crate::validate::format_problems(&problems)));
+            }
+            self.log.extend(cmds.iter().cloned());
+            let applied = effects.len();
+            self.save_if_needed()?;
+            let doc_bytes = crate::format::doc_to_bytes(&self.doc)?;
+            let mut out = Value::obj();
+            out.set("applied", Value::Int(applied as i64));
+            out.set("docSha256", Value::Str(sha256_hex(&doc_bytes)));
+            Ok(out)
+        })();
+        if result.is_err() {
+            self.doc = backup_doc;
+            self.log = backup_log;
+        }
+        result
     }
 
     /// Tool: list the command registry.
@@ -110,7 +127,7 @@ impl McpSession {
         let width = args.get("width").and_then(|v| v.as_i64()).unwrap_or(self.doc.root.width as i64) as u32;
         let height = args.get("height").and_then(|v| v.as_i64()).unwrap_or(self.doc.root.height as i64) as u32;
         let camera = parse_camera(args.get("camera"))?;
-        let lines = eval::evaluate_with_events(&self.doc, tick, &self.doc.events)?;
+        let lines = eval::evaluate(&self.doc, tick)?;
         let mut assets = AssetStore::new();
         assets.root = self.doc_path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
         // B7: packaged documents resolve textures from their blob area.

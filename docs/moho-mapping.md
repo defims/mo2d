@@ -1,35 +1,35 @@
 ---
 type: Design Document
 title: "Moho Concept-by-Concept Mapping: Complete Table of Point/Line Attributes and Relations"
-description: Every concept of Moho Pro 14.4 understood one by one and classified into mo2d's lines/nodes/three attribute levels (line-level/node-level/segment-level)/nine relation classes/channels/payloads — covering 31 top-level keys, 25 project_data keys, 10 layer types and 49 common keys, the mesh three-layer structure, 61 Bone keys, 34 style keys, and 135 channel codes, producing a complete mo2d-side list of attribute values and relation parameters.
+description: Every concept of Moho Pro 14.4 understood one by one and classified into mo2d's lines/nodes/three attribute levels (line-level/node-level/segment-level)/the predefined relation library/channels/payloads — covering 31 top-level keys, 25 project_data keys, 10 layer types and 49 common keys, the mesh three-layer structure, 61 Bone keys, 34 style keys, and 135 channel codes, producing a complete mo2d-side list of attribute values and relation parameters.
 tags: [moho, mapping, attributes, segment, relations, reference-table]
 status: draft
-generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:49:00Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: fmt
-    resource: file:///Users/wei/maohou/plan/moho/mohoproj-format.md
-    title: ".mohoproj 文件格式规范(31 顶层键/层型键数/mesh/Bone/Style 全表)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: chan
-    resource: file:///Users/wei/maohou/plan/moho/channel-codes.md
-    title: "通道码表 14.4(135 项 10000-10137)+ 13.5.3"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: interp
-    resource: file:///Users/wei/maohou/plan/moho/interp-modes.md
-    title: "InterpSetting 与 12 插值常量"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: mbone
-    resource: file:///Users/wei/maohou/plan/moho/m-bone.md
-    title: "M_Bone 类归档(AnimChannel 全表)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: mskel
-    resource: file:///Users/wei/maohou/plan/moho/m-skeleton.md
-    title: "M_Skeleton 类归档(平表寻址/骨骼组/IK)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: mlayer
-    resource: file:///Users/wei/maohou/plan/moho/moholayer.md
-    title: "MohoLayer 类归档(层父子/绑骨/跟随/引用族)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: achan
-    resource: file:///Users/wei/maohou/plan/moho/animchannel.md
-    title: "AnimChannel 类归档(六通道类型/键寻址/Action)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: parity
-    resource: file:///Users/wei/maohou/plan/moho/anicraft-moho-parity-plan.md
-    title: "能力域清单与 Image/Audio/Particle 处置参照"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
 ---
 
 **English** | [简体中文](moho-mapping.zh-CN.md)
@@ -341,7 +341,7 @@ Grid (gridOn/gridSize/gridStyle/gridSnappingOn), safe area / rule-of-thirds line
 playback range (playStart/playEnd), four viewports (zoom/viewOffset/rotation/stereo/outsideView*),
 onion skin (onions_enabled/sellayer/filled/colored/relative/behind + frame0..7 offsets),
 layer panel expanded, selection family (_SEL), metadata editor state, `shown_in_timeline`.
-→ In mo2d all of these land in **session state** (the third class of the non-line boundary); they are not
+→ In mo2d all of these land in **session state** (the second class of the non-line boundary); they are not
 carried by save/load (or are saved to a separate session file).
 
 ## 7. Complete mo2d-side inventories (merged result)

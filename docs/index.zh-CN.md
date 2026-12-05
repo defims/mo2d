@@ -4,7 +4,7 @@ title: "mo2d 知识库(中文目录)"
 description: mo2d 文档库中文版目录——英语为主语言,本页为 docs/index.md 的中文孪生。
 tags: [index, zh-CN]
 status: stable
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-04T15:54:19Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 ---
 
 [English](index.md) | **简体中文**
@@ -22,19 +22,19 @@ mo2d——AI 原生的 2D 矢量动画引擎(万物皆线)——的正式文档�
 
 # 概念文档(建议阅读顺序)
 
-* [vision.md](vision.zh-CN.md) - 愿景:AI 原生的 2D 矢量动画引擎,四条核心理念
+* [vision.md](vision.zh-CN.md) - 愿景:人和 AI 同为一等用户的 2D 引擎——第一性原理、AI 时代引擎六部件、分工原则
 * [landscape.md](landscape.zh-CN.md) - 全景调研:传统与 AI 动画软件——概念清单、本质 vs 偶然、学习成本证据、AI 工具可控性判定(F1–F13)
 * [ai-era.md](ai-era.zh-CN.md) - AI 时代替代审计:动画软件全部概念与环节按 SVML 模式逐项判定(词锚定源、时间轴投影化);替换/半替/保持判定+提案 P1-P5(待 owner)
 * [vector-tools.md](vector-tools.zh-CN.md) - 主流矢量编辑器工具清单对比与最小工具集(六工具+四面板+撤销;mo2d 映射含落地状态)
-* [line-model.md](line-model.zh-CN.md) - **万物皆线**(核心):线、节点、三级属性(线/节点/段)、九大映射与非线边界
-* [line-projection.md](line-projection.zh-CN.md) - 三类线(几何/控制/投影)、全实体投影线原语、GPU 论证缩范围、会话态、两种求值调度(2026-12-04)
+* [line-model.md](line-model.zh-CN.md) - **万物皆线**(核心):线、节点、三级属性(线/节点/段)、十大映射与非线边界
+* [line-projection.md](line-projection.zh-CN.md) - 三类线(几何/控制/投影):全实体的对人友好线形态、GPU 论证缩范围、会话态、单一 per-tick 调度
 * [moho-mapping.md](moho-mapping.zh-CN.md) - Moho 概念逐项映射:点线属性关系全表(完整属性值/关系参数词表)
 * [relations.md](relations.zh-CN.md) - 关系即函数:预定义关系标准库与自定义关系
-* [ai-interaction.md](ai-interaction.zh-CN.md) - AI 原生交互:舞台即界面,控件即线,一切操作皆命令
+* [ai-interaction.md](ai-interaction.zh-CN.md) - AI 原生交互:舞台即界面,控件即线,一切操作皆命令;MCP apply/list/screenshot + 一等 Query ECS 只读
 * [vernacular.md](vernacular.zh-CN.md) - 生活概念层:小白零术语创作——生活词字典、六步交互循环、十条设计规则、验收门 N1–N5
 * [architecture.md](architecture.zh-CN.md) - 架构草案:分层、文档模型、GPU 策略、格式原则(status: draft)
 * [file-format.md](file-format.zh-CN.md) - 文件格式:设计建议与参照(信封草案/Tick 时间/双形态/glTF·vectorcraft·maop 参照表)
-* [mvp.md](mvp.zh-CN.md) - MVP 定稿 v5:触手+3D 场景,六件范围/六步门/八条完成定义/九项冻结决策
+* [mvp.md](mvp.zh-CN.md) - MVP 定稿 v5:触手+3D 场景,六件范围/六步门/八条完成定义/十三项冻结决策
 * [roadmap.md](roadmap.zh-CN.md) - 路线图 v4:六部件→阶段映射;A MVP(含舞台)/B 性能与词表/C AI 生态
 * [3d-extension.md](3d-extension.zh-CN.md) - 3D 扩展路径:四条语义规则+六项预防决策(Vec3 从第一天);Phase D 远期
 * [lines.md](lines.zh-CN.md) - 线到底:空间、时间、生成、流——fold 与 slice 两个普适算子;为将来生成关系切片铺垫
@@ -46,6 +46,10 @@ mo2d——AI 原生的 2D 矢量动画引擎(万物皆线)——的正式文档�
 
 # 相关资源(bundle 之外)
 
-* `file:///Users/wei/maohou/plan/` - maohou 知识库(Moho 格式一手研究,本文档集的 Moho 事实来源)
-* `file:///Users/wei/vectorcraft/docs/` - vectorcraft 工程文档(命令/MCP/格式工程范式参照)
-* `file:///Users/wei/moho user content/` - Moho Pro 14.4 教程工程语料(84 个 .moho,远期导入验收用)
+* **Moho 格式事实**(字段名/默认值/通道码——事实不受版权保护):本 bundle 内的汇总见
+  [moho-mapping.md](moho-mapping.zh-CN.md) 与 [file-format.md](file-format.zh-CN.md);
+  一手研究存于外部私有知识库,不随本仓库分发。
+* **工程范式**(分层/命令注册表/版本化 JSON/MCP):本 bundle 内的汇总见
+  [architecture.md](architecture.zh-CN.md) 与 [ai-interaction.md](ai-interaction.zh-CN.md)。
+* **Moho 官方教程语料**(Moho Pro 14.4 的 .moho 工程):**永不进入本仓库**
+  (版权红线——见 [legal-risks.md](legal-risks.zh-CN.md) R4 与根目录 `AGENTS.md`)。

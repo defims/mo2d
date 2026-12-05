@@ -4,7 +4,7 @@ title: "3D Extension Path: What to Adjust and What to Do Now"
 description: Conclusions of the 3D extension — all primitives survive (3D bone = line segment / skeleton = polyline / surface = line net); only four semantic rules are adjusted (closed-line fill generalized to triangular faces / surface = line net / occlusion becomes depth testing / camera = frustum wireframe) plus three new relations (projection/aim/pole vector); six preemptive decisions (Vec3 from day one, rotation representation, etc.) are made now; 3D does not enter the current three phases and is recorded as long-term Phase D.
 tags: [3d, extension, vec3, line-net, roadmap-d]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-18T03:15:26Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -13,8 +13,8 @@ sources:
     resource: /relations.md
     title: "本 bundle:关系即函数"
   - id: mohoproj-format
-    resource: file:///Users/wei/maohou/plan/moho/mohoproj-format.md
-    title: ".mohoproj 字段全表(translation/scale 本为 Vec3 通道、rotation 三通道、3d_mode 先例)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: mvp-doc
     resource: /mvp.md
     title: "本 bundle:MVP v4"

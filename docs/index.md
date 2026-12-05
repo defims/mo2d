@@ -19,20 +19,20 @@ editing any .md here) and [log.md](log.md) for the change journal.
 
 # Concept documents (suggested reading order)
 
-* [vision.md](vision.md) - Vision: the AI-native engine — six-component definition, division of labor
+* [vision.md](vision.md) - Vision: a 2D engine with two first-class users (human + AI) — the first principle, the AI-era engine's six components, division of labor
 * [landscape.md](landscape.md) - Landscape survey: traditional & AI animation software — concept inventories, essential vs incidental, learning-cost evidence, AI control verdict (F1–F13)
 * [ai-era.md](ai-era.md) - The AI-era replacement audit: every animation concept & stage judged against the SVML pattern (word-anchored source, timeline as projection); replace/semi/keep verdicts + proposals P1-P5 (pending owner)
 * [vector-tools.md](vector-tools.md) - Mainstream vector editors: tool inventory comparison and the minimal tool set (six tools + four panels + undo; mo2d mapping with landed/pending)
-* [line-model.md](line-model.md) - **Everything is lines** (core): lines, nodes, three-level attributes, nine mappings, non-line boundary
-* [line-projection.md](line-projection.md) - Three classes of lines (geometry/control/projection), projection primitives for every entity, a scoped GPU argument, session state, and two evaluation schedules (2026-12-04)
+* [line-model.md](line-model.md) - **Everything is lines** (core): lines, nodes, three-level attributes, the ten mappings, non-line boundary
+* [line-projection.md](line-projection.md) - Three classes of lines (geometry/control/projection): every entity's human-friendly line form, a scoped GPU argument, session state, one per-tick schedule
 * [moho-mapping.md](moho-mapping.md) - Moho concept mapping: complete attribute/relation value inventories
 * [relations.md](relations.md) - Relations are functions: the standard relation library and custom relations
-* [ai-interaction.md](ai-interaction.md) - AI-native interaction: the stage is the interface; controls are lines
+* [ai-interaction.md](ai-interaction.md) - AI-native interaction: the stage is the interface; controls are lines; MCP apply/list/screenshot + first-class Query ECS read
 * [vernacular.md](vernacular.md) - The everyday-concept layer: zero-jargon authoring — dictionary, six-step novice loop, ten design rules, gates N1–N5
 * [architecture.md](architecture.md) - Architecture draft: layering, document model, GPU strategy
 * [file-format.md](file-format.md) - File format: `.mo2d` single-file deliverable, Tick time, reference table
 * [mvp.md](mvp.md) - MVP (v5): tentacle + 3D scene via the command protocol
-* [roadmap.md](roadmap.md) - Roadmap (v4): phase A/B/C + Phase D (3D)
+* [roadmap.md](roadmap.md) - Roadmap (v4): phase A/B/C (Phase D dissolved by D11 — 3D converts into 2D support)
 * [glossary.md](glossary.md) - Glossary (EN/中文)
 * [3d-extension.md](3d-extension.md) - 3D extension path + preemptive decisions (Vec3 from day one)
 * [lines.md](lines.md) - Lines all the way: space, time, generation, stream — fold & slice as the two universal operators; grounds a future generation-relation slice
@@ -43,6 +43,6 @@ editing any .md here) and [log.md](log.md) for the change journal.
 
 # Related resources (outside the bundle)
 
-* `file:///Users/wei/maohou/plan/` - maohou knowledge base (first-hand Moho format research)
-* `file:///Users/wei/vectorcraft/docs/` - vectorcraft engineering docs (command/MCP/format patterns)
-* `file:///Users/wei/moho user content/` - Moho Pro 14.4 tutorial projects (84 .moho; never enters this repo)
+* **Moho format facts** (field names / defaults / channel codes — facts are not copyrightable): summarized in this bundle in [moho-mapping.md](moho-mapping.md) and [file-format.md](file-format.md); the first-hand research lives in a private external knowledge base and is not distributed with this repository.
+* **Engineering patterns** (layering / command registry / versioned JSON / MCP): summarized in this bundle in [architecture.md](architecture.md) and [ai-interaction.md](ai-interaction.md).
+* **Moho official tutorial corpus** (Moho Pro 14.4 .moho projects): **never enters this repository** (copyright redline — see [legal-risks.md](legal-risks.md) R4 and the root `AGENTS.md`).

@@ -4,7 +4,7 @@ title: "3D 扩展路径:调整什么与现在就做什么"
 description: 3D 扩展的结论——原语全存活(3D 骨骼=线段/骨架=折线/曲面=线网),只调四条语义规则(闭合线填充推广为三角形面/曲面=线网/遮挡变深度测试/相机视锥线框)+三个新关系(投影/瞄准/极向量);六项预防决策(Vec3 从第一天/旋转表示等)现在就做;3D 不入当前三阶段,记为 Phase D 远期。
 tags: [3d, extension, vec3, line-net, roadmap-d]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-18T03:15:26Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -13,8 +13,8 @@ sources:
     resource: /relations.md
     title: "本 bundle:关系即函数"
   - id: mohoproj-format
-    resource: file:///Users/wei/maohou/plan/moho/mohoproj-format.md
-    title: ".mohoproj 字段全表(translation/scale 本为 Vec3 通道、rotation 三通道、3d_mode 先例)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: mvp-doc
     resource: /mvp.md
     title: "本 bundle:MVP v4"

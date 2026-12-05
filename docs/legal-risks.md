@@ -4,20 +4,20 @@ title: "Legal Risk Register (2026-11-12 audit)"
 description: Ten legal risks for the mo2d project — GPL isolation (BUI/Blender), the Moho trademark and "mo" naming, EULA/clean-room discipline, the tutorial-corpus redline, copyright in format fact tables, reference-project licenses (MIT/Apache verified on disk), a no-patent-search disclosure, own license pending, AI privacy as a long-term item; each with level/mitigation/redline and a to-do list.
 tags: [legal, risk-register, license, gpl, trademark, clean-room]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-11-12T07:10:24Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: vc-license
-    resource: file:///Users/wei/vectorcraft/LICENSE-MIT
-    title: "vectorcraft 许可证(MIT OR Apache-2.0,盘面验证 2026-11-12)"
+    resource: /legal-risks.md
+    title: "本 bundle:法务风险登记册(外部宽松许可先例的仓库内说明)"
   - id: maohou-license
-    resource: file:///Users/wei/maohou/LICENSE-MIT
-    title: "maohou/AniCraft 许可证(MIT OR Apache-2.0,盘面验证 2026-11-12)"
+    resource: /legal-risks.md
+    title: "本 bundle:法务风险登记册(外部宽松许可先例的仓库内说明)"
   - id: bui-repo
     resource: https://github.com/ppmpreetham/BUI
     title: "BUI(GPL-3.0,含 Blender GPL-2+ 衍生代码——仅设计参照)"
   - id: naming
-    resource: file:///Users/wei/maohou/plan/moho/naming-domains.md
-    title: "maohou 命名决策备忘(mo 系词根封区/mo2d.com 仅辅助域名裁定)"
+    resource: /legal-risks.md
+    title: "本 bundle:法务风险登记册(命名/商标与域名的仓库内说明)"
   - id: arch-doc
     resource: /architecture.md
     title: "本 bundle:架构草案(§3.1 BUI 借鉴红线)"

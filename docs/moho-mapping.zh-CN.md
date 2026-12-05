@@ -1,35 +1,35 @@
 ---
 type: Design Document
 title: "Moho 概念逐项映射:点线属性关系全表"
-description: Moho Pro 14.4 全部概念逐个理解并归入 mo2d 的线/节点/三级属性(线级/节点级/段级)/九类关系/通道/载荷——覆盖 31 顶层键、project_data 25 键、10 层型 49 公共键、mesh 三层结构、Bone 61 键、styles 34 键、通道码 135 项,产出 mo2d 侧完整属性值与关系参数清单。
+description: Moho Pro 14.4 全部概念逐个理解并归入 mo2d 的线/节点/三级属性(线级/节点级/段级)/预定义关系库/通道/载荷——覆盖 31 顶层键、project_data 25 键、10 层型 49 公共键、mesh 三层结构、Bone 61 键、styles 34 键、通道码 135 项,产出 mo2d 侧完整属性值与关系参数清单。
 tags: [moho, mapping, attributes, segment, relations, reference-table]
 status: draft
-generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:49:00Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: fmt
-    resource: file:///Users/wei/maohou/plan/moho/mohoproj-format.md
-    title: ".mohoproj 文件格式规范(31 顶层键/层型键数/mesh/Bone/Style 全表)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: chan
-    resource: file:///Users/wei/maohou/plan/moho/channel-codes.md
-    title: "通道码表 14.4(135 项 10000-10137)+ 13.5.3"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: interp
-    resource: file:///Users/wei/maohou/plan/moho/interp-modes.md
-    title: "InterpSetting 与 12 插值常量"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: mbone
-    resource: file:///Users/wei/maohou/plan/moho/m-bone.md
-    title: "M_Bone 类归档(AnimChannel 全表)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: mskel
-    resource: file:///Users/wei/maohou/plan/moho/m-skeleton.md
-    title: "M_Skeleton 类归档(平表寻址/骨骼组/IK)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: mlayer
-    resource: file:///Users/wei/maohou/plan/moho/moholayer.md
-    title: "MohoLayer 类归档(层父子/绑骨/跟随/引用族)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: achan
-    resource: file:///Users/wei/maohou/plan/moho/animchannel.md
-    title: "AnimChannel 类归档(六通道类型/键寻址/Action)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: parity
-    resource: file:///Users/wei/maohou/plan/moho/anicraft-moho-parity-plan.md
-    title: "能力域清单与 Image/Audio/Particle 处置参照"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
 ---
 
 [English](moho-mapping.md) | **简体中文**

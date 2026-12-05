@@ -4,7 +4,7 @@ title: "Renderer survey: Rive pipeline & Grease Pencil comparison"
 description: Deep source-level survey of Rive's runtime and renderer (load/advance/draw pipeline, interlock modes, coverage encoding, feathering, ore binding layer) and Grease Pencil v3's data model — with the reference division of labor for mo2d (deformation → Rive; assets/timeline → GPv3; semantics → Moho) and the executable borrow list.
 tags: [renderer, rive, grease-pencil, reference, survey]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-11-22T17:29:52Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: rive-runtime
     resource: https://github.com/rive-app/rive-runtime
@@ -34,7 +34,7 @@ sources:
 
 # Renderer survey: Rive pipeline & Grease Pencil comparison
 
-Source-level survey (clones under `/Users/wei/rive-study/`; both MIT — verified on the
+Source-level survey (public Rive runtime repositories; both MIT — verified in-tree, on the
 trees — legally reference-able per [AGENTS.md](../AGENTS.md)). Blender/GPv3 material is
 public documentation only (GPL: design ideas, zero code).
 

@@ -1,10 +1,10 @@
 ---
 type: Design Document
-title: "Vision: An AI-Native 2D Vector Animation Engine"
-description: mo2d's positioning and the definition of what an AI-era engine is (six components — semantic language / deterministic runtime / command protocol / validator / performance machine / generatable views); four core ideas; division-of-labor principles; success criteria; open decision items.
+title: "Vision: A 2D Engine with Two First-Class Users (Human and AI)"
+description: mo2d's first principle — one truth, two isomorphic faces (bootstrapped ECS for AI + runtime, 2D lines for humans), hence everything is lines; the AI-era engine's six components; four core ideas with the GPU argument scoped to the render layer; division of labor; success criteria; open decision items.
 tags: [vision, positioning, ai-native, engine-definition, novice-gates]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-04T15:54:19Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -19,14 +19,38 @@ sources:
 
 **English** | [简体中文](vision.zh-CN.md)
 
-# Vision: An AI-Native 2D Vector Animation Engine
+# Vision: A 2D Engine with Two First-Class Users (Human and AI)
 
-mo2d is an **AI-native 2D vector animation engine**: skeletal animation, vector graphics, bitmap mesh deformation,
-timelines — the heavyweight concepts of traditional software are reduced to **lines and relations between lines**; and with AI,
-standard GUI controls (toolbars/menus/property panels) are no longer necessities — users simply define lines
-and the linkage relations between them directly on the stage.
+## 0. First principle — one truth, two first-class users
 
-## 0. Zero-Threshold Animation: The Five Pillars (owner, 2026-11-19)
+mo2d is **a 2D engine whose first-class users are both a human and an AI**. The boundary between
+animation and games has dissolved: timelines, bones, physics, collisions, events and state machines
+are all native 2D-engine capabilities here, not features bolted onto a "vector animation tool".
+
+There is exactly **one truth**, with two isomorphic faces:
+
+| Face | For whom | Substrate | Guarantee |
+|---|---|---|---|
+| **Truth layer** | AI + runtime | flecs-style bootstrapped ECS: everything is an entity (Entity + Component + System/Relation); component definitions, relation types, validator rules and registries are entities too. Only a minimal native seed never self-hosts: the Tick clock, SoA storage, DAG scheduling, command dispatch, parsing and rasterization | structured, queryable, statically analyzable, byte-level deterministic |
+| **View / interaction layer** | Human | 2D lines: every entity projects to a human-friendly 2D visualization — a line is the visualization of an entity, query-modify unified and bidirectionally bound | dragging a 2D line writes a component; AI reads/writes of code or data are reflected on the 2D lines in real time |
+
+Because everything is an entity, and every entity can be visualized, **everything is lines** — a
+claim about the human-facing view/edit layer, not about storage. Both users are peers: the AI reads
+the same world through a first-class **Query ECS** interface ([architecture.md](architecture.md) §2.3,
+[ai-interaction.md](ai-interaction.md) §4.1); the human reads it through the 2D stage. Neither face
+is a shadow copy of the other — there is no second truth to keep in sync.
+
+**GPU scope**: "isomorphic data ⇒ maximal GPU throughput" holds at the **render layer** — geometry
+lines, control lines and the projection primitives currently expanded on the stage flatten into one
+segment/curve buffer and one instanced pipeline. At the storage/evaluation layer everything is an
+entity split across component tables (SoA); shapes, events, styles and registry entries have their
+own component shapes and are never forced into a single `LineCore` struct
+([line-projection.md](line-projection.md) §4).
+
+The rest of this document states what that principle implies for the engine's shape (§2), its core
+ideas (§3), its hardware fit (§4), its kernel (§5) and the AI/engine division of labor (§6).
+
+## 0.1 Zero-Threshold Animation: The Five Pillars (owner, 2026-11-19)
 
 > **零门槛动画工具的关键在只有少量原语降低理解成本，灵活扩展能力，人友好的2d操控，直观的查改一体，以及懂人的ai。**
 > *The keys to a zero-threshold animation tool: only a few primitives, lowering comprehension cost; flexible extensibility; human-friendly 2D manipulation; integrated inspect-and-edit; and an AI that understands people.*
@@ -86,11 +110,10 @@ Features are AI's output, not the engine's building blocks.** Six components, no
 
 **The underlying economics**: in the AI era, features/interfaces/knowledge become **abundant goods** (AI generates them at will);
 determinism/truth/performance/safety remain **scarce goods** (AI cannot supply them). **The engine holds the scarce; AI produces the abundant.**
-"Everything is Lines" is the enabling decision: conceptual unification feeds both ends at once — AI wants a small, stable compilation target,
-the GPU wants an isomorphic data shape; one unification, dividends collected at both ends.
-**Scope refinement (2026-12-04, owner: "GPU 论证缩范围")**: everything is entities, a line is an
-entity's visualization, hence everything is lines — as a claim about viewing/editing, not storage;
-the GPU dividend is collected at the render layer only ([line-projection.md](line-projection.md) §4).
+"Everything is Lines" is the enabling decision: conceptual unification feeds both ends at once —
+AI wants a small, stable compilation target and the render layer wants an isomorphic geometry shape;
+one unification, dividends collected at both ends. The GPU dividend is a render-layer claim only;
+the storage/evaluation layer stays an ECS component-table world (§0, §4).
 
 ## 3. Four Core Ideas
 
@@ -100,14 +123,15 @@ the GPU dividend is collected at the render layer only ([line-projection.md](lin
    is relations between lines ([relations.md](relations.md));
 3. **The Stage is the Interface** — no standard toolbars/menus; users define lines and linkages directly on the stage,
    and AI performs every operation through the command protocol ([ai-interaction.md](ai-interaction.md));
-4. **Concepts fit the GPU** — the unified model of lines + relations is isomorphic to the GPU execution model:
-   conceptual unification ⇒ data isomorphism ⇒ maximal GPU throughput (owner: "Lines and line relations can in fact maximize GPU utilization; the concepts fit, improving performance").
+4. **Concepts fit the GPU (at the render layer)** — geometry lines, control lines and expanded
+   projection primitives share one data shape on the GPU; conceptual unification ⇒ render-layer data
+   isomorphism ⇒ maximal throughput. Storage and evaluation remain ECS component tables (§0).
 
 ## 4. Concepts Fit the Hardware (Four Arguments)
 
-**Scope (2026-12-04)**: these four arguments describe the **render layer**. At the storage and
-evaluation layer everything is an entity with its own component shape; the unified data shape is a
-property of renderable geometry, not of all entities ([line-projection.md](line-projection.md) §4).
+These four arguments describe the **render layer**. At the storage and evaluation layer everything
+is an entity with its own component shape; the unified data shape is a property of renderable
+geometry, not of all entities ([line-projection.md](line-projection.md) §4).
 
 | Stage | Argument |
 |---|---|
@@ -118,11 +142,13 @@ property of renderable geometry, not of all entities ([line-projection.md](line-
 
 ## 5. Minimal Kernel
 
-**Lines (with nodes and three-level attributes) + relations (functions) + parameters (channels — a parameter in its drivable, samplable form) + payloads** — four primitives carry all domain concepts;
-whatever is not lines honestly stays outside the boundary (symbols & semantics / out-of-document state / external references —
-sampling payloads are like fill, bound by relations; line-model §4, revised 2026-11-17).
+**Entities + components + relations/systems** carry all domain concepts. On the human side every
+entity has a 2D line projection; parameters are drivable component fields; media payloads are
+external byte streams bound by relations. Whatever is not an entity honestly stays outside the
+boundary: session state (environment) and out-of-document endpoints ([line-model.md](line-model.md)
+§4). The line is the view/edit face, not a fifth primitive.
 
-## 6. Division of Labor Between AI and the Engine (direction set by the owner on 2026-11-11)
+## 6. Division of Labor Between AI and the Engine
 
 owner: "Since we have AI, can we hand more of the capability over to AI and have the engine handle only the performance part?"
 The direction holds, made precise: **the engine holds "performance + determinism + semantic language"; every other capability goes to AI.**
@@ -175,7 +201,7 @@ Precision comes from the algebra, expressiveness from AI, reproducibility from b
 the three compose because AI output is compiled into lines, which the algebra then owns. "AI
 animation, precisely controllable yet expressive" is not a trade-off; it is two layers.
 
-**Follow-up (owner, 2026-11-19):**
+**Corollary (owner, 2026-11-19):**
 
 > **ai全凭经验，没有精确，没有物理定律，但参考线精确，能计算，能有物理定律。**
 > *AI is entirely experience-based — no precision, no physical laws. But reference lines are precise, computable, and can have physical laws.*
@@ -214,5 +240,5 @@ The two layers sharpen further — AI's "three have-nots" against the lines' "th
 | Item | Current status |
 |---|---|
 | Relation between mo2d and maohou | Leaning: an independent new-engine mainline that absorbs maohou's Moho format research but is not bound to its code; "mo2d" is the engine codename, the product brand is TBD |
-| Tech stack | Leaning: Rust + wgpu/wasm (WebGPU); concept documents are stack-agnostic, see [architecture.md](architecture.md) |
+| Tech stack | **Landed**: Rust; CPU reference path dependency-free, GPU path `wgpu` + `pollster` (owner-approved); see [architecture.md](architecture.md) §5 |
 | Moho compatibility | A fully independent line-native format; .moho import listed only as a long-term option (the 84 tutorial projects can serve as an acceptance corpus) |

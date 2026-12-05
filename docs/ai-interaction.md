@@ -1,14 +1,14 @@
 ---
 type: Design Document
 title: "AI-Native Interaction: The Stage Is the Interface"
-description: The mo2d interaction model — no standard toolbar/menus; display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + MCP); unified undo/history.
+description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + MCP with apply/list/screenshot + first-class Query ECS read); unified undo/history.
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-17T12:09:29Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: vectorcraft-mcp
-    resource: file:///Users/wei/vectorcraft/docs/mcp.md
-    title: "vectorcraft MCP 文档(命令协议工程范式参照)"
+    resource: /ai-interaction.md
+    title: "本 bundle:AI 原生交互(命令协议/MCP 工程范式的仓库内汇总)"
   - id: line-model-doc
     resource: /line-model.md
     title: "本 bundle:万物皆线"
@@ -87,13 +87,24 @@ if you can draw a line, you can make a control; AI generating a control = AI dra
   stream as `event.fire` commands — the replayed history includes behavior, determinism covers
   event handling ([relations.md](relations.md) §1.2, architecture §3.3); the stage's tap is the
   fifth gesture (MVP D8 amended, still zero buttons/panels). **And each gesture is itself a
-  timeline (C8)**: the phase edges materialize as a read-only reference lane on the time axis
-  (`gesture/<target>`, relations.md §1.2) — a click's duration is visible as an ordinary line
-  length, and a gesture-line grows only with events, never by direct editing.
+  timeline (C8)**: the phase edges project as a **deterministic pure view derived from
+  `Document.events`** — a read-only reference lane on the time axis (`gesture/<target>`,
+  relations.md §1.2) — a click's duration is visible as an ordinary line length; the lane is
+  derived, never stored, never directly edited.
+
+### 4.1 Query ECS — the AI's first-class read channel
+
+`apply` / `list` / `screenshot` are write- and render-side. A first-class AI user also needs a
+first-class **read** side: direct **Query ECS** over the live world — by entity, by component, by
+relation, including the bootstrapped metadata entities (relation-type registry, validator rules,
+fill kinds). This is the exact peer of the human's 2D stage view: both users read the same world
+through their native interface, and neither is a second truth. Nothing extra is stored — queries
+read the truth the render pipeline reads ([architecture.md](architecture.md) §2.3; design,
+landing with the registry work).
 
 ## 5. Drawing the boundary between document state and session state
 
-Based on [line-model.md](line-model.md) §4, the third class of the non-line boundary:
+Based on [line-model.md](line-model.md) §4, the **second** class of the non-line boundary:
 
 - **Document state** (persisted): lines, relations, parameters, payloads;
 - **Session state** (not persisted): view camera, selection set, undo stack, clipboard, AI conversation context;

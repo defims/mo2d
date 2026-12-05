@@ -4,7 +4,7 @@ title: "MVP Final (v5): Tentacle + 3D Scene, Built End-to-End via the Command Pr
 description: MVP v5 consolidated draft — six items in scope (3D-ready line kernel / hot-path relations / Tick time / command protocol + validator / format + export / minimal stage), six gated acceptance steps (A1 includes the 3D scene hash gate, A6 hand-built and AI command streams isomorphic), an eight-item Definition of Done, a thirteen-item frozen decision list, and the basic-3D hard boundary plus anti-scope-creep clauses.
 tags: [mvp, scope, stage, mcp, ticks, 3d]
 status: draft
-generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:51:28Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -27,15 +27,11 @@ sources:
 
 # MVP Final (v5): Tentacle + 3D Scene, Built End-to-End via the Command Protocol
 
-## 0. Version history
+## 0. Version
 
-| Version | Change |
-|---|---|
-| v2 | Initial version: tentacle vertical slice, stage included in scope |
-| v3 | Re-scoped per the six-components engine definition: stage moved out, AI channel promoted to a main axis, validator made explicit, headless demo |
-| v4 | Owner decided to pull B1 forward: the minimal stage returns as A6, and the Definition of Done gains direct-manipulation equivalence |
-| v4.1 | Owner decided to "directly support basic 3D at low cost": renderer-is-3D, Vec3 nodes, 3D scene gate |
-| **v5** | **Consolidated draft**: merges three rounds of increments into a self-consistent final — the stage enters the scope list, 3D enters the Definition of Done, the nine frozen decisions are summarized |
+**Current: v5** (the consolidated draft — six scope items, an eight-item Definition of Done, the
+frozen decision list D1–D13). Version history and every superseded revision live in
+[log.md](log.md); this body states only the current truth.
 
 **MVP in one sentence**: one animated tentacle (2D) + one static z≠0 scene (3D), everything built via the command protocol,
 AI and hand as two isomorphic channels, deterministic engine execution, playable offline.
@@ -48,7 +44,7 @@ AI and hand as two isomorphic channels, deterministic engine execution, playable
 | Deterministic runtime | Relation DAG evaluation + Tick sampling; same input, same output (byte-level) |
 | Command protocol | JSON command stream (with protocol version) + three MCP commands |
 | Validator | Schema validation + determinism gate (replay byte-equality) |
-| Generatable view (first example) | A6 minimal stage: four operations, zero standard controls |
+| Generatable view (first example) | A6 minimal stage: five operations, zero standard controls |
 | AI compiles, engine executes | The AI builds the tentacle from scratch via MCP; the engine plays and exports offline |
 | Capability as data | With the AI session closed, the document still plays/exports as usual, frame-identical |
 | 2D = special case of 3D | A static z≠0 scene is built and rendered via the command stream (A1 gate) — the claim is nailed down by tests |
@@ -61,7 +57,7 @@ AI and hand as two isomorphic channels, deterministic engine execution, playable
    - Structure: nodes/segments/closure; minimal subset of the three-level attributes ([moho-mapping.md](moho-mapping.md) §7.1–7.3):
      line-level `closed, width, color, strokeOn, fillOn`; node-level `position (Vec3, 2D always z=0),
      width, color, handle{type, offsetIn, offsetOut}`; segment-level `type (straight/curve), visible`;
-    - **Revision (2026-12-01, D12 — line/shape split, option A)**: the list above is the *as-built* MVP vocabulary and is still what the engine implements (line-level `fill_on`/`stroke_on` in `model.rs`). Under D12 the line is pure geometry and fill/stroke paint lives on shape entities. Target vocabulary: line-level `closed`; node-level `position, handle{…}`; segment-level `type, visible`; paint (fill, stroke, line width, per-node width/color) on shapes. The refactor is pending. Owner decided 2026-12-01: node-level `width`/`color` belong to shape paint as well (see [relations.md](relations.md) §1.0.1);
+    - **Target vocabulary (D12, line/shape split)**: line = pure geometry — line-level `closed`; node-level `position, handle{…}`; segment-level `type, visible`; paint (fill, stroke, line width, per-node width/color) lives on shape entities ([relations.md](relations.md) §1.0.1). *As-built note*: the engine still implements the list above (line-level `fill_on`/`stroke_on` in `model.rs`); migrating to shape paint is a pending refactor;
    - Rendering: variable-width lines as triangle strips; closed fill non-zero (**3-node closed line = triangular face**);
    - **The renderer is 3D**: z-buffer + perspective divide + back-face culling + flat color, no lighting; perspective/orthographic cameras;
      2D always z=0 through the same pipeline ([3d-extension.md](3d-extension.md));
@@ -93,7 +89,7 @@ BLOB area, project-directory layout, collaboration; **3D side**: lights, materia
 | A3 | Tracks + Tick + playback | Keyframe Ticks ascending; Linear/Bezier switchable; loop playback reproducible frame by frame |
 | A4 | Command protocol + MCP + validator | Record the entire A1–A3 process; replay reproduces it; the AI completes the same animation from scratch via the three MCP commands; schema rejects bad documents with errors |
 | A5 | Format + export + offline closed loop | round-trip byte-equality; **close the AI session and reopen, playback/export frame-identical** |
-| A6 | Minimal stage | Four operations, zero controls; every interaction = a command; **the hand-built tentacle's command stream is isomorphic to the AI path's** |
+| A6 | Minimal stage | Five operations, zero controls; every interaction = a command; **the hand-built tentacle's command stream is isomorphic to the AI path's** |
 
 ## 4. Definition of Done (eight items)
 
@@ -154,11 +150,10 @@ BLOB area, project-directory layout, collaboration; **3D side**: lights, materia
 | D5 | **3-node closed line = triangular face** (fill generalization) | 3D-extension resolution |
 | D6 | The renderer **is 3D**: z-buffer/perspective/back-face culling/flat color with no lighting, 2D through the same pipeline | Owner decided to directly support basic 3D |
 | D7 | Time = **raw Tick integers** (254,016,000,000/s) | file-format §2 |
-| D8 | Minimal stage pulled forward as A6, ~~four-operation hard boundary~~ **revised 2026-11-17 (owner approved): five operations** — draw / drag / connect / scrub / **tap** (tap = the `event.fire` command; still zero buttons, zero panels) | Owner decided to pull B1 forward; revision comes with the C7 interactivity slice (roadmap) |
+| D8 | Minimal stage pulled forward as A6, **five operations** — draw / drag / connect / scrub / **tap** (tap = the `event.fire` command; still zero buttons, zero panels) | Owner decided to pull B1 forward; the fifth operation came with the C7 interactivity slice (roadmap) |
 | D9 | Demo artifact includes a closed sucker (fill acceptance artifact) + a static z≠0 scene (3D acceptance artifact) | P0-3 / D6 |
-| D10 | **Interactive events are timelines**: a gesture's phase edges (hover/press/release/leave) are keyframes on a gesture timeline sharing the animation tick axis; the gesture's duration = the pressed segment's length; materialized as **read-only** step (im=3) track lines `gesture/<target>` (broadcast → `gesture/pointer`) via `event.fire` atomic dual-write; hold discrimination = press→release pair measurement (`minHold`/`maxHold`, fold lookback) | Owner design session 2026-11-17 ("交互事件其实也是时间线……点击事件的时间长短对应时间线的长短"); landing = roadmap C8 |
+| D10 | **Interactive events are timelines**: a gesture's phase edges (hover/press/release/leave) are keyframes on a gesture timeline sharing the animation tick axis; the gesture's duration = the pressed segment's length; **the gesture lane is a deterministic pure projection of `Document.events`** — not a stored line, no atomic dual-write, no reserved namespace; hold discrimination = press→release pair measurement (`minHold`/`maxHold`, fold lookback). *Engine refactor pending: the landed C8 still materializes gesture lines* | Owner design session 2026-11-17 ("交互事件其实也是时间线……点击事件的时间长短对应时间线的长短"); respecified 2026-12-05 (log) |
 | D11 | **3D is never supported separately — it converts into 2D support**: since 3D can be represented and manipulated through 2D (projection lines / apparent contours / turnarounds; parameter lines & drawings as commands; drag-on-projection resolved by the model), no 3D authoring or interaction surface is ever built — no 3D navigation, no work planes, no depth picking as 3D-native concepts, no lights/materials as engine features. The renderer stays 3D internally (D6 unchanged — occlusion and cameras stay correct for free); what was Phase D dissolves into small 2D-native slices (generation-relation lift/view; surface stamp; camera rig as lines; ray-snap manipulation) | Owner 2026-11-18 ("既然3d可以由2d表示和操控，那3d就不用单独支持，而是转为2d支持"); dissolves roadmap Phase D |
 | D12 | **Line/shape split — option A: paint lives on shapes**: a line is pure geometry; a shape is an independent entity (boundary reference + paint (fill + stroke) + zOrder); one curve with N shapes = one curve + a group of shapes (isomorphic to layers); a bare line's stroke is an implicit shape generated by the engine; node-level width/color belong to shape paint as well (owner, 2026-12-01). *Engine refactor pending* (the as-built MVP keeps line-level fill/stroke) | Owner chose option A, 2026-11-24 (relations §1.0.1) |
-| D13 | **Bootstrap via the flecs pattern; lines are the visualization of entities**: engine bookkeeping (relation-type registry, validator rules, fill-kind registry, capability registry) becomes entities + components; the native seed (Tick clock, SoA storage, eval core, command dispatch, rasterizer) never self-hosts. *Design only — not implemented*; sequenced after C1 | Owner adopted, 2026-12-01 (architecture §2.2.1) |
+| D13 | **Bootstrap via the flecs pattern; lines are the visualization of entities**: engine bookkeeping (relation-type registry, validator rules, fill-kind registry, capability registry) becomes entities + components; the native seed (Tick clock, SoA storage, eval core, command dispatch, rasterizer) never self-hosts. **Persistence boundary (2026-12-05)**: built-in core entities are generated at world creation by replaying the built-in canonical command script and are never written into the user's `.mo2d`; user/AI extensions persist with the document; both live in one queryable ECS world (Query ECS). *Design only — not implemented*; sequenced after C1 | Owner adopted, 2026-12-01 (architecture §2.2.1); persistence boundary 2026-12-05 |
 
-**Once this document is frozen, A1 can start.**

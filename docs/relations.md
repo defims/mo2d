@@ -4,14 +4,14 @@ title: "Relations are Functions: The Predefined Relation Library and Custom Rela
 description: mo2d's behavior model — relation = function (takes lines and parameters as input, outputs derived structure and values); sets/layers/groups = predefined relations, relation parameters = set parameters; the predefined relation standard library (now incl. interaction: respond + oscillate, established 2026-11-17), custom relations, DAG evaluation, event-prefix folding and conflict handling.
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-04T15:54:19Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: m-bone
-    resource: file:///Users/wei/maohou/plan/moho/m-bone.md
-    title: "mohoscripting · M_Bone 类归档(maohou 知识库)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: mohoproj-format
-    resource: file:///Users/wei/maohou/plan/moho/mohoproj-format.md
-    title: ".mohoproj 字段全表(maohou 知识库)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: line-model-doc
     resource: /line-model.md
     title: "本 bundle:万物皆线"
@@ -21,8 +21,30 @@ sources:
 
 # Relations are Functions
 
-Lines are data; relations are behavior. **Relation = function**: takes several lines (and parameters) as input, and outputs derived structure and values.
-Document = the relation graph formed by all lines + all relations; animation = frame-by-frame evaluation of the relation graph over time.
+> **Canonical position** — mo2d is **a 2D engine whose first-class users are both a human and an AI**:
+> timelines, bones, physics, collisions, events and state machines are native 2D-engine capabilities,
+> not features bolted onto a "vector animation tool". There is exactly **one truth** with two
+> isomorphic faces: the **truth layer** (AI + runtime) is a flecs-style bootstrapped ECS in which
+> everything — including component definitions, relation types, validator rules and registries — is
+> an entity, with only a minimal native seed that never self-hosts (Tick clock, SoA storage, DAG
+> scheduling, command dispatch, parsing, rasterization); it is structured, queryable, statically
+> analyzable and byte-deterministic. The **human layer** is 2D lines: every entity projects to a
+> human-friendly 2D visualization (a line is the visualization of an entity), query-modify unified
+> and bidirectionally bound. Because everything is an entity and every entity can be visualized,
+> **everything is lines** — a claim about the human-facing view/edit layer, not about storage.
+> Dragging a 2D line writes a component; AI reads/writes of the world are reflected on the 2D lines
+> at once. Both users are peers: the AI reads the same world through a first-class **Query ECS**
+> interface. The GPU "isomorphic data" dividend applies at the **render layer** only; storage and
+> evaluation split into ECS component tables (SoA). Full statement: [vision.md](vision.md) §0.
+
+> **This document's scope**: the behavior half of the truth layer — relations/systems as pure
+> functions over entities and components, the standard relation library, custom relations, DAG
+> evaluation and event-prefix folding. Every relation instance is itself an entity and has a 2D
+> line projection ([line-projection.md](line-projection.md) §3).
+
+**Relation = function**: takes entities, lines and parameters as input, and outputs derived
+structure and values. The document is the relation graph over all entities; animation is its
+frame-by-frame evaluation over time.
 
 ## 0. Normative Statements (owner-given, verbatim)
 
@@ -73,17 +95,17 @@ is a parameter of that relation function; document-level parameters such as "fra
 | Generate | **shape (fill region)** | ([curve-ref | segment-ref (with direction flag)], …) → a renderable region; **one curve may be shared by N shape relations** (relations only read lines; curve reuse = several relations with the same input) | fillOn/strokeOn, fill rule, style, **zOrder (a parameter — stacking is animatable)** |
 | Reference | **external asset reference external-ref** | (out-of-document entity) → an anchorable payload | file:// path, relative base |
 
-### 1.0.1 Line/shape split — the revised shape relation (established 2026-11-13; option A decided by the owner 2026-11-24)
+### 1.0.1 Line/shape split — option A: paint lives on shapes
 
 **The essence of "one closed curve, multiple shapes": one curve + a group of shape
 entities — structurally identical to layers. Line and shape are split apart.**
 
 - **Line = pure geometry**: ordered nodes + segments/handles, carrying **no fill/stroke
   semantics**;
-- **Node-level `width` / `color` are shape paint too** (owner, 2026-12-01): per-node stroke width and color are
+- **Node-level `width` / `color` are shape paint too** (owner): per-node stroke width and color are
   per-boundary-node attributes of the shape's paint, not attributes of the line — so two shapes on one curve may
   carry different widths (the per-node color family `colorStrength`/`colored` travels with `color` — a corollary);
-- **Scope of the previous bullet (2026-12-04)**: it applies to the boundary nodes of a **geometry
+- **Scope of the previous bullet**: it applies to the boundary nodes of a **geometry
   line**; on a **control line** (gradient control bar, track line) node-level color/width are that
   line's own data — a stop color is a node color, a keyframe value is a node attribute
   ([line-projection.md](line-projection.md) §1);
@@ -95,7 +117,7 @@ entities — structurally identical to layers. Line and shape are split apart.**
   on shapes too (Moho's "one curve, two roles" returns in a more thorough form);
 - **Bare-line sugar**: an open line's stroke is auto-materialized by the engine as an
   **implicit shape** (explicit once edited) — lines are pure geometry, all paint lives on
-  shapes (option A, decided by the owner 2026-11-24);
+  shapes;
 - Isomorphism principle: **geometry (lines/nodes) and semantic organization
   (layers/shapes/skeletons) are orthogonal** — layers organize line sets, shapes
   organize "boundary + paint", skeletons organize nodes.
@@ -114,13 +136,12 @@ entities — structurally identical to layers. Line and shape are split apart.**
 - two overlapping fill regions over the same curve both render, ordered by zOrder
   (well-defined); the fill rule is a parameter of the shape relation (logic payload).
 
-**Knock-on revisions (incremental)**: (1) line-level vocabulary shrinks —
-fillOn/strokeOn/fillColor/strokeColor/lineWidth — and, since 2026-12-01, node-level width/color — migrate to shape paint
-([moho-mapping.md](moho-mapping.md) §7.1 note); (2) the gradient relation's target moves
-to shapes (the landed engine version targets line fill/stroke roles — one refactor; the landed track relation's node-level
-`width`/`color` targets are affected the same way);
-(3) deleting a curve leaves referencing shapes boundary-less → validator reports
-"missing boundary".
+**Consequences for the vocabulary**: the line-level paint family
+(fillOn/strokeOn/fillColor/strokeColor/lineWidth) and node-level width/color **belong to shape
+paint** ([moho-mapping.md](moho-mapping.md) §7.1); the gradient relation's target and the track
+relation's node-level `width`/`color` targets move to shapes accordingly. *Engine status*: the
+as-built engine still targets line fill/stroke roles — one refactor. Deleting a curve leaves
+referencing shapes boundary-less → validator reports "missing boundary".
 
 Grounding in Moho semantics:
 - Angle constraints: Bone `fConstraints`/`fMinConstraint`/`fMaxConstraint`[^m-bone];
@@ -129,12 +150,10 @@ Grounding in Moho semantics:
 - Point's `parent` bone index[^mohoproj-format] → the bind relation;
 - `fileref{path,relativeTo}`[^mohoproj-format] → the external asset reference.
 
-### 1.0.2 Intermediate values: relation outputs as first-class entities (established 2026-11-25 by the owner)
+### 1.0.2 Intermediate values: relation outputs as first-class entities
 
-**Owner normative statement**: "就像ae有合成层一样,视频、图形、群组其实是中间结果当作整体来处理的,相当于中间变量。"
-*Like AE's precompositions: video, shapes and groups are intermediate results treated as wholes — intermediate variables.*
-
-Every relation's output is a first-class addressable entity — video layers, shapes,
+Like AE's precompositions: video, shapes and groups are intermediate results treated as wholes —
+intermediate variables. Every relation's output is a first-class addressable entity — video layers, shapes,
 groups, white models, gradient compositions are intermediate results treated as wholes
 (AE precomps):
 
@@ -153,7 +172,7 @@ groups, white models, gradient compositions are intermediate results treated as 
   (re-transform / re-clip / re-nest) — the relation graph IS the dataflow; AE
   precomp-in-precomp freedom with zero special mechanisms.
 
-### 1.1 Landed forms in the engine (Phase B, 2026-11-12)
+### 1.1 Landed forms in the engine
 
 The first engine slice of the library is live (command `relation.create`):
 `bind {target, skeleton, falloff?, stretch?}`, `share {driver, driven}`,
@@ -173,7 +192,7 @@ positions; a second writer on the same claim is rejected by the validator.
 The interaction slice (**oscillate**, **step interpolation im=3**, **respond** +
 the event stream) lands at roadmap **C7** — the contract is §1.2 below.
 
-### 1.2 Interaction relations (respond; established 2026-11-17 by the owner)
+### 1.2 Interaction relations (respond)
 
 The landscape survey (F11: perceive → decide → respond is the minimal interactive
 model; the bool·number·trigger input triad recurs across Rive/Unity/Godot) plus the
@@ -213,20 +232,25 @@ an essential capability. It lands entirely inside "relations are functions":
   pattern): the fold sequences their writes by (moment, document order), and
   the first claimant applies the composed state exactly once per frame.
 
-#### Gesture timelines (established 2026-11-17 by the owner — line-model §0 statement; **landed (C8), 2026-11-17**)
+#### Gesture timelines (line-model §0 statement; **pure projection of the event stream**)
 
 **Interactive events are timelines**: a gesture's phase edges (`hoverIn` / `press` /
 `release` / `hoverOut`) are keyframes on a **gesture line** — a **step track line
 (im=3)** named `gesture/<target>` (targetless broadcast events → `gesture/pointer`),
 node value = the phase code (0 out / 1 hover / 2 pressed):
 
-- **Recording is materialization**: `event.fire` becomes an **atomic dual-write** —
-  append the irreversible `MoEvent` (**shape unchanged**: single tick, no duration,
-  no phase field) + upsert the phase key on the gesture line. Keys land **only on
-  phase changes** (same-value upserts are skipped). The line grows only with events:
-  the validator reserves the `gesture/` namespace (user lines cannot take it, and no
-  relation may write it), the stage refuses to drag/delete its nodes — an event is
-  irreversible, so its materialized timeline is **read-only**;
+- **Single truth, derived view (ECS discipline)**: `Document.events` is the only stored
+  truth. `event.fire` appends the irreversible `MoEvent` (**shape unchanged**: single tick,
+  no duration, no phase field) — and nothing else. The gesture line is a **deterministic
+  pure projection of `Document.events`**, derived at view time: phase keys land only on
+  phase changes (same-value upserts skipped), so the derived line is byte-stable and grows
+  only with events. It is read-only by construction — the stage refuses to drag/delete its
+  nodes, and no relation may write it. **No shadow state, no reserved-namespace patch**: the
+  earlier "atomic dual-write" design and the `gesture/` namespace reservation are superseded
+  ([log.md](log.md) 2026-12-05). *Engine status*: the landed C8 still materializes gesture
+  lines in the document (`event.fire` dual-write + `validate_gesture_namespace`); refactoring
+  them into pure projections is a pending engine change
+  ([line-projection.md](line-projection.md) §3);
 - **Phase semantics follow the browser's hover/click split** — the line tracks
   *physical containment* (hover semantics), hold discrimination uses the *event pair*
   (click semantics: down + up on the same target completes regardless of path; the
@@ -305,7 +329,7 @@ the non-line boundary no longer lists code; see the revised line-model §4).
   Every evaluation re-integrates dynamic relations from tick 0 in fixed 240 Hz substeps (254,016,000,000 ticks / 240 = 1,058,400,000
   exactly), with anchors sampled per substep from their driving position tracks. Cost is O(tick/240 × nodes) per evaluation — bounded,
   and scrub-back/replay/offline export are byte-identical by construction;
-- **Event dimension (established 2026-11-17, C7)**: evaluation is a pure function
+- **Event dimension (C7)**: evaluation is a pure function
   **`f(doc, tick, eventPrefix)`** — the recorded `event.fire` prefix up to `tick`, sorted by
   `(tick, seq)`, is **folded** into parameter state (guarded respond relations applying their writes),
   and the folded state feeds the topological evaluation. The fold is deterministic (same prefix →
@@ -316,13 +340,11 @@ the non-line boundary no longer lists code; see the revised line-model §4).
   gesture-line phase keys (C8) ride event ticks — they add **no** fold moments; a release
   respond with `minHold`/`maxHold` adds one deterministic lookback to the fold (per-target
   press pairing, §1.2);
-- **Two evaluation schedules (2026-12-04)**: a relation instance is either `per-tick`
-  (evaluated inside `f(doc, tick, eventPrefix)`) or `on-command` (an explicit command triggers a
-  whole-input measurement whose outputs are written as ordinary document entities). `on-command`
-  relations never enter the frame signature, never read neighbouring frames at runtime and never
-  call AI — the one-vote veto is untouched. The reference-video → white-model derive relation is
-  the worked example ([reference-derive.md](reference-derive.md) §3/§4,
-  [line-projection.md](line-projection.md) §6);
+- **One evaluation schedule (respecified 2026-12-05)**: every engine-internal relation is a
+  pure `per-tick` function inside `f(doc, tick, eventPrefix)` — deterministic, no AI, no
+  neighbouring-frame reads (the one-vote veto). AI analysis such as reference-video →
+  white-model is an **authoring-time toolchain / command producer**: it emits commands into
+  the document; it is not a relation ([reference-derive.md](reference-derive.md) §3);
 - **Cycles and conflicts**: cycles are in principle forbidden in the relation graph (detected → error); multiple writing relations on the same node
   are composed by relation priority + a deterministic order (details during engineering; the principles recorded now: **determinism, explainability, parallelizability**);
 - **Reverse-dependency invalidation (landed, B1)**: the DAG doubles as the change-propagation index — an edit to a line dirties exactly its

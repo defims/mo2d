@@ -4,14 +4,14 @@ title: "Everything is Lines: The Unified Model of Lines, Nodes, and Relations"
 description: mo2d core concept document — a line = an ordered sequence of nodes, with three-level attributes (line-level defaults / node-level overrides with interpolation / segment-level direct storage); bones/skeletons/timelines/gradients/layers/meshes/simulation are all projections of lines; the non-line boundary (three categories after the 2026-11-17 revisions) with criteria; plus a Moho concept mapping and absorption table.
 tags: [line-model, node, segment, attribute, core-concepts]
 status: draft
-generated: { by: zcode-agent/glm-5.4, at: 2026-12-01T12:51:28Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: m-bone
-    resource: file:///Users/wei/maohou/plan/moho/m-bone.md
-    title: "mohoscripting · M_Bone 类归档(maohou 知识库)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: mohoproj-format
-    resource: file:///Users/wei/maohou/plan/moho/mohoproj-format.md
-    title: ".mohoproj 字段全表(maohou 知识库)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: relations-doc
     resource: /relations.md
     title: "本 bundle:关系即函数"
@@ -21,9 +21,26 @@ sources:
 
 # Everything is Lines
 
-mo2d's core claim: **all structure and control can be reduced to lines** (Line). Bones, timelines, vector graphics,
-bitmap meshes, gradients, layers — concepts that are mutually heterogeneous in traditional software are, in mo2d, all the same thing:
-**lines composed of nodes, plus relations between lines** (for relations see [relations.md](relations.md)).
+> **Canonical position** — mo2d is **a 2D engine whose first-class users are both a human and an AI**:
+> timelines, bones, physics, collisions, events and state machines are native 2D-engine capabilities,
+> not features bolted onto a "vector animation tool". There is exactly **one truth** with two
+> isomorphic faces: the **truth layer** (AI + runtime) is a flecs-style bootstrapped ECS in which
+> everything — including component definitions, relation types, validator rules and registries — is
+> an entity, with only a minimal native seed that never self-hosts (Tick clock, SoA storage, DAG
+> scheduling, command dispatch, parsing, rasterization); it is structured, queryable, statically
+> analyzable and byte-deterministic. The **human layer** is 2D lines: every entity projects to a
+> human-friendly 2D visualization (a line is the visualization of an entity), query-modify unified
+> and bidirectionally bound. Because everything is an entity and every entity can be visualized,
+> **everything is lines** — a claim about the human-facing view/edit layer, not about storage.
+> Dragging a 2D line writes a component; AI reads/writes of the world are reflected on the 2D lines
+> at once. Both users are peers: the AI reads the same world through a first-class **Query ECS**
+> interface. The GPU "isomorphic data" dividend applies at the **render layer** only; storage and
+> evaluation split into ECS component tables (SoA). Full statement: [vision.md](vision.md) §0.
+
+> **This document's scope**: the 2D line as the human-facing projection of an entity — what a line
+> is (ordered nodes + segments), its three-level attributes, the ten domain mappings and the
+> non-line boundary. The truth layer behind it is the ECS in
+> [architecture.md](architecture.md); behavior is relations in [relations.md](relations.md).
 
 ## 0. Normative Statements (owner-given, verbatim)
 
@@ -79,18 +96,22 @@ bitmap meshes, gradients, layers — concepts that are mutually heterogeneous in
 
 | Level | Role | Examples |
 |---|---|---|
-| Line-level attributes | Default values for the whole line | Brush (brush style), base width, color, opacity |
-| Node-level attributes | Per-point overrides of same-named attributes, **interpolated** between segments; fall back to the line-level value when absent | Node width, node color, pressure |
-| Segment-level attributes | **Direct state values** for each segment, not interpolated between segments (they are the segment's own values) | Segment type (straight/curved), segment visibility, segment interpolation mode (track), segment fill participation |
+| Line-level attributes | Default values for the whole line | `closed` (under D12 the line is pure geometry — see below) |
+| Node-level attributes | Per-point overrides of same-named attributes, **interpolated** between segments; fall back to the line-level value when absent | `position`, `handle{type, offsetIn, offsetOut}` |
+| Segment-level attributes | **Direct state values** for each segment, not interpolated between segments (they are the segment's own values) | Segment type (straight/curved), segment visibility, segment interpolation mode (track) |
 
-> **D12 revision (2026-11-24; node-level width/color decided 2026-12-01)**: the line is now pure geometry. The paint attributes exemplified in the table above (line-level brush / base width / color; node-level width / color) live on **shape entities** — a shape = boundary reference + paint + zOrder; see [relations.md](relations.md) §1.0.1. The table stays as the record of the three-level model itself.
+**Paint is not on the line (D12)**: under the line/shape split, the line is **pure geometry** —
+fill/stroke paint (brush style, base width/color, node-level width/color/pressure) lives on
+**shape entities**: a shape = boundary reference + paint + zOrder
+([relations.md](relations.md) §1.0.1). *Engine status*: the as-built engine still keeps line-level
+`fill_on`/`stroke_on` and the brush family on lines (`model.rs`); migrating them to shape paint is
+a pending refactor — two shapes on one curve will then carry different strokes.
 
 - Resolution order: **segment-level → node-level (interpolated between both ends) → line-level**; lower levels fall back upward when absent.
 - Attributes are themselves **drivable parameters**: samplable, animatable over time (see [relations.md](relations.md) § Track).
-- Brush = line-level style + node-level pressure/width variation — a line of uniform brush is pressed into a thick-thin rhythm at its nodes.
-  **Landed (B2, 2026-11-12)**: the 15-parameter brush family lives on the line (`brush{…}`, moho-mapping §7.1); node `pressure` multiplies
-  the line width (explicit node width wins); the CPU oracle consumes `sizeAmp`/`sizeScale`/`tint` deterministically, the texture-stamp
-  params are stored faithfully for the GPU phase; named **style templates** (`style.apply`) switch a line between brush strokes.
+- Brush stroke = the shape's paint style + node-level pressure/width variation on its boundary —
+  a shape of uniform brush is pressed into a thick-thin rhythm at its boundary nodes. Named
+  **style templates** (`style.apply`) switch a shape between brush strokes.
 - Corroboration: Moho's Shape-level Style (fill_color/line_color) and Point-level color/width/color_strength
   channel overrides = precedent for the line/node two levels; `segments_on` (segment visibility) and interpolation settings "one per key, acting on the outgoing segment"
   ([moho-mapping.md](moho-mapping.md) §5.2) = engineering precedent for segment-level attributes.
@@ -119,9 +140,9 @@ Each traditional concept = a projection of lines (or relations). The first four 
 | 5 | Bitmap mesh | **Two interwoven sets of warp and weft lines**; nodes are texture anchors; [derived] crossing points are nodes shared by the warp and weft lines; deformation = the lines move and the texture follows | Derived; **landed (B5)**: line `texture` ref (blob area or document-relative) + node `uv` anchors; textured patches bound to a skeleton deform with it — the mesh demo freezes both container forms |
 | 6 | Gradient | **Control bar = segment** (2 nodes); color stops = nodes on the bar (position parameter = stop position, color parameter = stop color); [derived] nodes are animatable ⇒ gradients are naturally animatable | Normative statement + derived; **landed (B3)**: `gradient` relation + color tracks |
 | 7 | Layer/group | **A set of lines** (predefined relation); nesting/parent-child = relation mapping; depth/occlusion = ordering parameters on the relation | Normative statement; **landed (B4)**: `group` relation with transform-box line + visibility |
-| 8 | Layer transform | **Box = a 4-node closed line**; [derived] dragging the box's nodes/edges applies scaling and rotation — the transform is an operation on the box line | Normative statement + derived |
+| 8 | Layer transform | **Box = a 4-node closed line**; [derived] dragging the box's nodes/edges applies scaling and rotation — the transform is an operation on the box line | Normative statement + derived; **landed (B4)**: `group` relation + transform-box line |
 | 9 | Simulation | **Dynamic relations between lines** (springs/forces/collisions/particles); a particle = a short directed segment emitted by an emitter line (position + velocity vector) | Normative statement; **landed (B6)**: `sim` (Verlet chain, 240 Hz substeps, replay-from-seed) + seeded `particles` |
-| 10 | Interactive event (a click etc.) | A **gesture timeline**: a gesture's phase edges (hover/press/release/leave) are keyframes on a **step track line (im=3)** — materialized by `event.fire` dual-write as a **read-only** reference line `gesture/<target>` (broadcast events → `gesture/pointer`); the gesture's duration = the pressed segment's length; skipped by the offline renderer (a read-only reference lane on the stage's time axis) | Normative statement (established 2026-11-17); **landed (C8, 2026-11-17)**: `event.fire` atomic dual-write + hold discrimination ([relations.md](relations.md) §1.2, gate_c8 + the tap_vs_hold frozen demo) |
+| 10 | Interactive event (a click etc.) | A **gesture timeline**: a gesture's phase edges (hover/press/release/leave) are keyframes on a **step track line (im=3)** — a **deterministic pure projection of `Document.events`**, not a stored line (no dual-write; `gesture/<target>`, broadcast events → `gesture/pointer`); the gesture's duration = the pressed segment's length; skipped by the offline renderer (a read-only reference lane on the stage's time axis) | Normative statement (2026-11-17); respecified 2026-12-05 as pure projection ([relations.md](relations.md) §1.2); *engine refactor pending* |
 
 ### 3.1 Things That Don't Look Like Lines but Reduce Naturally
 
@@ -155,7 +176,7 @@ Line {
   id: LineId
   nodes: [Node]                 // ordered; a closed line's ends join
   segAttrs: [SegmentAttrs]      // segment-level attributes — parallel one-to-one with the "segments between nodes" (n-1 of them; n for a closed line)
-  attrs: LineAttrs              // line-level attributes (brush/base width/color/opacity…)
+  attrs: LineAttrs              // line-level attributes (pure geometry under D12: closed…; paint lives on shapes)
   tags: [SemanticTag]           // semantic tags (e.g. "bone"/"skeleton"/"track"/"mesh-warp")
 }
 

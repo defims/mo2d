@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Reference objects & derivation chains — video layer, white-model pipeline, fill reconciliation"
-description: mo2d design resolution — "reference" is a role, not a type (any entity may serve as reference and continue deriving); the video layer (frame box + payload + time-remap track, own timeline); the white-model pipeline as one derive relation with two evaluation schedules (on-command whole-clip measurement / per-tick alignment); derivation chains with live-link, snapshot and re-measure trigger rules; fill kinds reconciled as components (query-modify unified, ownership split).
+description: mo2d design resolution — "reference" is a role, not a type (any entity may serve as reference and continue deriving); the video layer (frame box + payload + time-remap track, own timeline); the white-model pipeline as an authoring-time AI toolchain that emits commands into the document (the engine keeps one per-tick schedule); derivation chains with live-link vs snapshot and re-run rules; fill kinds reconciled as components (query-modify unified, ownership split).
 tags: [reference, derivation, video-layer, white-model, fill, reconciliation]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-04T15:54:19Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:02:41Z }
 sources:
   - id: h2o-survey
     resource: /h2o-decompose-survey.md
@@ -39,15 +39,15 @@ tracks, media payloads.
 >
 > **参考视频是payload，有时间轴，作为创作期导入的话，就没法动态调节了。**
 > *A reference video is a payload with its own timeline; treating it as a creation-time import
-> would remove dynamic adjustment.* (Owner, 2026-12-04.)
+> would remove dynamic adjustment.*
 >
 > **参考视频生成白膜时可能会读取前后帧。**
 > *Generating a white model from a reference video may read frames before and after the current
-> one.* (Owner, 2026-12-04.)
->
-> **逐帧求值的运行时关系是不是更好些。**
-> *Would a per-tick runtime relation be better?* (Owner question, 2026-12-04 — resolved by the
-> two schedules in §3, not by a new primitive.)
+> one.* (The owner wrote 白膜; elsewhere the term is 白模 / white model. Verbatim preserved.)
+
+The 2026-12-04 question "逐帧求值的运行时关系是不是更好些" and the two-schedule resolution that
+followed it are archived in [log.md](log.md); the current truth is the single per-tick schedule
+plus an authoring-time AI toolchain (§3).
 
 (The reference ball belongs to the 3D session per D11 — the 3D sphere as a head-turn
 reference, represented as 2D silhouette lines / turn tables. The video layer joins that
@@ -93,23 +93,18 @@ video layer = frame-box line (4-node closed line; placement/scale)
   Its boundary classification is pending the owner's decision on the non-line boundary item
   ([line-projection.md](line-projection.md) §7), so no "class 1" label is asserted here.
 
-## 3. The white-model pipeline — one derive relation, two evaluation schedules
+## 3. The white-model pipeline — an authoring-time AI toolchain that emits commands
 
-**Revised 2026-12-04**. Owner constraints (verbatim): "参考视频是payload，有时间轴，作为创作期导入的话，就没法动态调节了"; "逐帧求值的运行时关系是不是更好些"; "参考视频生成白膜时可能会读取前后帧". The resolution is **not an authoring-time importer and not a side channel**: it is one standard `derive` relation with two schedules ([line-projection.md](line-projection.md) §6):
-
-| schedule | trigger | evaluator | output | in `f(doc, tick, eventPrefix)`? |
-|---|---|---|---|---|
-| `on-command` | explicit command (`derive.run`) | authoring-time toolchain (AI vision + script adjudication) | a command batch → ordinary document entities (closed lines, skeleton polyline, bind relations, `videoTick`-indexed pose tracks) | no |
-| `per-tick` | every frame | deterministic engine | `docTick → videoTick → pose / reference frame` | yes |
-
-The `on-command` measurement **reads the whole clip, including frames before and after** the
-current one (sliding-window affine fits, two-sample joint solving). Its input is therefore the
-**full video payload + measurement parameters**, and its output is a **pose table indexed by
-`videoTick`** — cross-frame information is baked into each pose value. Runtime evaluation never
-reads neighbouring frames, never calls AI, and stays a pure function of the current tick (the
-one-vote veto is untouched). Editing the time-remap track only re-samples the pose table, so
-slow-motion / reverse / loop / offset stay fully dynamic — the payload's own timeline is the
-driver, not a frozen import. The measurement stages follow h2o (see
+The engine keeps **one evaluation schedule** (every relation is a pure `per-tick` function of
+`f(doc, tick, eventPrefix)`; the runtime never calls AI — the one-vote veto). Video → white-model
+is therefore **not a relation**: it is an **authoring-time AI toolchain / command producer**
+([line-projection.md](line-projection.md) §6). At the user's explicit request the toolchain reads
+the **whole clip, including frames before and after** the current one (sliding-window affine
+fits, two-sample joint solving) — its input is the **full video payload + measurement
+parameters** — and **emits a batch of commands into the document**: closed lines, a skeleton
+polyline, bind relations, and pose tracks indexed by `videoTick` (cross-frame information is
+baked into each pose value). After that the document is ordinary content and per-tick
+evaluation takes over. The measurement stages follow h2o (see
 [h2o-decompose-survey.md](h2o-decompose-survey.md)):
 
 1. **Part segmentation**: sliding-window affine fits; pixels sharing consistent affine
@@ -139,15 +134,15 @@ confirmation.
 Deriving from a reference creates a chain (video → white model → styled → variants).
 One new design point, a **parameter of the derive relation**:
 
-| mode | schedule | behavior | use |
-|---|---|---|---|
-| **live-link** | `per-tick` | reference timeline changes propagate by re-sampling the stored pose table | white model follows the reference video (re-time the reference, the rigging alignment follows) — slow 2× / reverse / loop / offset all work |
-| **snapshot** | — | frozen at derivation time, independent afterwards | outfit variants (editing the variant must not pollute the reference) |
-| **re-measure** | `on-command` | explicit command re-runs whole-clip measurement, writing a new command batch over the pose tracks | the whole-clip input changed (video replaced / clip trimmed / window or segmentation parameters changed) |
+| mode | behavior | use |
+|---|---|---|
+| **live-link** | reference timeline changes propagate by re-sampling the stored pose table (a deterministic `docTick → videoTick → pose` relation) | white model follows the reference video (re-time the reference, the rigging alignment follows) — slow 2× / reverse / loop / offset all work |
+| **snapshot** | frozen at derivation time, independent afterwards | outfit variants (editing the variant must not pollute the reference) |
+| **re-run the toolchain** | the user re-triggers the AI toolchain, which writes a new command batch over the pose tracks | the whole-clip input changed |
 
-**Re-measure trigger rule** (the failure criterion of the `on-command` relation):
+**Re-run trigger rule**:
 
-| change | re-measure? |
+| change | re-run the toolchain? |
 |---|---|
 | edit time-remap track keyframes (slow / reverse / loop / offset) | no — re-sample only |
 | edit user-owned values on derived tracks | no — the user owns values (§5) |
@@ -191,17 +186,16 @@ FillComponent" (everything else is system reaction); undo/redo unchanged (compon
 flows); determinism preserved (reconciliation is deterministic given component state);
 extensibility = register one system per kind.
 
-**Scheduling (2026-12-04)**: `DeriveSystem` is the `on-command` system of the same derive
-relation family — measurement runs on an explicit command (or a whole-input component change) and
-is idempotent only with respect to existence and linkage; frame-by-frame alignment is a separate
-`per-tick` relation. See [line-projection.md](line-projection.md) §6 and §3 above. No special
-import channel is introduced.
+**Placement**: `DeriveSystem` is an authoring-time reconciliation system — it runs on an explicit
+command (or a whole-input component change), never per frame, and is idempotent only with respect
+to existence and linkage. It is a tool, not a relation class; the engine keeps one `per-tick`
+schedule. See [line-projection.md](line-projection.md) §6 and §3 above.
 
 ## 6. Roadmap placement
 
-- **C9 Reference layers & white-model derivation** (roadmap): video layer + the §3 derive
-  relation (`on-command` whole-clip measurement + `per-tick` alignment) + live-link/snapshot/
-  re-measure; depends on B5 (media payload) and the landed bind/track relations;
+- **C9 Reference layers & white-model derivation** (roadmap): video layer + the §3 authoring-time
+  AI toolchain (emits commands) + live-link/snapshot/re-run; depends on B5 (media payload) and the
+  landed bind/track relations;
 - fill-kind registry: `gradient` assembly is a thin UX command over landed B3;
   `video`/`image` fills land with C9/B5.
 
@@ -213,6 +207,6 @@ import channel is introduced.
       or track?
 - [ ] Multi-video-layer reference mixing (two references, different time mappings) —
       does the white-model derivation take a primary/secondary?
-- [ ] Whether the landed C8 gesture lines should be refactored from atomic dual-write into pure
-      projections of `Document.events` (see [line-projection.md](line-projection.md) §3) — D10
-      stays frozen until the owner decides.
+- [ ] *Decided 2026-12-05, engine refactor pending*: gesture lanes are pure projections of
+      `Document.events` (see [line-projection.md](line-projection.md) §3); the landed C8 still
+      materializes them — the engine change is tracked as the pending refactor.

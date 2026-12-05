@@ -4,20 +4,20 @@ title: "文件格式:设计建议与参照"
 description: mo2d 原生格式设计——三层格式架构(.mo2d 单文件交付包=交付即工程/可选工程目录形态/SVG 帧视图)、尾部 BLOB 区、Tick 整数时间、字节级确定性、扩展命名空间、JSON Schema 校验与版本迁移纪律;参照表覆盖 glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada,各注明取什么与避什么。
 tags: [file-format, storage, reference, gltf, ticks, svg-view]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-11-12T10:34:00Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: gltf
     resource: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
     title: "glTF 2.0 规范(Khronos)——asset.version/扩展机制/JSON+BIN 分离/官方校验器"
   - id: vc-format
-    resource: file:///Users/wei/vectorcraft/crates/format/src/lib.rs
-    title: "vectorcraft .vectorcraft 格式实现(信封/尾部 BLOB 区/原子写/未知键透传;MIT/Apache 可合法参照代码)"
+    resource: /file-format.md
+    title: "本 bundle:文件格式(版本化格式工程范式的仓库内汇总)"
   - id: maop-spec
-    resource: file:///Users/wei/maohou/plan/moho/maop-spec.md
-    title: ".maop 规范 v1(Tick 时间模型/键升序与读端修复/时间钳制)"
+    resource: /file-format.md
+    title: "本 bundle:文件格式(Tick 时间模型与 .maop 规范事实的仓库内汇总)"
   - id: mohoproj-format
-    resource: file:///Users/wei/maohou/plan/moho/mohoproj-format.md
-    title: ".mohoproj 格式规范(双形态/保存剥外来键的教训/documentviewstate 混入文档的反例)"
+    resource: /moho-mapping.md
+    title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: lottie
     resource: https://lottie.github.io/lottie-spec/
     title: "Lottie(JSON 动画互换格式)——关键帧 JSON 编码的工业对照"
@@ -25,8 +25,8 @@ sources:
     resource: https://www.openraster.org/
     title: "OpenRaster(ORA)——ZIP 容器纪律(mimetype 首条未压缩/合成预览/层文件)"
   - id: anicraft
-    resource: file:///Users/wei/maohou/README.md
-    title: "AniCraft .anicraft FORMAT_VERSION v4→v7 逐版读端迁移的实践样本"
+    resource: /architecture.md
+    title: "本 bundle:架构草案(CPU oracle + wgpu 双轨、命令/MCP 工程范式)"
   - id: line-model-doc
     resource: /line-model.md
     title: "本 bundle:万物皆线"
@@ -131,7 +131,7 @@ Schema;history 入文件仍属后续。
 |---|---|---|---|
 | **glTF 2.0**(Khronos)[^gltf] | 规范开放 | `asset.version/minVersion` 必填纪律;extensionsUsed/Required 机制;JSON 头 + BIN 数据分离;官方 JSON Schema + validator 文化 | 它的 3D 概念体系(accessor/bufferView 间接层)对 mo2d 过重——用简化的尾部 BLOB 区即可 |
 | **vectorcraft `.vectorcraft`**[^vc-format] | MIT/Apache(**代码可合法参照**) | 信封形状;尾部 BLOB 区(魔数+offset/length+INLINE_MAX 阈值);原子写;`document.unknown` 外来数据位;v1→v4 逐版演进 | — |
-| **maohou `.maop` 规范**[^maop-spec] | 本机知识库 | **Tick 时间模型**(裸整数/每秒 254,016,000,000/钳制修复);键时间升序;规范文档先行、逐字段必写/不写标注法 | 它的双写扩展键(标准+扩展)是为迁就 Moho 剥键——mo2d 无此包袱,直接单写 |
+| **maohou `.maop` 规范**[^maop-spec] | 外部格式笔记(仅事实) | **Tick 时间模型**(裸整数/每秒 254,016,000,000/钳制修复);键时间升序;规范文档先行、逐字段必写/不写标注法 | 它的双写扩展键(标准+扩展)是为迁就 Moho 剥键——mo2d 无此包袱,直接单写 |
 | **Moho `.moho/.mohoproj`**[^mohoproj-format] | 事实参照(不引代码) | 双形态(ZIP 容器 + 单文件 JSON)并存;preview 外置/内嵌两可;读端宽松(未知键容忍) | ①保存**剥离外来键**;②编辑器状态(documentviewstate 48 键/洋葱皮)混进文档——mo2d 已划会话状态,格式只带文档;③空层列表被拒收之类的容器怪癖 |
 | **Lottie**(JSON 动画)[^lottie] | 规范开放 | 关键帧/插值/预合成的 JSON 编码工业对照;若将来要 Web 互通,是最现实的交换目标 | 无严格 schema、概念历史堆积;其"形状=图层树"与线模型不合,只借鉴编码不借鉴模型 |
 | **OpenRaster(ORA)**[^ora] | 规范开放 | ZIP 容器纪律:mimetype 为首条目且不压缩、mergedimage.png 预览、层文件分立——将来若设打包形态照此办 | — |

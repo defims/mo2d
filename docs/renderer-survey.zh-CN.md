@@ -4,7 +4,7 @@ title: "渲染器调研:Rive 管线与 Grease Pencil 对照"
 description: Rive 运行时与渲染器的源码级深调研(加载/advance/draw 流水线、互锁模式、覆盖编码、羽化、ore 绑定层)与 Grease Pencil v3 数据模型——给出 mo2d 的参照系分工(变形→Rive;素材/时序→GPv3;语义→Moho)与可执行借鉴清单。
 tags: [renderer, rive, grease-pencil, reference, survey]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-11-22T17:29:52Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: rive-runtime
     resource: https://github.com/rive-app/rive-runtime
@@ -34,7 +34,7 @@ sources:
 
 # 渲染器调研:Rive 管线与 Grease Pencil 对照
 
-源码级调研(克隆位于 `/Users/wei/rive-study/`;两者均 MIT——已在树核验——依
+源码级调研(公开 Rive runtime 仓库;两者均 MIT——已在树核验——依
 [AGENTS.zh-CN.md](../AGENTS.zh-CN.md) 可合法参照)。Blender/GPv3 材料仅公开文档(GPL:只取设计思想,零代码)。
 
 ## 1. 为何是这两个参照——参照系分工

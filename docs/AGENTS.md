@@ -4,14 +4,14 @@ title: "docs/ Knowledge Base Maintenance Playbook (OKF v0.2)"
 description: This directory is organized per Open Knowledge Format v0.2; any session (human or agent) that adds, deletes, or modifies .md files under docs/ must follow this playbook and validate with check-okf.py.
 tags: [okf, governance, workflow]
 status: stable
-generated: { by: zcode-agent/glm-5.3, at: 2026-11-12T07:10:24Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: okf-spec
     resource: https://github.com/GoogleCloudPlatform/open-knowledge-format
     title: Open Knowledge Format v0.2(官方 SPEC.md)
   - id: maohou-okf
-    resource: file:///Users/wei/maohou/plan/AGENTS.md
-    title: maohou 知识库 OKF 维护规程(本规程的范本)
+    resource: /AGENTS.md
+    title: "本 bundle:OKF 维护规程(与外部 maohou 知识库同版执行的规程范本)"
 ---
 
 **English** | [简体中文](AGENTS.zh-CN.md)

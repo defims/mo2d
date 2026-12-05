@@ -4,14 +4,14 @@ title: "调研:h2o-video-decompose——为 1:1 canvas2d+js 复刻测量 2D 动�
 description: h2o-video-decompose skill 的源码级调研——测量+派工+验收系统(无 canvas 模板;AI 依据测量数据手写 JS)。管线、经典 CV 测量层、canvas 合同、四道验收门与反作弊机制、曲线绘制的视觉/测量分工。
 tags: [h2o, survey, measurement, canvas2d, acceptance, reference]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-11-24T16:59:18Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: h2o-repo
     resource: https://github.com/Poseima/h2o-video-decompose
     title: "h2o-video-decompose(未发现 LICENSE 文件——按保留所有权利处理:仅参照思想与公开文档,零代码)"
   - id: h2o-tree
-    resource: file:///Users/wei/skill-study/h2o-video-decompose/
-    title: "本地克隆(tarball;distribution/ = SKILL.md 174 行 + references ×5 + scripts ×14(12.7k 行)+ tests ×6)"
+    resource: https://github.com/Poseima/h2o-video-decompose
+    title: "h2o-video-decompose(公开仓库;无 LICENSE——仅参照思想与公开文档,零代码)"
 ---
 
 [English](h2o-decompose-survey.md) | **简体中文**
@@ -21,7 +21,7 @@ sources:
 
 一个 Claude skill:拆解用户提供的视频(镜头、切点、逐帧运动、字体、颜色、声画对齐),
 让 AI 能**以可编辑工程 1:1 重建**(Remotion / AE / CSS / **Canvas** / Blender / 3DGS)。
-源码级调研:本地克隆 + 三个并行深读覆盖全部 12.7k 行。
+源码级调研:公开仓库快照 + 三个并行深读覆盖全部 12.7k 行。
 
 ## 1. 它是什么——关键发现
 

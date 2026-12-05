@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "术语表(中英对照)"
-description: mo2d 全部术语的一句话定义——线/节点/段/三级属性(线级/节点级/段级)/笔触/参数/关系/函数/预定义与自定义关系/九类关系/三类线与投影线原语(2026-12-04)/轨道/关键帧/控制棒/变换方框/三类非线边界(2026-11-17 修订)/GPU 相关/命令与会话状态。
+description: mo2d 全部术语的一句话定义——实体/组件/关系优先;线/节点/段/三级属性;三类线与对人友好投影形态;预定义关系库;手势泳道=事件纯投影;非线边界类别;GPU 范围;命令与会话状态。
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-04T15:54:19Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -46,7 +46,7 @@ sources:
 | 自定义关系 | Custom Relation | 用户/AI 定义的函数,函数体为逻辑载荷 |
 | 根关系 | Root Relation | 文档级根;帧率/色彩空间等文档参数挂在它上面 |
 
-## 预定义关系(九类)
+## 预定义关系
 
 | 术语 | 英文 | 一句话定义 |
 |---|---|---|
@@ -57,7 +57,7 @@ sources:
 | 绑定 | Bind | 节点随骨骼线/网格线/控制棒动(蒙皮/纹理锚定/渐变挂载) |
 | 约束 | Constraint | 角度/长度/相切等几何限制(静态关系) |
 | 传导 | Propagate | 一条控制线驱动多条目标线(智能骨骼的推广) |
-| 派生 | Derive | 输出线由输入线计算得出(中轴/包络/放样/文本→轮廓);两种求值调度:`on-command`(整段输入测量→普通实体)与 `per-tick`(确定性对齐)——[line-projection.zh-CN.md](line-projection.zh-CN.md) §6 |
+| 派生 | Derive | 输出线由输入线计算得出(中轴/包络/放样/文本→轮廓);引擎内部关系只有单一 `per-tick` 调度——AI 分析是产出命令的创作期工具链([line-projection.zh-CN.md](line-projection.zh-CN.md) §6) |
 | 轨道 | Track | 时间类关系:一条直线 + 关键帧节点,承载一个参数的时间序列 |
 | 关键帧 | Keyframe | 轨道线上的节点:时间位置 + 动画值 |
 | 模拟 | Simulate | 动态类关系:弹簧/阻尼/重力/风/碰撞/粒子,由求解器逐帧积分 |
@@ -78,7 +78,7 @@ sources:
 | 离散档位线 | Discrete Detent Line | N 个等距刻度节点;吸附所选节点 = 枚举值(`blend`、`cap`、`fillRule`) |
 | 有向连线 | Directed Wire | 一条关系实例的投影:源→目标;拖端点换绑,删线即删关系 |
 | 样本线 / 原型线 | Sample Line / Prototype Line | 把样式模板渲染在自身之上的短线段 / 注册表项作为带端口节点与默认滑块的线 |
-| 命令调度 / 逐帧调度 | `on-command` / `per-tick` | 派生关系的两种求值调度:显式整段输入测量 vs. 每帧确定性对齐 |
+| 手势泳道 | Gesture Lane | 只读步进(im=3)时间轴泳道 `gesture/<target>`——**`Document.events` 确定性派生的纯投影**,不是落文档线(无双写、无保留命名空间;引擎重构待做) |
 
 ## 域投影(line-model 映射)
 
@@ -136,3 +136,4 @@ sources:
 | 命令流 | Command Stream | 命令的时序记录;可回放=撤销/协作/AI 上下文 |
 | 控件即线 | Controls-as-Lines | 临时控件(滑杆/渐变条/方框)由 AI 生成为线,用后即弃 |
 | MCP | Model Context Protocol | AI 宿主接入引擎的 server 模式协议 |
+| Query ECS | ECS 查询 | AI 的一等只读通道:按实体/组件/关系查询活的 ECS 世界(含注册表实体)——与人类的 2D 舞台视图完全对等 |

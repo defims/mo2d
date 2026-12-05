@@ -4,14 +4,14 @@ title: "docs/ 知识库维护规程(OKF v0.2)"
 description: 本目录按 Open Knowledge Format v0.2 组织;任何会话(人或代理)对 docs/ 下 .md 的增删改必须遵守本规程并以 check-okf.py 校验。
 tags: [okf, governance, workflow]
 status: stable
-generated: { by: zcode-agent/glm-5.3, at: 2026-11-11T08:04:06Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T05:01:30Z }
 sources:
   - id: okf-spec
     resource: https://github.com/GoogleCloudPlatform/open-knowledge-format
     title: Open Knowledge Format v0.2(官方 SPEC.md)
   - id: maohou-okf
-    resource: file:///Users/wei/maohou/plan/AGENTS.md
-    title: maohou 知识库 OKF 维护规程(本规程的范本)
+    resource: /AGENTS.md
+    title: "本 bundle:OKF 维护规程(与外部 maohou 知识库同版执行的规程范本)"
 ---
 
 [English](AGENTS.md) | **简体中文**

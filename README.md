@@ -19,13 +19,15 @@ users define lines and the relations between them directly on the stage.
 
 ## Repository layout
 
-- [`engine/`](engine/README.md) — the Rust headless engine (zero third-party dependencies),
-  full MVP: line kernel (3D-ready) / hot-path relations (track · share · bind) /
+- [`engine/`](engine/README.md) — the Rust headless engine. The **CPU deterministic reference
+  path has zero external dependencies** (byte determinism must not depend on third-party
+  serializers); the GPU accelerator path uses **`wgpu` + `pollster`** (Apache-2.0 OR MIT,
+  owner-approved). Full MVP: line kernel (3D-ready) / hot-path relations (track · share · bind) /
   Tick time / command protocol v1 + validator + determinism gate / `.mo2d` format +
-  PNG export / minimal stage (four operations, zero widgets).
+  PNG export / minimal stage (five operations, zero widgets).
 
   ```bash
-  cd engine && cargo test                # 113 tests: unit + gates A1–A6 + gates B1–B7 + collisions + GPU prototype + demos + throughput
+  cd engine && cargo test                # 155 tests: unit + gates A1–A6 + gates B1–B7 + C7/C8 + SVG + regressions + GPU prototype + demos + throughput
   cargo run --release -- stage --doc ../demo/out/tentacle.mo2d   # open the minimal stage
   ```
 

@@ -28,12 +28,14 @@
 
 ## 引擎实现(MVP)
 
-[`engine/`](engine/README.md) —— Rust 无头引擎(零第三方依赖),MVP 六件全落地:
-线内核(3D 就绪)/关系热路径(track·share·bind)/Tick 时间/命令协议 v1 + 校验器 + 确定性门/
-`.mo2d` 格式 + PNG 序列导出/A6 最小舞台(四操作,零控件)。
+[`engine/`](engine/README.md) —— Rust 无头引擎。**CPU 确定性参考路径零外部依赖**
+(字节确定性不托付第三方序列化器);GPU 加速路径使用 **`wgpu` + `pollster`**
+(Apache-2.0 OR MIT,owner 批准)。MVP 六件全落地:线内核(3D 就绪)/关系热路径
+(track·share·bind)/Tick 时间/命令协议 v1 + 校验器 + 确定性门/`.mo2d` 格式 +
+PNG 序列导出/A6 最小舞台(五操作,零控件)。
 
 ```bash
-cd engine && cargo test                 # 113 tests: 单测 + 门 A1–A6 + 门 B1–B7 + 碰撞 + GPU 原型 + 演示物 + 吞吐
+cd engine && cargo test                 # 155 tests: 单测 + 门 A1–A6 + 门 B1–B7 + C7/C8 + SVG + 回归 + GPU 原型 + 演示物 + 吞吐
 cargo run --release -- stage --doc ../demo/out/tentacle.mo2d   # 打开最小舞台
 ```
 

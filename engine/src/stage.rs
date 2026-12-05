@@ -70,7 +70,7 @@ impl StageState {
     }
 
     fn scene_json(&self) -> Result<Value, String> {
-        let lines = eval::evaluate_with_events(&self.session.doc, self.tick, &self.session.doc.events)?;
+        let lines = eval::evaluate(&self.session.doc, self.tick)?;
         let mut out = Value::obj();
         let doc = &self.session.doc;
         out.set("tick", Value::Int(self.tick));
@@ -208,7 +208,7 @@ impl StageState {
                 return Ok(png.clone());
             }
         }
-        let lines = eval::evaluate_with_events(&self.session.doc, self.tick, &self.session.doc.events)?;
+        let lines = eval::evaluate(&self.session.doc, self.tick)?;
         self.assets.root = self.session.doc_path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
         let doc = &self.session.doc;
         let img = render_with_assets(
@@ -248,6 +248,10 @@ fn handle_connection(stream: TcpStream, state: Arc<Mutex<StageState>>) -> Result
     let method = parts.next().unwrap_or("").to_string();
     let target = parts.next().unwrap_or("/").to_string();
 
+    // Cap request bodies: an absurd Content-Length must not turn into an
+    // unchecked `vec![0u8; n]` allocation (16 MiB is ample for a command batch).
+    const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
+
     // Headers.
     let mut content_length = 0usize;
     loop {
@@ -262,6 +266,9 @@ fn handle_connection(stream: TcpStream, state: Arc<Mutex<StageState>>) -> Result
         if let Some(v) = trimmed.to_ascii_lowercase().strip_prefix("content-length:") {
             content_length = v.trim().parse().unwrap_or(0);
         }
+    }
+    if content_length > MAX_BODY_BYTES {
+        return respond_status(stream, 413, "payload too large");
     }
     let (path, query) = match target.split_once('?') {
         Some((p, q)) => (p.to_string(), q.to_string()),
