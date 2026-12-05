@@ -4,7 +4,7 @@ title: "关系即函数:预定义关系库与自定义关系"
 description: mo2d 的行为模型——关系=函数(输入线与参数,输出派生结构与值);集合/层/群组=预定义关系,关系参数=集合参数;预定义关系标准库(2026-11-17 新增交互类:respond+oscillate)、自定义关系、DAG 求值、事件前缀折叠与冲突处理。
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T11:09:21Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -69,22 +69,41 @@ v1 引擎的 `target{line, node?, attr}` / `write{line, attr}` / `trigger` 字�
 
 ## 1. 预定义关系(标准关系库)
 
-| 类 | 关系 | 语义(函数签名示意) | 参数(即"集合的属性")举例 |
+标准库按 ECS 语义分为两组纯类:**结构关系**承载拓扑与引用边(无每帧数值计算),
+**求值关系**是声明读写组件集的纯 `per-tick` 函数(寻址见 §0.1)。
+
+**结构关系——拓扑/引用边,无每帧数值计算**(ECS 实体间的结构边/组件引用):
+
+| 类 | 关系 | 语义(函数签名示意) | 参数举例 |
 |---|---|---|---|
 | 组织 | **层 layer** | (线集合) → 有序可渲染单元 | 可见性、不透明度、混合模式、变换(方框线) |
 | 组织 | **群组 group** | (线集合) → 命名包 | 名称、展开态 |
 | 组织 | **归属/层级映射 ownership** | (父关系, 子线/子关系) → 嵌套 | 深度/遮挡排序参数 |
 | 连接 | **节点共享 node-sharing** | (线 A 的节点 ↔ 线 B 的节点) → 同一节点 | 共享模式(骨架折线、经纬网格交点) |
+| 生成 | **形状 shape(填充域)** | 边界引用:([曲线引用/段引用(带方向)], …) → 可渲染区域;**一曲线可被 N 个 shape 关系共享**(关系只读线,曲线复用即多关系同输入) | fillOn/strokeOn、填充规则、样式、**zOrder(参数,叠放可动画)** |
+| 引用 | **外部资产引用 external-ref** | (文档外实体) → 可锚定的载荷 | file:// 路径、相对基准 |
+
+**求值关系——声明读写组件集的纯 `per-tick` 函数**:
+
+| 类 | 关系 | 语义(函数签名示意) | 参数举例 |
+|---|---|---|---|
+| 时间 | **轨道引用 track** | (轨道线, 目标属性) → 每帧采样写入;**轨道本身=线**(节点=关键帧:position=Tick、值=节点级属性)——轨道是数据,track 关系是导线(决议见 [mvp.md](mvp.zh-CN.md) §2.2) | 插值/缓动=轨道线的段级属性(每分量句柄);插值码对齐 Moho(moho-mapping §5.2):**0 线性 / 3 阶跃 / 9 贝塞尔**——step(im=3) 即离散参数,Switch/状态机的基座(2026-11-17 确立,路线图 C7) |
 | 绑定 | **绑定 bind** | (节点, 骨骼线/网格线/控制棒) → 节点随线动 | 权重、衰减 |
 | 约束 | **约束 constraint** | (线 A, 线 B) → 几何限制 | 角度上下限、等长、相切 |
 | 驱动 | **传导 propagate** | (控制线, 目标线集) → 目标随控制变 | 驱动映射、值域 |
-| 生成 | **派生 derive** | (输入线集) → 输出线 | 中轴/包络/放样/文本→轮廓的生成参数 |
-| 时间 | **轨道引用 track** | (轨道线, 目标属性) → 每帧采样写入;**轨道本身=线**(节点=关键帧:position=Tick、值=节点级属性)——轨道是数据,track 关系是导线(决议见 [mvp.md](mvp.zh-CN.md) §2.2) | 插值/缓动=轨道线的段级属性(每分量句柄);插值码对齐 Moho(moho-mapping §5.2):**0 线性 / 3 阶跃 / 9 贝塞尔**——step(im=3) 即离散参数,Switch/状态机的基座(2026-11-17 确立,路线图 C7) |
-| 动态 | **模拟 simulate** | (线集, 力场) → 逐帧积分后的线集 | 弹簧/阻尼/重力/风/碰撞/粒子发射率;随机种子 |
+| 生成 | **渐变 gradient** | (控制棒, 目标画笔) → 逐节点填充/描边颜色 | 色标(位置/颜色)、fill/stroke 角色;色标经颜色轨道动画(路线图 B3) |
 | 驱动 | **振荡 oscillate** | (目标属性) → tick 的周期值:base + amplitude × wave(tick − phase);确定性的循环驱动器(呼吸/摆/飘/转圈)——物理性摆动仍归 simulate | 波形(sine/triangle/saw)、周期(ticks)、相位、基准值、振幅(2026-11-17 确立) |
+| 动态 | **模拟 simulate** | (线集, 力场) → 逐帧积分后的线集 | 弹簧/阻尼/重力/风/碰撞/粒子发射率;随机种子 |
+| 动态 | **粒子 particles** | (发射线/节点, 显式 **seed**, 参数族) → 发射出的有向短线段 | rate/speed/dir/spread/life/size/color/len、重力、阻尼、碰撞、bounce;种子重放逐字节一致(路线图 B6) |
 | 交互 | **响应 respond** | (事件 × 守卫) → 有序动作:**写**参数{目标线+属性, 值 \| 增量} / **触发**事件;事件 ∈ {tap, press, release, hoverIn, hoverOut, overlap(lineB), timePoint(t)};**状态机 = 离散参数 + 带守卫的 respond 关系**;监听器 = 目标线上的 respond 关系——不新增概念(2026-11-17 确立,见 §1.2) | 事件词表、守卫{channel, op, value}、动作列表、命中半径、`minHold`/`maxHold`(release 类时长判别——C8,见 §1.2) |
-| 生成 | **形状 shape(填充域)** | ([曲线引用|段引用(带方向)], …) → 可渲染区域;**一曲线可被 N 个 shape 关系共享**(关系只读线,曲线复用即多关系同输入) | fillOn/strokeOn、填充规则、样式、**zOrder(参数,叠放可动画)** |
-| 引用 | **外部资产引用 external-ref** | (文档外实体) → 可锚定的载荷 | file:// 路径、相对基准 |
+| 生成 | **派生 derive** | (输入线集) → 输出线 | 中轴/包络/放样/文本→轮廓的生成参数 |
+
+**单写者下的多源合成**:多条求值关系指向同一目标属性节点时,**不各自写入**。它们的有向连线
+汇流到一个**显式合成节点**,节点携带确定性算子(`add` / `mul` / `blend` / `override`,按固定
+文档序求值),由该节点**单写入**目标地址(§0.1);校验器仍拒绝同一目标上的第二个独立写者,
+确定性与冻结哈希不受影响。该节点由关系接线自身生成——在 2D 舞台上投影为
+[line-projection.md](line-projection.zh-CN.md) §3 的"多输入汇于中心节点"形态,用户无需
+手动创建冗余中间实体。
 
 ### 1.0.1 线与图形拆分——方案 A:画笔住图形
 
@@ -109,9 +128,9 @@ v1 引擎的 `target{line, node?, attr}` / `write{line, attr}` / `trigger` 字�
 **叠放位置**:
 - shape 实体带 **zOrder 参数**(Moho `shape_order` 本就可动画[^mohoproj-format])
   ⇒ **叠放顺序可打关键帧**(翻牌/遮挡反转);
-- 改动方便的三层:命令 `rel.set zOrder`;AI 自然语言;舞台直接操纵(AI 现场生成
-  深度滑杆——控制棒即线);语义命令 bringForward/sendBackward/toFront/toBack
-  (= zOrder 确定性算术);
+- 改动方便的三层:按 §0.1 统一寻址 `(shape_a, Shape, zOrder)` 的组件写命令;AI 自然语言;
+  舞台直接操纵(AI 现场生成深度滑杆——控制棒即线);语义命令
+  bringForward/sendBackward/toFront/toBack(= zOrder 确定性算术);
 - **两层排序字典序合成**:层间=归属关系排序参数,层内=zOrder 参数;全局渲染序 =
   `(层序, zOrder)`;
 - 同曲线的两个重叠填充域都渲染、按 zOrder 定先后(良定义);填充规则为 shape
@@ -161,7 +180,8 @@ Phase B 词表:
 | **粒子 particles** | (发射线/节点, rate, speed, dir, spread, life, gravity, damping, size, color, len, **seed**, collideWith?, bounce?, radius?) → 生成的线段线 | 每个粒子=一小段有向线段(`<发射器>#p<k>`);散布角经 splitmix64 哈希于显式 seed——同文档+同种子 → 逐字节同输出;碰撞体线段以恢复系数 `bounce` 反射入射速度——路线图 B6 |
 
 "每输出单写者"仍然统辖:渐变认领线的一条重着色参数(fill 与 stroke 角色可并存),
-group/sim 认领其成员/整线位置;同一认领上的第二写者被校验器拒绝。
+group/sim 认领其成员/整线位置;同一认领上的第二写者被校验器拒绝。同一目标的多源驱动
+一律汇流到 §1 的合成节点。
 交互切片(**oscillate**、**step 插值 im=3**、**respond**+事件流)落路线图 **C7**——契约见下 §1.2。
 
 ### 1.2 交互关系(respond)

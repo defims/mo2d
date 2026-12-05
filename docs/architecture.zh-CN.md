@@ -4,7 +4,7 @@ title: "架构草案:分层、文档模型、GPU 策略与格式原则"
 description: 真值层的工程化——flecs 式自举 ECS(一切皆实体,注册表与校验规则也是实体;极小原生种子)、L0–L4 分层、D13 持久化边界(内置项回放生成、不落盘)、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
 tags: [architecture, gpu, damage-rendering, storage-format, layering, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T11:09:21Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -245,8 +245,18 @@ JSON 解析、光栅化。能执行命令的东西无法用命令创建(命令�
 `apply`/`list`/`screenshot` 让 AI 成为写者和渲染者;一等读者还需要**直接查询活的 ECS 世界**
 ——按实体、按组件、按关系——包括自举生成的元数据实体(注册表、校验规则、填充类型)。
 AI 的舞台视图与人类的 2D 舞台视图完全对等:各自经自己的原生接口(人的 2D 线、AI 的结构化
-查询)读同一个世界。不新增任何存储:查询读的正是渲染管线读的那份真值。(设计;随注册表工作
-在 C1 之后落地。)
+查询)读同一个世界。不新增任何存储:查询读的正是渲染管线读的那份真值。
+
+**排期——只读通道排在 C1 之前,分两步落地**(§2.2.1 的回报已把该能力定为 C1 的安全前提,
+若通道只在 C1 之后才存在即成循环依赖):
+
+1. **近期,在现有 v1 模型上**:给 MCP 补齐只读文档查询工具——实体/线/关系/节点状态——
+   打通 AI 的读-改-看闭环,无需等 ECS;
+2. **随 ECS 与自举注册表落地**:同一通道自然升级为完整 **Query ECS**(含元数据实体查询),
+   即 C1 前置件的完整形态。
+
+因此 C1 依赖的是第①步,绝不是一个"要等 C1 之后才出现"的只读通道
+([roadmap.md](roadmap.zh-CN.md) Phase C)。
 
 ```text
 query  { entities: 按组件 / 按关系 / 按 id / 按命名空间 }

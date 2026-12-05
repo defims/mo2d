@@ -4,7 +4,7 @@ title: "AI-Native Interaction: The Stage Is the Interface"
 description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + MCP with apply/list/screenshot + first-class Query ECS read); unified undo/history.
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T11:09:21Z }
 sources:
   - id: vectorcraft-mcp
     resource: /ai-interaction.md
@@ -102,8 +102,9 @@ first-class **read** side: direct **Query ECS** over the live world — by entit
 relation, including the bootstrapped metadata entities (relation-type registry, validator rules,
 fill kinds). This is the exact peer of the human's 2D stage view: both users read the same world
 through their native interface, and neither is a second truth. Nothing extra is stored — queries
-read the truth the render pipeline reads ([architecture.md](architecture.md) §2.3; design,
-landing with the registry work).
+read the truth the render pipeline reads ([architecture.md](architecture.md) §2.3). The read
+channel lands **before C1 in two steps**: near-term read-only MCP document queries on the v1
+model, then full Query ECS with ECS + the bootstrapped registry as C1's prerequisite.
 
 ## 5. Drawing the boundary between document state and session state
 

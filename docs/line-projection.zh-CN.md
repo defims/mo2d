@@ -4,7 +4,7 @@ title: "三类线:几何线、控制线、投影线"
 description: 第一性原理的"人"这一半——每个实体的一切属性(含非空间属性)统一以线原语可视化,故任一属性都能作联动端点;三类线严格分开(几何线与控制线是文档真值、投影线是组件之上的会话视图且不落文档);序线/标量/多维量/枚举各有线原语,靠按需展开与折叠保持舞台简洁;全实体线形态映射;会话态定义;GPU 论证限于渲染层;引擎只保留单一 per-tick 求值调度,AI 分析是创作期工具链。
 tags: [line, entity, projection, control-line, gpu, session-state, query-modify]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T11:09:21Z }
 sources:
   - id: line-model-doc
     resource: /line-model.zh-CN.md
@@ -126,6 +126,12 @@ sources:
 | 注册表项(D13) | 原型线 + 命名空间序线——**引擎内置项由引导回放生成,不落盘进用户 `.mo2d`;用户与 AI 的扩展项随文档持久化**([architecture.md](architecture.zh-CN.md) §2.2.1) | 投影 |
 | 媒体载荷 | 自身无投影(外部字节流);其帧框是控制线 | — |
 | 会话态 | 无投影——它*就是*投影层 | — |
+
+**舞台上的多源合成**:表中"多输入汇于中心节点"的有向连线,正是
+[relations.md](relations.zh-CN.md) §1 显式合成节点的 2D 形态:多条求值关系驱动同一目标属性时
+汇于该中心节点,由它施加确定性算子(`add` / `mul` / `blend` / `override`)并**单写入**目标。
+中心节点由关系接线投影而来,不是用户必须创建的冗余中间实体;拖一条新连线进去即改变合成,
+校验器仍拒绝同一目标上的第二个独立写者。
 
 **手势泳道是纯投影**:已落地的 C8 `gesture/<target>` 手势线当前由 `event.fire` 在文档里
 物化(原子双写)——这是引擎侧的影子状态。单一真值规格是:泳道**在视图时刻由

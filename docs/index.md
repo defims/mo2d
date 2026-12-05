@@ -35,7 +35,7 @@ editing any .md here) and [log.md](log.md) for the change journal.
 * [roadmap.md](roadmap.md) - Roadmap (v4): phase A/B/C (Phase D dissolved by D11 — 3D converts into 2D support)
 * [glossary.md](glossary.md) - Glossary (EN/中文)
 * [3d-extension.md](3d-extension.md) - 3D extension path + preemptive decisions (Vec3 from day one)
-* [lines.md](lines.md) - Lines all the way: space, time, generation, stream — fold & slice as the two universal operators; grounds a future generation-relation slice
+* [lines.md](lines.md) - A topical study of time/stream operators (fold & slice) under vision §0 — the two universal operators and their grounding in shipped gates; grounds a candidate generation-relation slice (numbering open)
 * [legal-risks.md](legal-risks.md) - Legal risk register (GPL isolation, trademark, corpus redlines)
 * [h2o-decompose-survey.md](h2o-decompose-survey.md) - Survey: h2o-video-decompose (measurement + dispatch + acceptance; the canvas2d+js contract)
 * [reference-derive.md](reference-derive.md) - Reference objects & derivation chains (video layer, white-model pipeline, fill reconciliation)

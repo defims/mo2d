@@ -4,7 +4,7 @@ title: "Relations are Functions: The Predefined Relation Library and Custom Rela
 description: mo2d's behavior model — relation = function (takes lines and parameters as input, outputs derived structure and values); sets/layers/groups = predefined relations, relation parameters = set parameters; the predefined relation standard library (now incl. interaction: respond + oscillate, established 2026-11-17), custom relations, DAG evaluation, event-prefix folding and conflict handling.
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T11:09:21Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -79,22 +79,46 @@ old v1 documents stay readable through the MIGRATIONS chain ([file-format.md](fi
 
 ## 1. Predefined Relations (the Standard Relation Library)
 
-| Class | Relation | Semantics (function-signature sketch) | Parameters (i.e. "the set's properties") — examples |
+The standard library splits by ECS semantics into two pure groups: **structural relations** carry
+topology and reference edges (no per-tick numeric evaluation), while **evaluation relations** are
+pure `per-tick` functions declaring their read/write component sets (addressing: §0.1).
+
+**Structural relations — topology / reference edges, no per-tick numeric evaluation** (ECS
+structural edges / component references):
+
+| Class | Relation | Semantics (function-signature sketch) | Parameters — examples |
 |---|---|---|---|
 | Organization | **layer** | (set of lines) → an ordered renderable unit | Visibility, opacity, blend mode, transform (box line) |
 | Organization | **group** | (set of lines) → a named package | Name, expanded state |
 | Organization | **ownership / hierarchy mapping** | (parent relation, child line/child relation) → nesting | Depth/occlusion ordering parameters |
 | Connection | **node sharing** | (node of line A ↔ node of line B) → the same node | Sharing mode (skeleton polylines, warp/weft mesh crossings) |
+| Generate | **shape (fill region)** | boundary reference: ([curve-ref / segment-ref (with direction flag)], …) → a renderable region; **one curve may be shared by N shape relations** (relations only read lines; curve reuse = several relations with the same input) | fillOn/strokeOn, fill rule, style, **zOrder (a parameter — stacking is animatable)** |
+| Reference | **external asset reference external-ref** | (out-of-document entity) → an anchorable payload | file:// path, relative base |
+
+**Evaluation relations — pure `per-tick` functions declaring read/write component sets**:
+
+| Class | Relation | Semantics (function-signature sketch) | Parameters — examples |
+|---|---|---|---|
+| Time | **track relation** | (track line, target attribute) → sampled and written every frame; **the track itself = a line** (nodes = keyframes: position = tick, value = node-level attribute) — the track is data, the track relation is the wiring (decision in [mvp.md](mvp.md) §2.2) | Interpolation/easing = the track line's segment-level attribute (per-component handles); interpolation codes follow Moho (moho-mapping §5.2): **0 linear / 3 step / 9 Bézier** — step (im=3) is the discrete parameter, the basis of Switch/state machines (established 2026-11-17, roadmap C7) |
 | Binding | **bind** | (node, bone line/mesh line/control bar) → the node moves with the line | Weights, falloff |
 | Constraint | **constraint** | (line A, line B) → geometric restrictions | Angle min/max, equal length, tangency |
 | Drive | **propagate** | (control line, target line set) → targets follow the control | Drive mapping, value range |
-| Generate | **derive** | (input line set) → an output line | Generation parameters for medial axis/envelope/loft/text→outline |
-| Time | **track relation** | (track line, target attribute) → sampled and written every frame; **the track itself = a line** (nodes = keyframes: position = tick, value = node-level attribute) — the track is data, the track relation is the wiring (decision in [mvp.md](mvp.md) §2.2) | Interpolation/easing = the track line's segment-level attribute (per-component handles); interpolation codes follow Moho (moho-mapping §5.2): **0 linear / 3 step / 9 Bézier** — step (im=3) is the discrete parameter, the basis of Switch/state machines (established 2026-11-17, roadmap C7) |
-| Dynamic | **simulate** | (line set, force field) → the line set after frame-by-frame integration | Spring/damping/gravity/wind/collision/particle emission rate; random seed |
+| Generate | **gradient** | (control bar, target paint) → per-node fill/stroke colors | Color stops (position/color), fill/stroke role; stops animate through color tracks (roadmap B3) |
 | Drive | **oscillate** | (target attribute) → a periodic value of tick: base + amplitude × wave(tick − phase); the deterministic cyclic driver (breathe/sway/float/spin) — physical sway stays with simulate | Waveform (sine/triangle/saw), period (ticks), phase, base, amplitude (established 2026-11-17) |
+| Dynamic | **simulate** | (line set, force field) → the line set after frame-by-frame integration | Spring/damping/gravity/wind/collision/particle emission rate; random seed |
+| Dynamic | **particles** | (emitter line/node, explicit **seed**, params) → emitted short directed segments | rate/speed/dir/spread/life/size/color/len, gravity, damping, collision, bounce; replay-from-seed is byte-identical (roadmap B6) |
 | Interaction | **respond** | (event × guard) → ordered actions: **write** a parameter {target line+attr, value \| add} / **fire** an event; events ∈ {tap, press, release, hoverIn, hoverOut, overlap(lineB), timePoint(t)}; **a state machine = a discrete parameter + guarded respond relations**; a listener = a respond relation on a target line — no new concept (established 2026-11-17, see §1.2) | Event vocabulary, guard {channel, op, value}, actions list, hit-test radius, `minHold`/`maxHold` (release-class hold discrimination — C8, see §1.2) |
-| Generate | **shape (fill region)** | ([curve-ref | segment-ref (with direction flag)], …) → a renderable region; **one curve may be shared by N shape relations** (relations only read lines; curve reuse = several relations with the same input) | fillOn/strokeOn, fill rule, style, **zOrder (a parameter — stacking is animatable)** |
-| Reference | **external asset reference external-ref** | (out-of-document entity) → an anchorable payload | file:// path, relative base |
+| Generate | **derive** | (input line set) → an output line | Generation parameters for medial axis/envelope/loft/text→outline |
+
+**Multi-source composition under single-writer**: when several evaluation relations drive the same
+target attribute node, they do **not** each write it. Their wires converge at one explicit
+**composition node** carrying a deterministic operator (`add` / `mul` / `blend` / `override`,
+applied in a fixed document order), and that node is the **single writer** of the target address
+(§0.1); the validator still rejects a second independent writer on the same target, so
+determinism and the frozen hashes hold. The node is generated by the relation wiring itself — on
+the 2D stage it projects as the "multi-input converges at a centre node" form of
+[line-projection.md](line-projection.md) §3, so the user never creates a redundant intermediate
+entity.
 
 ### 1.0.1 Line/shape split — option A: paint lives on shapes
 
@@ -127,10 +151,10 @@ entities — structurally identical to layers. Line and shape are split apart.**
 - shape entities carry a **zOrder parameter** (Moho's `shape_order` is itself
   animatable[^mohoproj-format]) ⇒ **stacking can be keyframed** (card flips, occlusion
   reversals);
-- three layers of convenience: the command `rel.set zOrder`; AI natural language; direct
-  stage manipulation (the AI generates a temporary depth slider on the spot — a control
-  bar is a line); semantic commands bringForward/sendBackward/toFront/toBack (=
-  deterministic zOrder arithmetic);
+- three layers of convenience: a component-write command addressing `(shape_a, Shape, zOrder)`
+  (§0.1); AI natural language; direct stage manipulation (the AI generates a temporary depth
+  slider on the spot — a control bar is a line); semantic commands
+  bringForward/sendBackward/toFront/toBack (= deterministic zOrder arithmetic);
 - **two-level ordering composed lexicographically**: between layers = the ownership
   relation's ordering parameter; within a layer = the zOrder channel; global render
   order = `(layerOrder, zOrder)`;
@@ -190,6 +214,7 @@ the Phase B vocabulary:
 One writer per output still governs: gradient claims a recolor parameter of a
 line (fill and stroke roles compose), group/sim claim their members'/line's
 positions; a second writer on the same claim is rejected by the validator.
+Multiple drivers of one target converge at the composition node of §1 instead.
 The interaction slice (**oscillate**, **step interpolation im=3**, **respond** +
 the event stream) lands at roadmap **C7** — the contract is §1.2 below.
 

@@ -1,14 +1,14 @@
 ---
 type: Design Document
 title: "Lines All the Way: Space, Time, Generation, Stream"
-description: The four-clause ontology that unifies the whole engine on one noun and two verbs — everything is lines (space), motion is walking (timelines), generation is slicing (lift/view), streams are the trace (frame/event streams); fold and slice are the only two universal operators, and determinism is walkability. Descriptive synthesis, not a protocol change; grounds a future generation-relation slice (numbering open — C8 is taken by gesture timelines).
+description: A topical study of time and stream operators (fold / slice) under the first principle of vision §0 — the two universal operators, determinism as walkability, and where each clause is grounded in shipped gates; descriptive synthesis, not a competing top-level ontology or a protocol change; grounds a candidate generation-relation slice (numbering open — C8 is taken by gesture timelines).
 tags: [lines, ontology, timeline, fold, slice, streaming, events, generation]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/glm-5.3, at: 2026-12-05T11:09:21Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
-    title: "本 bundle:万物皆线(空间线:线、节点、三级属性、九大映射)"
+    title: "本 bundle:万物皆线(空间线:线、节点、三级属性、十大映射)"
   - id: relations-doc
     resource: /relations.md
     title: "本 bundle:关系即函数(§1.2 事件也是命令,§4 事件维度)"
@@ -33,11 +33,12 @@ sources:
 
 # Lines All the Way: Space, Time, Generation, Stream
 
-This document is a **descriptive synthesis** (postdictive unification, not a new
-mechanism): it states what the engine already is, in one noun and two verbs, and
-records where each clause is already grounded in shipped code and gates. It
-proposes **no protocol change**; its only forward commitment is conceptual
-groundwork for a candidate generation-relation slice (C8)[^roadmap-doc].
+This document is a **topical study of time and stream operators** (`fold` / `slice`) under the
+first principle of [vision.md](vision.md) §0 — not a competing top-level ontology. It is a
+**descriptive synthesis** (postdictive unification, not a new mechanism): it states what the
+engine already is through these two operators and records where each clause is grounded in
+shipped code and gates. It proposes **no protocol change**; its only forward commitment is
+conceptual groundwork for a candidate generation-relation slice (numbering open)[^roadmap-doc].
 
 ## 1. Owner's normative statements
 
@@ -65,7 +66,7 @@ motion is walking, generation is slicing, streaming is the trace.
 
 | Level | The line | Where it already exists |
 |---|---|---|
-| Space | Drawn lines: strokes, contours, skeletons | L0 model — Line/Node, the nine mappings[^line-model-doc] |
+| Space | Drawn lines: strokes, contours, skeletons | L0 model — Line/Node, the ten mappings[^line-model-doc] |
 | Time | Timelines: `t ↦ lines`, a sweep through shape space | Parameters + track sampling; Tick truth is raw integers (D7)[^mvp-doc] |
 | Generation | Generating lines: operators mapping timelines to timelines | `lift`/`view` in the hull probe (turnaround → visual hull → three derived timelines)[^log-doc] |
 | Stream | Traversed lines: frame stream = sampled walk of a timeline; event stream = fact line ordered by (tick, seq) | §3.2 streaming renders the lazy frame stream[^architecture-doc]; C7 folds the event prefix[^relations-doc]; C8 P1 already instantiates the clause — the event stream projects at view time into read-only step-track lanes (`gesture/<target>`), never stored (no dual-write), the fact line becomes an evaluable line[^roadmap-doc] |
@@ -107,7 +108,7 @@ lazy views of the solid, never materialized wholesale.
 
 ## 4. Concept budget
 
-The ontology costs **one noun and two verbs**: line, fold, slice. Everything
+Within this topical study, the operator view costs **one noun and two verbs**: line, fold, slice. Everything
 else — animation, streaming, events, seek, replay, generation — is a walked,
 sliced, or folded line, not a new primitive. This serves the novice-gate
 budget directly (N5: ≤ 25 word roots[^vernacular-doc]); the novice phrasing
@@ -133,7 +134,7 @@ probe: silhouette-visibility (hull ⊇ true object), partial-turn
 under-constraint, and non-rigid authoring cheats stay out of scope until a
 dedicated slice document decides them.
 
-[^line-model-doc]: The spatial line model: lines, nodes, three attribute levels, nine mappings.
+[^line-model-doc]: The spatial line model: lines, nodes, three attribute levels, ten mappings.
 [^mvp-doc]: Frozen decision D7 — time truth is raw tick integers; fps is display-only.
 [^relations-doc]: C7 event dimension — events are irreversible facts; the prefix folds by (tick, seq); empty prefix reduces to the previous behavior.
 [^architecture-doc]: §3.2 streaming rendering — the lazy frame stream; A1/P1-7 hash-freeze + eyeball policy; cache-as-cache-layer.
