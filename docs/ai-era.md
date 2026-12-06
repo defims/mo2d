@@ -4,7 +4,7 @@ title: "The AI-era Replacement Audit: Every Animation Concept & Stage, Judged Ag
 description: Careful sweep of all animation software concepts and stages (14 pipeline stages + 16 mechanisms), judged against Hypit's SVML pattern (word-anchored declarative source, timeline demoted to a projection, deterministic compiler, agent-writes-source); each entry gets an AI-era replacement candidate or a keep verdict, with the mo2d status and roadmap proposals — all pending owner confirmation.
 tags: [ai-era, svml, hypit, replacement-audit, timeline, authoring, intent, anchors]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-22T16:30:00Z }
+generated: { by: zcode-agent/glm-5.3-flash, at: 2026-12-05T15:42:52Z }
 sources:
   - id: hypit-components
     resource: https://hypit.ai/developers/custom-components
@@ -30,9 +30,9 @@ sources:
   - id: relations-doc
     resource: /relations.md
     title: "本 bundle:关系即函数(C7/C8 事件与手势)"
-  - id: mvp-doc
-    resource: /mvp.md
-    title: "本 bundle:D7 tick 时间真值/D10 手势时间线"
+  - id: decisions-doc
+    resource: /decisions.md
+    title: "本 bundle:架构决策注册表(D7 tick 时间真值/D10 手势时间线)"
 ---
 
 **English** | [简体中文](ai-era.zh-CN.md)
@@ -179,4 +179,4 @@ pointer events to script words/beats.
 ## 5. Sources
 
 Hypit custom-components + docs (fetched 2026-11-22); Open Trend listing; the mo2d bundle docs
-(vision §6.1, landscape, line-model, relations, mvp D7/D10). See frontmatter `sources`.
+(vision §6.1, landscape, line-model, relations, [decisions.md](decisions.md) D7/D10). See frontmatter `sources`.

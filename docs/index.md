@@ -35,8 +35,9 @@ editing any .md here) and [log.md](log.md) for the change journal.
 * [ai-interaction.md](ai-interaction.md) - AI-native interaction: the stage is the interface; controls are lines; MCP apply/list/screenshot + first-class Query ECS read
 * [vernacular.md](vernacular.md) - The everyday-concept layer: zero-jargon authoring — dictionary, six-step novice loop, ten design rules, gates N1–N5
 * [architecture.md](architecture.md) - Architecture draft: layering, document model, GPU strategy
+* [decisions.md](decisions.md) - Architecture decision register (D1–D13): the sole project-wide frozen-decision index, grouped by theme with each decision's landing status (incl. the corrected two-step Query ECS sequencing as a C1 prerequisite)
 * [file-format.md](file-format.md) - File format: `.mo2d` single-file deliverable, Tick time, reference table
-* [mvp.md](mvp.md) - MVP (v5): tentacle + 3D scene via the command protocol
+* [mvp.md](mvp.md) - Phase A (MVP) completed milestone archive: A1–A6 deliverables and eight achieved completion criteria; the frozen decisions D1–D13 moved to [decisions.md](decisions.md)
 * [roadmap.md](roadmap.md) - Roadmap (v4): phase A/B/C (Phase D dissolved by D11 — 3D converts into 2D support)
 * [glossary.md](glossary.md) - Glossary (EN/中文)
 * [3d-extension.md](3d-extension.md) - 3D extension path + preemptive decisions (Vec3 from day one); D11: renderer stays 3D, no 3D authoring UI or Phase D, mo2d is 2D in name and in fact

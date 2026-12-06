@@ -1,159 +1,95 @@
 ---
 type: Task Brief
-title: "MVP 定稿(v5):触手 + 3D 场景,命令协议全程构建"
-description: MVP v5 整理稿——六件范围(线内核 3D 就绪/关系热路径/Tick 时间/命令协议+校验器/格式+导出/最小舞台),六步验收门(A1 含 3D 场景哈希门,A6 手搓与 AI 命令流同构),八条完成定义,十三项已冻结决策清单,基础 3D 硬边界与防蔓延条款。
-tags: [mvp, scope, stage, mcp, ticks, 3d]
-status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+title: "Phase A(MVP)已完成里程碑归档:会动的触手 + 3D 静态场景"
+description: Phase A 已完成归档记录——A1–A6 六件交付物、八条已达成完成定义及其测试门对应、当时的关键边界与取舍,以及指向 decisions.md 决策注册表与 roadmap.md 的指针;不再承载 Phase C 或远期新决议。
+tags: [mvp, phase-a, archive, milestones, decisions]
+status: stable
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
 sources:
-  - id: line-model-doc
-    resource: /line-model.md
-    title: "本 bundle:万物皆线(三级属性)"
-  - id: moho-mapping-doc
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 概念逐项映射(属性/关系词表)"
-  - id: file-format-doc
-    resource: /file-format.md
-    title: "本 bundle:文件格式(Tick/信封/字节确定性)"
-  - id: vision-doc
-    resource: /vision.md
-    title: "本 bundle:愿景(§2 六部件、§6 分工铁律)"
-  - id: 3d-doc
-    resource: /3d-extension.md
-    title: "本 bundle:3D 扩展(预防决策/旋转表示决议)"
+  - id: decisions-doc
+    resource: /decisions.zh-CN.md
+    title: "本 bundle:架构决策注册表 D1–D13(全项目唯一决策索引)"
+  - id: roadmap-doc
+    resource: /roadmap.zh-CN.md
+    title: "本 bundle:路线图(Phase B/C 演进;Query ECS 两步落地)"
+  - id: architecture-doc
+    resource: /architecture.zh-CN.md
+    title: "本 bundle:架构(§2.2.1 自举 ECS;§2.3 Query ECS 只读通道)"
+  - id: log-doc
+    resource: /log.md
+    title: "本 bundle:变更日志(Phase A 实现、验收门、已知问题与风险留档)"
 ---
 
 [English](mvp.md) | **简体中文**
 
-# MVP 定稿(v5):触手 + 3D 场景,命令协议全程构建
+# Phase A(MVP)已完成里程碑归档
 
-## 0. 版本
+> **已完成并归档。** Phase A 的封存记录:一条会动的 2D 触手 + 一个 z≠0 的 3D 静态场景,
+> 全部经命令协议构建;AI 与手搓是两条同构的命令通道,引擎确定性执行、离线可播。六步验收门
+> 与八条完成定义全部达成(当时 47 项测试全绿,哈希冻结于 `demo/frozen.json`[^log-doc])。
+> **本文档此后不再承载 Phase C 或远期新决议**:决议见
+> [decisions.md](decisions.zh-CN.md)[^decisions-doc],演进见
+> [roadmap.md](roadmap.zh-CN.md)[^roadmap-doc]。
 
-**现行:v5**(整理稿——六件范围、八条完成定义、冻结决策清单 D1–D13)。版本沿革与一切被
-取代的修订都在 [log.md](log.md);本正文只写当前真值。
+**一句话**:会动的触手 + 静态 z≠0 场景,全部经命令协议构建,确定性执行、离线可播。
 
-**MVP 一句话**:一条会动的触手(2D)+ 一个 z≠0 静态场景(3D),全部经命令协议构建,
-AI 与手双通道同构,引擎确定性执行、离线可播。
+## 1. MVP 范围与交付物(A1–A6)
 
-## 1. 证明什么
+六件范围:3D 就绪的线内核(无头离屏)、关系热路径(节点共享 / bind / track)、Tick 裸整数时间、
+命令协议 + 校验器、格式 + 导出、最小舞台;A1 起全程由命令流驱动。全出(当时与现在):
+位图网格、模拟、渐变、自定义关系、笔触样式库、导入器、多层/群组、BLOB 区、工程目录形态、协作。
 
-| 部件/铁律(vision §2/§6) | MVP 中的形态 |
-|---|---|
-| 语义语言 | 线/节点/段三级属性 + 三类热路径关系(最小词表) |
-| 确定性运行时 | 关系 DAG 求值 + Tick 采样;同输入同输出(字节级) |
-| 命令协议 | JSON 命令流(带协议版本)+ MCP 三命令 |
-| 校验器 | schema 校验 + 确定性门(重放字节相等) |
-| 可生成的视图(第一例) | A6 最小舞台:五操作,零标准控件 |
-| AI 编译,引擎执行 | AI 经 MCP 从零建触手;引擎离线播放导出 |
-| 能力即数据 | 关掉 AI 会话,文档照常播放/导出,逐帧一致 |
-| 2D = 3D 特例 | z≠0 静态场景经命令流构建并渲染(A1 门)——主张被测试钉死 |
+| 步 | 交付物 | 验收门(✅ 已达成) | 测试门 |
+|---|---|---|---|
+| A1 | 线内核 + 3D 就绪离屏渲染 | 命令流建变宽触手线与 z≠0 三角面/线框;渲染哈希冻结 | `gate_a1.rs`(4) |
+| A2 | 节点共享 + 骨架 + 绑定 | 折线骨架驱动变形;未绑定阴性对照不变形 | `gate_a2.rs`(4) |
+| A3 | 轨道 + Tick + 播放 | 关键帧 Tick 升序;Linear/Bezier 可切换;循环逐帧可复现 | `gate_a3.rs`(5) |
+| A4 | 命令协议 + MCP + 校验器 | 重放 A1–A3;AI 经 MCP 三命令从零重建;schema 拒坏文档 | `gate_a4.rs`(5) |
+| A5 | 格式 + 导出 + 离线闭环 | round-trip 字节相等;关闭 AI 会话后播放/导出逐帧一致 | `gate_a5.rs`(4) |
+| A6 | 最小舞台 | 五操作(画/拖/连/播放/点按)、零控件;手搓与 AI 命令流同构 | `gate_a6.rs`(2) |
 
-(部件 5 性能机器=CPU 单轨起步,SoA 保路,后置 roadmap B1。)
+## 2. 完成定义(八条,全部已达成)
 
-## 2. 范围:六件进
+| # | 条目 | 状态 | 对应测试门 |
+|---|---|---|---|
+| 1 | **AI 编译**:AI 经 MCP 从零搭出触手并导出;下限=预录命令流(伪 AI)必须通过 | ✅ 已达成 | `a4_mcp_builds_tentacle_from_zero`,`a4_recorded_streams_replay_to_frozen_bytes` |
+| 2 | **字节级复现**:重放 → 保存 → 逐字节一致(协议版本字段保证旧流永可重放) | ✅ 已达成 | `a4_recorded_streams_replay_to_frozen_bytes`,`a4_determinism_gate` |
+| 3 | **离线一致**(能力即数据):无 AI 会话,打开/播放/导出与在线逐帧一致 | ✅ 已达成 | `a5_export_manifest_matches_online` |
+| 4 | **持久化**:round-trip 字节相等;未知键透传 | ✅ 已达成 | `a5_round_trip_byte_equal`,`a5_unknown_keys_pass_through` |
+| 5 | **求值吞吐**:合成压力文档 1 万节点,单帧求值 < 16ms(CPU) | ✅ 已达成——**并已被 Phase B 10 万节点实测超越**:`throughput_100k_eval_under_16ms` debug 中位约 4.8ms,owner 批准的 wgpu 路径 100k@60fps release 中位 4.17ms[^roadmap-doc] | `throughput_10k_nodes_under_16ms`,`throughput_100k_eval_under_16ms`,`gate_b1gpu.rs` |
+| 6 | **校验器在岗**:schema 拒坏文档;确定性门拦住非确定产出 | ✅ 已达成 | `a4_schema_rejects_bad_documents`,`a4_stream_rejection`,`a4_determinism_gate` |
+| 7 | **直接操纵等价**(A6):手搓触手命令流与 AI 路径同构 | ✅ 已达成 | `a6_hand_and_ai_paths_isomorphic`,`a6_stage_five_operations_all_commands` |
+| 8 | **3D 特例验证**(A1):z≠0 静态场景可建可渲,哈希冻结 | ✅ 已达成 | `a1_scene3d_static_frozen`,`a1_render_deterministic` |
 
-1. **线内核(3D 就绪,无头离屏)**:
-   - 结构:节点/段/闭合;三级属性最小子集([moho-mapping.md](moho-mapping.zh-CN.md) §7.1–7.3):
-     线级 `closed、width、color、strokeOn、fillOn`;节点级 `position(Vec3,2D 恒 z=0)、
-     width、color、handle{type, offsetIn, offsetOut}`;段级 `type(straight/curve)、visible`;
-    - **目标词表(D12,线/图形拆分)**:线 = 纯几何——线级 `closed`;节点级 `position、handle{…}`;段级 `type、visible`;画笔(填充、描边、线宽,以及节点级 width/color)在图形上([relations.zh-CN.md](relations.zh-CN.md) §1.0.1)。*as-built 注*:引擎仍实现上列词表(`model.rs` 仍为线级 `fill_on`/`stroke_on`);迁往图形画笔是待做重构;
-   - 渲染:变宽线三角带;闭合填充非零(**3 节点闭合线=三角形面**);
-   - **渲染器即 3D**:z-buffer+透视除法+背面剔除+平色无光照;相机透视/正交;
-     2D 恒 z=0 同管线([3d-extension.md](3d-extension.zh-CN.md));
-2. **关系热路径内核**([architecture.md](architecture.zh-CN.md) §2.1):
-   - 节点共享(骨架折线);**绑定 bind**(线性权重,公式=点到线段**投影距离**,2D/3D 同式);
-   - **轨道引用 track**(轨道=线:节点 position=Tick、关键帧值=节点级属性、
-     插值 Linear/Bezier=im 0/9=段级属性;track 关系=把轨道线接到被动画属性;
-     决议见本文件 §8 D1);
-3. **时间**:关键帧时间位置=**Tick 裸整数**([file-format.md](file-format.zh-CN.md) §2 细则 1:
-   升序、fps 仅显示参数);演示物含**一个闭合线元素**(触手末端吸盘)——填充有验收物;
-4. **命令协议 + 校验器**:命令注册表、JSON 命令流(**协议版本字段**,旧流永可重放)、
-   撤销/回放、MCP 三命令(apply/list/screenshot);schema 校验+确定性门(过门才落盘);
-5. **格式 + 导出**:信封最小子集 `{format, version, minReader, generator,
-   root{width,height,ticksPerSecond,fps}, lines, relations}`(无 BLOB/refs/history);
-   字节级确定性(稳定字段序、原子写);**PNG 序列为主**(逐帧哈希可验),GIF 附赠;
-6. **最小舞台**(A6 交付物,生成的视图第一例):薄视口包无头内核——
-   画线/拖节点/连线建关系/播放/点按**五操作**(D8),零标准控件,每个交互=命令。
+## 3. 关键边界与当时取舍
 
-**全出**:位图网格、模拟、渐变、自定义关系、笔触样式库、导入器、多层/群组、
-BLOB 区、工程目录形态、协作;**3D 侧**:灯光、材质、3D 导航、工作平面、深度拾取、glTF
-(全在 Phase D——贵在交互不在数学;*2026-11-18 修订,D11:3D 永不单独支持——这些转为 2D 机制或删除,路线图已更新*)。
+- **仅验证单向命令流**:MVP 只验了命令*写入*引擎(apply/list/screenshot)与同路径重放,
+  **未含 AI 只读查询**:`Query ECS` 属后续两步落地——先在 v1 模型上给 MCP 补齐只读文档查询,
+  再随 ECS 与自举注册表升级为完整 ECS 世界查询(含元数据实体),作为 C1 前置件
+  ([architecture.md](architecture.zh-CN.md) §2.3、[ai-interaction.md](ai-interaction.zh-CN.md) §4.1)[^architecture-doc]。
+- **尚无 D12/ECS**:as-built 真值层是 v1 扁平模型 `lines` + `relations`(仍是线级
+  `fill_on`/`stroke_on`)。线/图形拆分(D12)与 flecs 式自举 ECS 单一真值层(D13)为设计已定、
+  引擎重构待做——见[决策注册表](decisions.zh-CN.md)[^decisions-doc]。
+- **3D**:永不单独支持,转为 2D 支持(D11);渲染器内部保持 3D(D6),灯光/材质/3D 导航/
+  工作平面/深度拾取/glTF 改为 2D 原生切片或删除,永不建设 3D 创作/交互界面。
+- **CPU oracle 先行**:单轨 CPU 求值,MVP 无 GPU(Phase B 经 owner 批准落地 wgpu 加速路径);
+  插值 Linear/Bezier(im 0/9)、step(im=3) 随 C7 加入;单骨骼投影距离绑定;全量重算而非失效(后置 B1)。
+- **五操作零控件**:缺什么让 AI 出命令,不往视口加控件;MCP 三命令起步,补=加新版不改旧版(D2);
+  殊途同归的命令重整声明为已知边界,未验证。
 
-## 3. 六步验收门(门不过不进;A1 起全程经命令流驱动)
+规划阶段的历次状态表与版本沿革(v2→v5)已从正文撤下,全部历史均在
+[log.md](log.md)[^log-doc] 留档。
 
-| 步 | 内容 | 验收门 |
-|---|---|---|
-| A1 | 线内核 + 离屏渲染(3D 就绪) | 命令流建变宽触手线;渲染对照样张(三角带/非零填充);**3D 静态场景门**:命令流建 z≠0 三角形面/线框,渲染哈希冻结 |
-| A2 | 节点共享 + 骨架 + 绑定 | 折线骨架驱动变形;未绑定阴性对照不变形 |
-| A3 | 轨道 + Tick + 播放 | 关键帧 Tick 升序;Linear/Bezier 可切换;循环播放逐帧可复现 |
-| A4 | 命令协议 + MCP + 校验器 | 录制 A1–A3 全程;重放复现;AI 经 MCP 三命令从零完成同一动画;schema 拒坏文档并报错 |
-| A5 | 格式 + 导出 + 离线闭环 | round-trip 字节相等;**关掉 AI 会话重开,播放/导出逐帧一致** |
-| A6 | 最小舞台 | 五操作零控件;每个交互=命令;**手搓触手与 AI 路径命令流同构** |
+## 4. 决策与后续演进指针
 
-## 4. 完成定义(八条)
+- **冻结决策 D1–D13**:[decisions.md](decisions.zh-CN.md) 是全项目唯一决策索引(按语义分组,
+  逐项标注落地状态);本文档只记录 Phase A,正文提及的 D2/D6/D11/D12/D13 一律以该索引为准[^decisions-doc]。
+- **Phase B/C 及以后**:[roadmap.md](roadmap.zh-CN.md)——Phase B 全量落地(含 10 万节点 GPU 路径);
+  Phase C 切片继续;只读通道两步落地、排在 C1 之前[^roadmap-doc]。
+- **ECS 目标真值层 / 查询通道 / 变更历史**:[architecture.md](architecture.zh-CN.md) §2.2.1/§2.3、
+  [ai-interaction.md](ai-interaction.zh-CN.md) §4.1、[log.md](log.md)[^architecture-doc][^log-doc]。
 
-1. **AI 编译**:AI 经 MCP 从零搭出触手动画并导出;下限=预录命令流(伪 AI)必须通过,
-   真 AI 会话为上限加分;
-2. **字节级复现**:重放命令流 → 保存 → 与原路径文档逐字节一致(协议版本字段保证旧流永可重放);
-3. **离线一致**(能力即数据):无 AI 会话,打开/播放/导出与在线逐帧一致;
-4. **持久化**:round-trip 字节相等;未知键透传;
-5. **求值吞吐**:合成压力文档(命令流生成 1 万节点)单帧求值 < 16ms(CPU,参考硬件待定);
-6. **校验器在岗**:schema 拒坏文档;确定性门拦住非确定产出;
-7. **直接操纵等价**(A6):手搓触手命令流与 AI 路径同构;
-8. **3D 特例验证**(A1):z≠0 静态场景可建可渲,哈希冻结——"2D=3D 特例"成立。
-
-## 5. 关键取舍
-
-- **无头先行,A6 包薄视口**:严守五操作(画/拖/连/播放/点按,自 2026-11-17 D8 修订);**缺什么让 AI 出命令,不往视口加控件**;
-- **GPU 不进 MVP**:CPU oracle 单轨;SoA 布局保路(roadmap B1);
-- **插值最小集**:Linear/Bezier(im 0/9);**step(im=3) 随 C7 交互切片加入(2026-11-17)**——离散参数;Smooth 等后置(moho-mapping §5.2);
-- **绑定线性最简**:单骨骼+投影距离权重;多骨骼混合/权重绘制后置;
-- **失效策略后置**:全量重算;损伤渲染/DAG 反向失效进 roadmap B1;
-- **殊途同归的命令重整不在 MVP**:仅验同路径重放(已知边界);
-- **基础 3D 硬边界**:平色无光照+透视相机+z≠0 可建可渲;灯光/材质/导航/工作平面/
-  深度拾取/glTF 全部 Phase D *(2026-11-18 修订,D11:3D 转为 2D 支持——Phase D 化为 2D 原生切片,见路线图)*;
-- **MCP 三命令起步**:完成定义 1 通不过即补(补=加新版,不改旧版)。
-
-## 6. 已知问题与对策(状态一览)
-
-| 级 | 问题 | 状态 |
-|---|---|---|
-| P0-1 | 轨道表示空隙 | ✅ 已决议(§8 D1) |
-| P0-2 | 协议版本化 | ✅ 已修(§2.4) |
-| P0-3 | 填充无验收物 | ✅ 已修(闭合吸盘,§2.3) |
-| P1-4 | 殊途同归重整 | 边界声明(§5) |
-| P1-5 | 摆设指标 | ✅ 已修(求值吞吐) |
-| P1-6 | AI 验收外部依赖 | ✅ 已修(伪 AI 下限) |
-| P1-7 | 渲染样张自证 | 降级:哈希冻结+人工过目;真 oracle 门在 roadmap B1 |
-| P2-8 | 无头无可玩 | ✅ 已解决(A6,v4) |
-| P2-9 | GIF 色带 | ✅ 已修(PNG 主) |
-
-## 7. 风险与应对
-
-| 风险 | 应对 |
-|---|---|
-| 无 MCP 宿主环境 | A1–A3 本地命令流文件驱动(协议同一);A4 起接真宿主 |
-| Bezier 句柄语义 | 段形状=两端出入句柄(moho-mapping §5.2 实证);先 1D 角度参数再 Vec2 |
-| 字节确定性被时间戳/哈希破坏 | 信封无时间戳;preview 不进 MVP;原子写+规范字段序 |
-| A4(协议+校验器+MCP)最易拖 | 拆序:命令流文件 → schema → 确定性门 → MCP 壳最后 |
-| A6/3D 范围蔓延 | §5 两条硬边界(五操作/3D 清单);缺什么让 AI 出命令 |
-
-## 8. 已冻结决策清单(A1 开工依据,十三项)
-
-| # | 决策 | 出处 |
-|---|---|---|
-| D1 | **轨道=线**(节点=关键帧:position=Tick、值=节点级属性;interp=段级属性);track 关系=引用/采样导线 | owner 问"轨道线好还是关系好" |
-| D2 | 命令流带**协议版本字段**;补=加新版不改旧版 | P0-2 |
-| D3 | 节点 position=**Vec3**(2D 恒 z=0) | 3D 扩展决议 |
-| D4 | 旋转:**格式=欧拉 xyz 逐分量参数**(写时归一化 (−π,π]);运行时=四元数/矩阵 | owner 问"四元数还是 Vec3" |
-| D5 | **3 节点闭合线=三角形面**(填充推广) | 3D 扩展决议 |
-| D6 | 渲染器**即 3D**:z-buffer/透视/背面剔除/平色无光照,2D 同管线 | owner 决定基础 3D 直接支持 |
-| D7 | 时间=**Tick 裸整数**(254,016,000,000/s) | file-format §2 |
-| D8 | 最小舞台 A6 提前,**五操作**——画 / 拖 / 连 / scrub / **tap**(tap = `event.fire` 命令;仍零按钮、零面板) | owner 决定 B1 提前;第五操作随 C7 交互切片(路线图) |
-| D9 | 演示物含闭合吸盘(填充验收物)+ z≠0 静态场景(3D 验收物) | P0-3 / D6 |
-| D10 | **交互事件是时间线**:一次手势的相位边沿(悬停/按下/抬起/移出)是手势时间线上的关键帧,与动画共用同一 tick 轴;手势的时长=按下段的长度;**手势泳道是 `Document.events` 确定性派生的纯投影**——不落文档、无原子双写、无保留命名空间;时长判别=press→release 事件对测距(`minHold`/`maxHold`,fold 回看)。*引擎重构待做:已落地 C8 仍物化手势线* | Owner 设计会话 2026-11-17("交互事件其实也是时间线……点击事件的时间长短对应时间线的长短");2026-12-05 重申(log) |
-| D11 | **3D 永不单独支持——转为 2D 支持**:既然 3D 可以用 2D 表示和操控(投影线/侧影轮廓/转面表;参数线与绘制即指令;拖投影点由模型解析),就永远不做 3D 创作与交互界面——没有 3D 导航、没有工作平面、没有作为 3D 原生概念的深度拾取、没有作为引擎特性的灯光/材质。渲染器内部保持 3D(D6 不变——遮挡与相机天然保持正确);原 Phase D 化为小型的 2D 原生切片(生成关系 lift/view;表面盖章;相机挂架即线;射线吸附操纵) | owner 2026-11-18("既然3d可以由2d表示和操控，那3d就不用单独支持，而是转为2d支持");解散路线图 Phase D |
-| D12 | **线/图形拆分——方案 A:画笔住图形**:线是纯几何;图形是独立实体(边界引用+画笔(填充+描边)+zOrder);一曲线 N 图形 = 一条曲线 + 一个图形群组(与层同构);裸线描边由引擎生成隐式图形;节点级 width/color 同属图形画笔(owner,2026-12-01)。*引擎重构待做*(已实现的 MVP 仍为线级 fill/stroke) | owner 于 2026-11-24 选定方案 A(relations §1.0.1) |
-| D13 | **自举走 flecs 模式;线是实体的可视化**:引擎簿记(关系类型注册表、校验器规则、填充注册表、能力注册表)成为实体+组件;原生种子(Tick 时钟、SoA 存储、求值核心、命令分发、光栅化)永不自举。**持久化边界(2026-12-05)**:内置核心实体建世界时回放内置规范命令脚本生成,绝不写进用户 `.mo2d`;用户/AI 扩展随文档持久化;两层同处一个可查询的 ECS 世界(Query ECS)。*仅为设计——未实现*;排期在 C1 之后 | owner 于 2026-12-01 采纳(architecture §2.2.1);持久化边界 2026-12-05 |
-
-**本文档冻结即可开工 A1。**
+[^decisions-doc]: 本 bundle:decisions.md——架构决策注册表 D1–D13。
+[^roadmap-doc]: 本 bundle:roadmap.md——Phase B/C 演进与 Query ECS 两步落地。
+[^architecture-doc]: 本 bundle:architecture.md——§2.2.1 自举 ECS、§2.3 Query ECS 只读通道。
+[^log-doc]: 本 bundle:log.md——Phase A 实现、验收门、已知问题与风险留档。

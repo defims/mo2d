@@ -4,11 +4,11 @@ title: "路线图:三阶段推进(2026-11-11 v4,舞台提前入 MVP)"
 description: Phase A=MVP 触手 v4(AI 编译引擎执行 + A6 最小舞台=生成的视图第一例);Phase B=性能与词表铺开(渲染与失效正式化/笔触/渐变/层群组/位图网格/模拟/格式正式化);Phase C=AI 生态(关系 IR/控件即线/导入/音频/协作/wasm);六部件→阶段映射与性能指标。
 tags: [roadmap, phases, mvp, long-term, interactivity]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
 sources:
   - id: mvp-doc
     resource: /mvp.md
-    title: "本 bundle:MVP v5 定稿(触手+3D 场景)"
+    title: "本 bundle:Phase A MVP 已完成归档记录(触手+3D 场景,A1–A6 验收门)"
   - id: vision-doc
     resource: /vision.md
     title: "本 bundle:愿景(§2 六部件、§6 分工)"
@@ -41,7 +41,7 @@ sources:
 
 ## Phase A:MVP——触手("AI 编译,引擎执行"+ 生成的视图第一例)
 
-任务书与验收门见 [mvp.md](mvp.zh-CN.md) v4:A1 线内核(离屏)→ A2 骨架绑定 →
+任务书与验收门见 [mvp.md](mvp.zh-CN.md) §1:A1 线内核(离屏)→ A2 骨架绑定 →
 A3 轨道/Tick/播放 → A4 命令协议+MCP+校验器 → A5 格式+导出+离线闭环 →
 **A6 最小舞台(原 Phase B1 提前:五操作(画/拖/连/播放/点按),手搓与 AI 命令流同构)**。
 完成定义七条:AI 经 MCP 全程建动画、重放字节相等、**离线播放一致(能力即数据)**、
@@ -83,7 +83,7 @@ round-trip 字节相等、求值吞吐、校验器在岗、**直接操纵等价*
 | C5 协作与版本 | 命令流合并、变更记录、引用层 | 多会话协作无冲突 |
 | C6 WebAssembly + 帧流 | wasm 发布 + MCP over WebSocket + **流式渲染**(architecture §3.2:帧流协议,像素流导出/显示列表流远端舞台) | 网页里跑触手 demo,零安装;远端舞台渐进呈现 |
 | C7 **交互**(2026-11-17 owner 确立;[relations.md](relations.zh-CN.md) §1.2、architecture §3.3) | **respond** 关系族(事件×守卫→写参数/触发事件;状态机=离散参数+带守卫的 respond)、**oscillate** 周期驱动器、**step 插值 im=3**(离散参数——Switch 基座)、事件进命令流(**`event.fire`**,不可逆事实)、舞台 tap(D8 修订:五操作)、最小**表演录制**(手势→轨道关键帧,走 auto-key);求值=纯 `f(doc, tick, 事件前缀)`,空前缀=既有行为 | "点它就跳":**tap_jump demo 离线重放逐字节一致,无 AI 无代码**(小白门 N3);呼吸/摆动 oscillate demo;同流+同事件 → 同字节 |
-| C8 **交互手势时间线**(2026-11-17 owner 确立;line-model §0 规范表述、[relations.md](relations.zh-CN.md) §1.2、mvp §8 D10) | **手势泳道 = 事件流的纯投影**:`Document.events` 是唯一真值;步进(im=3)泳道 `gesture/<target>` / `gesture/pointer` **在视图时刻由它派生**(仅相位变化落键;无双写、无保留命名空间——两者一并废止);录制端相位边沿(press/release/hoverIn/hoverOut 检测器加入 tap);**时长感知 respond**——`minHold`/`maxHold`=press→release 事件对测距(fold 回看,浏览器 click 语义;泳道跟踪物理包含,浏览器 hover 语义);舞台时间轴上的只读参考泳道渲染(离线渲染按 `track` 线同样跳过 `gesture` 泳道——`MoEvent` 不变,事件仍是单 tick 事实);*引擎重构待做:已落地 C8 仍物化手势线* | "tap_vs_hold" demo:短按跳一下、长按(按住 ≥ 0.4s)变大——离线重放逐字节一致,无 AI 无代码(N3 式);同一脚本下手势键字节稳定——**已落地(C8 P1,2026-11-17)**:gate_c8+tap_vs_hold 冻结 demo |
+| C8 **交互手势时间线**(2026-11-17 owner 确立;line-model §0 规范表述、[relations.md](relations.zh-CN.md) §1.2、[decisions.md](decisions.zh-CN.md) D10) | **手势泳道 = 事件流的纯投影**:`Document.events` 是唯一真值;步进(im=3)泳道 `gesture/<target>` / `gesture/pointer` **在视图时刻由它派生**(仅相位变化落键;无双写、无保留命名空间——两者一并废止);录制端相位边沿(press/release/hoverIn/hoverOut 检测器加入 tap);**时长感知 respond**——`minHold`/`maxHold`=press→release 事件对测距(fold 回看,浏览器 click 语义;泳道跟踪物理包含,浏览器 hover 语义);舞台时间轴上的只读参考泳道渲染(离线渲染按 `track` 线同样跳过 `gesture` 泳道——`MoEvent` 不变,事件仍是单 tick 事实);*引擎重构待做:已落地 C8 仍物化手势线* | "tap_vs_hold" demo:短按跳一下、长按(按住 ≥ 0.4s)变大——离线重放逐字节一致,无 AI 无代码(N3 式);同一脚本下手势键字节稳定——**已落地(C8 P1,2026-11-17)**:gate_c8+tap_vs_hold 冻结 demo |
 | C9 **参考层与白模派生**(2026-11-22/23 owner 确立;[reference-derive.zh-CN.md](reference-derive.zh-CN.md)) | **视频层**(帧框线+载荷+可动画时间映射轨道——自带时间线)作可参考对象;**创作期 AI 工具链**(读前后帧的整段测量→部件→不动点解关节→骨架折线→bind→按 `videoTick` 索引的姿态轨道——**把命令写进文档**;引擎只保留单一 `per-tick` 调度 `docTick → videoTick → 姿态`,确定性,运行时无 AI——[reference-derive.zh-CN.md](reference-derive.zh-CN.md) §3);**填充类型注册表**(solid/gradient/video/image → 派生控制棒/视频层/锚点——组件对账,所有权两分);L1/L2/L3 诚实边界(刚体剪纸🟢/透视翻转→转面表🟡/柔性形变→B6 🔴) | "导入参考视频→可拖白模 rig 复现它;说'肘部上移 3px'或换装;隐藏视频,白模独立成立" |
 
 依赖:**Query 只读通道排在 C1 之前,分两步**([architecture.md](architecture.zh-CN.md) §2.3)——①近期在 v1 模型上补 MCP 只读文档查询(实体/线/关系/节点状态),打通 AI 读-改-看闭环;②随 ECS 与自举注册表落地升级为完整 Query ECS,即 C1 前置件的完整形态。C1 依赖第①步 + A4 校验器与 B1(热路径退化);C3 的 .moho 依赖 B4(层/群组)+B5(位图网格);C4 依赖 B7(格式正式化);C7 依赖 A4 协议/校验器(事件即命令)与 D8 修订(owner 2026-11-17 批准);C8 依赖 C7(事件流+step im=3)与 D10 决策(owner 2026-11-17 批准)。
@@ -109,7 +109,7 @@ round-trip 字节相等、求值吞吐、校验器在岗、**直接操纵等价*
 mo2d 与 maohou 的工程合并策略——待 owner 拍板后再入图。
 
 **Phase D(~~3D 深化,远期未立项~~ 2026-11-18 经 D11 撤销)**:owner 决议——
-"既然3d可以由2d表示和操控，那3d就不用单独支持，而是转为2d支持"([mvp.md](mvp.zh-CN.md) §8 D11)。
+"既然3d可以由2d表示和操控，那3d就不用单独支持，而是转为2d支持"([decisions.md](decisions.zh-CN.md) D11)。
 引擎侧保留基础 3D 红利(渲染器即 3D/Vec3/三角形面/3D 场景门——D3/D6 不变,遮挡与相机天然正确)。
 原 Phase D 深化清单转为小型 **2D 原生切片**:①生成关系 lift/view(hull 探针即存在性证明,log 2026-11-17);
 ②表面盖章(内部线锚定到表面);③相机挂架即线(环绕/缩放=2D 驱动参数——不做 3D 导航);

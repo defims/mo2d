@@ -4,7 +4,7 @@ title: "线到底：空间、时间、生成、流"
 description: vision §0 第一性原理之下的**时间与流算子专题**(fold / slice)——两个普适算子、确定性即可走性、每条陈述在已交付门上的落点;描述性综合,不是与顶层本体论竞争的并行主张,也不是协议改动;为候选的生成关系切片铺概念地基(编号未定——C8 已被手势时间线占用)。
 tags: [lines, ontology, timeline, fold, slice, streaming, events, generation]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-12-05T11:09:21Z }
+generated: { by: zcode-agent/glm-5.3, at: 2026-12-05T15:42:52Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -21,9 +21,9 @@ sources:
   - id: roadmap-doc
     resource: /roadmap.md
     title: "本 bundle:路线图(C7 交互、C8 手势时间线;生成关系切片编号未定,本文件铺其地基)"
-  - id: mvp-doc
-    resource: /mvp.md
-    title: "本 bundle:MVP v5(D7 Tick 时间:时间真值是原始 tick 整数)"
+  - id: decisions-doc
+    resource: /decisions.zh-CN.md
+    title: "本 bundle:架构决策注册表(D7:时间真值是原始 tick 整数)"
   - id: log-doc
     resource: /log.md
     title: "本 bundle:变更日志(2026-11-17 hull 探针:转面→视觉外壳→三轴派生时间线)"
@@ -62,7 +62,7 @@ sources:
 | 层级 | 线 | 已落地的对应 |
 |---|---|---|
 | 空间 | 画的线:笔画、轮廓、骨架 | L0 模型——Line/Node,十大映射[^line-model-doc] |
-| 时间 | 时间线:`t ↦ lines`,形状空间中的扫掠 | 参数+轨道采样;时间真值是原始 tick 整数(D7)[^mvp-doc] |
+| 时间 | 时间线:`t ↦ lines`,形状空间中的扫掠 | 参数+轨道采样;时间真值是原始 tick 整数(D7)[^decisions-doc] |
 | 生成 | 生成线:时间线→时间线的算子 | hull 探针的 `lift`/`view`(转面→视觉外壳→三条派生时间线)[^log-doc] |
 | 流 | 行走的线:帧流=时间线的采样行走;事件流=按 (tick, seq) 排序的事实线 | §3.2 流式渲染惰性帧流[^architecture-doc];C7 折叠事件前缀[^relations-doc];C8 P1 已实例化本句——事件流在视图时刻投影为只读 step 轨道泳道(`gesture/<target>`),绝不落文档(无双写),事实线变成可求值的线[^roadmap-doc] |
 
@@ -117,7 +117,7 @@ sources:
 (hull ⊇ 真体)、部分转角欠约束、非刚性作画欺骗,均留待专项切片文档决议。
 
 [^line-model-doc]: 空间线模型:线、节点、三级属性、十大映射。
-[^mvp-doc]: 冻结决议 D7——时间真值是原始 tick 整数;fps 仅显示用。
+[^decisions-doc]: 决策 D7——时间真值是原始 tick 整数;fps 仅显示用。
 [^relations-doc]: C7 事件维度——事件是不可逆事实;前缀按 (tick, seq) 折叠;空前缀退化为既有行为。
 [^architecture-doc]: §3.2 流式渲染——惰性帧流;A1/P1-7 哈希冻结+目检政策;缓存即缓存层。
 [^vernacular-doc]: N1–N5 小白门;N5 概念预算 ≤25 词根。

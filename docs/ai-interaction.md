@@ -4,7 +4,7 @@ title: "AI-Native Interaction: The Stage Is the Interface"
 description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + MCP with apply/list/screenshot + first-class Query ECS read); unified undo/history.
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -122,6 +122,6 @@ command streams should be previewable (diff) before being applied.
 
 ## 7. Open Questions
 
-- [ ] The first-version command table of the command protocol (with [mvp.md](mvp.md) § Scope 5 as the minimal set);
+- [ ] The first-version command table of the command protocol (with [mvp.md](mvp.md) §1, the six-piece scope, as the minimal set);
 - [ ] The control-to-command binding syntax for controls-are-lines;
 - [ ] The preferred form of the AI host (local MCP / cloud).

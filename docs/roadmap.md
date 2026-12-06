@@ -4,11 +4,11 @@ title: "Roadmap: Three-Phase Advance (2026-11-11 v4, stage pulled forward into t
 description: Phase A = MVP tentacle v4 (AI compiles, engine executes + A6 minimal stage = first example of a generatable view); Phase B = performance and vocabulary rollout (rendering & invalidation formalization / brush strokes / gradients / layers & groups / bitmap mesh / simulation / format formalization); Phase C = AI ecosystem (relation IR / controls-as-lines / import / audio / collaboration / wasm); six-components → phase mapping and performance metrics.
 tags: [roadmap, phases, mvp, long-term, interactivity]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
 sources:
   - id: mvp-doc
     resource: /mvp.md
-    title: "本 bundle:MVP v5 定稿(触手+3D 场景)"
+    title: "本 bundle:Phase A MVP 已完成归档记录(触手+3D 场景,A1–A6 验收门)"
   - id: vision-doc
     resource: /vision.md
     title: "本 bundle:愿景(§2 六部件、§6 分工)"
@@ -42,7 +42,7 @@ no passing the gate, no next step. v4 is resequenced per the six-components engi
 
 ## Phase A: MVP — the tentacle ("AI compiles, engine executes" + first example of a generatable view)
 
-For the task brief and acceptance gates see [mvp.md](mvp.md) v4: A1 line kernel (offscreen) →
+For the Phase A task brief and acceptance gates see [mvp.md](mvp.md) §1: A1 line kernel (offscreen) →
 A2 skeleton binding → A3 tracks/Tick/playback → A4 command protocol + MCP + validator →
 A5 format + export + offline closed loop → **A6 minimal stage (formerly Phase B1, pulled forward:
 five operations (draw / drag / connect / play / tap), hand-built and AI command streams isomorphic)**.
@@ -86,7 +86,7 @@ Dependencies: B1 depends on A's SoA layout; B2–B6 are mutually independent and
 | C5 Collaboration & versioning | Command-stream merging, change records, reference layers | Multi-session collaboration without conflicts |
 | C6 WebAssembly + frame streaming | wasm release + MCP over WebSocket + **streaming rendering** (architecture §3.2: frame-stream protocol; pixel streams for export, display-list streams for remote stages) | tentacle demo in the browser, zero install; remote stage renders progressively |
 | C7 **Interactivity** (established 2026-11-17 by the owner; [relations.md](relations.md) §1.2, architecture §3.3) | **respond** relation family (event × guard → write parameter/fire; state machine = discrete parameter + guarded respond), **oscillate** periodic driver, **step interpolation im=3** (discrete parameters — the Switch basis), events enter the command stream (**`event.fire`**, irreversible facts), stage tap (D8 amended: five operations), minimal **perform-record** (gesture → track keys via auto-key); evaluation = pure `f(doc, tick, event-prefix)`, empty prefix = existing behavior | "Tap it and it jumps": **tap_jump demo replays byte-identically offline, no AI, no code** (the novice gate N3); breathe/sway oscillate demos; same stream + same events → same bytes |
-| C8 **Interactive gesture timelines** (established 2026-11-17 by the owner; line-model §0 statement, [relations.md](relations.md) §1.2, mvp §8 D10) | **gesture lanes as pure projections of the event stream**: `Document.events` is the single truth; the step (im=3) lane `gesture/<target>` / `gesture/pointer` is **derived from it at view time** (keys on phase changes only; no dual-write, no reserved namespace — both retired); recorder phase edges (press/release/hoverIn/hoverOut detectors join tap); **hold-aware responds** — `minHold`/`maxHold` = press→release pair measurement (fold lookback, browser click semantics; the lane tracks physical containment, browser hover semantics); read-only reference-lane rendering on the stage's time axis (offline renderer skips `gesture`-tagged lanes like `track` ones — `MoEvent` unchanged, events stay single-tick facts); *engine refactor pending: the landed C8 still materializes gesture lines* | "tap_vs_hold" demo: a short tap jumps, a long press (hold ≥ 0.4 s) grows — replays byte-identically offline, no AI, no code (N3-style); gesture keys byte-stable from the same script — **landed (C8 P1, 2026-11-17)**: gate_c8 + the tap_vs_hold frozen demo |
+| C8 **Interactive gesture timelines** (established 2026-11-17 by the owner; line-model §0 statement, [relations.md](relations.md) §1.2, [decisions.md](decisions.md) D10) | **gesture lanes as pure projections of the event stream**: `Document.events` is the single truth; the step (im=3) lane `gesture/<target>` / `gesture/pointer` is **derived from it at view time** (keys on phase changes only; no dual-write, no reserved namespace — both retired); recorder phase edges (press/release/hoverIn/hoverOut detectors join tap); **hold-aware responds** — `minHold`/`maxHold` = press→release pair measurement (fold lookback, browser click semantics; the lane tracks physical containment, browser hover semantics); read-only reference-lane rendering on the stage's time axis (offline renderer skips `gesture`-tagged lanes like `track` ones — `MoEvent` unchanged, events stay single-tick facts); *engine refactor pending: the landed C8 still materializes gesture lines* | "tap_vs_hold" demo: a short tap jumps, a long press (hold ≥ 0.4 s) grows — replays byte-identically offline, no AI, no code (N3-style); gesture keys byte-stable from the same script — **landed (C8 P1, 2026-11-17)**: gate_c8 + the tap_vs_hold frozen demo |
 | C9 **Reference layers & white-model derivation** (established 2026-11-22/23 by the owner; [reference-derive.md](reference-derive.md)) | **video layer** (frame-box line + payload + animatable time-remap track — own timeline) as a reference object; **authoring-time AI toolchain** (whole-clip measurement reading neighbouring frames → parts → fixed-point joints → skeleton polyline → bind → `videoTick`-indexed pose tracks — **emits commands into the document**; the engine keeps one `per-tick` schedule, `docTick → videoTick → pose`, deterministic, no AI in the runtime — [reference-derive.md](reference-derive.md) §3); **fill-kind registry** (solid/gradient/video/image → derive control bars, video layers, anchors — component reconciliation, ownership split); L1/L2/L3 honesty (rigid cutout 🟢 / perspective flips → turn tables 🟡 / soft deform → B6 🔴) | "Import a reference video → a draggable white-model rig reproducing it; say 'elbow up 3px' or swap the outfit; hide the video, the white model stands alone" |
 
 Dependencies: **the Query read channel is delivered before C1, in two steps** ([architecture.md](architecture.md) §2.3) — ① near-term read-only MCP document queries on the v1 model (entities / lines / relations / node states), closing the AI read–edit–view loop; ② full Query ECS with ECS + the bootstrapped registry, the complete form of C1's prerequisite. C1 depends on step ① plus the A4 validator and B1 (hot-path fallback); C3's .moho depends on B4 (layers/groups) + B5 (bitmap mesh); C4 depends on B7 (format formalization); C7 depends on the A4 protocol/validator (events are commands) and the D8 revision (owner approved 2026-11-17); C8 depends on C7 (event stream + step im=3) and the D10 decision (owner approved 2026-11-17).
@@ -114,7 +114,7 @@ after the owner makes the call.
 
 **Phase D (~~3D deepening, long-term, not yet chartered~~ dissolved 2026-11-18 by D11)**: owner decision —
 "既然3d可以由2d表示和操控，那3d就不用单独支持，而是转为2d支持" (since 3D can be represented and manipulated
-through 2D, 3D is never supported separately; it converts into 2D support, [mvp.md](mvp.md) §8 D11).
+through 2D, 3D is never supported separately; it converts into 2D support, [decisions.md](decisions.md) D11).
 The engine side keeps its basic 3D dividend (renderer-is-3D/Vec3/triangular faces/3D scene gate — D3/D6 unchanged,
 occlusion and cameras stay correct for free). What was the Phase D deepening list converts into small **2D-native slices**:
 ① generation-relation lift/view (the hull probe is the existence proof, log 2026-11-17); ② surface stamp

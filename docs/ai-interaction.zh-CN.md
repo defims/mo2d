@@ -4,7 +4,7 @@ title: "AI 原生交互:舞台即界面"
 description: mo2d 交互模型——两个一等用户(人的舞台、AI 的协议);展示编辑一体(同一渲染核心的多个客户端);双通道(直接操纵+自然语言);控件即线(临时控件由 AI 按需生成);一切操作皆命令(JSON 命令流 + MCP:apply/list/screenshot + 一等 Query ECS 只读查询);撤销/历史统一。
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -110,6 +110,6 @@ v1 模型上补 MCP 只读文档查询,随后随 ECS 与自举注册表升级为
 
 ## 7. 待确认事项
 
-- [ ] 命令协议的首版命令表(以 [mvp.md](mvp.zh-CN.md) §范围五为最小集);
+- [ ] 命令协议的首版命令表(以 [mvp.md](mvp.zh-CN.md) §1 六件范围为最小集);
 - [ ] 控件即线的控件-命令绑定语法;
 - [ ] AI 宿主的首选形态(本地 MCP / 云端)。
