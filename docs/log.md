@@ -3,6 +3,10 @@
 > 本文件是变更日志:条目按 OKF 规程以其书写语言保留,**不提供翻译**(与主流仓库惯例一致)。
 > This file is a change journal; entries stay in the language they were written in and are NOT translated.
 
+## 2026-12-06
+
+* **修复**(跨平台编译,`engine/src/lib.rs`):移除 `pub mod gpuwgpu;` 上旧 Metal 原型遗留的 `#[cfg(target_os = "macos")]` 条件编译,使 `wgpu` 渲染模块与 `tests/gate_b1gpu.rs` 在 Linux 等非 macOS 平台可正常编译。验证(Linux `x86_64` + Mesa Lavapipe `llvmpipe`):`gpu_backend_constructs_and_encodes` 与 `gpu_cpu_pixel_parity_gate` 通过(3532/3600 容差 40 内,98.11% ≥ 95%,p50=0/p90=0);`gpu_100k_nodes_at_60fps` 在 CPU 软光栅 + Debug 下中位 211.29ms 未达硬件 GPU 门限(符合预期)。`python3 docs/check-okf.py` 0 errors。
+
 ## 2026-12-05
 
 * **拆分与归档**(职责分离,双语同步):①**新建 [decisions.md](decisions.md)/[decisions.zh-CN.md](decisions.zh-CN.md)**(`type: Reference`,`status: stable`)作为**全项目唯一架构决策索引**,把原 `mvp.* §8` 的 D1–D13 冻结决策清单完整迁出,按「核心模型与时间 D1/D3/D4/D5/D7、协议·渲染与舞台 D2/D6/D8/D9、架构演进 D10/D11/D12/D13」分组,逐项标注 ✅ 已落地 / 🚧 重构待做 / 📋 设计已定;§0 逐字收录 owner 两条规范表述(英文版附对照)。②**修复 D13 漏网排期矛盾**——删去末尾「排期在 C1 之后」,改为对齐 architecture §2.3 与 roadmap 的两步落地:先在 v1 模型补 MCP 只读查询,再随 ECS 与自举注册表升级为完整 `Query ECS`,作为 C1 前置件;顺带修掉 `architecture §2.2.1` 双语残留的 "sequenced after C1"/"排期在 C1 之后"。③**`mvp.*` 瘦身为 Phase A 已完成归档记录**(`status: stable`):正文收敛 4 节约 60–80 行(① A1–A6 范围与交付物 ② 八条完成定义全部标 ✅ 已达成并逐条对应 `gate_a1..a6`/`throughput` 测试名 ③ 关键边界与当时取舍——诚实注明仅验证单向命令流、未含 AI 只读查询与 D12/ECS ④ 决策与演进指针);删去文末「本文档冻结即可开工 A1」、§6 已知问题 P0–P2 与 §7 开工前风险表(历史留在本 log),清理「全在 Phase D 再接括号补丁」的先错后改写法,§4 吞吐指标补注已通过 Phase B 10 万节点实测超越(`throughput_100k_eval_under_16ms` debug 中位 ~4.8ms、wgpu release 100k@60fps 中位 4.17ms)。④**索引与引用同步**:`index`(.zh-CN) 注册 decisions.* 并改写 mvp 摘要;全库扫描后把 `3d-extension`/`roadmap`/`architecture`/`line-model`/`relations`/`ai-interaction`/`ai-era`/`lines` 双语中指向 `mvp §8 D10/D11`、`mvp D7/D10`、`§2.2 P0-1` 的链接与 `sources` 统一改指 `decisions.*`;因 mvp 改为 4 节,旧 `v4`/`§2.1`/`§2.2`/`§5 取舍`/`P1-7`/`§范围五` 等失效指针改指新 §1/§3 或本 log,`engine/README.md` 三处同步。⑤概念文档 `generated.at` 按真实 UTC 更新;本 log 历史条目按规程不追改。**验收**:`python3 docs/check-okf.py` PASS 0 errors;`mvp.*` 不再含「开工 A1」「排期在 C1 之后」等过时表述;全部 D1–D13 交叉引用指向 `decisions.*`。
