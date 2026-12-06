@@ -4,7 +4,7 @@ title: "AI 时代替代审计:动画软件全部概念与环节,按 SVML 模式�
 description: 对动画软件全部概念与环节(14 个流水线阶段+16 个机制)的细致排查,以 Hypit 的 SVML 模式为参照(词锚定声明式源、时间轴降为投影、确定性编译器、agent 写源);每项给出 AI 时代替代候选或保留判定,附 mo2d 状态与路线图提案——全部待 owner 确认。
 tags: [ai-era, svml, hypit, replacement-audit, timeline, authoring, intent, anchors]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-11-22T16:30:00Z }
+generated: { by: zcode-agent/glm-5.3-flash, at: 2026-12-05T15:42:52Z }
 sources:
   - id: hypit-components
     resource: https://hypit.ai/developers/custom-components
@@ -30,9 +30,9 @@ sources:
   - id: relations-doc
     resource: /relations.zh-CN.md
     title: "本 bundle:关系即函数(C7/C8 事件与手势)"
-  - id: mvp-doc
-    resource: /mvp.zh-CN.md
-    title: "本 bundle:D7 tick 时间真值/D10 手势时间线"
+  - id: decisions-doc
+    resource: /decisions.zh-CN.md
+    title: "本 bundle:架构决策注册表(D7 tick 时间真值/D10 手势时间线)"
 ---
 
 [English](ai-era.md) | **简体中文**
@@ -151,4 +151,4 @@ render in bulk"),交互式 Studio 预览,开源核心+公司付费授权。
 
 ## 5. 来源
 
-Hypit custom-components + docs(2026-11-22 抓取);Open Trend 条目;mo2d bundle 文档(vision §6.1、landscape、line-model、relations、mvp D7/D10)。见 frontmatter `sources`。
+Hypit custom-components + docs(2026-11-22 抓取);Open Trend 条目;mo2d bundle 文档(vision §6.1、landscape、line-model、relations、[decisions.md](decisions.zh-CN.md) D7/D10)。见 frontmatter `sources`。

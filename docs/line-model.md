@@ -4,7 +4,7 @@ title: "Everything is Lines: The Unified Model of Lines, Nodes, and Relations"
 description: mo2d core concept document — a line = an ordered sequence of nodes, with three-level attributes (line-level defaults / node-level overrides with interpolation / segment-level direct storage); bones/skeletons/timelines/gradients/layers/meshes/simulation are all projections of lines; the non-line boundary (two categories: out-of-document session state and binary asset endpoints) with criteria — names/tags/style templates are document entities with line projections; plus a Moho concept mapping and absorption table.
 tags: [line-model, node, segment, attribute, core-concepts]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T13:14:39Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -127,7 +127,7 @@ Each traditional concept = a projection of lines (or relations). The first four 
 | 1 | Vector graphics | **Shape (D12)**: a geometry line supplies the boundary (ordered nodes + segments); a separate **shape entity** holds the paint (fill/stroke, node-level width/color) and `zOrder`; one curve may be referenced by N shapes | Normative statement (D12) |
 | 2 | Bone | **A segment of 2 nodes**; joints are nodes | Normative statement |
 | 3 | Skeleton | **A polyline**; bone chains connect end to end; branching (e.g. two arms) = multiple polylines **sharing nodes** | Normative statement |
-| 4 | Timeline | **Multiple straight lines containing multiple nodes**; each straight line = a track, **node = keyframe** (position = tick, value = node-level attribute); **interpolation/easing = segment-level attribute** (per-component handles); the track predefined relation = wiring the track line to the attribute being animated for reference/sampling; the (t,v) easing curve = a derived view of the track | Normative statement + resolved ([mvp.md](mvp.md) §2.2 P0-1) |
+| 4 | Timeline | **Multiple straight lines containing multiple nodes**; each straight line = a track, **node = keyframe** (position = tick, value = node-level attribute); **interpolation/easing = segment-level attribute** (per-component handles); the track predefined relation = wiring the track line to the attribute being animated for reference/sampling; the (t,v) easing curve = a derived view of the track | Normative statement + resolved ([decisions.md](decisions.md) D1) |
 | 5 | Bitmap mesh | **Two interwoven sets of warp and weft lines**; nodes are texture anchors; [derived] crossing points are nodes shared by the warp and weft lines; deformation = the lines move and the texture follows | Derived; **landed (B5)**: line `texture` ref (blob area or document-relative) + node `uv` anchors; textured patches bound to a skeleton deform with it — the mesh demo freezes both container forms |
 | 6 | Gradient | **Control bar = segment** (2 nodes); color stops = nodes on the bar (position parameter = stop position, color parameter = stop color); [derived] nodes are animatable ⇒ gradients are naturally animatable | Normative statement + derived; **landed (B3)**: `gradient` relation + color tracks |
 | 7 | Layer/group | **A set of lines** (predefined relation); nesting/parent-child = relation mapping; depth/occlusion = ordering parameters on the relation | Normative statement; **landed (B4)**: `group` relation with transform-box line + visibility |

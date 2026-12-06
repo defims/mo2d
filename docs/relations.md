@@ -4,7 +4,7 @@ title: "Relations are Functions: The Predefined Relation Library and Custom Rela
 description: mo2d's behavior model — relation = a pure function over entities/components; sets/layers/groups = predefined relations; the standard library splits into structural relations (topology/reference edges) and per-tick evaluation relations (declared read/write component sets); unified attribute addressing `(EntityId, Component, FieldPath?, NodeIndex?)` (§0.1); custom relations, DAG evaluation, event-prefix folding and conflict handling.
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T13:14:39Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -100,7 +100,7 @@ structural edges / component references):
 
 | Class | Relation | Semantics (function-signature sketch) | Parameters — examples |
 |---|---|---|---|
-| Time | **track relation** | (track line, target attribute) → sampled and written every frame; **the track itself = a line** (nodes = keyframes: position = tick, value = node-level attribute) — the track is data, the track relation is the wiring (decision in [mvp.md](mvp.md) §2.2) | Interpolation/easing = the track line's segment-level attribute (per-component handles); interpolation codes follow Moho (moho-mapping §5.2): **0 linear / 3 step / 9 Bézier** — step (im=3) is the discrete parameter, the basis of Switch/state machines (established 2026-11-17, roadmap C7) |
+| Time | **track relation** | (track line, target attribute) → sampled and written every frame; **the track itself = a line** (nodes = keyframes: position = tick, value = node-level attribute) — the track is data, the track relation is the wiring (decision [decisions.md](decisions.md) D1) | Interpolation/easing = the track line's segment-level attribute (per-component handles); interpolation codes follow Moho (moho-mapping §5.2): **0 linear / 3 step / 9 Bézier** — step (im=3) is the discrete parameter, the basis of Switch/state machines (established 2026-11-17, roadmap C7) |
 | Binding | **bind** | (node, bone line/mesh line/control bar) → the node moves with the line | Weights, falloff |
 | Constraint | **constraint** | (line A, line B) → geometric restrictions | Angle min/max, equal length, tangency |
 | Drive | **propagate** | (control line, target line set) → targets follow the control | Drive mapping, value range |
@@ -379,7 +379,7 @@ the non-line boundary no longer lists code; see the revised line-model §4).
 
 ## 5. Open Questions
 
-- [ ] Refining the parameter tables of each predefined relation (the first version takes the minimal set used by [mvp.md](mvp.md) as authoritative); — the landed Phase B forms are recorded in §1.1, fuller tables still pending;
+- [ ] Refining the parameter tables of each predefined relation (the first version takes the minimal set used by [mvp.md](mvp.md) §1 as authoritative); — the landed Phase B forms are recorded in §1.1, fuller tables still pending;
 - [ ] Whether the propagate relation supports a "lookup table" form (the smart-bone equivalent) in the first version, or is deferred;
 - [x] ~~The playback/scrub-back consistency strategy for dynamic relations~~ — **resolved 2026-11-12 (B6): replay-from-seed** (§4); if interactive cost ever demands incremental state, the replacement strategy must reproduce byte-identical results against this baseline.
 - [ ] Whether track-guards generalize beyond gesture lines (v1 restricts guard reads to

@@ -4,7 +4,7 @@ title: "架构草案:分层、文档模型、GPU 策略与格式原则"
 description: 真值层的工程化——flecs 式自举 ECS(一切皆实体,注册表与校验规则也是实体;极小原生种子)、L0–L4 分层、D13 持久化边界(内置项回放生成、不落盘)、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
 tags: [architecture, gpu, damage-rendering, storage-format, layering, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T13:14:39Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -159,8 +159,8 @@ v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移�
 ### 2.2.1 自举——flecs 模式;线作为实体的可视化表现(D13;仅为设计,未实现)
 
 **状态:仅为设计——未实现。** 引擎当前没有下文的任何命令,没有关系类型注册表实体,也没有
-LineCore 组件束(已核实:`engine/src` 与 `engine/tests` 中无这些标识符)。owner 已采纳(D13,
-2026-12-01);排期在 C1 之后。下表即起草的设计。
+LineCore 组件束(已核实:`engine/src` 与 `engine/tests` 中无这些标识符)。owner 已采纳([decisions.md](decisions.zh-CN.md) D13,
+2026-12-01);只读通道排在 C1 之前、两步落地(§2.3),是 C1 前置件。下表即起草的设计。
 
 **mo2d 采纳 flecs 的自举模式**(owner,2026-12-01)。线是面向人的**实体视图**,由 §2.2 的组件投影器
 产出——不是独立的存储单元;引擎簿记加入同一基底,以实体+组件的形态存在:
@@ -288,7 +288,7 @@ owner:"线和线关系其实就可以最大化地利用 GPU,概念契合,提高�
 
 **双轨纪律**(CPU oracle 作确定性真值 + wgpu 加速路径):
 CPU oracle 渲染器/求值器为**确定性真值源**,GPU 实现 = 加速器;两者输出必须一致
-(逐像素/逐数值门)。MVP 期 CPU 起步、SoA 布局保 GPU 路(见 [mvp.md](mvp.zh-CN.md) §取舍)。
+(逐像素/逐数值门)。MVP 期 CPU 起步、SoA 布局保 GPU 路(见 [mvp.md](mvp.zh-CN.md) §3,关键边界与当时取舍)。
 
 ### 3.1 外部参照:BUI 的性能设计(2026-11-11 owner 询问后评估)
 
@@ -379,7 +379,7 @@ BLOB——渐进打开);工程目录形态(B7)再给文件粒度懒加载。唯�
   仍零按钮、零面板,每个手势都是命令)。纯离线播放器确定性
   求值 respond 关系 ⇒ N3 门("点它就跳",无 AI 无代码)经同一命令流回放;
 - **手势时间线是事件流的投影(C8——line-model §0 规范表述、relations §1.2、
-  mvp D10;2026-12-05 重申)**:`Document.events` 是唯一真值;相位泳道
+  [decisions.md](decisions.zh-CN.md) D10;2026-12-05 重申)**:`Document.events` 是唯一真值;相位泳道
   `gesture/<target>`(广播事件落 `gesture/pointer`,步进 im=3)**在视图时刻由它
   派生**,绝不落文档——无原子双写、无保留命名空间补丁(两者一并废止,
   [log.md](log.md) 2026-12-05)。fold 只按事件 tick 取键;唯一扩展是 hold 回看

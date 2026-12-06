@@ -4,7 +4,7 @@ title: "mo2d 知识库(中文目录)"
 description: mo2d 文档库中文版目录——英语为主语言,本页为 docs/index.md 的中文孪生。
 tags: [index, zh-CN]
 status: stable
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T13:14:39Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
 ---
 
 [English](index.md) | **简体中文**
@@ -36,8 +36,9 @@ mo2d 的正式文档库。
 * [ai-interaction.md](ai-interaction.zh-CN.md) - AI 原生交互:舞台即界面,控件即线,一切操作皆命令;MCP apply/list/screenshot + 一等 Query ECS 只读
 * [vernacular.md](vernacular.zh-CN.md) - 生活概念层:小白零术语创作——生活词字典、六步交互循环、十条设计规则、验收门 N1–N5
 * [architecture.md](architecture.zh-CN.md) - 架构草案:分层、文档模型、GPU 策略、格式原则(status: draft)
+* [decisions.md](decisions.zh-CN.md) - 架构决策注册表(D1–D13):全项目唯一冻结决策索引,按语义分组并逐项标注落地状态(含修正后的 Query ECS 两步落地口径、作为 C1 前置件)
 * [file-format.md](file-format.zh-CN.md) - 文件格式:设计建议与参照(信封草案/Tick 时间/双形态/glTF·vectorcraft·maop 参照表)
-* [mvp.md](mvp.zh-CN.md) - MVP 定稿 v5:触手+3D 场景,六件范围/六步门/八条完成定义/十三项冻结决策
+* [mvp.md](mvp.zh-CN.md) - Phase A(MVP)已完成里程碑归档:A1–A6 交付物与八条已达成完成定义;冻结决策 D1–D13 已迁至 [decisions.md](decisions.zh-CN.md)
 * [roadmap.md](roadmap.zh-CN.md) - 路线图 v4:六部件→阶段映射;A MVP(含舞台)/B 性能与词表/C AI 生态
 * [3d-extension.md](3d-extension.zh-CN.md) - 3D 扩展路径:四条语义规则+六项预防决策(Vec3 从第一天);D11:渲染器保留 3D,永不做 3D 创作交互界面与 Phase D,mo2d 名实俱为 2D
 * [lines.md](lines.zh-CN.md) - vision §0 之下的时间与流算子专题(fold 与 slice)——两个普适算子及其在已交付门上的落点;为编号未定的候选生成关系切片铺垫

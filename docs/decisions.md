@@ -1,0 +1,103 @@
+---
+type: Reference
+title: "Architecture Decision Register (D1–D13)"
+description: The sole project-wide index of mo2d's frozen architecture decisions D1–D13, grouped by theme with each decision's landing status, including the corrected D13 two-step Query ECS sequencing (a C1 prerequisite).
+tags: [decisions, architecture, registry, d1-d13, ecs]
+status: stable
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
+sources:
+  - id: mvp-doc
+    resource: /mvp.md
+    title: "This bundle: Phase A MVP archive (former home of §8; decisions migrated out 2026-12-05)"
+  - id: architecture-doc
+    resource: /architecture.md
+    title: "This bundle: architecture (§2.2.1 bootstrap ECS, §2.3 two-step Query ECS read channel)"
+  - id: roadmap-doc
+    resource: /roadmap.md
+    title: "This bundle: roadmap (Phase C dependency lines; D11 dissolves Phase D)"
+  - id: relations-doc
+    resource: /relations.md
+    title: "This bundle: relations (§1.0.1 line/shape split, §1.2 gesture timelines)"
+  - id: 3d-doc
+    resource: /3d-extension.md
+    title: "This bundle: 3D extension (preemptive decisions; rotation representation)"
+  - id: log-doc
+    resource: /log.md
+    title: "This bundle: change journal (owner decision sessions 2026-11-17 … 2026-12-05)"
+---
+
+**English** | [简体中文](decisions.zh-CN.md)
+
+# Architecture Decision Register (D1–D13)
+
+This document is the **single, project-wide index** of mo2d's frozen architecture decisions.
+The D1–D13 list was migrated verbatim out of [mvp.md](mvp.md)'s former frozen-decision
+section on 2026-12-05[^log-doc]:
+`mvp.md` is now a closed Phase A milestone archive that carries no decisions, and future
+decisions (including all Phase C ones) are appended here — never inside a phase brief.
+Superseded wording, version history and owner decision sessions stay in
+[log.md](log.md)[^log-doc]; the D13 sequencing is aligned with
+[architecture.md](architecture.md) §2.3 and [roadmap.md](roadmap.md)[^architecture-doc][^roadmap-doc].
+
+**Status legend**: ✅ **landed** — shipped in the engine and pinned by gates; 🚧 **refactor
+pending** — design adopted, as-built engine still on the older shape; 📋 **design decided** —
+decision in force, implementation not yet started.
+
+## 0. Owner's verbatim statements (规范表述)
+
+> 「交互事件其实也是时间线……点击事件的时间长短对应时间线的长短」
+
+English gloss: "Interaction events are timelines too … the length of a click corresponds to
+the length of a timeline." (owner design session 2026-11-17; basis of D10)[^log-doc]
+
+> 「既然3d可以由2d表示和操控，那3d就不用单独支持，而是转为2d支持」
+
+English gloss: "Since 3D can be represented and manipulated through 2D, 3D need not be
+supported separately — it converts into 2D support." (owner 2026-11-18; basis of D11)[^log-doc]
+
+## 1. Core model and time (D1 / D3 / D4 / D5 / D7)
+
+| # | Decision | Status | Source |
+|---|---|---|---|
+| D1 | **Track = line** (nodes = keyframes: position = Tick, value = node-level attributes; interp = segment-level attributes); the track relation = a reference/sampling wire | ✅ landed (`a3_track_is_a_line`) | Owner asked "track as line or as relation — which is better" |
+| D3 | Node position = **Vec3** (2D always z=0) | ✅ landed | 3D-extension resolution[^3d-doc] |
+| D4 | Rotation: **format = Euler xyz per-component parameters** (normalized on write to (−π,π]); runtime = quaternion/matrix | 📋 design decided (preemptive format decision; rotation channels not yet in the engine) | Owner asked "quaternion or Vec3"[^3d-doc] |
+| D5 | **3-node closed line = triangular face** (fill generalization) | ✅ landed (`a1_tentacle_render_frozen`, `a1_scene3d_static_frozen`) | 3D-extension resolution[^3d-doc] |
+| D7 | Time = **raw Tick integers** (254,016,000,000/s) | ✅ landed (`a3_tick_time_model`) | file-format §2 |
+
+## 2. Protocol, rendering and stage (D2 / D6 / D8 / D9)
+
+| # | Decision | Status | Source |
+|---|---|---|---|
+| D2 | The command stream carries a **protocol version field**; supplement = add a new version, never change an old one | ✅ landed (v1 command protocol, `a4_*` gates) | P0-2 |
+| D6 | The renderer **is 3D**: z-buffer/perspective/back-face culling/flat color with no lighting, 2D through the same pipeline | ✅ landed (`a1_scene3d_static_frozen`) | Owner decided to directly support basic 3D[^3d-doc] |
+| D8 | Minimal stage pulled forward as A6, **five operations** — draw / drag / connect / scrub / **tap** (tap = the `event.fire` command; still zero buttons, zero panels) | ✅ landed (`a6_stage_five_operations_all_commands`; tap shipped with C7) | Owner decided to pull B1 forward; the fifth operation came with the C7 interactivity slice (roadmap)[^roadmap-doc] |
+| D9 | Demo artifact includes a closed sucker (fill acceptance artifact) + a static z≠0 scene (3D acceptance artifact) | ✅ landed (tentacle + scene3d frozen artifacts) | P0-3 / D6 |
+
+## 3. Architecture evolution (D10 / D11 / D12 / D13)
+
+| # | Decision | Status | Source |
+|---|---|---|---|
+| D10 | **Interactive events are timelines**: a gesture's phase edges (hover/press/release/leave) are keyframes on a gesture timeline sharing the animation tick axis; the gesture's duration = the pressed segment's length; **the gesture lane is a deterministic pure projection of `Document.events`** — not a stored line, no atomic dual-write, no reserved namespace; hold discrimination = press→release pair measurement (`minHold`/`maxHold`, fold lookback). *Engine refactor pending: the landed C8 still materializes gesture lines* | 🚧 refactor pending (C8 landed but still dual-writes gesture lines; pure projection not yet implemented) | Owner design session 2026-11-17 ("交互事件其实也是时间线……点击事件的时间长短对应时间线的长短" — see §0); respecified 2026-12-05 (log)[^log-doc] |
+| D11 | **3D is never supported separately — it converts into 2D support**: since 3D can be represented and manipulated through 2D (projection lines / apparent contours / turnarounds; parameter lines & drawings as commands; drag-on-projection resolved by the model), no 3D authoring or interaction surface is ever built — no 3D navigation, no work planes, no depth picking as 3D-native concepts, no lights/materials as engine features. The renderer stays 3D internally (D6 unchanged — occlusion and cameras stay correct for free); what was Phase D dissolves into small 2D-native slices (generation-relation lift/view; surface stamp; camera rig as lines; ray-snap manipulation) | ✅ landed as a boundary (no 3D authoring surface exists; Phase D dissolved; the 2D-native slices are roadmap items) | Owner 2026-11-18 ("既然3d可以由2d表示和操控，那3d就不用单独支持，而是转为2d支持" — see §0); dissolves roadmap Phase D[^roadmap-doc] |
+| D12 | **Line/shape split — option A: paint lives on shapes**: a line is pure geometry; a shape is an independent entity (boundary reference + paint (fill + stroke) + zOrder); one curve with N shapes = one curve + a group of shapes (isomorphic to layers); a bare line's stroke is an implicit shape generated by the engine; node-level width/color belong to shape paint as well (owner, 2026-12-01). *Engine refactor pending* (the as-built MVP keeps line-level fill/stroke) | 🚧 refactor pending (`model.rs` still has line-level `fill_on`/`stroke_on`) | Owner chose option A, 2026-11-24 ([relations.md](relations.md) §1.0.1)[^relations-doc] |
+| D13 | **Bootstrap via the flecs pattern; lines are the visualization of entities**: engine bookkeeping (relation-type registry, validator rules, fill-kind registry, capability registry) becomes entities + components; the native seed (Tick clock, SoA storage, eval core, command dispatch, rasterizer) never self-hosts. **Persistence boundary (2026-12-05)**: built-in core entities are generated at world creation by replaying the built-in canonical command script and are never written into the user's `.mo2d`; user/AI extensions persist with the document; both live in one queryable ECS world (Query ECS). *Design only — not implemented*. **Sequencing (aligned with architecture §2.3 and roadmap)**: the read channel lands in two steps **before C1** — first add MCP read-only document queries on the v1 model (entities / lines / relations / node state), closing the AI read–modify–view loop; then, with the ECS and the bootstrapped registry, upgrade to the full `Query ECS` (including metadata entities), i.e. the complete form of the C1 prerequisite | 📋 design decided (not implemented; two-step read channel is a C1 prerequisite, not a C1 follow-up) | Owner adopted, 2026-12-01 ([architecture.md](architecture.md) §2.2.1)[^architecture-doc]; persistence boundary 2026-12-05; sequencing per §2.3 / roadmap[^roadmap-doc] |
+
+## 4. Reading pointers
+
+- Decisions are numbered D1–D13 and never renumbered; a supplement is a new decision, never
+  an edit of an old one (D2). This register is the only place decisions are listed;
+  [mvp.md](mvp.md) (Phase A archive), [roadmap.md](roadmap.md) (phase planning) and
+  [architecture.md](architecture.md) (design detail) link here instead of restating them[^mvp-doc].
+- The two-step Query ECS landing and its C1-prerequisite ordering:
+  [architecture.md](architecture.md) §2.3, [roadmap.md](roadmap.md) Phase C dependency
+  lines, [ai-interaction.md](ai-interaction.md) §4.1[^architecture-doc][^roadmap-doc].
+- Historical wording (including the superseded C1 sequencing claims) is archived
+  in [log.md](log.md)[^log-doc]; this body states only the current truth.
+
+[^mvp-doc]: This bundle: mvp.md — Phase A MVP archive, former home of §8.
+[^architecture-doc]: This bundle: architecture.md — §2.2.1 bootstrap ECS, §2.3 two-step Query ECS.
+[^roadmap-doc]: This bundle: roadmap.md — Phase C dependencies, D11 dissolves Phase D.
+[^relations-doc]: This bundle: relations.md — §1.0.1 line/shape split, §1.2 gesture timelines.
+[^3d-doc]: This bundle: 3d-extension.md — preemptive decisions, rotation representation.
+[^log-doc]: This bundle: log.md — owner decision sessions and superseded wording.

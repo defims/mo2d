@@ -1,0 +1,94 @@
+---
+type: Reference
+title: "架构决策注册表(D1–D13)"
+description: mo2d 全项目唯一冻结架构决策索引——D1–D13 按语义分组并逐项标注落地状态,含修正后的 D13 两步 Query ECS 落地口径(作为 C1 前置件)。
+tags: [decisions, architecture, registry, d1-d13, ecs]
+status: stable
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
+sources:
+  - id: mvp-doc
+    resource: /mvp.zh-CN.md
+    title: "本 bundle:Phase A MVP 归档记录(§8 原出处;2026-12-05 迁出决策)"
+  - id: architecture-doc
+    resource: /architecture.zh-CN.md
+    title: "本 bundle:架构(§2.2.1 自举 ECS、§2.3 Query ECS 只读通道两步落地)"
+  - id: roadmap-doc
+    resource: /roadmap.zh-CN.md
+    title: "本 bundle:路线图(Phase C 依赖行;D11 解散 Phase D)"
+  - id: relations-doc
+    resource: /relations.zh-CN.md
+    title: "本 bundle:关系即函数(§1.0.1 线/图形拆分、§1.2 手势时间线)"
+  - id: 3d-doc
+    resource: /3d-extension.zh-CN.md
+    title: "本 bundle:3D 扩展(预防决策;旋转表示)"
+  - id: log-doc
+    resource: /log.md
+    title: "本 bundle:变更日志(owner 决议会话 2026-11-17 … 2026-12-05)"
+---
+
+[English](decisions.md) | **简体中文**
+
+# 架构决策注册表(D1–D13)
+
+本文档是 mo2d 冻结架构决策的**全项目唯一索引**。D1–D13 清单于 2026-12-05 从
+[mvp.md](mvp.zh-CN.md) 原先的冻结决策节逐字迁出[^log-doc]:`mvp.md` 现为 Phase A 已完成里程碑归档,不再承载任何
+决策;此后新增决策(含全部 Phase C 决议)一律追加于此,绝不写进阶段任务书。被取代的表述、
+版本沿革与 owner 决议会话留在 [log.md](log.md)[^log-doc];D13 排期与
+[architecture.md](architecture.zh-CN.md) §2.3、[roadmap.md](roadmap.zh-CN.md) 对齐[^architecture-doc][^roadmap-doc]。
+
+**状态图例**:✅ **已落地**——引擎已实现并由门测试钉死;🚧 **重构待做**——设计已采纳,
+as-built 引擎仍是旧形态;📋 **设计已定**——决议生效,实现尚未开始。
+
+## 0. 规范表述(owner 逐字)
+
+> 「交互事件其实也是时间线……点击事件的时间长短对应时间线的长短」
+
+(owner 设计会话 2026-11-17;D10 的依据)[^log-doc]
+
+> 「既然3d可以由2d表示和操控，那3d就不用单独支持，而是转为2d支持」
+
+(owner 2026-11-18;D11 的依据)[^log-doc]
+
+## 1. 核心模型与时间(D1 / D3 / D4 / D5 / D7)
+
+| # | 决策 | 状态 | 出处 |
+|---|---|---|---|
+| D1 | **轨道=线**(节点=关键帧:position=Tick、值=节点级属性;interp=段级属性);track 关系=引用/采样导线 | ✅ 已落地(`a3_track_is_a_line`) | owner 问"轨道线好还是关系好" |
+| D3 | 节点 position=**Vec3**(2D 恒 z=0) | ✅ 已落地 | 3D 扩展决议[^3d-doc] |
+| D4 | 旋转:**格式=欧拉 xyz 逐分量参数**(写时归一化 (−π,π]);运行时=四元数/矩阵 | 📋 设计已定(预防性格式决议;引擎尚无旋转参数) | owner 问"四元数还是 Vec3"[^3d-doc] |
+| D5 | **3 节点闭合线=三角形面**(填充推广) | ✅ 已落地(`a1_tentacle_render_frozen`、`a1_scene3d_static_frozen`) | 3D 扩展决议[^3d-doc] |
+| D7 | 时间=**Tick 裸整数**(254,016,000,000/s) | ✅ 已落地(`a3_tick_time_model`) | file-format §2 |
+
+## 2. 协议、渲染与舞台(D2 / D6 / D8 / D9)
+
+| # | 决策 | 状态 | 出处 |
+|---|---|---|---|
+| D2 | 命令流带**协议版本字段**;补=加新版不改旧版 | ✅ 已落地(v1 命令协议、`a4_*` 门) | P0-2 |
+| D6 | 渲染器**即 3D**:z-buffer/透视/背面剔除/平色无光照,2D 同管线 | ✅ 已落地(`a1_scene3d_static_frozen`) | owner 决定基础 3D 直接支持[^3d-doc] |
+| D8 | 最小舞台提前为 A6,**五操作**——画 / 拖 / 连 / scrub / **tap**(tap = `event.fire` 命令;仍零按钮、零面板) | ✅ 已落地(`a6_stage_five_operations_all_commands`;tap 随 C7 落地) | owner 决定 B1 提前;第五操作随 C7 交互切片(路线图)[^roadmap-doc] |
+| D9 | 演示物含闭合吸盘(填充验收物)+ z≠0 静态场景(3D 验收物) | ✅ 已落地(tentacle + scene3d 冻结演示物) | P0-3 / D6 |
+
+## 3. 架构演进(D10 / D11 / D12 / D13)
+
+| # | 决策 | 状态 | 出处 |
+|---|---|---|---|
+| D10 | **交互事件是时间线**:一次手势的相位边沿(悬停/按下/抬起/移出)是手势时间线上的关键帧,与动画共用同一 tick 轴;手势的时长=按下段的长度;**手势泳道是 `Document.events` 确定性派生的纯投影**——不落文档、无原子双写、无保留命名空间;时长判别=press→release 事件对测距(`minHold`/`maxHold`,fold 回看)。*引擎重构待做:已落地 C8 仍物化手势线* | 🚧 重构待做(C8 已落地但仍双写手势线;纯投影未实现) | Owner 设计会话 2026-11-17("交互事件其实也是时间线……点击事件的时间长短对应时间线的长短"——见 §0);2026-12-05 重申(log)[^log-doc] |
+| D11 | **3D 永不单独支持——转为 2D 支持**:既然 3D 可以用 2D 表示和操控(投影线/侧影轮廓/转面表;参数线与绘制即指令;拖投影点由模型解析),就永远不做 3D 创作与交互界面——没有 3D 导航、没有工作平面、没有作为 3D 原生概念的深度拾取、没有作为引擎特性的灯光/材质。渲染器内部保持 3D(D6 不变——遮挡与相机天然保持正确);原 Phase D 化为小型的 2D 原生切片(生成关系 lift/view;表面盖章;相机挂架即线;射线吸附操纵) | ✅ 已落地(边界生效:不存在 3D 创作界面、Phase D 已解散;2D 原生切片属路线图条目) | owner 2026-11-18("既然3d可以由2d表示和操控，那3d就不用单独支持，而是转为2d支持"——见 §0);解散路线图 Phase D[^roadmap-doc] |
+| D12 | **线/图形拆分——方案 A:画笔住图形**:线是纯几何;图形是独立实体(边界引用+画笔(填充+描边)+zOrder);一曲线 N 图形 = 一条曲线 + 一个图形群组(与层同构);裸线描边由引擎生成隐式图形;节点级 width/color 同属图形画笔(owner,2026-12-01)。*引擎重构待做*(已实现的 MVP 仍为线级 fill/stroke) | 🚧 重构待做(`model.rs` 仍是线级 `fill_on`/`stroke_on`) | owner 于 2026-11-24 选定方案 A([relations.md](relations.zh-CN.md) §1.0.1)[^relations-doc] |
+| D13 | **自举走 flecs 模式;线是实体的可视化**:引擎簿记(关系类型注册表、校验器规则、填充注册表、能力注册表)成为实体+组件;原生种子(Tick 时钟、SoA 存储、求值核心、命令分发、光栅化)永不自举。**持久化边界(2026-12-05)**:内置核心实体建世界时回放内置规范命令脚本生成,绝不写进用户 `.mo2d`;用户/AI 扩展随文档持久化;两层同处一个可查询的 ECS 世界(Query ECS)。*仅为设计——未实现*。**排期(对齐 architecture §2.3 与 roadmap)**:只读通道两步落地、**排在 C1 之前**——先在 v1 模型上给 MCP 补齐只读文档查询(实体/线/关系/节点状态),打通 AI 读-改-看闭环;再随 ECS 与自举注册表落地,同一通道自然升级为完整 **Query ECS**(含元数据实体),即 C1 前置件的完整形态 | 📋 设计已定(未实现;两步只读通道是 C1 的前置件,而非 C1 后续补件) | owner 于 2026-12-01 采纳([architecture.md](architecture.zh-CN.md) §2.2.1)[^architecture-doc];持久化边界 2026-12-05;排期依 §2.3 / roadmap[^roadmap-doc] |
+
+## 4. 阅读指针
+
+- 决策编号为 D1–D13,永不重编号;补充=新增决策,不改旧决策(D2)。本注册表是唯一列示决策之处;
+  [mvp.md](mvp.zh-CN.md)(Phase A 归档)、[roadmap.md](roadmap.zh-CN.md)(阶段排期)与
+  [architecture.md](architecture.zh-CN.md)(设计细则)一律指向此处、不再复述[^mvp-doc]。
+- Query ECS 两步落地与 C1 前置件排期:[architecture.md](architecture.zh-CN.md) §2.3、
+  [roadmap.md](roadmap.zh-CN.md) Phase C 依赖行、[ai-interaction.md](ai-interaction.zh-CN.md) §4.1[^architecture-doc][^roadmap-doc]。
+- 历史表述(含一切被取代的旧排期口径)归档于 [log.md](log.md)[^log-doc];本正文只写当前真值。
+
+[^mvp-doc]: 本 bundle:mvp.md——Phase A MVP 归档记录,§8 原出处。
+[^architecture-doc]: 本 bundle:architecture.md——§2.2.1 自举 ECS、§2.3 Query ECS 两步落地。
+[^roadmap-doc]: 本 bundle:roadmap.md——Phase C 依赖、D11 解散 Phase D。
+[^relations-doc]: 本 bundle:relations.md——§1.0.1 线/图形拆分、§1.2 手势时间线。
+[^3d-doc]: 本 bundle:3d-extension.md——预防决策、旋转表示。
+[^log-doc]: 本 bundle:log.md——owner 决议会话与被取代表述。

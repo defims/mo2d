@@ -2,7 +2,7 @@
 
 > **mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an entity, every entity is visualizable, hence everything is lines).**
 
-MVP + Phase B: performance & vocabulary rollout (docs/mvp.md v5, docs/roadmap.md). Headless implementation: **performance machinery (B1 CPU side), the vocabulary
+MVP + Phase B: performance & vocabulary rollout (docs/mvp.md Phase A archive, docs/roadmap.md). Headless implementation: **performance machinery (B1 CPU side), the vocabulary
 rollout (B2 brush / B3 gradient / B4 groups / B5 bitmap mesh / B6
 simulation), format formalization (B7 packages, pack/unpack, schema,
 migration chain), and the B1 GPU half on the **owner-approved wgpu path**
@@ -28,7 +28,7 @@ python3 ../demo/freeze.py      # re-freeze acceptance hashes (after intentional 
 ```
 
 The gate tests compare against `demo/frozen.json` (hash-freeze + human
-eyeball policy, mvp.md P1-7). `demo/cmd/*.json` are the frozen command
+eyeball policy, docs/log.md archived P0–P2 issues). `demo/cmd/*.json` are the frozen command
 streams — `tentacle-ai`, `scene3d`, plus the Phase B demos `brush-styles`,
 `gradient-tentacle`, `stage-groups`, `sim-tail`, and `mesh-bitmap`; `demo/out/`
 holds the regenerated artifacts (48-frame PNG sequence + manifest, GIF, 3D
@@ -54,7 +54,7 @@ mo2d registry                                print the command registry
 Camera JSON: `{"type":"ortho2d"}` or
 `{"type":"perspective","eye":[x,y,z],"target":[x,y,z],"fovY":deg}`.
 
-## The pieces (mvp.md §2 mapping + Phase B)
+## The pieces (mvp.md §1 mapping + Phase B)
 
 | Piece | Code |
 |---|---|

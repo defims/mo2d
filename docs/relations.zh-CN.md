@@ -4,7 +4,7 @@ title: "关系即函数:预定义关系库与自定义关系"
 description: mo2d 的行为模型——关系=实体与组件之上的纯函数;集合/层/群组=预定义关系;标准库分**结构关系**(拓扑与引用边)与**求值关系**(纯 per-tick 函数、声明读写组件集)两组;统一属性寻址 `(EntityId, Component, FieldPath?, NodeIndex?)`(§0.1);自定义关系、DAG 求值、事件前缀折叠与冲突处理。
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T13:14:39Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -87,7 +87,7 @@ v1 引擎的 `target{line, node?, attr}` / `write{line, attr}` / `trigger` 字�
 
 | 类 | 关系 | 语义(函数签名示意) | 参数举例 |
 |---|---|---|---|
-| 时间 | **轨道引用 track** | (轨道线, 目标属性) → 每帧采样写入;**轨道本身=线**(节点=关键帧:position=Tick、值=节点级属性)——轨道是数据,track 关系是导线(决议见 [mvp.md](mvp.zh-CN.md) §2.2) | 插值/缓动=轨道线的段级属性(每分量句柄);插值码对齐 Moho(moho-mapping §5.2):**0 线性 / 3 阶跃 / 9 贝塞尔**——step(im=3) 即离散参数,Switch/状态机的基座(2026-11-17 确立,路线图 C7) |
+| 时间 | **轨道引用 track** | (轨道线, 目标属性) → 每帧采样写入;**轨道本身=线**(节点=关键帧:position=Tick、值=节点级属性)——轨道是数据,track 关系是导线(决议见 [decisions.md](decisions.zh-CN.md) D1) | 插值/缓动=轨道线的段级属性(每分量句柄);插值码对齐 Moho(moho-mapping §5.2):**0 线性 / 3 阶跃 / 9 贝塞尔**——step(im=3) 即离散参数,Switch/状态机的基座(2026-11-17 确立,路线图 C7) |
 | 绑定 | **绑定 bind** | (节点, 骨骼线/网格线/控制棒) → 节点随线动 | 权重、衰减 |
 | 约束 | **约束 constraint** | (线 A, 线 B) → 几何限制 | 角度上下限、等长、相切 |
 | 驱动 | **传导 propagate** | (控制线, 目标线集) → 目标随控制变 | 驱动映射、值域 |
@@ -317,7 +317,7 @@ owner 规范表述:**模拟过程本质是线和线的关系**——不是线之
 
 ## 5. 待确认事项
 
-- [ ] 各预定义关系的参数表细化(首版以 [mvp.md](mvp.zh-CN.md) 用到的最小集为准);——Phase B 已落地形态记录于 §1.1,完整参数表仍待细化;
+- [ ] 各预定义关系的参数表细化(首版以 [mvp.md](mvp.zh-CN.md) §1 的最小集为准);——Phase B 已落地形态记录于 §1.1,完整参数表仍待细化;
 - [ ] 传导关系是否首版即支持"查找表"形态(智能骨骼等价物),或推迟;
 - [x] ~~动态关系的播放/回退(scrub)一致性策略~~——**2026-11-12 已定(B6):种子重放**(§4);日后若交互代价要求增量状态,替换策略必须对本基线逐字节复现。
 - [ ] track 守卫是否推广到手势线之外(v1 限制守卫只读 `gesture/*`,保持 respond 不读几何,§1.2),以及触摸端的隐式捕获语义(按住划出仍保持目标)是否与桌面物理语义并存——均待 owner 确认。

@@ -4,7 +4,7 @@ title: "Lines All the Way: Space, Time, Generation, Stream"
 description: A topical study of time and stream operators (fold / slice) under the first principle of vision §0 — the two universal operators, determinism as walkability, and where each clause is grounded in shipped gates; descriptive synthesis, not a competing top-level ontology or a protocol change; grounds a candidate generation-relation slice (numbering open — C8 is taken by gesture timelines).
 tags: [lines, ontology, timeline, fold, slice, streaming, events, generation]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-12-05T11:09:21Z }
+generated: { by: zcode-agent/glm-5.3, at: 2026-12-05T15:42:52Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -21,9 +21,9 @@ sources:
   - id: roadmap-doc
     resource: /roadmap.md
     title: "本 bundle:路线图(C7 交互、C8 手势时间线;生成关系切片编号未定,本文件铺其地基)"
-  - id: mvp-doc
-    resource: /mvp.md
-    title: "本 bundle:MVP v5(D7 Tick 时间:时间真值是原始 tick 整数)"
+  - id: decisions-doc
+    resource: /decisions.md
+    title: "本 bundle:架构决策注册表(D7:时间真值是原始 tick 整数)"
   - id: log-doc
     resource: /log.md
     title: "本 bundle:变更日志(2026-11-17 hull 探针:转面→视觉外壳→三轴派生时间线)"
@@ -67,7 +67,7 @@ motion is walking, generation is slicing, streaming is the trace.
 | Level | The line | Where it already exists |
 |---|---|---|
 | Space | Drawn lines: strokes, contours, skeletons | L0 model — Line/Node, the ten mappings[^line-model-doc] |
-| Time | Timelines: `t ↦ lines`, a sweep through shape space | Parameters + track sampling; Tick truth is raw integers (D7)[^mvp-doc] |
+| Time | Timelines: `t ↦ lines`, a sweep through shape space | Parameters + track sampling; Tick truth is raw integers (D7)[^decisions-doc] |
 | Generation | Generating lines: operators mapping timelines to timelines | `lift`/`view` in the hull probe (turnaround → visual hull → three derived timelines)[^log-doc] |
 | Stream | Traversed lines: frame stream = sampled walk of a timeline; event stream = fact line ordered by (tick, seq) | §3.2 streaming renders the lazy frame stream[^architecture-doc]; C7 folds the event prefix[^relations-doc]; C8 P1 already instantiates the clause — the event stream projects at view time into read-only step-track lanes (`gesture/<target>`), never stored (no dual-write), the fact line becomes an evaluable line[^roadmap-doc] |
 
@@ -135,7 +135,7 @@ under-constraint, and non-rigid authoring cheats stay out of scope until a
 dedicated slice document decides them.
 
 [^line-model-doc]: The spatial line model: lines, nodes, three attribute levels, ten mappings.
-[^mvp-doc]: Frozen decision D7 — time truth is raw tick integers; fps is display-only.
+[^decisions-doc]: Decision D7 — time truth is raw tick integers; fps is display-only.
 [^relations-doc]: C7 event dimension — events are irreversible facts; the prefix folds by (tick, seq); empty prefix reduces to the previous behavior.
 [^architecture-doc]: §3.2 streaming rendering — the lazy frame stream; A1/P1-7 hash-freeze + eyeball policy; cache-as-cache-layer.
 [^vernacular-doc]: N1–N5 novice gates; N5 caps the concept budget at ≤ 25 word roots.

@@ -1,159 +1,101 @@
 ---
 type: Task Brief
-title: "MVP Final (v5): Tentacle + 3D Scene, Built End-to-End via the Command Protocol"
-description: MVP v5 consolidated draft — six items in scope (3D-ready line kernel / hot-path relations / Tick time / command protocol + validator / format + export / minimal stage), six gated acceptance steps (A1 includes the 3D scene hash gate, A6 hand-built and AI command streams isomorphic), an eight-item Definition of Done, a thirteen-item frozen decision list, and the basic-3D hard boundary plus anti-scope-creep clauses.
-tags: [mvp, scope, stage, mcp, ticks, 3d]
-status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+title: "Phase A (MVP) — Completed Milestone Archive: Tentacle + Static 3D Scene"
+description: Closed Phase A milestone record — six deliverables A1–A6, eight achieved completion criteria with their test gates, the boundaries and trade-offs of the time, and pointers to the decision register (decisions.md) and roadmap; no longer carries Phase C or future decisions.
+tags: [mvp, phase-a, archive, milestones, decisions]
+status: stable
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
 sources:
-  - id: line-model-doc
-    resource: /line-model.md
-    title: "本 bundle:万物皆线(三级属性)"
-  - id: moho-mapping-doc
-    resource: /moho-mapping.md
-    title: "本 bundle:Moho 概念逐项映射(属性/关系词表)"
-  - id: file-format-doc
-    resource: /file-format.md
-    title: "本 bundle:文件格式(Tick/信封/字节确定性)"
-  - id: vision-doc
-    resource: /vision.md
-    title: "本 bundle:愿景(§2 六部件、§6 分工铁律)"
-  - id: 3d-doc
-    resource: /3d-extension.md
-    title: "本 bundle:3D 扩展(预防决策/旋转表示决议)"
+  - id: decisions-doc
+    resource: /decisions.md
+    title: "This bundle: architecture decision register D1–D13 (the sole decision index)"
+  - id: roadmap-doc
+    resource: /roadmap.md
+    title: "This bundle: roadmap (Phase B/C evolution; two-step Query ECS landing)"
+  - id: architecture-doc
+    resource: /architecture.md
+    title: "This bundle: architecture (§2.2.1 bootstrap ECS; §2.3 read-only Query ECS channel)"
+  - id: log-doc
+    resource: /log.md
+    title: "This bundle: change journal (Phase A implementation, gated acceptance, issue and risk history)"
 ---
 
 **English** | [简体中文](mvp.zh-CN.md)
 
-# MVP Final (v5): Tentacle + 3D Scene, Built End-to-End via the Command Protocol
+# Phase A (MVP) — Completed Milestone Archive
 
-## 0. Version
+> **Complete and archived.** Closed record of Phase A: one animated 2D tentacle and one static
+> z≠0 3D scene, built end to end through the command protocol; AI and hand are two isomorphic
+> command channels, the engine is deterministic and plays offline. All six gated steps and all
+> eight completion criteria were achieved (47 green tests at the time; hashes frozen in
+> `demo/frozen.json`[^log-doc]). **This file no longer carries Phase C or future decisions**:
+> those live in [decisions.md](decisions.md)[^decisions-doc] and [roadmap.md](roadmap.md)[^roadmap-doc].
 
-**Current: v5** (the consolidated draft — six scope items, an eight-item Definition of Done, the
-frozen decision list D1–D13). Version history and every superseded revision live in
-[log.md](log.md); this body states only the current truth.
+## 1. MVP scope and deliverables (A1–A6)
 
-**MVP in one sentence**: one animated tentacle (2D) + one static z≠0 scene (3D), everything built via the command protocol,
-AI and hand as two isomorphic channels, deterministic engine execution, playable offline.
+Six pieces in scope: a 3D-ready line kernel (headless offscreen), the relation hot path
+(node sharing / bind / track), raw Tick time, command protocol + validator, format + export,
+minimal stage; every step was driven by the command stream from A1 on. All out, then and now:
+bitmap mesh, simulation, gradients, custom relations, brush library, importers,
+multi-layer/groups, BLOB area, project-directory layout, collaboration.
 
-## 1. What it proves
+| Step | Deliverable | Acceptance gate (✅ achieved) | Test gate |
+|---|---|---|---|
+| A1 | Line kernel + 3D-ready offscreen rendering | Command stream builds the variable-width tentacle and z≠0 triangular faces/wireframes; render hash frozen | `gate_a1.rs` (4) |
+| A2 | Node sharing + skeleton + bind | Polyline skeleton drives deformation; unbound negative control unchanged | `gate_a2.rs` (4) |
+| A3 | Tracks + Tick + playback | Ascending keyframe Ticks; Linear/Bezier switchable; loop frame-reproducible | `gate_a3.rs` (5) |
+| A4 | Command protocol + MCP + validator | A1–A3 replayed; AI rebuilds from scratch via three MCP commands; schema rejects bad documents | `gate_a4.rs` (5) |
+| A5 | Format + export + offline closed loop | Round-trip byte-equality; playback/export frame-identical with the AI session closed | `gate_a5.rs` (4) |
+| A6 | Minimal stage | Five operations (draw / drag / connect / play / tap), zero controls; hand and AI command streams isomorphic | `gate_a6.rs` (2) |
 
-| Component / iron rule (vision §2/§6) | Form in the MVP |
-|---|---|
-| Semantic language | Line/node/segment three-level attributes + three kinds of hot-path relations (minimal vocabulary) |
-| Deterministic runtime | Relation DAG evaluation + Tick sampling; same input, same output (byte-level) |
-| Command protocol | JSON command stream (with protocol version) + three MCP commands |
-| Validator | Schema validation + determinism gate (replay byte-equality) |
-| Generatable view (first example) | A6 minimal stage: five operations, zero standard controls |
-| AI compiles, engine executes | The AI builds the tentacle from scratch via MCP; the engine plays and exports offline |
-| Capability as data | With the AI session closed, the document still plays/exports as usual, frame-identical |
-| 2D = special case of 3D | A static z≠0 scene is built and rendered via the command stream (A1 gate) — the claim is nailed down by tests |
+## 2. Definition of Done (eight items — all achieved)
 
-(Component 5, the performance machine, = CPU single-track to start, SoA keeps the path open, deferred to roadmap B1.)
+| # | Criterion | Status | Corresponding test gate |
+|---|---|---|---|
+| 1 | **AI compiles**: AI builds and exports the tentacle from scratch via MCP; the pseudo-AI prerecorded stream is the mandatory floor | ✅ achieved | `a4_mcp_builds_tentacle_from_zero`, `a4_recorded_streams_replay_to_frozen_bytes` |
+| 2 | **Byte-level reproduction**: replay → save → byte-identical document (protocol version keeps old streams replayable) | ✅ achieved | `a4_recorded_streams_replay_to_frozen_bytes`, `a4_determinism_gate` |
+| 3 | **Offline consistency** (capability as data): with no AI session, open/playback/export is frame-identical | ✅ achieved | `a5_export_manifest_matches_online` |
+| 4 | **Persistence**: round-trip byte-equality; unknown keys passed through | ✅ achieved | `a5_round_trip_byte_equal`, `a5_unknown_keys_pass_through` |
+| 5 | **Evaluation throughput**: 10k-node synthetic document, single-frame evaluation < 16ms (CPU) | ✅ achieved — **surpassed by Phase B**: the 100k-node gate measured ~4.8ms debug median, and the owner-approved wgpu path reached 4.17ms median at 100k@60fps[^roadmap-doc] | `throughput_10k_nodes_under_16ms`, `throughput_100k_eval_under_16ms`, `gate_b1gpu.rs` |
+| 6 | **Validator on duty**: schema rejects bad documents; determinism gate blocks non-deterministic output | ✅ achieved | `a4_schema_rejects_bad_documents`, `a4_stream_rejection`, `a4_determinism_gate` |
+| 7 | **Direct-manipulation equivalence** (A6): hand-built tentacle command stream is isomorphic to the AI path's | ✅ achieved | `a6_hand_and_ai_paths_isomorphic`, `a6_stage_five_operations_all_commands` |
+| 8 | **3D special-case verification** (A1): static z≠0 scene buildable and renderable, hash frozen | ✅ achieved | `a1_scene3d_static_frozen`, `a1_render_deterministic` |
 
-## 2. Scope: six items in
+## 3. Key boundaries and trade-offs of the time
 
-1. **Line kernel (3D-ready, headless offscreen)**:
-   - Structure: nodes/segments/closure; minimal subset of the three-level attributes ([moho-mapping.md](moho-mapping.md) §7.1–7.3):
-     line-level `closed, width, color, strokeOn, fillOn`; node-level `position (Vec3, 2D always z=0),
-     width, color, handle{type, offsetIn, offsetOut}`; segment-level `type (straight/curve), visible`;
-    - **Target vocabulary (D12, line/shape split)**: line = pure geometry — line-level `closed`; node-level `position, handle{…}`; segment-level `type, visible`; paint (fill, stroke, line width, per-node width/color) lives on shape entities ([relations.md](relations.md) §1.0.1). *As-built note*: the engine still implements the list above (line-level `fill_on`/`stroke_on` in `model.rs`); migrating to shape paint is a pending refactor;
-   - Rendering: variable-width lines as triangle strips; closed fill non-zero (**3-node closed line = triangular face**);
-   - **The renderer is 3D**: z-buffer + perspective divide + back-face culling + flat color, no lighting; perspective/orthographic cameras;
-     2D always z=0 through the same pipeline ([3d-extension.md](3d-extension.md));
-2. **Relation hot-path kernel** ([architecture.md](architecture.md) §2.1):
-   - Node sharing (skeleton polylines); **bind** (linear weights, formula = **projected distance** from point to segment, same formula in 2D/3D);
-   - **track (track reference)** (a track = a line: node position = Tick, keyframe value = a node-level attribute,
-     interpolation Linear/Bezier = im 0/9 = a segment-level attribute; the track relation = wiring the track line to the animated attribute;
-     resolution in §8 D1 of this file);
-3. **Time**: keyframe time position = **raw Tick integers** ([file-format.md](file-format.md) §2 rule 1:
-   ascending, fps is a display-only parameter); the demo artifact includes **one closed-line element**
-   (the sucker at the tentacle's tip) — fill has an acceptance artifact;
-4. **Command protocol + validator**: command registry, JSON command stream (**protocol version field**, old streams remain forever replayable),
-   undo/replay, three MCP commands (apply/list/screenshot); schema validation + determinism gate (persist to disk only after passing the gate);
-5. **Format + export**: minimal envelope subset `{format, version, minReader, generator, root{width,height,ticksPerSecond,fps}, lines, relations}` (no BLOB/refs/history);
-   byte-level determinism (stable field order, atomic writes); **PNG sequence as primary** (verifiable frame-by-frame hashes), GIF as a bonus;
-6. **Minimal stage** (A6 deliverable, first example of a generatable view): a thin viewport wrapping the headless kernel —
-   draw lines / drag nodes / connect lines to build relations / play / tap, **five operations** (D8), zero standard controls, every interaction = a command.
+- **One-way command flow only**: the MVP verified commands going *into* the engine
+  (apply/list/screenshot) and same-path replay. It contained **no AI read-only query**:
+  `Query ECS` is a later two-step landing — first MCP read-only document queries on the v1
+  model, then the full ECS world (including bootstrap metadata entities), as a C1 prerequisite
+  ([architecture.md](architecture.md) §2.3, [ai-interaction.md](ai-interaction.md) §4.1)[^architecture-doc].
+- **No D12/ECS yet**: the as-built truth layer is the v1 flat model `lines` + `relations`
+  (line-level `fill_on`/`stroke_on`). The line/shape split (D12) and the bootstrapped ECS
+  single truth layer (D13) are design decisions with a pending engine refactor — see the
+  [decision register](decisions.md)[^decisions-doc].
+- **3D**: never supported separately — it converts into 2D support (D11); the renderer stays
+  3D internally (D6), while lights/materials/3D navigation/work planes/depth picking/glTF become
+  2D-native slices or are dropped; 3D authoring/interaction surfaces are never built.
+- **CPU oracle first**: single-track CPU evaluation, no GPU (Phase B later landed the wgpu
+  accelerator with owner approval); Linear/Bezier (im 0/9) with step (im=3) arriving in C7;
+  single-bone projected-distance bind; full recomputation instead of invalidation (deferred to B1).
+- **Five operations, zero controls**: whatever was missing, the AI emitted commands — no
+  controls were added to the viewport. Three MCP commands to start; supplement = add a new
+  version, never change an old one (D2). Cross-path command normalization was a declared boundary.
 
-**All out**: bitmap mesh, simulation, gradients, custom relations, brush-stroke style library, importers, multi-layer/groups,
-BLOB area, project-directory layout, collaboration; **3D side**: lights, materials, 3D navigation, work planes, depth picking, glTF
-(all in Phase D — the cost is in the interaction, not the math; *revised 2026-11-18, D11: 3D is never supported separately — these convert into 2D mechanisms or are deleted, roadmap updated*).
+The planning-phase status tables and version evolution (v2→v5) were retired from this
+body; all of that history is archived in [log.md](log.md)[^log-doc].
 
-## 3. Six gated steps (no passing the gate, no moving on; driven by the command stream end-to-end from A1 on)
+## 4. Decisions and subsequent evolution pointers
 
-| Step | Content | Acceptance gate |
-|---|---|---|
-| A1 | Line kernel + offscreen rendering (3D-ready) | The command stream builds the variable-width tentacle line; rendering compared against reference images (triangle strip/non-zero fill); **3D static scene gate**: the command stream builds z≠0 triangular faces/wireframes, render hash frozen |
-| A2 | Node sharing + skeleton + bind | Polyline skeletons drive deformation; the unbound negative control does not deform |
-| A3 | Tracks + Tick + playback | Keyframe Ticks ascending; Linear/Bezier switchable; loop playback reproducible frame by frame |
-| A4 | Command protocol + MCP + validator | Record the entire A1–A3 process; replay reproduces it; the AI completes the same animation from scratch via the three MCP commands; schema rejects bad documents with errors |
-| A5 | Format + export + offline closed loop | round-trip byte-equality; **close the AI session and reopen, playback/export frame-identical** |
-| A6 | Minimal stage | Five operations, zero controls; every interaction = a command; **the hand-built tentacle's command stream is isomorphic to the AI path's** |
+- **Frozen decisions D1–D13**: [decisions.md](decisions.md) is the sole project-wide decision
+  index (grouped by theme, each with its landing status); this file only records Phase A,
+  and every D-number mentioned in its body defers to that index[^decisions-doc].
+- **Phase B/C and later**: [roadmap.md](roadmap.md) — Phase B fully landed (including the
+  100k-node GPU path); Phase C slices continue; the read channel lands in two steps before C1[^roadmap-doc].
+- **ECS truth layer / query channel / history**: [architecture.md](architecture.md) §2.2.1/§2.3,
+  [ai-interaction.md](ai-interaction.md) §4.1, [log.md](log.md)[^architecture-doc][^log-doc].
 
-## 4. Definition of Done (eight items)
-
-1. **AI compiles**: the AI builds and exports the tentacle animation from scratch via MCP; the floor = a prerecorded command stream (pseudo-AI) must pass,
-   a real AI session is a stretch bonus;
-2. **Byte-level reproduction**: replay command stream → save → byte-identical to the document from the original path (the protocol version field guarantees old streams remain forever replayable);
-3. **Offline consistency** (capability as data): with no AI session, open/playback/export is frame-identical to online;
-4. **Persistence**: round-trip byte-equality; unknown keys passed through;
-5. **Evaluation throughput**: synthetic stress document (command stream generates 10k nodes), single-frame evaluation < 16ms (CPU, reference hardware TBD);
-6. **Validator on duty**: schema rejects bad documents; the determinism gate blocks non-deterministic output;
-7. **Direct-manipulation equivalence** (A6): the hand-built tentacle's command stream is isomorphic to the AI path's;
-8. **3D special-case verification** (A1): a static z≠0 scene can be built and rendered, hash frozen — "2D = special case of 3D" holds.
-
-## 5. Key trade-offs
-
-- **Headless first, A6 wraps a thin viewport**: strictly the five operations (draw / drag / connect / play / tap — D8, 2026-11-17); **whatever is missing, have the AI emit commands — add no controls to the viewport**;
-- **No GPU in the MVP**: CPU oracle single-track; SoA layout keeps the path open (roadmap B1);
-- **Minimal interpolation set**: Linear/Bezier (im 0/9); **step (im=3) added with the C7 interactivity slice (2026-11-17)** — discrete parameters; Smooth and the rest deferred (moho-mapping §5.2);
-- **Simplest linear bind**: single bone + projected-distance weights; multi-bone blending / weight painting deferred;
-- **Invalidation strategy deferred**: full recomputation; damage rendering / DAG reverse invalidation goes into roadmap B1;
-- **Command normalization across different paths is not in the MVP**: only same-path replay is verified (known boundary);
-- **Basic-3D hard boundary**: flat color, no lighting + perspective camera + z≠0 buildable and renderable; lights/materials/navigation/work planes/
-  depth picking/glTF are all Phase D *(revised 2026-11-18, D11: 3D converts into 2D support — Phase D dissolves into 2D-native slices, see roadmap)*;
-- **Start with three MCP commands**: if Definition of Done item 1 fails, supplement (supplement = add a new version, never change an old one).
-
-## 6. Known Issues & Mitigations (status overview)
-
-| Level | Issue | Status |
-|---|---|---|
-| P0-1 | Track representation gap | ✅ Resolved (§8 D1) |
-| P0-2 | Protocol versioning | ✅ Fixed (§2.4) |
-| P0-3 | Fill had no acceptance artifact | ✅ Fixed (closed sucker, §2.3) |
-| P1-4 | Different-paths-same-result normalization | Declared as a boundary (§5) |
-| P1-5 | Vanity metric | ✅ Fixed (evaluation throughput) |
-| P1-6 | AI acceptance external dependency | ✅ Fixed (pseudo-AI floor) |
-| P1-7 | Render reference images self-certifying | Downgraded: hash freeze + human eyeballing; a true oracle gate is in roadmap B1 |
-| P2-8 | Headless, nothing playable | ✅ Solved (A6, v4) |
-| P2-9 | GIF banding | ✅ Fixed (PNG primary) |
-
-## 7. Risks & mitigations
-
-| Risk | Mitigation |
-|---|---|
-| No MCP host environment | A1–A3 driven by local command-stream files (same protocol); real host from A4 on |
-| Bezier handle semantics | Segment shape = in/out handles at both ends (empirically verified in moho-mapping §5.2); a 1D angle parameter first, Vec2 later |
-| Byte determinism broken by timestamps/hashes | No timestamps in the envelope; preview not in the MVP; atomic writes + canonical field order |
-| A4 (protocol + validator + MCP) most likely to slip | Split into order: command-stream file → schema → determinism gate → MCP shell last |
-| A6/3D scope creep | Two hard boundaries in §5 (five operations / 3D list); whatever is missing, have the AI emit commands |
-
-## 8. Frozen decision list (basis for starting A1, thirteen items)
-
-| # | Decision | Source |
-|---|---|---|
-| D1 | **Track = line** (nodes = keyframes: position = Tick, value = node-level attributes; interp = segment-level attributes); the track relation = a reference/sampling wire | Owner asked "track as line or as relation — which is better" |
-| D2 | The command stream carries a **protocol version field**; supplement = add a new version, never change an old one | P0-2 |
-| D3 | Node position = **Vec3** (2D always z=0) | 3D-extension resolution |
-| D4 | Rotation: **format = Euler xyz per-component parameters** (normalized on write to (−π,π]); runtime = quaternion/matrix | Owner asked "quaternion or Vec3" |
-| D5 | **3-node closed line = triangular face** (fill generalization) | 3D-extension resolution |
-| D6 | The renderer **is 3D**: z-buffer/perspective/back-face culling/flat color with no lighting, 2D through the same pipeline | Owner decided to directly support basic 3D |
-| D7 | Time = **raw Tick integers** (254,016,000,000/s) | file-format §2 |
-| D8 | Minimal stage pulled forward as A6, **five operations** — draw / drag / connect / scrub / **tap** (tap = the `event.fire` command; still zero buttons, zero panels) | Owner decided to pull B1 forward; the fifth operation came with the C7 interactivity slice (roadmap) |
-| D9 | Demo artifact includes a closed sucker (fill acceptance artifact) + a static z≠0 scene (3D acceptance artifact) | P0-3 / D6 |
-| D10 | **Interactive events are timelines**: a gesture's phase edges (hover/press/release/leave) are keyframes on a gesture timeline sharing the animation tick axis; the gesture's duration = the pressed segment's length; **the gesture lane is a deterministic pure projection of `Document.events`** — not a stored line, no atomic dual-write, no reserved namespace; hold discrimination = press→release pair measurement (`minHold`/`maxHold`, fold lookback). *Engine refactor pending: the landed C8 still materializes gesture lines* | Owner design session 2026-11-17 ("交互事件其实也是时间线……点击事件的时间长短对应时间线的长短"); respecified 2026-12-05 (log) |
-| D11 | **3D is never supported separately — it converts into 2D support**: since 3D can be represented and manipulated through 2D (projection lines / apparent contours / turnarounds; parameter lines & drawings as commands; drag-on-projection resolved by the model), no 3D authoring or interaction surface is ever built — no 3D navigation, no work planes, no depth picking as 3D-native concepts, no lights/materials as engine features. The renderer stays 3D internally (D6 unchanged — occlusion and cameras stay correct for free); what was Phase D dissolves into small 2D-native slices (generation-relation lift/view; surface stamp; camera rig as lines; ray-snap manipulation) | Owner 2026-11-18 ("既然3d可以由2d表示和操控，那3d就不用单独支持，而是转为2d支持"); dissolves roadmap Phase D |
-| D12 | **Line/shape split — option A: paint lives on shapes**: a line is pure geometry; a shape is an independent entity (boundary reference + paint (fill + stroke) + zOrder); one curve with N shapes = one curve + a group of shapes (isomorphic to layers); a bare line's stroke is an implicit shape generated by the engine; node-level width/color belong to shape paint as well (owner, 2026-12-01). *Engine refactor pending* (the as-built MVP keeps line-level fill/stroke) | Owner chose option A, 2026-11-24 (relations §1.0.1) |
-| D13 | **Bootstrap via the flecs pattern; lines are the visualization of entities**: engine bookkeeping (relation-type registry, validator rules, fill-kind registry, capability registry) becomes entities + components; the native seed (Tick clock, SoA storage, eval core, command dispatch, rasterizer) never self-hosts. **Persistence boundary (2026-12-05)**: built-in core entities are generated at world creation by replaying the built-in canonical command script and are never written into the user's `.mo2d`; user/AI extensions persist with the document; both live in one queryable ECS world (Query ECS). *Design only — not implemented*; sequenced after C1 | Owner adopted, 2026-12-01 (architecture §2.2.1); persistence boundary 2026-12-05 |
-
+[^decisions-doc]: This bundle: decisions.md — architecture decision register D1–D13.
+[^roadmap-doc]: This bundle: roadmap.md — Phase B/C evolution and two-step Query ECS landing.
+[^architecture-doc]: This bundle: architecture.md — §2.2.1 bootstrap ECS, §2.3 Query ECS read channel.
+[^log-doc]: This bundle: log.md — Phase A implementation, gated acceptance, issue and risk history.

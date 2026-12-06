@@ -4,7 +4,7 @@ title: "3D 扩展路径:调整什么与现在就做什么"
 description: 3D 扩展的结论——原语全存活(3D 骨骼=线段/骨架=折线/曲面=线网),只调四条语义规则(闭合线填充推广为三角形面/曲面=线网/遮挡变深度测试/相机视锥线框)+三个新关系(投影/瞄准/极向量);六项预防决策(Vec3 从第一天/旋转表示等)现在就做;D11 生效:引擎保留 3D 渲染器/Vec3/三角形面,永不做 3D 创作交互界面与 Phase D,mo2d 名实俱为 2D。
 tags: [3d, extension, vec3, line-net, roadmap-d]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -17,7 +17,7 @@ sources:
     title: "本 bundle:Moho 格式事实汇总(字段名/默认值/通道码——事实不受版权保护)"
   - id: mvp-doc
     resource: /mvp.md
-    title: "本 bundle:MVP v4"
+    title: "本 bundle:Phase A MVP 已完成归档记录(A1–A6 交付物与验收门)"
 ---
 
 [English](3d-extension.md) | **简体中文**
@@ -25,7 +25,7 @@ sources:
 # 3D 扩展路径
 
 > **修订 2026-11-18(D11)**:owner 决议——"既然3d可以由2d表示和操控，那3d就不用单独支持，
-> 而是转为2d支持"([mvp.md](mvp.zh-CN.md) §8 D11)。后果:§5 的 Phase D(3D 交互深化/灯光材质/glTF)
+> 而是转为2d支持"([decisions.md](decisions.zh-CN.md) D11)。后果:§5 的 Phase D(3D 交互深化/灯光材质/glTF)
 > 撤销——永远不做 3D 创作与交互界面;原排期转为小型 2D 原生切片(生成关系 lift/view、表面盖章、
 > 相机挂架即线、射线吸附操纵——见 roadmap)。§1–§4 作为扩展**数学**记录仍然有效(渲染器保持 3D
 > 依 D6;Vec3/三角形面/相机不变);§4 的"AI 命令式 3D 建模"优势改经 2D 画作实现(转面→lift),
@@ -96,7 +96,7 @@ owner 决定"成本很低就直接支持基础 3D"后,3D 分两层入图:
 
 | 层 | 状态 |
 |---|---|
-| **引擎侧基础 3D** | **已入 MVP(v4.1,[mvp.md](mvp.zh-CN.md) §2.1)**:渲染器即 3D(z-buffer/透视/背面剔除/平色无光照,2D 恒 z=0 同管线)、Vec3 节点、三角形面、透视/正交相机、3D 静态场景哈希门;AI 经命令流即可搭 z≠0 场景(headless) |
+| **引擎侧基础 3D** | **已入 Phase A([mvp.md](mvp.zh-CN.md) §1;[decisions.md](decisions.zh-CN.md) D6)**:渲染器即 3D(z-buffer/透视/背面剔除/平色无光照,2D 恒 z=0 同管线)、Vec3 节点、三角形面、透视/正交相机、3D 静态场景哈希门;AI 经命令流即可搭 z≠0 场景(headless) |
 | 3D 交互与深化 | **永不建设(D11,2026-11-18)**:没有 Phase D、没有 3D 创作与交互界面——轨道导航、工作平面画线、深度拾取、灯光/材质/阴影与 glTF 等 3D 原生特性全部不做。引擎只保留 3D 渲染器/Vec3/三角形面;原清单转为小型 2D 原生切片(见 roadmap) |
 
 > **D11 生效**:引擎保留 3D 渲染器/Vec3/三角形面,但永不做 3D 创作与交互界面、没有 Phase D
