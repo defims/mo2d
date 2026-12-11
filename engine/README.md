@@ -59,7 +59,7 @@ Camera JSON: `{"type":"ortho2d"}` or
 | Piece | Code |
 |---|---|
 | Line kernel, 3D-ready (D3 Vec3 nodes, D5 triangle faces, D6 renderer-is-3D) | `src/model.rs`, `src/render.rs` |
-| Relation hot paths: bind / share / track (D1) + gradient, group, sim, particles (B3/B4/B6) | `src/eval.rs` |
+| Relation hot paths: bind / share / track / constraint (D1) + gradient, group, sim, particles, oscillate, respond (B3/B4/B6/C7) | `src/eval.rs` |
 | Reverse-dependency invalidation (B1: channels = signals) | `src/inval.rs` |
 | Damage rendering — tile 64×32 + dirty rects, byte-parity with full render (B1) | `src/render.rs` |
 | Brush 15-param family, node pressure, style templates (B2) | `src/model.rs`, `src/command.rs` |
@@ -89,6 +89,10 @@ Stream envelope: `{"v":1,"cmds":[{...}, ...]}`. Every op is in
 - `relation.create` —
   `bind` (projection-distance linear weights, offset rides the bone frame,
   optional stretch), `share` (welded nodes), `track`,
+  **`constraint`** (`{line, pins?, angleStiffness?, minAngle?, maxAngle?,
+  iterations?}` — undirected Cartesian segment-length & joint-angle constraint
+  with 3-tier compliance `Pin < Driven < Free`, eliminating chord shrinkage and
+  unifying FK/IK/closed linkages without polar coordinates or parent-child trees),
   **`gradient`** (B3: `{bar, target, role: fill|stroke}` — the bar line's
   nodes are the color stops; target nodes are recolored by projection onto
   the bar chord),
@@ -145,12 +149,17 @@ Stream envelope: `{"v":1,"cmds":[{...}, ...]}`. Every op is in
 - Texture cache state never affects output pixels (B5): decoded bytes are a
   pure function of the image file; eviction only touches memory.
 - Same stream replayed → byte-identical document (gate A4/A5).
-- **Simulation is replay-from-seed** (B6): every evaluation re-integrates
-  from tick 0 in fixed 240 Hz substeps (254,016,000,000 / 240 = 1,058,400,000
-  exactly) — scrub-back, replay and offline export match by construction.
-  Anchored nodes are sampled per substep from their driving position tracks;
-  particles hash their scatter angles through splitmix64 on the explicit
-  `seed` parameter.
+- **Unified `Slice ∘ Fold` causal evaluation (`eval.rs`)**: `Fold(0 → tick)`
+  advances event-prefix channels, dynamic `overlap` rising edges, canonical
+  240 Hz `sim` Verlet chains (`254,016,000,000 / 240 = 1,058,400,000` ticks),
+  and alive `particles` together across a sparse hybrid clock (`0` steps on
+  static/keyframe docs); `Slice(doc, Σ, tick, Cone(Q))` evaluates minimal
+  upstream dependency cones so arbitrary chains (`track`/`oscillate`/`respond`
+  → `constraint` → `bind`/`group` → `sim` → `bind` → `sim` → `particles`),
+  moving colliders, causal left-limit `respond` surface hit-testing (filled
+  polygon interiors + stroke half-widths + Bézier curves), and sub-substep
+  `C⁰` remainder interpolation compose byte-deterministically; particles hash
+  scatter angles through splitmix64 on the explicit `seed` parameter.
 - Fixed iteration counts (bezier bisection ×48, curve flattening ×16, PBD
   constraint iterations = parameter), f64 math, stable field order, no
   timestamps, temp+rename atomic writes, exact keyframe hits return key
@@ -160,6 +169,8 @@ Stream envelope: `{"v":1,"cmds":[{...}, ...]}`. Every op is in
 
 ```bash
 target/release/mo2d stage --doc ../demo/out/tentacle.mo2d --port 7788
+# player-only host (play in memory without writing back to disk):
+target/release/mo2d stage --doc ../demo/out/tapJump.mo2d --port 7788 --no-save
 # open http://127.0.0.1:7788
 ```
 
@@ -172,7 +183,9 @@ themselves lines):
 3. **connect** — line→line = `bind`; node dropped on another node = `share`;
    node dropped on the timeline = `track.create`;
 4. **play** — tap the time baseline; drag it to scrub.
-5. **tap** — tap a line (no drag) → `event.fire` (C7); `respond` relations react in-file.
+5. **tap** — disambiguated by playhead motion (zero modes): while playing,
+   tapping a line records a reversible `event.fire` (C7; `Ctrl/Cmd+Z` undoes);
+   while paused, tapping selects in session state without touching the document.
 
 Every interaction is POSTed as a protocol command; `/history` returns the
 recorded stream, which replays to the staged document byte-for-byte (gate A6).

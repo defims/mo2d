@@ -4,7 +4,7 @@ title: "术语表(中英对照)"
 description: mo2d 全部术语的一句话定义——实体/组件/关系优先;线/节点/段/三级属性;三类线与对人友好投影形态;预定义关系库;手势泳道=事件纯投影;两类非线边界(会话态/二进制资产端点);GPU 范围;命令与会话状态。
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T09:39:31Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -59,7 +59,7 @@ sources:
 | 归属/层级映射 | Ownership | 父子嵌套=关系映射;深度/遮挡=其排序参数 |
 | 节点共享 | Node Sharing | 多条线共用同一节点(骨架折线、经纬网格交点) |
 | 绑定 | Bind | 节点随骨骼线/网格线/控制棒动(蒙皮/纹理锚定/渐变挂载) |
-| 约束 | Constraint | 角度/长度/相切等几何限制(静态关系) |
+| 约束 | Constraint | 无向笛卡尔几何约束关系:通过三档节点柔度(`Pin < Driven < Free`)保持静止段长不变与可选的相对转角上下限——消除弦缩并以零极坐标、零父子树统一双向 FK、IK 与闭合连杆(已落地) |
 | 传导 | Propagate | 一条控制线驱动多条目标线(智能骨骼的推广) |
 | 派生 | Derive | 输出线由输入线计算得出(中轴/包络/放样/文本→轮廓);引擎内部关系只有单一 `per-tick` 调度——AI 分析是产出命令的创作期工具链([line-projection.zh-CN.md](line-projection.zh-CN.md) §6) |
 | 轨道 | Track | 时间类关系:一条直线 + 关键帧节点,承载一个参数的时间序列 |
@@ -82,7 +82,7 @@ sources:
 | 离散档位线 | Discrete Detent Line | N 个等距刻度节点;吸附所选节点 = 枚举值(`blend`、`cap`、`fillRule`) |
 | 有向连线 | Directed Wire | 一条关系实例的投影:源→目标;拖端点换绑,删线即删关系 |
 | 样本线 / 原型线 | Sample Line / Prototype Line | 把样式模板渲染在自身之上的短线段 / 注册表项作为带端口节点与默认滑块的线 |
-| 手势泳道 | Gesture Lane | 只读步进(im=3)时间轴泳道 `gesture/<target>`——**`Document.events` 确定性派生的纯投影**,不是落文档线(无双写、无保留命名空间;引擎重构待做) |
+| 手势泳道 | Gesture Lane | 只读步进(im=3)时间轴泳道 `gesture/<target>`——可逆输入事件控制线(v1:`Document.events`)**确定性派生的纯投影**,不是落文档线(无双写、无保留命名空间;ECS 输入线与纯投影重构待做) |
 
 ## 域投影(line-model 映射)
 
@@ -110,7 +110,7 @@ sources:
 | 载荷 | Payload | 经关系绑定到结构上的非几何内容(与填充同类的媒体载荷;外部引用背后的已载入文件) |
 | 媒体场 | Media Field | 采样载荷(位图像素/音频采样/视频帧)——与填充同类:关系绑定,线锚定/变形/驱动,关系渲染(第 12 条;非边界项) |
 | 逻辑 | Logic | 关系的函数体——表达式/脚本/求解器/填充规则在关系之内(第 11 条),不在边界 |
-| 会话状态 | Session State | 编辑器/宿主进程内、文档之外的状态——不存盘、重开即重置:视图(播放头/当前 tick/缩放/平移)、选中集、撤销/重做栈、剪贴板、聊天上下文、缓存,以及投影线视图本身。边界判据:删掉它 → 同文档同 tick → 像素一致。`Document.events` 是文档真值,不是会话态——[line-projection.zh-CN.md](line-projection.zh-CN.md) §4 |
+| 会话状态 | Session State | 编辑器/宿主进程内、文档之外的状态——不存盘、重开即重置:视图(播放头/当前 tick/缩放/平移)、暂停选中集、撤销/重做栈、剪贴板、聊天上下文、缓存,以及投影线视图本身。边界判据:删掉它 → 同文档同 tick → 像素一致。已记录的交互事件是输入控制线上的可逆文档真值(纯观众播放器通过 `--no-save` 关闭写盘,绝不拆出 `session.event` 影子状态)——[line-projection.zh-CN.md](line-projection.zh-CN.md) §4 |
 
 ## 求值与渲染
 

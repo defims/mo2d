@@ -50,6 +50,8 @@ pub fn schema_v1() -> &'static str {
         "fillOn": {"type": "boolean"},
         "brush": {"$ref": "#/definitions/brush"},
         "texture": {"type": "string", "description": "external image ref (B5); resolved against the blob area, then the document directory"},
+        "widthProfile": {"type": "string", "description": "1D width profile control line id (u -> width)"},
+        "colorProfile": {"type": "string", "description": "1D color profile control line id (u -> rgba)"},
         "nodes": {"type": "array", "items": {"$ref": "#/definitions/node"}},
         "segs": {"type": "array", "items": {"$ref": "#/definitions/seg"}}
       }
@@ -59,6 +61,8 @@ pub fn schema_v1() -> &'static str {
       "required": ["p"],
       "properties": {
         "p": {"oneOf": [{"$ref": "#/definitions/vec3"}, {"type": "array", "items": {"type": "integer"}, "minItems": 1, "maxItems": 1, "description": "track tick"}]},
+        "u": {"type": "integer", "description": "intrinsic 1D monotone curve parameter"},
+        "anchor": {"type": "string", "minLength": 1, "description": "shared Anchor entity id"},
         "w": {"type": "number", "minimum": 0},
         "pr": {"type": "number", "minimum": 0, "maximum": 10, "description": "pressure (B2)"},
         "uv": {"$ref": "#/definitions/uv"},
@@ -154,7 +158,13 @@ pub fn schema_v1() -> &'static str {
             "op": {"enum": ["<", "<=", "=", ">=", ">"]}, "value": {"type": "number"}}},
           "actions": {"type": "array", "items": {"type": "object", "properties": {
             "write": {"type": "object", "properties": {"line": {"type": "string"}, "node": {"type": "integer", "minimum": 0},
-              "attr": {"enum": ["width", "position"]}, "mode": {"enum": ["set", "add"]}, "value": {}}}}}}}}
+              "attr": {"enum": ["width", "position"]}, "mode": {"enum": ["set", "add"]}, "value": {}}}}}}}},
+        {"properties": {"type": {"const": "constraint"}, "line": {"type": "string"},
+          "pins": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+          "angleStiffness": {"type": "number", "minimum": 0, "maximum": 1},
+          "minAngle": {"type": "number", "minimum": -180, "maximum": 180},
+          "maxAngle": {"type": "number", "minimum": -180, "maximum": 180},
+          "iterations": {"type": "integer", "minimum": 1, "maximum": 256}}}
       ]
     },
     "event": {

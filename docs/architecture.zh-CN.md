@@ -4,7 +4,7 @@ title: "架构草案:分层、文档模型、GPU 策略与格式原则"
 description: 真值层的工程化——flecs 式自举 ECS(一切皆实体,注册表与校验规则也是实体;极小原生种子)、L0–L4 分层、D13 持久化边界(内置项回放生成、不落盘)、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
 tags: [architecture, gpu, damage-rendering, storage-format, layering, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-09T03:40:09Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -334,61 +334,50 @@ wgpu/WebGPU 但代码不可;BUI 是控件级 UI 工具包,mo2d"舞台即界面"�
 **格式影响:零改造——三个既有选型恰好已预付**:
 Tick 整数(任意帧独立重求值,scrub/seek 无漂移)、字节级确定性(断点续流=重放即一致)、
 头部 JSON+尾部 BLOB 的 offset/length 布局(静态服务器 + HTTP Range 即可先取头、按需懒取
-BLOB——渐进打开);工程目录形态(B7)再给文件粒度懒加载。唯一预留点:**模拟检查点**
-——动态关系有帧间状态,长模拟文档的 seek 需从 0 积分;若实测变慢,加**可选 cache 节**
-(按 tick 的状态快照):派生数据、可重生成、读端可忽略、**不计入规范哈希**(与 preview
-同类),信封附加节而非文档模型改造,走版本化+未知键透传;现在不加,等性能数据说话。
+BLOB——渐进打开);工程目录形态(B7)再给文件粒度懒加载。唯一预留点:**因果状态检查点 `(tick, Σ)`**——动态关系与事件折叠通道共享统一的累积因果状态 `Σ`,长时轴文档的 seek 需从 tick 0 重放 `Fold(0 → t)`;若实测变慢,加**单一统一的可选 cache 节**(按 tick 的 `Σ` 状态快照,物理态与事件态共用一套):派生数据、可重生成、读端可忽略、**不计入规范哈希**(与 preview 同类),信封附加节而非文档模型改造,走版本化+未知键透传;现在不加,等性能数据说话。
 
 **原理流程**:打开只解析 JSON 头(BLOB 惰性取)→
-**帧流=惰性迭代器(pull 式)**:①轨道采样(轨道线二分找邻近关键帧→段级 interp 插值
-→本帧参数)→ ②关系 DAG 拓扑序求值(失效检查:与上帧 diff,没变直接吐缓存帧;静态
-关系直算;动态 sim 从检查点/0 积分)→ ③本帧几何 → ④渲染编码(实例流 SoA 打包,
+**帧流=惰性迭代器(pull 式)**:①因果折叠 `Σ(t) = Fold(0 → t)` 跑稀疏混合时钟(纯静态/关键帧文档 0 步;含 `sim`、存活 `particles` 或连续运动 `overlap` 对时将离散事件/`timePoint` tick 与规范 240Hz 子步并集,子步与命中测试仅对最小上游依赖锥 `Cone(Q)` 切片)→ ②整帧拓扑切片 `Slice(doc, Σ(t), t, All)`(失效检查:与上帧 diff,没变直接吐缓存帧)→ ③本帧几何 → ④渲染编码(实例流 SoA 打包,
 双缓冲:编码帧 n+1 时 GPU 画帧 n)→ ⑤输出适配(像素流→导出/录制/AI 截帧;显示
 列表流→远端舞台 WebSocket 下行)。**五原理**:拉取模型(不拉不算,空闲 0% CPU);
 单一真值流(播放/scrub/导出/AI 验证/远端舞台喝同一条流);时空增量(时间×空间,
-`inval.rs`+舞台渲染缓存即流式缓存层);双缓冲流水线;seek 两路(静态 O(1) 独立求值,
-模拟从检查点积分)。远端变体=双向通道:命令流上行、帧流下行。
+`inval.rs`+舞台渲染缓存即流式缓存层);双缓冲流水线;seek 两路(纯静态/关键帧 O(1) 单次切片,
+含状态文档从 tick 0 或 `(tick, Σ)` 检查点折叠)。远端变体=双向通道:命令流上行、帧流下行。
 
 落位:Phase A 不动;归 **B2 × C6 交界**(B2 出空间增量,C6 出传输通道,流式是"时间
 增量"这第三块拼图)。
 
-### 3.3 事件驱动求值(2026-11-17——C7 交互切片)
+### 3.3 事件驱动与动态因果求值(`Slice ∘ Fold`)
 
 全景调研的交互最小模型(`姿势 = f(参数)`,`参数 = g(输入, 时间, 物理)`;landscape F11)
-加 owner 的小白愿景,使文件内交互成为本质能力。引擎的回答保持拉取模型不动:
+加 owner 的小白愿景,使文件内交互成为本质能力。引擎以统一的拉取式复合 `Frame(t) = Slice(doc, Fold(0 → t), t, All)` 合流事件折叠与动态模拟:
 
-- **求值扩为纯函数 `f(doc, tick, 事件前缀)`**——截至 `tick` 的已记录 `event.fire`
-  命令前缀按 `(tick, seq)` 排序后**折叠**进参数状态(带守卫的 respond 关系执行其
-  写入),再照旧进入拓扑求值([relations.zh-CN.md](relations.zh-CN.md) §4 事件维度、§1.2)。
-  空前缀恰好退化为原先的 `f(doc, tick)`——**一切既有门与冻结哈希原样不动**;
-- **单一求值调度(2026-12-05 重申)**:引擎内部一切关系都是此签名内的纯 `per-tick`
+- **求值正交分解为 `Fold` + `Slice`**——`Fold(0 → tick)` 沿稀疏混合时钟 `M ⊆ [0, tick]` 推进统一因果状态 `Σ = {channels, overlapping, simStates, aliveParticles}`,`Slice(doc, Σ(tick), tick, All)` 再把 `Σ(tick)` 投影过无状态拓扑 DAG([relations.zh-CN.md](relations.zh-CN.md) §4、§1.2)。子步积分与命中测试中的局部查询仅对最小上游依赖锥 `Cone(Q)` 切片,使任意多级链路(`track`/`oscillate`/`respond` → `constraint` → `bind`/`group` → `sim` → `bind` → `sim` → `particles`)与运动碰撞体逐子步精确组合,同时完全隔离无关重型网格。空事件前缀恒等退化为纯时间驱动 `f(doc, tick)`——**一切既有门与冻结哈希原样不动**;
+- **单一求值调度(2026-12-05 重申)**:引擎内部一切关系都是此签名内的纯
   函数——确定性、不调 AI、不读前后帧(一票否决)。AI 分析(如参考视频→白模)是
   **创作期 AI 工具链/命令生产者**:它把命令写进文档;它不是关系
   ([reference-derive.zh-CN.md](reference-derive.zh-CN.md) §3);
-- **事件也是命令**:`event.fire` 进注册表与命令历史——重放包含行为,其余一切照常
-  可撤销,事件本身是不可逆事实(逆命令 = `noop`);
-- **状态机不是新概念**:离散参数(step 插值,im=3——Moho `INTERP_STEP` 码)+
-  带守卫的 respond 关系;监听器=目标线上的 respond 关系;命中测试(tap/press/hover:
-  线段距离;overlap:线段相交)是引擎侧确定性几何,对**静止几何**求值
-  (v1 注记:重叠边沿在折叠时刻采样——连续监视是 v2 细化);
+- **事件是输入控制线上的可逆命令**:`event.fire` 进注册表与命令历史(目标 ECS/v2:输入/事件控制线实体上的
+  `Tick` 节点)——重放包含行为,且因求值 `f(doc, tick, 事件前缀)` 为纯函数,`event.fire` 具备精确逆命令
+  (误点直接 `Undo`;`event.delete` / `event.clear` 可删改或清空整条输入线以重置交互历史,零模态重置按钮);
+- **状态机与因果表面命中测试**:状态机即离散参数(step 插值,im=3——Moho `INTERP_STEP` 码)+
+  带守卫的 respond 关系;监听器=目标线上的 respond 关系。在每条事件 `e`(按 `(tick, seq)` 全序)到达时,表面命中测试(闭合填充多边形 `closed && fillOn` 走 2D 奇偶内部包含;拍平贝塞尔与直线描边在 `max(radius, halfStrokeWidth)` 内命中)与守卫(可读取 `gesture/*`、任意轨道线或几何线的当前求值线宽)均对**严格先前的因果状态 `Σ(e⁻)`** 求值后再跃迁到 `Σ(e⁺)`——严格无环且零帧延迟。`overlap(A, B)` 在求值后几何上测 2D 表面相交,只要 `Cone({A, B})` 含连续位置驱动(`track`/`oscillate`/`sim`)便自动接入 240Hz 因果时钟检测上升沿;
 - **单写者纪律照旧**:respond 关系是*条件写者*;其动作目标(线+属性)不得被任何
   无条件写者认领(校验器强制);合成模式="respond 写专用控制参数,时间驱动的关系消费它";
-- **Seek** = 重放事件折叠(O(事件数),廉价;与种子重放同一哲学——若漫长事件史实测
-  变慢,日后可加与 §3.2 sim 缓存同类的逐 tick 检查点缓存,同样不计入规范哈希);
-- **舞台**:tap 手势加入 draw/drag/connect/scrub 成为**第五操作**(MVP D8——
-  仍零按钮、零面板,每个手势都是命令)。纯离线播放器确定性
-  求值 respond 关系 ⇒ N3 门("点它就跳",无 AI 无代码)经同一命令流回放;
-- **手势时间线是事件流的投影(C8——line-model §0 规范表述、relations §1.2、
-  [decisions.md](decisions.zh-CN.md) D10;2026-12-05 重申)**:`Document.events` 是唯一真值;相位泳道
-  `gesture/<target>`(广播事件落 `gesture/pointer`,步进 im=3)**在视图时刻由它
+- **Seek** = 重放 `Fold(0 → tick)`(无模拟时 O(事件数),含 `sim` 时 O(tick/240);若漫长历史实测变慢,按 §3.2 以单一 `(tick, Σ)` 检查点缓存同时加速物理与事件,同样不计入规范哈希);
+- **舞台与播放器宿主**:tap 手势加入 draw/drag/connect/scrub 成为**第五操作**(MVP D8——
+  仍零按钮、零面板,每个手势都是命令),由时间走停自然分流:停表点按为会话态选中(零文档写入),
+  走表点按在当前 tick 记录 `event.fire`。纯观众播放器以禁止写盘策略(`--no-save`)在内存跑同一份真值,
+  绝不拆出 `session.event` 影子状态 ⇒ N3 门("点它就跳",无 AI 无代码)经同一命令流回放;
+- **手势时间线是输入事件流的投影(C8——line-model §0 规范表述、relations §1.2、
+  [decisions.md](decisions.zh-CN.md) D10;2026-12-05 重申)**:输入事件控制线(v1:`Document.events`)是唯一事件真值;
+  相位泳道 `gesture/<target>`(广播事件落 `gesture/pointer`,步进 im=3)**在视图时刻由它
   派生**,绝不落文档——无原子双写、无保留命名空间补丁(两者一并废止,
-  [log.md](log.md) 2026-12-05)。fold 只按事件 tick 取键;唯一扩展是 hold 回看
-  (带 `minHold`/`maxHold` 的 release respond 在前缀中配对同 target 最近未配对的
-  press——对已记录事实的确定性算术)。渲染:舞台把派生泳道画成**时间轴上的只读
+  [log.md](log.md) 2026-12-05)。包含判定复用 `(tick, 前缀)` 下对 `Cone({target})` 的因果表面命中测试;fold 的 hold 回看在前缀中为 `release` 配对同 target 最近未配对的 `press`。渲染:舞台把派生泳道画成**时间轴上的只读
   参考泳道**(会话覆盖层,tags `track` + `gesture`);离线渲染按 `track` 线跳过
-  (Tick 节点"永不渲染"的同款约定)⇒ **冻结 PNG 哈希原样不动**。*引擎现状*:
-  已落地的 C8 仍在文档里物化手势线;纯投影重构待做
-  ([line-projection.md](line-projection.zh-CN.md) §3)。
+  (Tick 节点"永不渲染"的同款约定)⇒ **冻结 PNG 哈希原样不动**。*引擎现状*:可逆 `event.fire`、
+  `event.delete`/`event.clear`、因果表面包含重建、舞台走停分流与 `--no-save` 已落地;v1 仍序列化 `Document.events` +
+  C8 `gesture/*`,待 v1 → v2/ECS 及 D10 重构收口([line-projection.md](line-projection.zh-CN.md) §3)。
 
 落位:路线图 C7;`oscillate` 周期驱动器与 step 插值先落(纯 `f(tick)`),respond+事件流其次。
 C8(手势时间线)在二者之上的命令层物化——fold 仅增 hold 回看。

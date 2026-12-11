@@ -4,7 +4,7 @@ title: "AI 原生交互:舞台即界面"
 description: mo2d 交互模型——两个一等用户(人的舞台、AI 的协议);展示编辑一体(同一渲染核心的多个客户端);双通道(直接操纵+自然语言);控件即线(临时控件由 AI 按需生成);一切操作皆命令(JSON 命令流 + MCP:apply/list/screenshot + 一等 Query ECS 只读查询);撤销/历史统一。
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T03:44:57Z }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -37,7 +37,7 @@ owner 的出发点:**有了 AI,不仅 GUI 控件等几乎就不怎么需要了,�
 
 - 舞台、无头导出、AI 会话、将来的网页,全是**同一渲染核心的客户端**,
   渲染的是同一份文档;
-- 编辑 = 命令改文档;展示 = 同一管线渲染同一文档——不存在"编辑态模型/播放态模型"两套表示;
+- 编辑 = 命令改文档;展示 = 同一管线渲染同一文档——不存在"编辑态模型/播放态模型"两套表示(纯观众播放器仅在宿主层关闭写盘 `--no-save`,内部保持同一份真值与求值管线);
 - **叠加物**(节点手柄、选中高亮、连线指示)不属于文档,属会话层,且**叠加物也是线**
   (§3 控件即线的同族);
 - 由此推论:**任一帧的视图都是忠实的**——SVG 可作帧级视图/交换格式
@@ -79,12 +79,12 @@ AI 生成控件 = AI 画线。因此非空间属性同样没有"控件例外":�
 - **MCP server 模式**:引擎作为 MCP server 暴露命令(依 MCP 规范[^mcp-spec],
   与 vectorcraft/maohou 的工程实践一致),AI 宿主(zcode 等)经 MCP 完成全部操作;
 - **确定性**:同一文档 + 同一命令流 → 同一结果(CPU oracle 验证);
-- **事件也是命令(2026-11-17 确立,C7)**:交互以 `event.fire` 命令进入同一命令流——
-  重放的历史包含行为,确定性覆盖事件处理([relations.zh-CN.md](relations.zh-CN.md) §1.2、
-  architecture §3.3);舞台的 tap 即第五手势(MVP D8 修订,仍零按钮零面板)。
-  **且每个手势本身就是时间线(C8)**:相位边沿投影为**由 `Document.events` 确定性派生的
-  纯只读视图**——时间轴上的参考泳道(`gesture/<目标线>`,relations §1.2)——点击的
-  时长作为普通的线长度直接可见;泳道是派生的,不落文档、不可直接编辑。
+- **事件是输入控制线上的可逆命令(C7/C8)**:交互以可逆的 `event.fire` 命令进入同一命令流
+  (目标 ECS/v2:输入控制线上的节点,支持撤销及 `event.delete` / `event.clear` 删改清空——清空输入线即重置交互历史,
+  无需模态录制开关或重置按钮;[relations.zh-CN.md](relations.zh-CN.md) §1.2、architecture §3.3)。
+  舞台上(D8,零按钮零面板)点按由时间走停自然分流:暂停点实体 = 会话态选中(零文档写入),播放点实体 = `event.fire`。
+  **每个手势的相位边沿投影为确定性纯只读视图**——时间轴上的参考泳道(`gesture/<目标线>`,步进 im=3),
+  由输入事件流派生、不双写落盘。
 
 ### 4.1 Query ECS——AI 的一等只读通道
 

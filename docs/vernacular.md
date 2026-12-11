@@ -4,7 +4,7 @@ title: "The Everyday-Concept Layer: Zero-Jargon Authoring for Novices"
 description: The novice vision made concrete — owner normative statement; first-principles definitions of learning cost / controllability / familiarity; the everyday-word → engine-compilation dictionary (pull/follow/bounce/appear/tap…); the six-step novice interaction loop; ten design rules; progressive disclosure without terminology; five acceptance gates and the concept budget.
 tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T03:44:57Z }
 sources:
   - id: landscape-doc
     resource: /landscape.md
@@ -133,13 +133,15 @@ The perceive→decide→respond minimum model (F11). Owner-confirmed mapping (20
 | 等一下再… after a moment… | delayed response | respond on `time-point(t)` / `track-end(track)` event | exit time / delay |
 | 动一下就停下 stop after a while | one-shot behavior | trigger semantics: fires once, resets | trigger input |
 
-**Where it lives**: an event is a single-tick irreversible fact; a **gesture is a timeline** — its
-phase edges project at view time as a **read-only reference lane on the time axis** (`gesture/<target>`,
-step im=3, roadmap C8), and the pressed segment's length *is* how long it was held. A respond
-relation is a function from (event × guard, incl. hold length) to parameter writes / fires —
-squarely "relations are functions" ([relations.md](relations.md) §1.2). The plain player evaluates
-respond relations deterministically (same events → same behavior) — offline playback with
-interactivity intact, capability-as-data (vision rule 3).
+**Where it lives**: an event is a reversible single-tick node on the input event control line
+(mis-taps undo via inverse commands; clearing the line resets interaction history with no modal
+record switch or reset button); a **gesture is a timeline** — its phase edges project at view time
+as a **read-only reference lane on the time axis** (`gesture/<target>`, step im=3, roadmap C8), and
+the pressed segment's length *is* how long it was held. A respond relation is a function from
+(event × guard, incl. hold length) to parameter writes / fires — squarely "relations are functions"
+([relations.md](relations.md) §1.2). The plain player evaluates respond relations deterministically
+with host disk-persistence disabled (`--no-save`) — offline playback with interactivity intact,
+capability-as-data (vision rule 3).
 
 ### 2.4 Flow words (put it together)
 
@@ -268,7 +270,7 @@ convention: every step ships a visible deliverable accepted via the command stre
 ## 8. Open Questions
 
 - [x] The respond relation family + event vocabulary (§2.3) — **confirmed by the owner 2026-11-17**
-  (relations.md §1.2; events enter the command stream as irreversible `event.fire` facts);
+  (relations.md §1.2; events enter the command stream as reversible `event.fire` occurrences on the input control line);
 - [x] `oscillate` / cyclic-track mode vs pure sim — **confirmed 2026-11-17**: both exist — `oscillate`
   is the deterministic cyclic driver (breathe/float/spin), sim keeps physical sway;
 - [x] Perform-record placement — **confirmed 2026-11-17**: the minimal version (gesture → track keys

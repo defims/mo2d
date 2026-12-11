@@ -332,8 +332,8 @@ USAGE:
                                                           PNG sequence + manifest (+ GIF)
   mo2d verify   --doc FILE                        schema validation + determinism gate
   mo2d bench    [--nodes N]                       throughput: single-frame eval of a synthetic doc
-  mo2d stage    --doc FILE [--port N]             A6 minimal stage (five operations)
-  mo2d serve-mcp --doc FILE [--out-dir DIR]       MCP server (apply/list/screenshot) on stdio
+  mo2d stage    --doc FILE [--port N] [--no-save] A6 minimal stage (five operations; --no-save = player host)
+  mo2d serve-mcp --doc FILE [--out-dir DIR] [--no-save] MCP server (apply/list/screenshot) on stdio
   mo2d registry                                  print the command registry
   mo2d hash     FILE                              sha256 of a file
   mo2d pack     --dir DIR --out FILE              project directory → single-file package (B7)
@@ -572,7 +572,8 @@ fn cmd_bench(args: &[String]) -> Result<(), String> {
 fn cmd_stage(args: &[String]) -> Result<(), String> {
     let doc_path = require(args, "--doc");
     let port: u16 = flag(args, "--port").and_then(|v| v.parse().ok()).unwrap_or(7788);
-    let session = McpSession::new(Path::new(doc_path), true)?;
+    let no_save = args.iter().any(|a| a == "--no-save");
+    let session = McpSession::new(Path::new(doc_path), !no_save)?;
     let state = Arc::new(Mutex::new(StageState::new(session)));
     serve(state, port)
 }
@@ -583,7 +584,8 @@ fn cmd_serve_mcp(args: &[String]) -> Result<(), String> {
         let p = Path::new(doc_path);
         p.parent().unwrap_or(Path::new(".")).to_path_buf()
     });
-    let mut session = McpSession::new(Path::new(doc_path), true)?;
+    let no_save = args.iter().any(|a| a == "--no-save");
+    let mut session = McpSession::new(Path::new(doc_path), !no_save)?;
     mo2d::mcp::serve(&mut session, &out_dir)
 }
 

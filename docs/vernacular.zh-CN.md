@@ -4,7 +4,7 @@ title: "生活概念层:小白的零术语创作"
 description: 小白愿景的具体化——owner 规范表述;学习成本/可控性/熟悉度的第一性原理定义;生活词→引擎编译字典(拉/跟随/弹/出现/点击…);小白交互六步循环;十条设计规则;无术语的渐进披露;五道验收门与概念预算。
 tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T03:44:57Z }
 sources:
   - id: landscape-doc
     resource: /landscape.zh-CN.md
@@ -112,7 +112,7 @@ sources:
 | 等一下再… | 延迟响应 | `time-point(t)` / `track-end(轨道)` 事件的 respond | exit time / delay |
 | 动一下就停下 | 一次性行为 | 触发语义:发一次即复位 | trigger 输入 |
 
-**安放之处**:事件是单 tick 的不可逆事实;**手势是时间线**——它的相位边沿在视图时刻投影为时间轴上的**只读参考泳道**(`gesture/<目标线>`,step im=3,路线图 C8),按下段的长度就是按了多久。respond 关系是从(事件×守卫,含时长)到参数写入/触发的函数——正是"关系即函数"([relations.zh-CN.md](relations.zh-CN.md) §1.2)。纯播放器确定性地求值 respond 关系(同事件→同行为)——离线播放交互不丢,能力即数据(vision 规则 3)。
+**安放之处**:事件是输入事件控制线上的可逆单 tick 节点(误点可直接撤销;清空输入线即重置交互历史,无需模态录制开关或重置按钮);**手势是时间线**——它的相位边沿在视图时刻投影为时间轴上的**只读参考泳道**(`gesture/<目标线>`,step im=3,路线图 C8),按下段的长度就是按了多久。respond 关系是从(事件×守卫,含时长)到参数写入/触发的函数——正是"关系即函数"([relations.zh-CN.md](relations.zh-CN.md) §1.2)。纯播放器以宿主禁写盘策略(`--no-save`)确定性地求值 respond 关系(同事件→同行为)——离线播放交互不丢,能力即数据(vision 规则 3)。
 
 ### 2.4 流程词(拼起来)
 
@@ -192,7 +192,7 @@ sources:
 ## 8. 待决问题
 
 - [x] respond 关系族+事件词表(§2.3)——**owner 2026-11-17 确认**
-  (relations.zh-CN.md §1.2;事件以不可逆的 `event.fire` 事实进命令流);
+  (relations.zh-CN.md §1.2;事件作为输入控制线上的可逆 `event.fire` 节点进命令流);
 - [x] `oscillate`/循环轨道模式 vs 纯 sim——**2026-11-17 确认**:两者并存——`oscillate` 是
   确定性循环驱动器(呼吸/飘/转圈),sim 保留物理性摆动;
 - [x] 表演录制的归期——**2026-11-17 确认**:最小版(手势→轨道关键帧,走 auto-key)落路线图 C7;

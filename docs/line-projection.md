@@ -4,7 +4,7 @@ title: "Three Classes of Lines: Geometry, Control, Projection"
 description: The human-facing half of the first principle — every attribute of every entity, including non-spatial ones, is visualized as a line primitive so any attribute can be a linkage endpoint; three line classes strictly separated (geometry and control lines are stored document truth, projection lines are session views over components and are never stored); order/scalar/multi-dimensional/enum line primitives with expand-on-demand/collapse for a quiet stage; the complete entity-to-line mapping; session state defined; the GPU argument scoped to the render layer; the engine keeps one per-tick evaluation schedule and AI analysis is an authoring-time toolchain.
 tags: [line, entity, projection, control-line, gpu, session-state, query-modify]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T13:14:39Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T03:44:57Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -147,7 +147,7 @@ state (§4), never document truth; the ECS holds only the component value.
 | Shape (D12: boundary reference + paint + zOrder) | Boundary = the referenced geometry line; paint projects as: `zOrder` order line / `opacity` 3-node slider line / `fillColor` parallel slider lines (H/S/L, each independently linkable or keyframeable) or a color-stop control bar / `blend` discrete detent line beside the entity | Projection |
 | Relation instance | Directed wire (source → target); multi-input converges at a centre node | Projection |
 | Parameter (static scalar / enum / vec / color) | Scalar → 3-node slider line; enum → discrete detent line; vec/color → parallel slider lines or a color-stop control bar; every line can be a linkage endpoint; when keyframed → track line | Projection → Control |
-| Event (`Document.events`) | Event lane: horizontal time line, each node = one event occurrence (position = tick, tag = event type/payload); a wire from an event node to a target = a `respond` relation | Projection (pure, derived from the event stream) |
+| Input / event stream (v2: input control line; v1: `Document.events`) | Input event line: horizontal time line, each node = one reversible event occurrence (position = tick, payload = event type/target/coords; undoable, deletable, clearable); a wire to a target = a `respond` relation; its step (im=3) phase lane `gesture/<target>` is a pure read-only projection | Control (input truth) + Projection (phase lane) |
 | Style template | Sample line | Projection |
 | Tag | Tag anchor + membership directed wires | Projection |
 | Name / ID | Text label on the entity's line/node; bulk view = an order line of names | Projection |
@@ -163,11 +163,13 @@ of the target. The centre node is projected from the relation wiring — not a r
 intermediate entity the user must create; dragging a new wire into it changes the composition,
 and the validator still rejects a second independent writer on the same target.
 
-**Gesture lanes are pure projections**: the landed C8 `gesture/<target>` lines are currently
-materialized in the document by `event.fire` (atomic dual-write) — an engine-side shadow state.
-The single-truth spec is that the lane is **derived from `Document.events` at view time**, never
-stored, with no reserved-namespace patch; refactoring the engine to match is pending
-([relations.md](relations.md) §1.2, [log.md](log.md) 2026-12-05).
+**Input event lines vs. pure-projection gesture phase lanes**: the event stream itself reduces to an
+ordinary reversible input control line (v1: `Document.events`, editable via `event.fire` undo,
+`event.delete`, and `event.clear` — deleting/clearing the line resets interaction history with no
+modal reset button), whereas the step-interpolated phase lane `gesture/<target>` is **derived from
+it at view time** and never stored (no dual-write, no reserved-namespace patch; collapsing v1's
+`Document.events` + materialized `gesture/*` into ECS input control-line entities + pure projection
+is tracked under the v1 → v2/ECS & D10 refactor, [relations.md](relations.md) §1.2).
 
 ## 4. Session state (definition)
 
@@ -186,9 +188,11 @@ Two hard reasons to keep it out:
    that query half; storing them in `Document.lines` would create a second copy of the truth.
 
 **Boundary criterion**: delete the state → re-render the same document at the same tick → identical
-pixels ⇒ session state; pixels change ⇒ document truth. Under this rule `Document.events` **is**
-document truth (it is serialized in `engine/src/format.rs`), while the undo stack is session state —
-the two must not be confused.
+pixels ⇒ session state; pixels change ⇒ document truth. Under this rule recorded interaction events
+**are** document truth (never a shadow `session.event` buffer that would desynchronize human stage
+and AI `Query ECS`/headless renders), while the undo stack and paused selection are session state.
+A viewer-only player ("play without saving") keeps one truth inside the engine and simply disables
+host disk persistence (`mo2d stage --no-save`).
 
 ## 5. The GPU argument, scoped
 

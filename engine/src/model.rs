@@ -19,6 +19,11 @@ pub const TICKS_PER_SECOND: i64 = 254_016_000_000;
 /// Tick range guard: ±105 days, leaving 2 bits of i64 headroom (file-format.md §2.1).
 pub const TICK_LIMIT: i64 = i64::MAX / 4;
 
+/// Default 1D intrinsic curve parameter spacing between consecutive knots on a
+/// newly created geometric line (`2^32 = 4,294,967,296`), allowing 32+ levels
+/// of exact integer midpoint bisection `(u_a + u_b) / 2` with zero float drift.
+pub const KNOT_U_STEP: i64 = 1_i64 << 32;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum NodePos {
     /// Geometric line node (2D content keeps z = 0).
@@ -96,6 +101,13 @@ impl Default for SegAttrs {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Node {
     pub pos: NodePos,
+    /// Intrinsic 1D monotone curve parameter `u` on geometric lines (`None` =
+    /// uniform default `idx * KNOT_U_STEP`, omitted when uniform so simple
+    /// polylines pay zero token/byte overhead).
+    pub u: Option<i64>,
+    /// Optional shared `Anchor` entity id (on-demand entity promotion for
+    /// cross-line topological junctions and index-free relation addressing).
+    pub anchor: Option<String>,
     /// Node-level width override (world units), falls back to line width.
     pub width: Option<f64>,
     /// Node-level pressure (B2): stylus pressure shaping the width. Falls
@@ -118,6 +130,8 @@ impl Node {
     pub fn geom(p: Vec3) -> Node {
         Node {
             pos: NodePos::Geom(p),
+            u: None,
+            anchor: None,
             width: None,
             pressure: None,
             color: None,
@@ -131,6 +145,8 @@ impl Node {
     pub fn track(tick: i64, value: Value) -> Node {
         Node {
             pos: NodePos::Tick(tick),
+            u: None,
+            anchor: None,
             width: None,
             pressure: None,
             color: None,
@@ -255,6 +271,12 @@ pub struct Line {
     /// carry `uv` anchors; the fill samples the texture. Relative paths
     /// resolve against the document's directory.
     pub texture: Option<String>,
+    /// Optional 1D Paint Profile Control Line (`u ↦ width`, scalar track line)
+    /// decoupling variable stroke width from curve topology edits.
+    pub width_profile: Option<String>,
+    /// Optional 1D Paint Profile Control Line (`u ↦ [r,g,b,a]`, 3/4-channel track line)
+    /// decoupling variable stroke color from curve topology edits.
+    pub color_profile: Option<String>,
     pub nodes: Vec<Node>,
     /// Segment attrs: open line → nodes.len()-1 entries, closed → nodes.len().
     pub segs: Vec<SegAttrs>,
@@ -274,10 +296,92 @@ impl Line {
             fill_on: false,
             brush: None,
             texture: None,
+            width_profile: None,
+            color_profile: None,
             nodes: Vec::new(),
             segs: Vec::new(),
             unknown: Vec::new(),
         }
+    }
+
+    /// 1D monotone integer manifold coordinate `u` of knot `idx`.
+    /// On time tracks `u == tick`; on geometric curves `u` defaults to the
+    /// uniform grid `idx * KNOT_U_STEP` unless explicitly materialized.
+    pub fn knot_u(&self, idx: usize) -> i64 {
+        match self.nodes[idx].pos {
+            NodePos::Tick(t) => t,
+            NodePos::Geom(_) => self.nodes[idx]
+                .u
+                .unwrap_or_else(|| (idx as i64).saturating_mul(KNOT_U_STEP)),
+        }
+    }
+
+    /// Closed-loop wrap-around domain coordinate (`u_loop_end > u_{n-1}`),
+    /// invariant under interior subdivisions of the closing segment.
+    pub fn loop_end_u(&self) -> i64 {
+        if self.nodes.is_empty() {
+            return 0;
+        }
+        let u0 = self.knot_u(0);
+        let u_last = self.knot_u(self.nodes.len() - 1);
+        let spans = (u_last.saturating_sub(u0)).div_euclid(KNOT_U_STEP) + 1;
+        u0.saturating_add(spans.saturating_mul(KNOT_U_STEP))
+    }
+
+    /// True when any geometric knot's `u` coordinate departs from the default
+    /// uniform grid `idx * KNOT_U_STEP`.
+    pub fn has_custom_knot_u(&self) -> bool {
+        if self.is_track() {
+            return false;
+        }
+        self.nodes
+            .iter()
+            .enumerate()
+            .any(|(i, _)| self.knot_u(i) != (i as i64).saturating_mul(KNOT_U_STEP))
+    }
+
+    /// Materialize explicit `u` values on all geometric knots before an
+    /// interior topology edit (`knot.upsert` / `knot.delete` / `node.insert` / `node.delete`)
+    /// so surviving knots keep their 1D manifold coordinates unchanged.
+    pub fn materialize_knot_u(&mut self) {
+        if self.is_track() {
+            return;
+        }
+        for i in 0..self.nodes.len() {
+            let u = self.knot_u(i);
+            self.nodes[i].u = Some(u);
+        }
+    }
+
+    /// Canonicalize `Node.u`: omit (`None`) whenever all geometric knots lie
+    /// on the default uniform grid `idx * KNOT_U_STEP`, materialize (`Some`)
+    /// otherwise. Guarantees zero JSON drift and byte-exact Undo/Redo.
+    pub fn normalize_uniform_knot_u(&mut self) {
+        if self.is_track() {
+            for n in &mut self.nodes {
+                n.u = None;
+            }
+            return;
+        }
+        if self.has_custom_knot_u() {
+            self.materialize_knot_u();
+        } else {
+            for n in &mut self.nodes {
+                n.u = None;
+            }
+        }
+    }
+
+    /// Lookup knot index by exact 1D manifold coordinate `u` (`tick` on tracks).
+    pub fn find_knot_by_u(&self, at: i64) -> Option<usize> {
+        (0..self.nodes.len()).find(|&i| self.knot_u(i) == at)
+    }
+
+    /// Lookup knot index bound to a promoted `Anchor` entity id.
+    pub fn find_anchor_slot(&self, anchor_id: &str) -> Option<usize> {
+        self.nodes
+            .iter()
+            .position(|n| n.anchor.as_deref() == Some(anchor_id))
     }
 
     /// Effective stroke width at node `i` under the B2 vocabulary:
@@ -457,6 +561,13 @@ pub enum RelationKind {
     /// (hit/overlap tests use rest geometry), so "tap on X changes X" is a
     /// legal (cycle-free) graph.
     Respond,
+    /// constraint: undirected Cartesian geometric constraint — preserves rest
+    /// segment lengths (|P_{k+1} - P_k| = L_k) and optional rest joint angles /
+    /// angle limits on a polyline without polar coordinates or parent-child
+    /// hierarchy. Causal flow (arc anti-chord-shrinkage, forward/backward FK,
+    /// IK reach & clamp, dual-pin squat, closed 4-bar linkages) emerges per
+    /// frame from 3-tier node compliance: Pin (0) < Driven (ε) < Free (1).
+    Constraint,
 }
 
 impl RelationKind {
@@ -471,6 +582,7 @@ impl RelationKind {
             RelationKind::Particles => "particles",
             RelationKind::Oscillate => "oscillate",
             RelationKind::Respond => "respond",
+            RelationKind::Constraint => "constraint",
         }
     }
 }
@@ -568,6 +680,16 @@ pub struct Relation {
     pub resp_guard: Option<RespondGuard>,
     /// Ordered actions (write a parameter / fire a named event).
     pub resp_actions: Vec<RespondAction>,
+    // constraint
+    pub const_line: String,
+    /// Pinned node indices (compliance 0 — locked at their rest/driven position).
+    pub const_pins: Vec<usize>,
+    /// Rest-angle preservation stiffness on free tails in [0, 1] (1 = rigid FK).
+    pub const_angle_stiffness: f64,
+    /// Optional 2D joint turn-angle bounds relative to rest turn angle (degrees).
+    pub const_min_angle_deg: Option<f64>,
+    pub const_max_angle_deg: Option<f64>,
+    pub const_iterations: usize,
     pub unknown: Vec<(String, Value)>,
 }
 
@@ -586,9 +708,10 @@ impl Relation {
 }
 
 /// A recorded interaction event (C7): the behavior-data half of "events are
-/// commands" — `event.fire` appends one to `Document.events`, and evaluation
-/// folds the prefix up to the target tick (relations.md §1.2/§4 event
-/// dimension). Events are irreversible facts (inverse = noop).
+/// commands" — `event.fire` appends one to `Document.events` (v2 target: an
+/// input/event control line entity), and evaluation folds the prefix up to the
+/// target tick (relations.md §1.2/§4 event dimension). Fully reversible and
+/// editable via inverse/delete/clear commands.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MoEvent {
     /// Event name: the pointer vocabulary ("tap"/"press"/"release"/"hoverIn"/
@@ -784,6 +907,12 @@ impl Relation {
             resp_max_hold: None,
             resp_guard: None,
             resp_actions: Vec::new(),
+            const_line: String::new(),
+            const_pins: Vec::new(),
+            const_angle_stiffness: 1.0,
+            const_min_angle_deg: None,
+            const_max_angle_deg: None,
+            const_iterations: 16,
             unknown: Vec::new(),
         }
     }
@@ -855,6 +984,13 @@ impl Relation {
         r.resp_event = event;
         r
     }
+    pub fn new_constraint(id: &str, line: &str, pins: &[usize]) -> Relation {
+        let mut r = Relation::base(id);
+        r.kind = RelationKind::Constraint;
+        r.const_line = line.to_string();
+        r.const_pins = pins.to_vec();
+        r
+    }
 
     /// Lines this relation reads from (inputs).
     pub fn reads(&self) -> Vec<&str> {
@@ -881,10 +1017,14 @@ impl Relation {
                 .collect(),
             // oscillate is a pure function of tick — it reads no lines.
             RelationKind::Oscillate => vec![],
-            // respond is event-sourced: hit/overlap tests use rest geometry,
-            // so there is no dependency on the evaluated frame (this is what
-            // makes "tap on X writes X" a cycle-free graph).
+            // respond is event-sourced: Slice projects folded channel state Σ,
+            // while Fold tests triggers/guards against the prior causal state
+            // Σ(m⁻) (keeping "tap on X writes X" strictly cycle-free).
             RelationKind::Respond => vec![],
+            // constraint reads rest geometry from the document and post-driver
+            // positions from the working copy (topo_order schedules it after
+            // position writers of const_line without creating a self-edge).
+            RelationKind::Constraint => vec![],
         }
     }
 
@@ -910,6 +1050,7 @@ impl Relation {
                 .first()
                 .copied()
                 .unwrap_or(&self.resp_trigger),
+            RelationKind::Constraint => &self.const_line,
         }
     }
 

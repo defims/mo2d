@@ -4,7 +4,7 @@ title: "Relations are Functions: The Predefined Relation Library and Custom Rela
 description: mo2d's behavior model — relation = a pure function over entities/components; sets/layers/groups = predefined relations; the standard library splits into structural relations (topology/reference edges) and per-tick evaluation relations (declared read/write component sets); unified attribute addressing `(EntityId, Component, FieldPath?, NodeIndex?)` (§0.1); custom relations, DAG evaluation, event-prefix folding and conflict handling.
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-09T03:40:09Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -102,7 +102,7 @@ structural edges / component references):
 |---|---|---|---|
 | Time | **track relation** | (track line, target attribute) → sampled and written every frame; **the track itself = a line** (nodes = keyframes: position = tick, value = node-level attribute) — the track is data, the track relation is the wiring (decision [decisions.md](decisions.md) D1) | Interpolation/easing = the track line's segment-level attribute (per-component handles); interpolation codes follow Moho (moho-mapping §5.2): **0 linear / 3 step / 9 Bézier** — step (im=3) is the discrete parameter, the basis of Switch/state machines (established 2026-11-17, roadmap C7) |
 | Binding | **bind** | (node, bone line/mesh line/control bar) → the node moves with the line | Weights, falloff |
-| Constraint | **constraint** | (line A, line B) → geometric restrictions | Angle min/max, equal length, tangency |
+| Constraint | **constraint** | (polyline, post-driver positions) → projected rigid/angle-bounded positions on the rest-length manifold; **undirected & polar-free**: `LineCore` stays pure Cartesian `Vec3` with zero parent-child tree — causal direction (circular-arc anti-chord-shrinkage, forward/backward FK, IK reach & clamp, dual-pin squat, closed 4-bar linkages) emerges per frame from 3-tier node compliance `Pin (0) < Driven (ε) < Free (1)` | `pins[]` (compliance-0 anchors), `angleStiffness` (`0..1`, rest-angle preservation on free tails), relative `minAngle`/`maxAngle` (degrees), `iterations` |
 | Drive | **propagate** | (control line, target line set) → targets follow the control | Drive mapping, value range |
 | Generate | **gradient** | (control bar, target paint) → per-node fill/stroke colors | Color stops (position/color), fill/stroke role; stops animate through color tracks (roadmap B3) |
 | Drive | **oscillate** | (target attribute) → a periodic value of tick: base + amplitude × wave(tick − phase); the deterministic cyclic driver (breathe/sway/float/spin) — physical sway stays with simulate | Waveform (sine/triangle/saw), period (ticks), phase, base, amplitude (established 2026-11-17) |
@@ -203,18 +203,22 @@ groups, white models, gradient compositions are intermediate results treated as 
 The first engine slice of the library is live (command `relation.create`):
 `bind {target, skeleton, falloff?, stretch?}`, `share {driver, driven}`,
 `track {trackLine, target{line, node?, attr: position|width|color}}` — plus
-the Phase B vocabulary:
+the geometric constraint and Phase B vocabulary:
 
 | Relation | Signature as implemented | Notes |
 |---|---|---|
+| **constraint** | (line, `pins?`, `angleStiffness?`, `minAngle?`, `maxAngle?`, `iterations?`) → projected rigid polyline | Scheduled after every position driver (`track`/`share`/`oscillate`/`respond`) on `line` and before downstream readers (`bind`/…); preserves exact rest segment lengths (`\|P_{k+1} − P_k\| = L_k`) and optional relative joint turn bounds via 3-tier compliance `Pin (0) < Driven (ε) < Free (1)` — eliminates chord shrinkage on Cartesian tracks and unifies bidirectional FK, IK reach/clamp, dual-pin squat and closed 4-bar linkages with zero polar parameters or parent-child hierarchy |
 | **gradient** | (bar line, target line, role `fill`\|`stroke`) → per-node colors | The bar's nodes are the color stops (node color = stop color, projection on the bar chord = stop position); target nodes sample the ramp by the same projection. Stops animate through **color tracks** (track attr `color`) — this is the "color-changing tentacle" acceptance (roadmap B3) |
 | **group** | (box line, members[], `visible`) → transformed member lines | The box's rest→current similarity (anchor = first node, reference = last; 2D rotation + uniform scale, z scaled, widths scaled) applies to every member node; `visible` is the layer-visibility parameter; nested groups compose (an inner group's box may be an outer group's member) — roadmap B4 |
-| **sim** | (line, anchors[{node, driver}], gravity, damping, iterations, collideWith?, radius?, selfCollide?) → integrated line | Verlet + distance constraints at fixed 240 Hz substeps; anchors ride their driving position tracks exactly per substep; **replay-from-seed** determinism (§4); collisions: free nodes keep clearance from collider segments and (optionally) non-adjacent chain pairs keep separation — roadmap B6 |
-| **particles** | (emitter line/node, rate, speed, dir, spread, life, gravity, damping, size, color, len, **seed**, collideWith?, bounce?, radius?) → generated segment lines | Each particle = a short directed segment (`<emitter>#p<k>`); scatter angles hash through splitmix64 on the explicit seed — same doc + same seed → byte-identical output; collider segments reflect the inward velocity with restitution `bounce` — roadmap B6 |
+| **sim** | (line, anchors[{node, driver}], gravity, damping, iterations, collideWith?, radius?, selfCollide?) → integrated line | Verlet + distance constraints stepped on the canonical 240 Hz grid inside `Fold` and projected in `Slice` (with 1-step read-only lookahead `C⁰` interpolation on sub-substep remainder ticks); anchors and colliders slice their minimal upstream dependency cone per substep (`track`/`oscillate`/`respond` → `constraint` → `bind`/`group` → `sim` → `bind` → `sim` all compose); **replay-from-seed** determinism (§4); collisions: free nodes keep clearance from evaluated collider segments and (optionally) non-adjacent chain pairs keep separation — roadmap B6 |
+| **particles** | (emitter line/node, rate, speed, dir, spread, life, gravity, damping, size, color, len, **seed**, collideWith?, bounce?, radius?) → generated segment lines | Each particle = a short directed segment (`<emitter>#p<k>`); spawns from the emitter's evaluated upstream cone at `t_spawn` and steps ballistically against evaluated moving colliders; scatter angles hash through splitmix64 on the explicit seed — same doc + same seed → byte-identical output; collider segments reflect the inward velocity with restitution `bounce` — roadmap B6 |
 
 One writer per output still governs: gradient claims a recolor parameter of a
 line (fill and stroke roles compose), group/sim claim their members'/line's
-positions; a second writer on the same claim is rejected by the validator.
+positions, and `constraint` projects a line's post-driver node positions onto
+its rigid manifold (composing with per-node `track`/`share`/`oscillate`/`respond`
+drivers while conflicting with duplicate `constraint` or whole-line `bind`/`group`/`sim`
+claims on the same line); a second writer on the same claim is rejected by the validator.
 Multiple drivers of one target converge at the composition node of §1 instead.
 The interaction slice (**oscillate**, **step interpolation im=3**, **respond** +
 the event stream) lands at roadmap **C7** — the contract is §1.2 below.
@@ -226,16 +230,25 @@ model; the bool·number·trigger input triad recurs across Rive/Unity/Godot) plu
 owner's novice vision ("交互动画" is in the goal sentence) make in-file interactivity
 an essential capability. It lands entirely inside "relations are functions":
 
-- **Events are commands**: an interaction enters the document history as
-  `event.fire {name, tick, target?, x?, y?}` — the replayed command stream
-  includes behavior, so determinism (same doc + same stream + same events →
-  byte-identical output) extends to event handling unchanged. Events are
-  **irreversible facts**: the inverse of `event.fire` is `noop` (deleting an
-  event would change everything downstream of it);
+- **Events are reversible commands on an input control line**: an interaction enters the
+  document history as `event.fire {name, tick, target?, x?, y?}` (target ECS/v2: a `Tick`
+  node on an ordinary input/event control-line entity, isomorphic to `auto-key` perform-record) —
+  the replayed command stream includes behavior, so determinism (same doc + same stream +
+  same events → byte-identical output) extends to event handling unchanged. Because
+  `f(doc, tick, eventPrefix)` is a pure function with zero external side effects, **events are
+  fully reversible and editable**: `event.fire` produces an exact inverse command (a mis-tap
+  undoes cleanly), individual events can be deleted (`event.delete`), and clearing/deleting the
+  input line (`event.clear`) resets interaction history with no modal "record switch" or
+  "one-click reset" button. On the stage, static selection and dynamic triggering split naturally
+  by playhead motion (paused tap = session selection, zero document write; playing tap =
+  `event.fire`), while a read-only player host runs the exact same document truth in memory
+  with disk persistence disabled (`--no-save`), never introducing a shadow `session.event` state;
 - **Event vocabulary v1**: `tap` / `press` / `release` / `hoverIn` / `hoverOut`
-  (pointer against a target line, engine-side deterministic hit test = segment
-  distance, same criterion as the stage), `overlap(lineB)` (segment intersection
-  at the current tick), `timePoint(t)` (a moment arrived);
+  (pointer against an evaluated target line's **surface geometry**: closed filled regions
+  `closed && fillOn` contain their entire 2D interior via the even-odd rule, while flattened
+  cubic Bézier / straight stroke and contour segments hit within `max(radius, halfStrokeWidth)` —
+  matching the stage's live picking), `overlap(lineB)` (2D surface intersection on evaluated
+  geometry, including filled-polygon interior containment), `timePoint(t)` (a moment arrived);
 - **Guards**: a respond relation may carry a condition on a parameter
   `{channel, op, value}` — guarded transitions, exactly the Rive/Unity/Godot
   convergence (F11);
@@ -250,14 +263,18 @@ an essential capability. It lands entirely inside "relations are functions":
 - **Plain-player interactivity (N3)**: respond relations evaluate
   deterministically in any offline player, no AI, no scripts (capability as
   data, vision rule 3) — evaluation semantics in §4;
-- **v1 evaluation notes (landed with C7)**: hit tests and overlap checks use
-  **rest geometry** (the document's un-animated positions — deterministic and
-  cycle-free, which is what makes "tap on X writes X" legal); overlap edges
-  are sampled at **fold moments** (recorded event ticks and declared
-  timePoints), not every tick — a continuous overlap watch is a v2 refinement;
-  multiple guarded responds may compose **one** parameter (the state-machine
-  pattern): the fold sequences their writes by (moment, document order), and
-  the first claimant applies the composed state exactly once per frame.
+- **Causal left-limit evaluation (`Slice ∘ Fold`)**: every event `e` (in `(tick, seq)` order,
+  including FIFO synthetic `fire` chain reactions) is an atomic causal transition
+  `Σ(e⁻) → Σ(e⁺)`. Trigger hit tests and guards evaluate `Slice(doc, Σ(e⁻), m, Cone)` against
+  the **strictly prior causal state `Σ(e⁻)`** before committing writes into `Σ(e⁺)` — keeping
+  `"tap on X moves X, second tap at new X hits X"` and guarded toggle state machines completely
+  cycle-free with zero one-frame lag (works at `tick = 0` and across multiple `seq` events on the
+  same `tick`). `overlap(A, B)` watches `Cone({A, B})`: when that upstream cone contains a
+  continuous position driver (`track`/`oscillate`/`sim`), rising edges are sampled automatically
+  across the 240 Hz causal clock (re-firing on separation and re-entry with zero user clicks);
+  when static/respond-only, it samples only at discrete event/`timePoint` moments. Multiple guarded
+  responds may compose **one** parameter: the fold sequences their writes by `(moment, document order)`,
+  and the first claimant applies the composed state exactly once per frame.
 
 #### Gesture timelines (line-model §0 statement; **pure projection of the event stream**)
 
@@ -266,29 +283,33 @@ an essential capability. It lands entirely inside "relations are functions":
 (im=3)** named `gesture/<target>` (targetless broadcast events → `gesture/pointer`),
 node value = the phase code (0 out / 1 hover / 2 pressed):
 
-- **Single truth, derived view (ECS discipline)**: `Document.events` is the only stored
-  truth. `event.fire` appends the irreversible `MoEvent` (**shape unchanged**: single tick,
-  no duration, no phase field) — and nothing else. The gesture line is a **deterministic
-  pure projection of `Document.events`**, derived at view time: phase keys land only on
-  phase changes (same-value upserts skipped), so the derived line is byte-stable and grows
-  only with events. It is read-only by construction — the stage refuses to drag/delete its
-  nodes, and no relation may write it. **No shadow state, no reserved-namespace patch**: the
-  earlier "atomic dual-write" design and the `gesture/` namespace reservation are superseded
-  ([log.md](log.md) 2026-12-05). *Engine status*: the landed C8 still materializes gesture
-  lines in the document (`event.fire` dual-write + `validate_gesture_namespace`); refactoring
-  them into pure projections is a pending engine change
+- **Single truth, derived view (ECS discipline)**: the input event control line (v1:
+  `Document.events`) is the only stored event truth. `event.fire` appends a reversible
+  single-tick event occurrence (no duration, no phase field; undoable and editable via
+  `event.delete` / `event.clear`) — and nothing else. The gesture phase line is a
+  **deterministic pure projection** of that event stream, derived at view time: phase keys land
+  only on phase changes (same-value upserts skipped), so the derived line is byte-stable and
+  grows only with events. It is read-only by construction — the stage refuses to drag/delete its
+  nodes directly (editing happens on the underlying input event line), and no relation may write
+  it. **No shadow state, no reserved-namespace patch**: the earlier "atomic dual-write" design
+  and the `gesture/` namespace reservation are superseded ([log.md](log.md) 2026-12-05).
+  *Engine status*: reversible `event.fire`, `event.delete`/`event.clear`, causal surface
+  containment rebuilds, stage pause-vs-play disambiguation and `--no-save` player policy are
+  landed; v1 still serializes `Document.events` + C8 `gesture/*`, which collapse into ECS input
+  control-line entities + pure phase-lane projection in the pending v1 → v2/ECS & D10 refactor
   ([line-projection.md](line-projection.md) §3);
 - **Phase semantics follow the browser's hover/click split** — the line tracks
-  *physical containment* (hover semantics), hold discrimination uses the *event pair*
+  *physical containment* against the target's evaluated surface geometry at `(tick, eventPrefix)`
+  (hover semantics), while hold discrimination uses the *event pair*
   (click semantics: down + up on the same target completes regardless of path; the
-  release hit test stays radius-based):
+  release hit test uses the same surface hit criterion):
 
-  | Physical state (inside radius? × button?) | Browser counterpart | Phase | Key lands when |
+  | Physical state (inside surface/radius? × button?) | Browser counterpart | Phase | Key lands when |
   |---|---|---|---|
-  | outside · up | `pointerout` / no hover | 0 | leaving the radius |
-  | inside · up | `pointerover` / `:hover` | 1 | entering the radius |
+  | outside · up | `pointerout` / no hover | 0 | leaving the surface/radius |
+  | inside · up | `pointerover` / `:hover` | 1 | entering the surface/radius |
   | inside · down | `pointerdown` | 2 | pressing inside |
-  | outside · down (wandered off mid-hold) | physically out — `pointerout` already fired | 0 | leaving the radius (re-entry restores 2) |
+  | outside · down (wandered off mid-hold) | physically out — `pointerout` already fired | 0 | leaving the surface/radius (re-entry restores 2) |
   | inside · release | click completes, still hovering | 1 | releasing inside |
   | outside · release | click does not complete | 0 | (already 0 — no key) |
 
@@ -304,10 +325,10 @@ node value = the phase code (0 out / 1 hover / 2 pressed):
   pure arithmetic on recorded facts. `tap` stays as-is (recorder-synthesized
   "press + release without drag", `tap_jump` frozen demo untouched); conceptually
   it is the shorthand for a short, unmoved press→release pair;
-- **Reads stay cycle-free**: v1 guards may read **only** gesture lines — they derive
-  from events, not geometry, so "respond reads no lines" survives (event → gesture
-  line → guard is one-way data flow). Generalizing track-guards to arbitrary track
-  lines would break that argument and is deferred (§5);
+- **Reads stay cycle-free**: guards evaluate against the strictly prior causal state `Σ(m⁻)` —
+  they may read `gesture/*` lanes, arbitrary scalar/component track lines, or any geometric
+  line's evaluated width via `Slice(doc, Σ(m⁻), m, Cone({guard.line}))` while keeping `Slice`
+  itself strictly DAG-acyclic;
 - **Rendering = read-only reference lane**: the stage draws gesture lines as faint
   lanes on the time axis (session overlay; tags `track` + `gesture` — the offline
   renderer and the scene snapshot skip them exactly like `track` lines), the pressed
@@ -346,34 +367,48 @@ the non-line boundary no longer lists code; see the revised line-model §4).
   writes per frame; determinism = document + recorded-input replay. Full resolution:
   [architecture.md](architecture.md) §2.1.1; component-column storage & LineCore: §2.2.
 
-## 4. Evaluation Model
+## 4. Evaluation Model (`Slice ∘ Fold`)
 
-- Relations form a **DAG**: topologically sorted, then evaluated layer by layer;
-- **Layered parallelism**: independent relations within the same layer run in parallel; node-level parameter sampling is a parallel map —
-  isomorphic to the GPU execution model (owner: lines and line relations maximize GPU utilization; the concepts fit);
-- **Time dimension**: track relations first sample the current frame's parameters, then geometric/dynamic evaluation proceeds;
-  dynamic-relation state integrates over time — **the playback/scrub consistency strategy is resolved (B6): replay-from-seed**.
-  Every evaluation re-integrates dynamic relations from tick 0 in fixed 240 Hz substeps (254,016,000,000 ticks / 240 = 1,058,400,000
-  exactly), with anchors sampled per substep from their driving position tracks. Cost is O(tick/240 × nodes) per evaluation — bounded,
-  and scrub-back/replay/offline export are byte-identical by construction;
-- **Event dimension (C7)**: evaluation is a pure function
-  **`f(doc, tick, eventPrefix)`** — the recorded `event.fire` prefix up to `tick`, sorted by
-  `(tick, seq)`, is **folded** into parameter state (guarded respond relations applying their writes),
-  and the folded state feeds the topological evaluation. The fold is deterministic (same prefix →
-  same state) and cheap (O(events)); the empty prefix reduces exactly to the time-driven
-  `f(doc, tick)` — every existing gate and frozen hash is untouched. Seek = replay the fold
-  (same philosophy as replay-from-seed; an optional per-tick checkpoint cache of the same class
-  as the sim one may be added later if long event histories ever measure slow);
-  gesture-line phase keys (C8) ride event ticks — they add **no** fold moments; a release
-  respond with `minHold`/`maxHold` adds one deterministic lookback to the fold (per-target
-  press pairing, §1.2);
+- **Canonical decomposition**: per-frame evaluation `f(doc, tick, eventPrefix)` decomposes into two
+  orthogonal pure operators over a single unified causal state
+  `Σ = {channels, overlapping, simStates, aliveParticles}` ([lines.md](lines.md) §3):
+  `Σ(t) = Fold(0 → t, doc, events_{≤t})` and `Frame(t) = Slice(doc, Σ(t), t, All)`;
+- **`Slice(doc, Σ, t, Cone(Q))` — pure instantaneous algebra**: projects `Σ` onto the working copy
+  and evaluates the topological DAG (`track` / `oscillate` / `respond` → `share` → `constraint` →
+  `bind` / `group` → `sim` projection → `gradient` / `particles`) restricted to the **minimal
+  upstream dependency cone `Cone(Q)`** of target set `Q` (`All` for final frame output). Relations
+  within the same DAG layer remain embarrassingly parallel (isomorphic to GPU execution), while
+  partial cones during substeps or hit tests never clone or deform unrelated heavy meshes;
+- **`Fold(0 → t)` — causal state transitions over the sparse hybrid clock**: moments `M ⊆ [0, t]`
+  are the sorted, deduplicated union of ① exact integer ticks of recorded `event.fire` occurrences
+  (`e.tick ≤ t`, preserving D7 tick precision and `(tick, seq)` total order without 240 Hz
+  quantization) and declared `timePoint(at ≤ t)` triggers, plus ② canonical 240 Hz substeps
+  `k · Δ_sim` (`Δ_sim = 254,016,000,000 / 240 = 1,058,400,000` ticks) *only when* the document
+  contains `sim`, alive `particles`, or a continuously driven `overlap` pair (pure static/keyframe
+  documents have `M = ∅`, running 0 fold steps and a single `O(1)` `Slice`). At each moment `m ∈ M`:
+  (1) deliver stored events at `m` (`Σ(e⁻) → Σ(e⁺)`) and FIFO `fire` chain reactions,
+  (2) fire `timePoint(m)` responds, (3) step `sim` chains in topological order on `m mod Δ_sim == 0`
+  and spawn/step alive `particles` against evaluated upstream cones (`track`/`constraint`/`bind`/`sim`
+  chains and moving colliders compose seamlessly), and (4) sample `overlap` rising edges on evaluated
+  surface geometry;
+- **Replay-from-seed & sub-substep `C⁰` continuity**: `sim` integrates strictly on the canonical
+  `k · Δ_sim` symplectic grid from tick 0 (bit-identical scrub/replay/offline export at every
+  24/30/60/120/240 fps frame where `rem = t mod Δ_sim == 0`); when queried at an arbitrary off-grid
+  tick `t = k · Δ_sim + rem` (`rem > 0`), `Slice` computes one non-mutating lookahead step to
+  `(k + 1) · Δ_sim` and interpolates free nodes by `rem / Δ_sim` while welding anchored nodes to
+  their exact `Slice` driver positions at `t`. The empty event prefix reduces identically to pure
+  time-driven `f(doc, t)` — every existing gate and frozen hash is untouched. If long timelines ever
+  demand seek caching, a single derived checkpoint table `(tick, Σ)` caches physics and event state
+  together (excluded from the canonical hash);
 - **One evaluation schedule (respecified 2026-12-05)**: every engine-internal relation is a
-  pure `per-tick` function inside `f(doc, tick, eventPrefix)` — deterministic, no AI, no
+  pure function inside `f(doc, tick, eventPrefix)` — deterministic, no AI, no
   neighbouring-frame reads (the one-vote veto). AI analysis such as reference-video →
   white-model is an **authoring-time toolchain / command producer**: it emits commands into
   the document; it is not a relation ([reference-derive.md](reference-derive.md) §3);
-- **Cycles and conflicts**: cycles are in principle forbidden in the relation graph (detected → error); multiple writing relations on the same node
-  are composed by relation priority + a deterministic order (details during engineering; the principles recorded now: **determinism, explainability, parallelizability**);
+- **Cycles and conflicts**: cycles are forbidden in the relation DAG (detected → error); causal
+  feedback flows strictly across `Fold` transitions `Σ(m⁻) → Σ(m⁺)` rather than same-instant DAG
+  self-edges; multiple writing relations on the same node converge through explicit deterministic
+  composition (§1);
 - **Reverse-dependency invalidation (landed, B1)**: the DAG doubles as the change-propagation index — an edit to a line dirties exactly its
   transitive downstream (parameters = signals; `engine/src/inval.rs`).
 
@@ -381,8 +416,6 @@ the non-line boundary no longer lists code; see the revised line-model §4).
 
 - [ ] Refining the parameter tables of each predefined relation (the first version takes the minimal set used by [mvp.md](mvp.md) §1 as authoritative); — the landed Phase B forms are recorded in §1.1, fuller tables still pending;
 - [ ] Whether the propagate relation supports a "lookup table" form (the smart-bone equivalent) in the first version, or is deferred;
-- [x] ~~The playback/scrub-back consistency strategy for dynamic relations~~ — **resolved 2026-11-12 (B6): replay-from-seed** (§4); if interactive cost ever demands incremental state, the replacement strategy must reproduce byte-identical results against this baseline.
-- [ ] Whether track-guards generalize beyond gesture lines (v1 restricts guard reads to
-  `gesture/*` to keep respond geometry-free, §1.2), and whether touch-style implicit capture
-  (hold preserved when the pointer is dragged off) joins the desktop physical semantics —
-  both await owner confirmation.
+- [x] ~~The playback/scrub-back consistency strategy for dynamic relations~~ — **resolved 2026-11-12 (B6): replay-from-seed** (§4); if interactive cost ever demands incremental state, the replacement strategy must reproduce byte-identical results against this baseline;
+- [x] ~~Whether track-guards generalize beyond gesture lines~~ — **resolved 2026-12-09 (`Slice ∘ Fold`)**: evaluating guards against the strictly prior causal state `Σ(m⁻)` lets `respond` guards read `gesture/*`, arbitrary track lines, and evaluated geometric widths without introducing an instant DAG cycle (§1.2, §4);
+- [ ] Whether touch-style implicit capture (hold preserved when the pointer is dragged off) joins the desktop physical hover/click semantics — awaits owner confirmation.

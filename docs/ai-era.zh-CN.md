@@ -4,7 +4,7 @@ title: "AI 时代替代审计:动画软件全部概念与环节,按 SVML 模式�
 description: 对动画软件全部概念与环节(14 个流水线阶段+16 个机制)的细致排查,以 Hypit 的 SVML 模式为参照(词锚定声明式源、时间轴降为投影、确定性编译器、agent 写源);每项给出 AI 时代替代候选或保留判定,附 mo2d 状态与路线图提案——全部待 owner 确认。
 tags: [ai-era, svml, hypit, replacement-audit, timeline, authoring, intent, anchors]
 status: draft
-generated: { by: zcode-agent/glm-5.3-flash, at: 2026-12-05T15:42:52Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T09:39:31Z }
 sources:
   - id: hypit-components
     resource: https://hypit.ai/developers/custom-components
@@ -128,7 +128,7 @@ render in bulk"),交互式 Studio 预览,开源核心+公司付费授权。
 | 相机 | 打关键帧的相机 | 相机=盒线+AI 写的轨道(映射 §3.1) | 机制✅/接口ⓓ |
 | 状态机/交互 | 可视状态机编辑器 | **参数+respond 关系**(C7 落地);意图编译器("点了就跳")=C1 领域 | 机制✅/编译ⓓ |
 | 物理 physics | 烘焙曲线或实时模拟 | **定律住在线里**:sim(种子重放)/oscillate/约束——AI 选定律+参数(vision §6.1) | ✅ 保持(定律在参数) |
-| 约束/IK | 求解器编辑器 | constraint 关系(库 §1)——引擎待 | 📋 |
+| 约束/IK | 求解器编辑器 | 无向 `constraint` 关系(库 §1:三档柔度 `Pin < Driven < Free`,涌现 FK/IK/闭合连杆,已落地) | ✅ |
 | 权重/蒙皮 | 权重绘制 | 线性 bind 落地;多骨骼混合待 | 部分 |
 | 洋葱皮 | 鬼影帧 | 叠加线(会话层) | ✅ 机制 |
 | 素材库/模板 | 素材文件夹 | 样式模板(B2)+group 包+svg.import 层 | ✅ |

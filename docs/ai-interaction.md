@@ -4,7 +4,7 @@ title: "AI-Native Interaction: The Stage Is the Interface"
 description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + MCP with apply/list/screenshot + first-class Query ECS read); unified undo/history.
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T03:44:57Z }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -39,7 +39,8 @@ The technical implication of "GUI no longer matters": **there is no editor/playe
 - The stage, headless export, AI sessions, and future web pages are all **clients of the same rendering core**,
   rendering the same document;
 - Editing = commands change the document; display = the same pipeline renders the same document — there is no pair of
-  representations, "edit-mode model" vs "playback-mode model";
+  representations, "edit-mode model" vs "playback-mode model" (a viewer-only player host simply runs with disk
+  persistence disabled, `--no-save`, keeping one truth and one evaluation pipeline);
 - **Overlays** (node handles, selection highlights, connection indicators) do not belong to the document but to the
   session layer, and **overlays are lines too** (the same family as the §3 controls-are-lines);
 - Corollary: **the view of any frame is faithful** — SVG can serve as a per-frame view/exchange format
@@ -86,14 +87,14 @@ primitives too, so every attribute can be a linkage endpoint and expand into a t
 - **MCP server mode**: the engine exposes commands as an MCP server (per the MCP specification[^mcp-spec],
   the same engineering practice as vectorcraft/maohou); AI hosts (zcode etc.) perform all operations over MCP;
 - **Determinism**: same document + same command stream → same result (verified by the CPU oracle);
-- **Events are commands too (established 2026-11-17, C7)**: interactions enter the same command
-  stream as `event.fire` commands — the replayed history includes behavior, determinism covers
-  event handling ([relations.md](relations.md) §1.2, architecture §3.3); the stage's tap is the
-  fifth gesture (MVP D8 amended, still zero buttons/panels). **And each gesture is itself a
-  timeline (C8)**: the phase edges project as a **deterministic pure view derived from
-  `Document.events`** — a read-only reference lane on the time axis (`gesture/<target>`,
-  relations.md §1.2) — a click's duration is visible as an ordinary line length; the lane is
-  derived, never stored, never directly edited.
+- **Events are reversible commands on an input control line (C7/C8)**: interactions enter the same
+  command stream as reversible `event.fire` commands (target ECS/v2: nodes on an input control line,
+  editable/clearable via `event.delete` / `event.clear` — clearing the line resets interaction
+  history with no modal record toggle or reset button; [relations.md](relations.md) §1.2,
+  architecture §3.3). On the stage (D8, zero buttons/panels), tap splits naturally by playhead
+  motion: paused tap = session selection (zero document write), playing tap = `event.fire`. **Each
+  gesture's phase edges project as a deterministic pure view** — a read-only reference lane on the
+  time axis (`gesture/<target>`, step im=3) derived from the input event stream, never dual-written.
 
 ### 4.1 Query ECS — the AI's first-class read channel
 

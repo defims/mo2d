@@ -4,7 +4,7 @@ title: "3D Extension Path: What to Adjust and What to Do Now"
 description: Conclusions of the 3D extension — all primitives survive (3D bone = line segment / skeleton = polyline / surface = line net); only four semantic rules are adjusted (closed-line fill generalized to triangular faces / surface = line net / occlusion becomes depth testing / camera = frustum wireframe) plus three new relations (projection/aim/pole vector); six preemptive decisions (Vec3 from day one, rotation representation, etc.) are made now; D11 is in force: the engine keeps its 3D renderer / Vec3 / triangular faces, but there is never a 3D authoring or interaction surface and no Phase D; mo2d is 2D in name and in fact.
 tags: [3d, extension, vec3, line-net, roadmap-d]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T09:39:31Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -73,8 +73,8 @@ aim, and pole vector (a 3D IK supplement).
   normalized to (−π,π] on write); the runtime representation serves the math (quaternions/matrices used inside the transform chain, an
   implementation detail); glTF chose quaternion storage because its consumers are engines, while mo2d's consumers are the AI + the parameter
   model, hence it sides with Moho;
-- **Gimbal-lock fallback**: mo2d bone orientation is **derived** from the positions of the two end nodes rather than stored, so hinge-style
-  animation naturally dodges most of the problem; if a free-tumbling requirement truly appears, add an **optional quaternion parameter
+- **Gimbal-lock fallback**: mo2d bone orientation and length are **derived** from the Cartesian `Vec3` positions of the two end nodes (kept rigid along circular/spherical arcs by the undirected **`constraint`** relation without polar fields or parent-child trees) rather than stored, so hinge-style
+  animation naturally dodges both chord shrinkage and most gimbal-lock problems; if a free-tumbling requirement truly appears, add an **optional quaternion parameter
   value type** (Vec4 + unit constraint + q/−q canonicalization with w≥0) as a 2D-native
   parameter-type extension — D11 rules out any separate 3D phase — without overturning Euler.
 

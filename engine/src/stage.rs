@@ -31,6 +31,8 @@ pub struct StageState {
     /// stage's "edit viewport idle at 0% CPU" story: work happens only on
     /// real change).
     frame_cache: Option<(u64, i64, Vec<u8>)>,
+    /// Session-state undo stack: (log_len_before, reversed inverse commands).
+    undo_stack: Vec<(usize, Vec<Command>)>,
 }
 
 impl StageState {
@@ -40,10 +42,13 @@ impl StageState {
         if let Ok(loaded) = crate::format::load_doc_full(&session.doc_path) {
             assets.attach_blobs(&loaded.blobs);
         }
-        StageState { session, tick: 0, doc_epoch: 0, frame_cache: None, assets }
+        StageState { session, tick: 0, doc_epoch: 0, frame_cache: None, assets, undo_stack: Vec::new() }
     }
 
-    /// Apply a batch of document commands; roll back if the result is invalid.
+    /// Apply a batch of document commands; roll back if the result or save fails.
+    /// When `session.autosave` is false (player-host mode: play without writing
+    /// back to disk), the exact same document truth and command stream run in
+    /// memory without touching the file on disk.
     pub fn apply_commands(&mut self, cmds: &[Command]) -> Result<Value, String> {
         let backup = self.session.doc.clone();
         let effects = command::apply_stream(&mut self.session.doc, cmds)
@@ -53,8 +58,16 @@ impl StageState {
             self.session.doc = backup;
             return Err(format!("validator rejected the result:\n{}", crate::validate::format_problems(&problems)));
         }
+        if self.session.autosave {
+            if let Err(e) = self.session.save() {
+                self.session.doc = backup;
+                return Err(format!("save failed: {}", e));
+            }
+        }
+        let log_before = self.session.log.len();
         self.session.log.extend(cmds.iter().cloned());
-        self.session.save().map_err(|e| format!("save failed: {}", e))?;
+        let inv_cmds: Vec<Command> = effects.iter().rev().map(|e| e.inverse.clone()).collect();
+        self.undo_stack.push((log_before, inv_cmds));
         self.doc_epoch += 1;
         let mut summaries = Vec::new();
         for e in &effects {
@@ -66,6 +79,43 @@ impl StageState {
         out.set("docSha256", Value::Str(sha256_hex(&doc_bytes)));
         out.set("applied", Value::Int(effects.len() as i64));
         out.set("summaries", Value::Arr(summaries));
+        Ok(out)
+    }
+
+    /// Undo the most recent document command batch via its generated inverses.
+    pub fn undo(&mut self) -> Result<Value, String> {
+        let Some((log_before, inv_cmds)) = self.undo_stack.pop() else {
+            let doc_bytes = crate::format::doc_to_bytes(&self.session.doc)?;
+            let mut out = Value::obj();
+            out.set("undone", Value::Int(0));
+            out.set("docSha256", Value::Str(sha256_hex(&doc_bytes)));
+            return Ok(out);
+        };
+        let backup = self.session.doc.clone();
+        if let Err(e) = command::apply_stream(&mut self.session.doc, &inv_cmds) {
+            self.session.doc = backup;
+            self.undo_stack.push((log_before, inv_cmds));
+            return Err(format!("undo failed: {}", e));
+        }
+        let problems = crate::validate::validate(&self.session.doc);
+        if !problems.is_empty() {
+            self.session.doc = backup;
+            self.undo_stack.push((log_before, inv_cmds));
+            return Err(format!("validator rejected undo:\n{}", crate::validate::format_problems(&problems)));
+        }
+        if self.session.autosave {
+            if let Err(e) = self.session.save() {
+                self.session.doc = backup;
+                self.undo_stack.push((log_before, inv_cmds));
+                return Err(format!("save failed: {}", e));
+            }
+        }
+        self.session.log.truncate(log_before);
+        self.doc_epoch += 1;
+        let doc_bytes = crate::format::doc_to_bytes(&self.session.doc)?;
+        let mut out = Value::obj();
+        out.set("undone", Value::Int(inv_cmds.len() as i64));
+        out.set("docSha256", Value::Str(sha256_hex(&doc_bytes)));
         Ok(out)
     }
 
@@ -87,6 +137,9 @@ impl StageState {
             let mut lo = Value::obj();
             lo.set("id", Value::Str(l.id.clone()));
             lo.set("closed", Value::Bool(l.closed));
+            lo.set("fillOn", Value::Bool(l.fill_on));
+            lo.set("strokeOn", Value::Bool(l.stroke_on));
+            lo.set("width", Value::Num(l.width));
             lo.set("tags", Value::Arr(l.tags.iter().map(|t| Value::Str(t.clone())).collect()));
             let mut nodes = Vec::new();
             for n in &l.nodes {
@@ -193,6 +246,12 @@ impl StageState {
                 crate::model::RelationKind::Respond => {
                     ro.set("trigger", Value::Str(r.resp_trigger.clone()));
                     ro.set("event", Value::Str(r.resp_event.code().into()));
+                }
+                crate::model::RelationKind::Constraint => {
+                    ro.set("line", Value::Str(r.const_line.clone()));
+                    if !r.const_pins.is_empty() {
+                        ro.set("pins", Value::Arr(r.const_pins.iter().map(|&n| Value::Int(n as i64)).collect()));
+                    }
                 }
             }
             rels.push(ro);
@@ -350,6 +409,16 @@ fn handle_cmd(state: &Arc<Mutex<StageState>>, text: &str) -> Result<Value, Strin
     let mut response = Value::obj();
     // Split: session.* vs document commands.
     let mut doc_cmds = Vec::new();
+    let flush_docs = |st: &mut StageState, doc_cmds: &mut Vec<Command>, response: &mut Value| -> Result<(), String> {
+        if !doc_cmds.is_empty() {
+            let apply_result = st.apply_commands(doc_cmds)?;
+            doc_cmds.clear();
+            for (k, v) in apply_result.as_obj().unwrap_or(&[]).to_vec() {
+                response.set(&k, v);
+            }
+        }
+        Ok(())
+    };
     for c in &cmds {
         if c.op == "session.play" || c.op == "session.pause" || c.op == "session.seek" {
             match c.op.as_str() {
@@ -362,18 +431,17 @@ fn handle_cmd(state: &Arc<Mutex<StageState>>, text: &str) -> Result<Value, Strin
             let mut ack = Value::obj();
             ack.set("tick", Value::Int(st.tick));
             response.set("session", ack);
+        } else if c.op == "session.undo" {
+            flush_docs(&mut st, &mut doc_cmds, &mut response)?;
+            let undo_result = st.undo()?;
+            for (k, v) in undo_result.as_obj().unwrap_or(&[]).to_vec() {
+                response.set(&k, v);
+            }
         } else {
             doc_cmds.push(c.clone());
         }
     }
-    if !doc_cmds.is_empty() {
-        let apply_result = st.apply_commands(&doc_cmds)?;
-        if let (Value::Obj(_), Value::Obj(_)) = (&apply_result, &response) {
-            for (k, v) in apply_result.as_obj().unwrap_or(&[]).to_vec() {
-                response.set(&k, v);
-            }
-        }
-    }
+    flush_docs(&mut st, &mut doc_cmds, &mut response)?;
     if response.as_obj().map(|o| o.is_empty()).unwrap_or(true) {
         response.set("applied", Value::Int(0));
     }

@@ -39,8 +39,8 @@ pub fn validate(doc: &Document) -> Vec<Problem> {
 }
 
 /// Recorded events (C7): canonical form is seq == array index; ticks are
-/// non-negative; names non-empty. Targets may reference deleted lines
-/// (events are irreversible facts), so no referential check here.
+/// non-negative; names non-empty. Targets may reference lines deleted later in
+/// the stream, so no referential check here.
 fn validate_events(doc: &Document, p: &mut Vec<Problem>) {
     for (i, e) in doc.events.iter().enumerate() {
         let base = format!("events[{}]", i);
@@ -162,10 +162,85 @@ fn validate_lines(doc: &Document, p: &mut Vec<Problem>) {
                 }
             }
         } else {
-            // Geometric lines must not carry keyframe values.
+            // Geometric lines: no keyframe values; 1D manifold coordinates `u`
+            // strictly ascending within ±TICK_LIMIT; unique non-empty Anchor bindings.
+            let mut seen_anchors = std::collections::BTreeSet::new();
             for (ni, n) in l.nodes.iter().enumerate() {
                 if n.value.is_some() {
                     p.push(Problem::new(&format!("{}.nodes[{}].v", base, ni), "geometric nodes cannot carry track values"));
+                }
+                let u = l.knot_u(ni);
+                if u.abs() > TICK_LIMIT {
+                    p.push(Problem::new(&format!("{}.nodes[{}].u", base, ni), format!("u {} beyond ±{} limit", u, TICK_LIMIT)));
+                }
+                if ni > 0 {
+                    let prev_u = l.knot_u(ni - 1);
+                    if u <= prev_u {
+                        p.push(Problem::new(
+                            &format!("{}.nodes[{}].u", base, ni),
+                            format!("knot u coordinates must be strictly ascending ({} then {})", prev_u, u),
+                        ));
+                    }
+                }
+                if let Some(a) = &n.anchor {
+                    if a.is_empty() {
+                        p.push(Problem::new(&format!("{}.nodes[{}].anchor", base, ni), "anchor id must be non-empty"));
+                    } else if !seen_anchors.insert(a.clone()) {
+                        p.push(Problem::new(&format!("{}.nodes[{}].anchor", base, ni), format!("duplicate anchor '{}' on the same line", a)));
+                    }
+                }
+            }
+        }
+        if l.is_track() {
+            for (ni, n) in l.nodes.iter().enumerate() {
+                if n.u.is_some() {
+                    p.push(Problem::new(&format!("{}.nodes[{}].u", base, ni), "track nodes carry their 1D coordinate in p=[tick], not u"));
+                }
+                if n.anchor.is_some() {
+                    p.push(Problem::new(&format!("{}.nodes[{}].anchor", base, ni), "spatial Anchor bindings are only valid on geometric lines"));
+                }
+            }
+            if l.width_profile.is_some() || l.color_profile.is_some() {
+                p.push(Problem::new(&base, "track lines cannot carry widthProfile or colorProfile"));
+            }
+        }
+        if let Some(wp) = &l.width_profile {
+            let wpath = format!("{}.widthProfile", base);
+            match doc.line(wp) {
+                Err(_) => p.push(Problem::new(&wpath, format!("profile line '{}' not found", wp))),
+                Ok(pl) => {
+                    if !pl.is_track() {
+                        p.push(Problem::new(&wpath, format!("widthProfile '{}' must be a 1D track/profile line", wp)));
+                    } else if let Some(first) = pl.nodes.first().and_then(|n| n.value.as_ref()) {
+                        let arity = match first {
+                            Value::Num(_) | Value::Int(_) => 1,
+                            Value::Arr(a) => a.len(),
+                            _ => 0,
+                        };
+                        if arity != 1 {
+                            p.push(Problem::new(&wpath, format!("widthProfile '{}' needs scalar keyframe values (arity 1), got {}", wp, arity)));
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(cp) = &l.color_profile {
+            let cpath = format!("{}.colorProfile", base);
+            match doc.line(cp) {
+                Err(_) => p.push(Problem::new(&cpath, format!("profile line '{}' not found", cp))),
+                Ok(pl) => {
+                    if !pl.is_track() {
+                        p.push(Problem::new(&cpath, format!("colorProfile '{}' must be a 1D track/profile line", cp)));
+                    } else if let Some(first) = pl.nodes.first().and_then(|n| n.value.as_ref()) {
+                        let arity = match first {
+                            Value::Num(_) | Value::Int(_) => 1,
+                            Value::Arr(a) => a.len(),
+                            _ => 0,
+                        };
+                        if arity != 3 && arity != 4 {
+                            p.push(Problem::new(&cpath, format!("colorProfile '{}' needs RGB/RGBA keyframe values (arity 3 or 4), got {}", cp, arity)));
+                        }
+                    }
                 }
             }
         }
@@ -564,6 +639,49 @@ fn validate_relations(doc: &Document, p: &mut Vec<Problem>) {
                     }
                 }
             }
+            RelationKind::Constraint => {
+                check_line(doc, &r.const_line, &format!("{}.line", base), p);
+                if let Ok(l) = doc.line(&r.const_line) {
+                    if l.is_track() {
+                        p.push(Problem::new(&format!("{}.line", base), "the constrained line must be a geometric line"));
+                    }
+                    if l.nodes.len() < 2 {
+                        p.push(Problem::new(&format!("{}.line", base), "the constrained line needs ≥ 2 nodes"));
+                    }
+                    let mut seen_pins = Vec::new();
+                    for &pin in &r.const_pins {
+                        if pin >= l.nodes.len() {
+                            p.push(Problem::new(&format!("{}.pins", base), format!("pin node {} out of range ({} nodes)", pin, l.nodes.len())));
+                        }
+                        if seen_pins.contains(&pin) {
+                            p.push(Problem::new(&format!("{}.pins", base), format!("duplicate pin node {}", pin)));
+                        } else {
+                            seen_pins.push(pin);
+                        }
+                    }
+                }
+                if !(0.0..=1.0).contains(&r.const_angle_stiffness) {
+                    p.push(Problem::new(&format!("{}.angleStiffness", base), "angleStiffness must be in 0..1"));
+                }
+                if r.const_iterations == 0 || r.const_iterations > 256 {
+                    p.push(Problem::new(&format!("{}.iterations", base), "iterations must be in 1..256"));
+                }
+                if let Some(min_a) = r.const_min_angle_deg {
+                    if !(-180.0..=180.0).contains(&min_a) {
+                        p.push(Problem::new(&format!("{}.minAngle", base), "minAngle must be in -180..180 degrees"));
+                    }
+                }
+                if let Some(max_a) = r.const_max_angle_deg {
+                    if !(-180.0..=180.0).contains(&max_a) {
+                        p.push(Problem::new(&format!("{}.maxAngle", base), "maxAngle must be in -180..180 degrees"));
+                    }
+                }
+                if let (Some(min_a), Some(max_a)) = (r.const_min_angle_deg, r.const_max_angle_deg) {
+                    if min_a > max_a {
+                        p.push(Problem::new(&format!("{}.minAngle", base), format!("minAngle {} > maxAngle {}", min_a, max_a)));
+                    }
+                }
+            }
         }
     }
 }
@@ -586,42 +704,197 @@ fn validate_writers(doc: &Document, p: &mut Vec<Problem>) {
         Bind(String),
         ShareNode(String, usize),
         TrackNode(String, Option<usize>, TrackAttr),
+        /// Promoted spatial `Anchor` entity (`(anchor_id, Point, pos)`) shared
+        /// across ≥ 2 geometric lines — single-writer across all carrier lines.
+        SharedAnchor(String),
         /// Gradient claims one recolor parameter of a whole line (B3).
         Gradient(String, GradientRole),
         /// Group claims every member's positions (B4).
         GroupMember(String),
         /// Sim claims the whole simulated line's positions (B6).
         SimLine(String),
+        /// Constraint projects the post-driver positions of a line onto its
+        /// rigid rest-length / angle manifold: composes with node/channel
+        /// position drivers (`track`/`share`/`oscillate`/`respond`), conflicts
+        /// with duplicate `constraint` or whole-line overwriters (`bind`/`group`/`sim`).
+        Constraint(String),
         /// Respond (C7) is a *conditional* writer: it conflicts with every
         /// unconditional claim on the same parameter, but NOT with other
         /// respond claims — guarded responds composing one discrete parameter
         /// is exactly the state-machine pattern (the fold sequences them
         /// deterministically by (moment, document order)).
         RespondChannel(String, Option<usize>, TrackAttr),
+        RespondSharedAnchor(String),
     }
+
+    let mut anchor_counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for l in &doc.lines {
+        if !l.is_track() {
+            for n in &l.nodes {
+                if let Some(a) = n.anchor.as_deref() {
+                    *anchor_counts.entry(a).or_insert(0) += 1;
+                }
+            }
+        }
+    }
+    let shared_anchors: std::collections::BTreeSet<String> = anchor_counts
+        .into_iter()
+        .filter(|&(_, c)| c >= 2)
+        .map(|(a, _)| a.to_string())
+        .collect();
+
+    let shared_anchor_at = |line_id: &str, idx: usize| -> Option<String> {
+        let l = doc.line(line_id).ok()?;
+        let a = l.nodes.get(idx)?.anchor.as_ref()?;
+        if shared_anchors.contains(a) {
+            Some(a.clone())
+        } else {
+            None
+        }
+    };
+    let shared_anchors_on_line = |line_id: &str| -> Vec<String> {
+        let Ok(l) = doc.line(line_id) else {
+            return Vec::new();
+        };
+        l.nodes
+            .iter()
+            .filter_map(|n| n.anchor.as_ref())
+            .filter(|a| shared_anchors.contains(*a))
+            .cloned()
+            .collect()
+    };
+
+    let mut directly_driven_anchors: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    for r in &doc.relations {
+        match r.kind {
+            RelationKind::Bind => {
+                directly_driven_anchors.extend(shared_anchors_on_line(&r.bind_target));
+            }
+            RelationKind::Group => {
+                for m in &r.group_members {
+                    directly_driven_anchors.extend(shared_anchors_on_line(m));
+                }
+            }
+            RelationKind::Share => {
+                if let Some(a) = shared_anchor_at(&r.share_driven.0, r.share_driven.1) {
+                    directly_driven_anchors.insert(a);
+                }
+            }
+            RelationKind::Track if matches!(r.track_attr, TrackAttr::Position) => match r.track_target_node {
+                Some(n) => {
+                    if let Some(a) = shared_anchor_at(&r.track_target_line, n) {
+                        directly_driven_anchors.insert(a);
+                    }
+                }
+                None => {
+                    directly_driven_anchors.extend(shared_anchors_on_line(&r.track_target_line));
+                }
+            },
+            RelationKind::Oscillate if matches!(r.osc_attr, TrackAttr::Position) => match r.osc_node {
+                Some(n) => {
+                    if let Some(a) = shared_anchor_at(&r.osc_target, n) {
+                        directly_driven_anchors.insert(a);
+                    }
+                }
+                None => {
+                    directly_driven_anchors.extend(shared_anchors_on_line(&r.osc_target));
+                }
+            },
+            _ => {}
+        }
+    }
+
     let claims: Vec<(&Relation, Claim)> = doc
         .relations
         .iter()
         .flat_map(|r| {
-            let base = match r.kind {
-                RelationKind::Bind => vec![Claim::Bind(r.bind_target.clone())],
-                RelationKind::Share => vec![Claim::ShareNode(r.share_driven.0.clone(), r.share_driven.1)],
-                RelationKind::Track => vec![Claim::TrackNode(r.track_target_line.clone(), r.track_target_node, r.track_attr)],
+            let mut base = match r.kind {
+                RelationKind::Bind => {
+                    let mut v = vec![Claim::Bind(r.bind_target.clone())];
+                    for a in shared_anchors_on_line(&r.bind_target) {
+                        v.push(Claim::SharedAnchor(a));
+                    }
+                    v
+                }
+                RelationKind::Share => {
+                    let mut v = vec![Claim::ShareNode(r.share_driven.0.clone(), r.share_driven.1)];
+                    if let Some(a) = shared_anchor_at(&r.share_driven.0, r.share_driven.1) {
+                        v.push(Claim::SharedAnchor(a));
+                    }
+                    v
+                }
+                RelationKind::Track => {
+                    let mut v = vec![Claim::TrackNode(r.track_target_line.clone(), r.track_target_node, r.track_attr)];
+                    if matches!(r.track_attr, TrackAttr::Position) {
+                        match r.track_target_node {
+                            Some(n) => {
+                                if let Some(a) = shared_anchor_at(&r.track_target_line, n) {
+                                    v.push(Claim::SharedAnchor(a));
+                                }
+                            }
+                            None => {
+                                for a in shared_anchors_on_line(&r.track_target_line) {
+                                    v.push(Claim::SharedAnchor(a));
+                                }
+                            }
+                        }
+                    }
+                    v
+                }
                 RelationKind::Gradient => vec![Claim::Gradient(r.gradient_target.clone(), r.gradient_role)],
-                RelationKind::Group => r.group_members.iter().map(|m| Claim::GroupMember(m.clone())).collect(),
+                RelationKind::Group => {
+                    let mut v: Vec<Claim> = r.group_members.iter().map(|m| Claim::GroupMember(m.clone())).collect();
+                    for m in &r.group_members {
+                        for a in shared_anchors_on_line(m) {
+                            v.push(Claim::SharedAnchor(a));
+                        }
+                    }
+                    v
+                }
                 RelationKind::Sim => vec![Claim::SimLine(r.sim_line.clone())],
+                RelationKind::Constraint => {
+                    let mut v = vec![Claim::Constraint(r.const_line.clone())];
+                    if let Ok(cl) = doc.line(&r.const_line) {
+                        for (k, n) in cl.nodes.iter().enumerate() {
+                            if let Some(a) = n.anchor.as_ref() {
+                                if shared_anchors.contains(a)
+                                    && !r.const_pins.contains(&k)
+                                    && !directly_driven_anchors.contains(a)
+                                {
+                                    v.push(Claim::SharedAnchor(a.clone()));
+                                }
+                            }
+                        }
+                    }
+                    v
+                }
                 // Particles claim no document line (B6).
                 RelationKind::Particles => vec![],
                 // Oscillate (C7) claims exactly like a track on the same
                 // line+attr (single-writer rule): position-per-node when the
                 // node is unset (whole line), width at node/line level.
                 RelationKind::Oscillate => match r.osc_attr {
-                    TrackAttr::Position => match r.osc_node {
-                        Some(n) => vec![Claim::TrackNode(r.osc_target.clone(), Some(n), TrackAttr::Position)],
-                        None => (0..doc.line(&r.osc_target).map(|l| l.nodes.len()).unwrap_or(0))
-                            .map(|i| Claim::TrackNode(r.osc_target.clone(), Some(i), TrackAttr::Position))
-                            .collect(),
-                    },
+                    TrackAttr::Position => {
+                        let mut v: Vec<Claim> = match r.osc_node {
+                            Some(n) => vec![Claim::TrackNode(r.osc_target.clone(), Some(n), TrackAttr::Position)],
+                            None => (0..doc.line(&r.osc_target).map(|l| l.nodes.len()).unwrap_or(0))
+                                .map(|i| Claim::TrackNode(r.osc_target.clone(), Some(i), TrackAttr::Position))
+                                .collect(),
+                        };
+                        match r.osc_node {
+                            Some(n) => {
+                                if let Some(a) = shared_anchor_at(&r.osc_target, n) {
+                                    v.push(Claim::SharedAnchor(a));
+                                }
+                            }
+                            None => {
+                                for a in shared_anchors_on_line(&r.osc_target) {
+                                    v.push(Claim::SharedAnchor(a));
+                                }
+                            }
+                        }
+                        v
+                    }
                     TrackAttr::Width => vec![Claim::TrackNode(r.osc_target.clone(), r.osc_node, TrackAttr::Width)],
                     TrackAttr::Color => vec![],
                 },
@@ -636,27 +909,48 @@ fn validate_writers(doc: &Document, p: &mut Vec<Problem>) {
                             vec![Claim::RespondChannel(line.clone(), *node, TrackAttr::Width)]
                         }
                         RespondAction::WritePosition { line, node, .. } => {
-                            vec![Claim::RespondChannel(line.clone(), *node, TrackAttr::Position)]
+                            let mut v = vec![Claim::RespondChannel(line.clone(), *node, TrackAttr::Position)];
+                            match *node {
+                                Some(n) => {
+                                    if let Some(anc) = shared_anchor_at(line, n) {
+                                        v.push(Claim::RespondSharedAnchor(anc));
+                                    }
+                                }
+                                None => {
+                                    for anc in shared_anchors_on_line(line) {
+                                        v.push(Claim::RespondSharedAnchor(anc));
+                                    }
+                                }
+                            }
+                            v
                         }
                         RespondAction::Fire { .. } => vec![],
                     })
                     .collect(),
             };
-            base.into_iter().map(move |c| (r, c))
+            base.drain(..).map(move |c| (r, c)).collect::<Vec<_>>()
         })
         .collect();
 
+    let mut seen_pairs: std::collections::BTreeSet<(&str, &str)> = std::collections::BTreeSet::new();
     for (i, (ra, ca)) in claims.iter().enumerate() {
         for (rb, cb) in claims.iter().skip(i + 1) {
             if ra.id == rb.id {
                 continue;
             }
             let overlaps = match (ca, cb) {
+                (Claim::SharedAnchor(aa), Claim::SharedAnchor(ab)) => aa == ab,
+                (Claim::SharedAnchor(aa), Claim::RespondSharedAnchor(ab))
+                | (Claim::RespondSharedAnchor(ab), Claim::SharedAnchor(aa)) => aa == ab,
                 (Claim::Bind(la), Claim::Bind(lb)) => la == lb,
                 (Claim::Bind(la), Claim::ShareNode(lb, _)) | (Claim::ShareNode(lb, _), Claim::Bind(la)) => la == lb,
                 (Claim::Bind(la), Claim::TrackNode(lb, _, TrackAttr::Position)) | (Claim::TrackNode(lb, _, TrackAttr::Position), Claim::Bind(la)) => la == lb,
                 (Claim::Bind(la), Claim::GroupMember(lb)) | (Claim::GroupMember(lb), Claim::Bind(la)) => la == lb,
                 (Claim::Bind(la), Claim::SimLine(lb)) | (Claim::SimLine(lb), Claim::Bind(la)) => la == lb,
+                (Claim::Constraint(la), Claim::Constraint(lb)) => la == lb,
+                (Claim::Constraint(la), Claim::Bind(lb)) | (Claim::Bind(lb), Claim::Constraint(la)) => la == lb,
+                (Claim::Constraint(la), Claim::GroupMember(lb)) | (Claim::GroupMember(lb), Claim::Constraint(la)) => la == lb,
+                (Claim::Constraint(la), Claim::SimLine(lb)) | (Claim::SimLine(lb), Claim::Constraint(la)) => la == lb,
                 (Claim::ShareNode(la, na), Claim::ShareNode(lb, nb)) => la == lb && na == nb,
                 (Claim::ShareNode(la, na), Claim::TrackNode(lb, Some(nb), TrackAttr::Position))
                 | (Claim::TrackNode(lb, Some(nb), TrackAttr::Position), Claim::ShareNode(la, na)) => la == lb && na == nb,
@@ -692,7 +986,7 @@ fn validate_writers(doc: &Document, p: &mut Vec<Problem>) {
                 (Claim::Gradient(la, ra_), Claim::Gradient(lb, rb_)) => la == lb && ra_ == rb_,
                 _ => false,
             };
-            if overlaps {
+            if overlaps && seen_pairs.insert((ra.id.as_str(), rb.id.as_str())) {
                 p.push(Problem::new(
                     &format!("relations ('{}' / '{}')", ra.id, rb.id),
                     "conflicting writers: two relations animate the same node attribute",

@@ -18,8 +18,10 @@
 //      dragging while playing records keys along time = perform-record)
 //   3. connect: line→line = bind, node→node = share, node→timeline = track.create
 //   4. play: the time baseline (a line) — drag playhead to scrub, tap to play
-//   5. tap: tap a line (no drag) → event.fire — respond relations react in-file
-// Every interaction is a protocol command POSTed to /cmd.
+//   5. tap: disambiguated by playhead motion (zero modes) — while playing,
+//      tapping a line records event.fire (reversible); while paused, tapping
+//      selects the line in session state without touching the document.
+// Every document interaction is a reversible protocol command POSTed to /cmd.
 
 const canvas = document.getElementById("stage");
 const ctx = canvas.getContext("2d");
@@ -29,6 +31,7 @@ let scene = { width: 640, height: 360, tps: 254016000000, fps: 24, lines: [], re
 let tick = 0;
 let playing = false;
 let playAnchor = null;          // {wall: ms, tick}
+let selectedLine = null;        // session state only (paused tap selection)
 let transform = { scale: 1, ox: 0, oy: 0 };   // world → screen
 let baseline = { y: 0, x0: 0, x1: 0, durSec: 4 };
 
@@ -85,6 +88,15 @@ function refreshFrame() {
   frameImg.src = `/frame?tick=${tick}&r=${Math.random()}`;
 }
 
+window.addEventListener("keydown", async (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+    e.preventDefault();
+    await post("session.undo", {});
+    await refreshScene();
+    refreshFrame();
+  }
+});
+
 // ---------------------------------------------------------------------------
 // picking
 // ---------------------------------------------------------------------------
@@ -110,11 +122,33 @@ function pickNode(sx, sy) {
   return best;
 }
 
+function pointInPolyScreen(sx, sy, nodes) {
+  if (nodes.length < 3) return false;
+  let inside = false;
+  for (let i = 0; i < nodes.length; i++) {
+    const [x0, y0] = w2s(nodes[i][0], nodes[i][1]);
+    const [x1, y1] = w2s(nodes[(i + 1) % nodes.length][0], nodes[(i + 1) % nodes.length][1]);
+    if ((y0 > sy) !== (y1 > sy)) {
+      const xInt = x0 + (sy - y0) * (x1 - x0) / (y1 - y0);
+      if (sx < xInt) inside = !inside;
+    }
+  }
+  return inside;
+}
+
 function pickLine(sx, sy) {
   let best = null;
+  const worldScale = Math.hypot(w2s(1, 0)[0] - w2s(0, 0)[0], w2s(1, 0)[1] - w2s(0, 0)[1]) || 1;
   for (const line of scene.lines) {
     if (line.id.startsWith("gesture/")) continue; // materialized events are read-only
+    if ((line.tags || []).includes("particle")) continue;
     if (line.nodes.length < 2) continue;
+    if (line.closed && line.fillOn && pointInPolyScreen(sx, sy, line.nodes)) {
+      if (!best || 0 < best.d) best = { line: line.id, d: 0 };
+      continue;
+    }
+    const halfStroke = line.strokeOn !== false ? 0.5 * (line.width || 0) * worldScale : 0;
+    const hitTol = Math.max(8, halfStroke);
     const n = line.nodes.length;
     const count = line.closed ? n : n - 1;
     for (let i = 0; i < count; i++) {
@@ -122,7 +156,7 @@ function pickLine(sx, sy) {
       const [ax, ay] = w2s(a[0], a[1]);
       const [bx, by] = w2s(b[0], b[1]);
       const r = distSeg(sx, sy, ax, ay, bx, by);
-      if (r.d < 8 && (!best || r.d < best.d)) best = { line: line.id, d: r.d };
+      if (r.d <= hitTol && (!best || r.d < best.d)) best = { line: line.id, d: r.d };
     }
   }
   return best;
@@ -167,7 +201,7 @@ canvas.addEventListener("pointerdown", (e) => {
   if (line) {
     gesture = { kind: "connect", from: line.line, fromNode: null, x0: sx, y0: sy, x: sx, y: sy, moved: false, lastEvtTick: tick };
     // Perform-interaction recording (C8): while playing, pressing on a line
-    // records a press event; the materialized gesture lane grows with it.
+    // records a press event; the gesture lane grows with it.
     if (playing) {
       const [wx, wy] = s2w(sx, sy);
       post("event.fire", { name: "press", tick, target: line.line, x: round(wx), y: round(wy) });
@@ -240,6 +274,9 @@ canvas.addEventListener("pointerup", async (e) => {
       const cmd = { nodes };
       if (closed) { cmd.closed = true; cmd.fillOn = true; }
       await post("line.create", cmd);
+    } else if (!g.moved) {
+      selectedLine = null;
+      return;
     }
   } else if (g.kind === "dragNode") {
     if (g.moved) {
@@ -262,19 +299,24 @@ canvas.addEventListener("pointerup", async (e) => {
       // pressed segment's length on the gesture lane).
       const [wx, wy] = s2w(sx, sy);
       await post("event.fire", { name: "release", tick, target: g.from, x: round(wx), y: round(wy) });
+      if (!g.moved) {
+        // Operation 5 — TAP while playing: records event.fire at the current tick.
+        await post("event.fire", { name: "tap", tick, target: g.from, x: round(wx), y: round(wy) });
+      }
+    } else if (!g.moved) {
+      // Paused tap: select/deselect in session state (zero document write).
+      selectedLine = selectedLine === g.from ? null : g.from;
+      return;
     }
-    if (!g.moved) {
-      // Operation 5 — TAP (no drag): the line hears the event; respond
-      // relations in the document react deterministically, offline.
-      const [wx, wy] = s2w(sx, sy);
-      await post("event.fire", { name: "tap", tick, target: g.from, x: round(wx), y: round(wy) });
-    } else if (g.toBaseline && g.fromNode) {
-      // node → timeline: create a track for that node (first key = now)
-      await post("track.create", { line: g.fromNode.line, node: g.fromNode.index, tick });
-    } else if (g.toNode && g.fromNode && g.toNode.line !== g.fromNode.line) {
-      await post("relation.create", { type: "share", driver: { line: g.fromNode.line, node: g.fromNode.index }, driven: { line: g.toNode.line, node: g.toNode.index } });
-    } else if (g.toLine && g.toLine !== g.from) {
-      await post("relation.create", { type: "bind", target: g.from, skeleton: g.toLine });
+    if (g.moved) {
+      if (g.toBaseline && g.fromNode) {
+        // node → timeline: create a track for that node (first key = now)
+        await post("track.create", { line: g.fromNode.line, node: g.fromNode.index, tick });
+      } else if (g.toNode && g.fromNode && g.toNode.line !== g.fromNode.line) {
+        await post("relation.create", { type: "share", driver: { line: g.fromNode.line, node: g.fromNode.index }, driven: { line: g.toNode.line, node: g.toNode.index } });
+      } else if (g.toLine && g.toLine !== g.from) {
+        await post("relation.create", { type: "bind", target: g.from, skeleton: g.toLine });
+      }
     }
   }
   await refreshScene();
@@ -302,10 +344,23 @@ function draw() {
   ctx.lineWidth = 1;
   ctx.strokeRect(transform.ox, transform.oy, scene.width * transform.scale, scene.height * transform.scale);
 
-  // session overlay: nodes (small squares) — the picking affordance
+  // session overlay: selected line highlight + nodes (small squares)
   for (const line of scene.lines) {
+    if (selectedLine === line.id && line.nodes.length >= 2) {
+      ctx.strokeStyle = "#7dffb0";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      line.nodes.forEach((n, i) => {
+        const [sx, sy] = w2s(n[0], n[1]);
+        i === 0 ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy);
+      });
+      if (line.closed) ctx.closePath();
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     const tracked = scene.relations.some(r => r.type === "track" && r.target && r.target.line === line.id);
-    ctx.fillStyle = line.tags && line.tags.includes("skeleton") ? "#ffb84d" : "#4dc3ff";
+    ctx.fillStyle = selectedLine === line.id ? "#7dffb0" : (line.tags && line.tags.includes("skeleton") ? "#ffb84d" : "#4dc3ff");
     for (let i = 0; i < line.nodes.length; i++) {
       const n = line.nodes[i];
       const [x, y] = w2s(n[0], n[1]);
@@ -383,8 +438,8 @@ function draw() {
   // hint (drawn, not a control)
   ctx.fillStyle = "#6a6a78";
   ctx.font = "11px ui-monospace, monospace";
-  ctx.fillText("drag empty: draw · drag node: move/auto-key (while playing: perform-record) · drop node on node: share · drop node on timeline: track · line→line: bind · tap timeline: play · tap line (no drag): event · while playing: press/move/release record the gesture lane · drop .svg: import layer", 12, 16);
-  ctx.fillText(`tick ${tick}`, 12, 32);
+  ctx.fillText("drag empty: draw · drag node: move/auto-key (playing: perform-record) · node→node: share · node→timeline: track · line→line: bind · tap timeline: play · paused tap: select · playing tap/press/release: event · Ctrl/Cmd+Z: undo · drop .svg: import", 12, 16);
+  ctx.fillText(`tick ${tick}${selectedLine ? " · selected " + selectedLine : ""}`, 12, 32);
 
   requestAnimationFrame(draw);
 }

@@ -4,7 +4,7 @@ title: "万物皆线:线、节点与关系的统一模型"
 description: mo2d 核心概念文档——线=有序节点序列,三级属性(线级默认/节点级覆盖插值/段级直存);骨骼/骨架/时间轴/渐变/层/网格/模拟皆为线的投影;非线边界(两类:文档外会话态与文档外二进制资产端点)与判定标准——命名/标签/样式模板是带线投影的文档实体;附 Moho 概念对照吸收表。
 tags: [line-model, node, segment, attribute, core-concepts]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T09:39:31Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -107,15 +107,15 @@ sources:
 | # | 传统概念 | mo2d 表述 | 依据 |
 |---|---|---|---|
 | 1 | 矢量图形 | **图形(D12)**:几何线提供边界(有序节点 + 段);独立的**图形实体**持有画笔(填充/描边、节点级 width/color)与 `zOrder`;一条曲线可被 N 个图形引用 | 规范表述(D12) |
-| 2 | 骨骼 | **2 个节点的线段**;关节即节点 | 规范表述 |
-| 3 | 骨架 | **一条折线**;骨骼链首尾相接;分叉(如双臂)= 多条折线**共享节点** | 规范表述 |
+| 2 | 骨骼 | **2 个节点的线段**;关节即节点(纯笛卡尔 `Vec3`——线上零极坐标角度/长度字段、零父子指针;刚性骨长与转角限位归无向 **`constraint`** 关系,[relations.zh-CN.md](relations.zh-CN.md) §1) | 规范表述;**已落地**:`bind` + `constraint` |
+| 3 | 骨架 | **一条折线**;骨骼链首尾相接;分叉(如双臂)= 多条折线**共享节点**;正向/反向 FK、IK 与闭合连杆由 `constraint` 三档柔度(`Pin < Driven < Free`)涌现,无需层级树 | 规范表述;**已落地**:`share` + `constraint` |
 | 4 | 时间轴 | **多条含多节点的直线**;每条直线=一条轨道,**节点=关键帧**(position=Tick、值=节点级属性);**插值/缓动=段级属性**(每分量句柄);track 预定义关系=把轨道线接到被动画属性的引用/采样;(t,v) 缓动曲线=轨道的派生视图 | 规范表述 + 已决议([decisions.md](decisions.zh-CN.md) D1) |
 | 5 | 位图网格 | **经纬两组交织的线**;节点即纹理锚点;[推导] 交叉点为经纬线共享节点,变形=线动纹理随动 | 推导;**已落地(B5)**:线级 `texture` 引用(先解析包 blob 区、再文档相对路径)+ 节点 `uv` 锚点;绑到骨架的纹理片元随其变形——mesh 演示物同时冻结两种容器形态 |
 | 6 | 渐变 | **控制棒=线段**(2 节点);色标=棒上节点(位置参数=色标位置,颜色参数=色标颜色);[推导] 节点可动画 ⇒ 渐变自然可动画 | 规范表述 + 推导;**已落地(B3)**:`gradient` 关系 + 颜色轨道 |
 | 7 | 层/群组 | **线的集合**(预定义关系);嵌套/父子=关系映射;深度/遮挡=关系上的排序参数 | 规范表述;**已落地(B4)**:`group` 关系 + 变换框线 + 可见性 |
 | 8 | 层变换 | **方框=4 节点闭合线**;[推导] 拖方框的节点/边即施加缩放旋转,变换是对方框这条线的操作 | 规范表述 + 推导;**已落地(B4)**:`group` 关系 + 变换框线 |
 | 9 | 模拟 | **线与线的动态关系**(弹簧/力/碰撞/粒子);粒子=发射线发出的有向短线段(位置+速度向量) | 规范表述;**已落地(B6)**:`sim`(Verlet 链,240Hz 子步,种子重放)+ 显式种子 `particles` |
-| 10 | 交互事件(点击等) | **手势时间线**:一次手势的相位边沿(悬停/按下/抬起/移出)是**步进轨道线(im=3)**上的关键帧——**由 `Document.events` 确定性派生的纯投影**,不落文档(无双写;`gesture/<target>`,广播事件落 `gesture/pointer`);手势的时长=按下段的长度;离线渲染跳过(仅舞台上时间轴的只读参考泳道) | 规范表述(2026-11-17);2026-12-05 重申为纯投影([relations.md](relations.zh-CN.md) §1.2);*引擎重构待做* |
+| 10 | 交互事件(点击等) | **输入事件控制线 + 纯投影手势泳道**:事件流归约为普通的可逆输入控制线(`Tick` 节点;`event.fire` 可逆撤销,支持 `event.delete`/`event.clear` 删改清空);一次手势的相位边沿(悬停/按下/抬起/移出)在视图时刻确定性派生为**步进轨道线(`gesture/<target>`,im=3;广播落 `gesture/pointer`)**上的相位键,不双写落盘;手势的时长=按下段的长度;离线渲染跳过 | 规范表述(2026-11-17);2026-12-08 统一为可逆输入线+纯投影([relations.md](relations.zh-CN.md) §1.2);*事件可逆已落地,ECS 输入线重构待做* |
 
 ### 3.1 看似不是线、其实归约自然
 
@@ -205,7 +205,7 @@ mesh 三层/styles 34 键/通道码 135 项,含 mo2d 侧完整属性与关系参
 |---|---|---|---|
 | Curve(曲线) | 每点 5 通道(smoothness/offset_in/out/weight_in/out)+ trim 起止百分比(可动画)+ 变宽轮廓 profile_curve_id[^mohoproj-format] | 线 + 节点手柄/宽度参数;trim=轨道上的起止参数 | 吸收(几乎同构) |
 | Point(点) | position/width/color/color_strength 通道(均可动画)+ parent 绑骨索引[^mohoproj-format] | 节点 + 节点级属性 + 绑定关系的输入端 | 吸收(两级属性同构) |
-| Bone(骨骼) | fLength/fAngle/fPos(静态)+ AnimChannel:angle/pos/scale;角约束 fConstraints/fMin/fMax;动力学 fBoneDynamics+弹簧/阻尼/力族;智能骨骼 Action 权重[^m-bone] | 2 节点线段;角度/位置/缩放=轨道;角约束→约束关系;动力学→动态关系;智能骨骼→传导关系 | 吸收(语义),简化(长度=两点距离,非独立字段) |
+| Bone(骨骼) | fLength/fAngle/fPos(静态)+ AnimChannel:angle/pos/scale;角约束 fConstraints/fMin/fMax;动力学 fBoneDynamics+弹簧/阻尼/力族;智能骨骼 Action 权重[^m-bone] | 2 节点笛卡尔线段(`Vec3`,零极坐标字段、零父子树);运动=笛卡尔位置轨道;刚性骨长+角限位+涌现 FK/IK→无向 `constraint` 关系;动力学→动态关系;智能骨骼→传导关系 | 吸收(语义),简化(长度与朝向由两点笛卡尔坐标派生;`constraint` 消除弦缩且不引入极坐标父子层级) |
 | mesh(矢量网格) | points/curves/shapes 三层;Shape 的 edges 引用 curve 段,has_fill/has_outline 决定同一曲线的线/面角色[^mohoproj-format] | 线集合;闭合线围合填充;描边/填充为线的渲染解释 | 吸收+简化(去三层容器,直接线+关系) |
 | 10 种图层类型(Vector/Image/Audio/Group/Switch/Bone/Particle/Note/Text/Patch) | 各带专有键族[^mohoproj-format] | 预定义关系的类型模板(层的参数表) | 参照(哪些进标准关系库、哪些退化为语义标签,工程期定) |
 | fileref{path,relativeTo} | 外部资产引用机制[^mohoproj-format] | 引用类关系(端点为文档外实体) | 吸收 |

@@ -287,3 +287,48 @@ fn relation_shapes(scene: &mo2d::json::Value) -> Vec<String> {
         })
         .collect()
 }
+
+#[test]
+fn a6_stage_undo_and_player_no_save_policy() {
+    // 1) Stage session.undo reverses event.fire and keeps /history byte-replayable.
+    let (port, doc_path) = spawn_stage();
+    post_cmd(port, r#"{"v":1,"cmds":[{"op":"line.create","id":"l1","width":4,"nodes":[{"p":[0,0,0]},{"p":[100,0,0]}]}]}"#);
+    post_cmd(
+        port,
+        r#"{"v":1,"cmds":[{"op":"relation.create","type":"respond","trigger":"l1","event":"tap","radius":50,
+           "actions":[{"write":{"line":"l1","attr":"width","mode":"add","value":4.0}}]}]}"#,
+    );
+    let before_disk = std::fs::read(&doc_path).unwrap();
+
+    post_cmd(port, r#"{"v":1,"cmds":[{"op":"event.fire","name":"tap","tick":10000,"target":"l1","x":50,"y":0}]}"#);
+    let tapped_disk = std::fs::read(&doc_path).unwrap();
+    assert_ne!(before_disk, tapped_disk, "autosave stage persists event.fire");
+
+    post_cmd(port, r#"{"op":"session.undo"}"#);
+    let undone_disk = std::fs::read(&doc_path).unwrap();
+    assert_eq!(before_disk, undone_disk, "session.undo restores byte-identical document on disk");
+
+    // 2) Player host policy (autosave = false / --no-save): runs the exact same
+    //    document truth and event.fire evaluation in memory without writing disk.
+    let dir = std::env::temp_dir().join(format!("mo2d-player-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let player_doc_path = dir.join("player.mo2d");
+    std::fs::write(&player_doc_path, &before_disk).unwrap();
+
+    let session = McpSession::new(&player_doc_path, false).unwrap();
+    let mut player_stage = StageState::new(session);
+    let cmds = mo2d::command::parse_stream(
+        r#"{"v":1,"cmds":[{"op":"event.fire","name":"tap","tick":10000,"target":"l1","x":50,"y":0}]}"#,
+    )
+    .unwrap();
+    player_stage.apply_commands(&cmds).unwrap();
+    let evaluated = mo2d::eval::evaluate(&player_stage.session.doc, 10000).unwrap();
+    assert!((evaluated[0].width - 8.0).abs() < 1e-9, "player host evaluates respond identically in memory");
+    assert_eq!(
+        std::fs::read(&player_doc_path).unwrap(),
+        before_disk,
+        "player host (autosave=false) must never mutate the .mo2d file on disk"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+

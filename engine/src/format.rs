@@ -231,14 +231,28 @@ fn line_to_value(l: &Line) -> Value {
     if let Some(t) = &l.texture {
         o.set("texture", Value::Str(t.clone()));
     }
+    if let Some(wp) = &l.width_profile {
+        o.set("widthProfile", Value::Str(wp.clone()));
+    }
+    if let Some(cp) = &l.color_profile {
+        o.set("colorProfile", Value::Str(cp.clone()));
+    }
+    let emit_u = l.has_custom_knot_u();
     o.set(
         "nodes",
         Value::Arr(
             l.nodes
                 .iter()
-                .map(|n| {
+                .enumerate()
+                .map(|(idx, n)| {
                     let mut no = Value::obj();
                     no.set("p", pos_value(&n.pos));
+                    if emit_u {
+                        no.set("u", Value::Int(l.knot_u(idx)));
+                    }
+                    if let Some(a) = &n.anchor {
+                        no.set("anchor", Value::Str(a.clone()));
+                    }
                     if let Some(w) = n.width {
                         no.set("w", Value::Num(w));
                     }
@@ -637,6 +651,24 @@ fn relation_to_value(r: &Relation) -> Value {
             }
             o.set("actions", Value::Arr(acts));
         }
+        RelationKind::Constraint => {
+            o.set("line", Value::Str(r.const_line.clone()));
+            if !r.const_pins.is_empty() {
+                o.set("pins", Value::Arr(r.const_pins.iter().map(|&n| Value::Int(n as i64)).collect()));
+            }
+            if (r.const_angle_stiffness - 1.0).abs() > 1e-12 {
+                o.set("angleStiffness", Value::Num(r.const_angle_stiffness));
+            }
+            if let Some(min_a) = r.const_min_angle_deg {
+                o.set("minAngle", Value::Num(min_a));
+            }
+            if let Some(max_a) = r.const_max_angle_deg {
+                o.set("maxAngle", Value::Num(max_a));
+            }
+            if r.const_iterations != 16 {
+                o.set("iterations", Value::Int(r.const_iterations as i64));
+            }
+        }
     }
     append_unknown(&mut o, &r.unknown);
     o
@@ -843,6 +875,14 @@ fn line_from_value(v: &Value) -> Result<Line, String> {
     if let Some(t) = v.get("texture").and_then(|x| x.as_str()) {
         l.texture = Some(t.to_string());
     }
+    if let Some(wp) = v.get("widthProfile") {
+        let s = wp.as_str().ok_or_else(|| format!("{}: widthProfile must be a string", ctx))?;
+        l.width_profile = Some(s.to_string());
+    }
+    if let Some(cp) = v.get("colorProfile") {
+        let s = cp.as_str().ok_or_else(|| format!("{}: colorProfile must be a string", ctx))?;
+        l.color_profile = Some(s.to_string());
+    }
     if let Some(nodes) = v.get("nodes").and_then(|x| x.as_arr()) {
         for (i, nv) in nodes.iter().enumerate() {
             let nctx = format!("{} node {}", ctx, i);
@@ -854,6 +894,23 @@ fn line_from_value(v: &Value) -> Result<Line, String> {
                     Node::track(t, val)
                 }
             };
+            if let Some(uv_val) = nv.get("u") {
+                if matches!(n.pos, NodePos::Tick(_)) {
+                    return Err(format!("{}: track node already carries tick in 'p'; 'u' is only valid on geometric nodes", nctx));
+                }
+                let u = uv_val.as_i64().ok_or_else(|| format!("{}: 'u' must be an integer", nctx))?;
+                if u.abs() > TICK_LIMIT {
+                    return Err(format!("{}: 'u' {} out of range (±{})", nctx, u, TICK_LIMIT));
+                }
+                n.u = Some(u);
+            }
+            if let Some(av) = nv.get("anchor") {
+                let a = av.as_str().ok_or_else(|| format!("{}: 'anchor' must be a string", nctx))?;
+                if a.is_empty() {
+                    return Err(format!("{}: 'anchor' must not be empty", nctx));
+                }
+                n.anchor = Some(a.to_string());
+            }
             if let Some(w) = nv.get("w") {
                 n.width = Some(w.as_f64().ok_or_else(|| format!("{}: 'w' must be a number", nctx))?);
             }
@@ -878,7 +935,7 @@ fn line_from_value(v: &Value) -> Result<Line, String> {
             if let Some(h) = nv.get("ho") {
                 n.handle_out = Some(parse_vec3(h, &nctx)?);
             }
-            n.unknown = unknown_of(nv, &["p", "w", "pr", "uv", "c", "hi", "ho", "v"]);
+            n.unknown = unknown_of(nv, &["p", "u", "anchor", "w", "pr", "uv", "c", "hi", "ho", "v"]);
             l.nodes.push(n);
         }
     }
@@ -920,7 +977,8 @@ fn line_from_value(v: &Value) -> Result<Line, String> {
         }
     }
     l.sync_segs();
-    l.unknown = unknown_of(v, &["id", "tags", "closed", "width", "color", "fillColor", "strokeOn", "fillOn", "brush", "texture", "nodes", "segs"]);
+    l.normalize_uniform_knot_u();
+    l.unknown = unknown_of(v, &["id", "tags", "closed", "width", "color", "fillColor", "strokeOn", "fillOn", "brush", "texture", "widthProfile", "colorProfile", "nodes", "segs"]);
     Ok(l)
 }
 
@@ -1158,6 +1216,38 @@ fn relation_from_value(v: &Value) -> Result<Relation, String> {
             }
             r
         }
+        "constraint" => {
+            let line = v.get("line").and_then(|x| x.as_str()).ok_or_else(|| format!("relation '{}': constraint needs line", id))?;
+            let mut pins = Vec::new();
+            if let Some(pv) = v.get("pins") {
+                let arr = pv.as_arr().ok_or_else(|| format!("relation '{}': pins must be an array", id))?;
+                for p in arr {
+                    let n = p.as_i64().ok_or_else(|| format!("relation '{}': pins must be non-negative integers", id))?;
+                    if n < 0 {
+                        return Err(format!("relation '{}': pin index {} must be >= 0", id, n));
+                    }
+                    pins.push(n as usize);
+                }
+            }
+            let mut r = Relation::new_constraint(&id, line, &pins);
+            if let Some(x) = v.get("angleStiffness") {
+                r.const_angle_stiffness = x.as_f64().ok_or_else(|| format!("relation '{}': angleStiffness must be a number", id))?;
+            }
+            if let Some(x) = v.get("minAngle") {
+                r.const_min_angle_deg = Some(x.as_f64().ok_or_else(|| format!("relation '{}': minAngle must be a number", id))?);
+            }
+            if let Some(x) = v.get("maxAngle") {
+                r.const_max_angle_deg = Some(x.as_f64().ok_or_else(|| format!("relation '{}': maxAngle must be a number", id))?);
+            }
+            if let Some(x) = v.get("iterations") {
+                let it = x.as_i64().ok_or_else(|| format!("relation '{}': iterations must be an integer", id))?;
+                if it < 1 {
+                    return Err(format!("relation '{}': iterations must be >= 1, got {}", id, it));
+                }
+                r.const_iterations = it as usize;
+            }
+            r
+        }
         other => return Err(format!("relation '{}': unknown type '{}'", id, other)),
     };
     if let Some(f) = v.get("falloff").and_then(|x| x.as_f64()) {
@@ -1179,6 +1269,7 @@ fn relation_from_value(v: &Value) -> Result<Relation, String> {
         RelationKind::Particles => &["id", "type", "emitter", "node", "rate", "speed", "dir", "spread", "life", "gravity", "damping", "size", "color", "len", "seed", "collideWith", "bounce", "radius"],
         RelationKind::Oscillate => &["id", "type", "target", "node", "attr", "axis", "wave", "period", "phase", "amplitude"],
         RelationKind::Respond => &["id", "type", "trigger", "event", "at", "eventName", "other", "radius", "minHold", "maxHold", "guard", "actions"],
+        RelationKind::Constraint => &["id", "type", "line", "pins", "angleStiffness", "minAngle", "maxAngle", "iterations"],
     };
     r.unknown = unknown_of(v, consumed);
     Ok(r)

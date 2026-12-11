@@ -4,7 +4,7 @@ title: "Lines All the Way: Space, Time, Generation, Stream"
 description: A topical study of time and stream operators (fold / slice) under the first principle of vision §0 — the two universal operators, determinism as walkability, and where each clause is grounded in shipped gates; descriptive synthesis, not a competing top-level ontology or a protocol change; grounds a candidate generation-relation slice (numbering open — C8 is taken by gesture timelines).
 tags: [lines, ontology, timeline, fold, slice, streaming, events, generation]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-12-05T15:42:52Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-09T03:40:09Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -73,7 +73,7 @@ motion is walking, generation is slicing, streaming is the trace.
 
 The difference between a line and a stream is only discretization and traversal:
 a timeline is the continuous sweep, a frame stream is its per-tick walk, an
-event stream is the discrete line of irreversible facts. **Determinism is
+event stream is the discrete input control line of reversible event occurrences. **Determinism is
 walkability**: the walk is a pure function, so the same position always yields
 the same frame — replay is re-walking from the origin, seek is repositioning on
 the line, and frozen hashes are fixed points pinned along the walk (A1 gate,
@@ -87,22 +87,19 @@ Every mechanism above decomposes into two operations on lines:
 
 | fold instance | Already shipped |
 |---|---|
-| Event prefix fold → parameter state | C7: evaluation is a pure `f(doc, tick, eventPrefix)`[^relations-doc] |
+| Unified causal fold (`0 → t`) → `Σ(t)` | Runtime (`eval.rs`): event-prefix channels, overlap edges, 240 Hz `sim` Verlet chains, and alive `particles` advance together on one sparse hybrid clock[^relations-doc] |
 | Whole-timeline fold → hull artifact | Hull probe: `lift` carves 12 silhouettes into a slice stack[^log-doc] |
-| Sim replay from tick 0 | B6: re-walk with fixed substeps |
 
 **slice** — cut across a family; lowers dimension (envelope → line):
 
 | slice instance | Already shipped |
 |---|---|
-| Timeline at tick → frame | `evaluate(doc, tick)` — any frame re-evaluable independently |
+| Timeline at `(Σ(t), t, Cone(Q))` → frame / dependency cone | `evaluate(doc, tick)` (`All`) and upstream `ConeSpec` slices for substeps, surface hit-testing & dynamic `overlap` (`C⁰` lookahead on sub-substep remainders) |
 | Solid at pose → derived timeline | Hull probe: `view` under three pose trajectories[^log-doc] |
 | Three-view drawings | Special-case slices (n=3 frames of the same turn) |
 
-The probe and the event system are the same shape twice: **slice ∘ fold**.
-The economics follow from the composition — fold once (expensive, baked into an
-artifact, like a sim checkpoint or a frozen reference), slice endlessly (cheap,
-lazy per demand). This is the same cache structure as §3.2's lazy frame stream
+The hull probe, physics simulation, and event-sourced interaction are now literally one runtime architecture: **`Frame(t) = Slice(doc, Fold(0 → t), t, All)`**.
+The economics follow from the composition — fold causal state `Σ` along the sparse hybrid clock (0 steps when static, cacheable in a single `(tick, Σ)` checkpoint table), slice minimal upstream cones `Cone(Q)` on demand without touching unrelated meshes. This is the same cache structure as §3.2's lazy frame stream
 and the damage-rendering cache layer[^architecture-doc]: derived timelines are
 lazy views of the solid, never materialized wholesale.
 
@@ -136,7 +133,7 @@ dedicated slice document decides them.
 
 [^line-model-doc]: The spatial line model: lines, nodes, three attribute levels, ten mappings.
 [^decisions-doc]: Decision D7 — time truth is raw tick integers; fps is display-only.
-[^relations-doc]: C7 event dimension — events are irreversible facts; the prefix folds by (tick, seq); empty prefix reduces to the previous behavior.
+[^relations-doc]: C7 event dimension — events are reversible occurrences on the input control line; the prefix folds by (tick, seq); empty prefix reduces to the previous behavior.
 [^architecture-doc]: §3.2 streaming rendering — the lazy frame stream; A1/P1-7 hash-freeze + eyeball policy; cache-as-cache-layer.
 [^vernacular-doc]: N1–N5 novice gates; N5 caps the concept budget at ≤ 25 word roots.
 [^log-doc]: log.md 2026-11-17 — the hull probe: turnaround → visual hull lift → three derived timelines, frozen as `hull`, gate_hull six assertions.

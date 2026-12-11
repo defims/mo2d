@@ -4,7 +4,7 @@ title: "线到底：空间、时间、生成、流"
 description: vision §0 第一性原理之下的**时间与流算子专题**(fold / slice)——两个普适算子、确定性即可走性、每条陈述在已交付门上的落点;描述性综合,不是与顶层本体论竞争的并行主张,也不是协议改动;为候选的生成关系切片铺概念地基(编号未定——C8 已被手势时间线占用)。
 tags: [lines, ontology, timeline, fold, slice, streaming, events, generation]
 status: draft
-generated: { by: zcode-agent/glm-5.3, at: 2026-12-05T15:42:52Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-09T03:40:09Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -67,7 +67,7 @@ sources:
 | 流 | 行走的线:帧流=时间线的采样行走;事件流=按 (tick, seq) 排序的事实线 | §3.2 流式渲染惰性帧流[^architecture-doc];C7 折叠事件前缀[^relations-doc];C8 P1 已实例化本句——事件流在视图时刻投影为只读 step 轨道泳道(`gesture/<target>`),绝不落文档(无双写),事实线变成可求值的线[^roadmap-doc] |
 
 线与流的区别只是离散化与遍历:时间线是连续扫掠,帧流是它按 tick 的行走,
-事件流是不可逆事实的离散线。**确定性即可走性**:行走是纯函数,同一位置必得
+事件流是承载可逆事件节点的离散输入控制线。**确定性即可走性**:行走是纯函数,同一位置必得
 同一帧——重放=从原点重走,seek=沿线重定位,frozen 哈希=行走途中钉下的不动点
 (A1 门,P1-7 政策[^architecture-doc])。
 
@@ -79,21 +79,18 @@ sources:
 
 | fold 实例 | 已落地 |
 |---|---|
-| 事件前缀 fold → 参数状态 | C7:求值是纯函数 `f(doc, tick, 事件前缀)`[^relations-doc] |
+| 统一因果折叠(`0 → t`)→ `Σ(t)` | 运行时(`eval.rs`):事件前缀通道、重叠边沿、240Hz `sim` Verlet 链与存活 `particles` 在同一稀疏混合时钟上同步推进[^relations-doc] |
 | 整条时间线 fold → hull 工件 | hull 探针:`lift` 把 12 帧剪影雕成切片堆栈[^log-doc] |
-| sim 从 tick 0 重放 | B6:固定子步长重走 |
 
 **slice**——横切一族;降维(包络→线):
 
 | slice 实例 | 已落地 |
 |---|---|
-| 时间线在 tick 处 → 帧 | `evaluate(doc, tick)`——任意帧独立重求值 |
+| 时间线在 `(Σ(t), t, Cone(Q))` 处 → 帧 / 依赖锥 | `evaluate(doc, tick)`(`All`)及面向子步积分、表面命中测试与动态 `overlap` 的最小上游 `ConeSpec` 切片(子步余数走 `C⁰` 只读前瞻) |
 | 实体在姿态处 → 派生时间线 | hull 探针:三条姿态轨迹下的 `view`[^log-doc] |
 | 三视图 | 特例切片(同一次转面的 n=3 帧) |
 
-探针与事件系统是同一个形状的两次出现:**slice ∘ fold**。经济性由复合给出
-——fold 一次(贵,烘成工件,如同 sim 检查点或 frozen 基准),slice 无数次
-(便宜,按需惰性)。这与 §3.2 的惰性帧流、损伤渲染的缓存层是同一个缓存结构
+视觉外壳探针、物理模拟与事件交互在运行时已彻底合流为同一架构:**`Frame(t) = Slice(doc, Fold(0 → t), t, All)`**。经济性由复合直接给出——沿稀疏混合时钟折叠因果状态 `Σ`(静态文档 0 步,可由单一 `(tick, Σ)` 检查点表统一缓存),按需对最小上游锥 `Cone(Q)` 惰性切片而不触碰无关网格。这与 §3.2 的惰性帧流、损伤渲染的缓存层是同一个缓存结构
 [^architecture-doc]:派生时间线就是实体的懒视图,从不整体物化。
 
 ## 4. 概念预算
@@ -118,7 +115,7 @@ sources:
 
 [^line-model-doc]: 空间线模型:线、节点、三级属性、十大映射。
 [^decisions-doc]: 决策 D7——时间真值是原始 tick 整数;fps 仅显示用。
-[^relations-doc]: C7 事件维度——事件是不可逆事实;前缀按 (tick, seq) 折叠;空前缀退化为既有行为。
+[^relations-doc]: C7 事件维度——事件是输入控制线上的可逆节点;前缀按 (tick, seq) 折叠;空前缀退化为既有行为。
 [^architecture-doc]: §3.2 流式渲染——惰性帧流;A1/P1-7 哈希冻结+目检政策;缓存即缓存层。
 [^vernacular-doc]: N1–N5 小白门;N5 概念预算 ≤25 词根。
 [^log-doc]: log.md 2026-11-17——hull 探针:转面→视觉外壳 lift→三条派生时间线,冻结为 `hull`,gate_hull 六断言。

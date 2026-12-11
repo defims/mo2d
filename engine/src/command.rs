@@ -88,10 +88,11 @@ pub fn registry() -> Vec<CmdSpec> {
         CmdSpec { name: "node.append", args: "{line, p, w?, pr?, c?, hi?, ho?, v?}", doc: "Append a node to a line." },
         CmdSpec { name: "node.delete", args: "{line, index}", doc: "Delete a node (and its keyframe if it lives on a track line)." },
         CmdSpec { name: "seg.set", args: "{line, index, type?, visible?, interp?}", doc: "Merge segment attributes (straight/curve, visibility, interp for track segments)." },
-        CmdSpec { name: "relation.create", args: "{id?, type: bind|share|track|gradient|group|sim|particles|oscillate|respond, ...}", doc: "bind: {target, skeleton, falloff?, stretch?}; share: {driver: {line,node}, driven: {line,node}}; track: {trackLine, target: {line, node?, attr: position|width|color}}; gradient (B3): {bar, target, role?: fill|stroke}; group (B4): {box, members, visible?} — transform-box line; sim (B6): {line, anchors: [{node, driver: {line,node}}], gravity?, damping?, iterations?, collideWith?, radius?, selfCollide?} — deterministic trailing rope with optional collisions; particles (B6): {emitter, node?, rate?, speed?, dir?, spread?, life?, gravity?, damping?, size?, color?, len?, seed?, collideWith?, bounce?, radius?}; oscillate (C7): {target, node?, attr?: position|width, axis?, wave?: 0|1|2, period?, phase?, amplitude?} — deterministic periodic driver (breathe/sway/float); respond (C7): {trigger, event: tap|press|release|hoverIn|hoverOut|overlap|timePoint|<named>, at? (timePoint tick), other? (overlap), radius?, minHold?, maxHold? (release hold discrimination, C8), guard?: {line, node?, op?: <|<=|=|>=|>, value} — line may be a gesture/<target> phase line, actions: [{write: {line, node?, attr: width|position, mode?: set|add, value}} | {fire: {name}}]}. Auto id r<N>." },
+        CmdSpec { name: "relation.create", args: "{id?, type: bind|share|track|gradient|group|sim|particles|oscillate|respond|constraint, ...}", doc: "bind: {target, skeleton, falloff?, stretch?}; share: {driver: {line,node}, driven: {line,node}}; track: {trackLine, target: {line, node?, attr: position|width|color}}; gradient (B3): {bar, target, role?: fill|stroke}; group (B4): {box, members, visible?} — transform-box line; sim (B6): {line, anchors: [{node, driver: {line,node}}], gravity?, damping?, iterations?, collideWith?, radius?, selfCollide?} — deterministic trailing rope with optional collisions; particles (B6): {emitter, node?, rate?, speed?, dir?, spread?, life?, gravity?, damping?, size?, color?, len?, seed?, collideWith?, bounce?, radius?}; oscillate (C7): {target, node?, attr?: position|width, axis?, wave?: 0|1|2, period?, phase?, amplitude?} — deterministic periodic driver (breathe/sway/float); respond (C7): {trigger, event: tap|press|release|hoverIn|hoverOut|overlap|timePoint|<named>, at? (timePoint tick), other? (overlap), radius?, minHold?, maxHold? (release hold discrimination, C8), guard?: {line, node?, op?: <|<=|=|>=|>, value} — line may be a gesture/<target> phase line, actions: [{write: {line, node?, attr: width|position, mode?: set|add, value}} | {fire: {name}}]}; constraint: {line, pins?: [node...], angleStiffness?: 0..1, minAngle?: -180..180, maxAngle?: -180..180, iterations?: 1..256} — undirected Cartesian length/angle constraint (3-tier compliance Pin < Driven < Free). Auto id r<N>." },
         CmdSpec { name: "svg.import", args: "{xml, name?, scale?}", doc: "Import an SVG document (C3 geometry import): paths/shapes (rect/circle/ellipse/line/polygon/polyline), transforms flattened, paint inherited — everything converted to editable cubic lines, wrapped as one layer (invisible transform-box line + group relation). v1 skips text/image/gradients/clip/mask/CSS. Deterministic; the inverse removes the whole layer. Stage: drag-drop an .svg file posts this command." },
-        CmdSpec { name: "event.fire", args: "{name, tick, target?, x?, y?, radius?}", doc: "Record an interaction event (C7/C8): appended to the document's event prefix AND atomically materialized as a phase key on the gesture line gesture/<target> (broadcast → gesture/pointer) — a read-only step track line (im=3, phases 0 out/1 hover/2 pressed). Events are irreversible facts (inverse noop); evaluation folds events up to the queried tick (relations.md §4)." },
-        CmdSpec { name: "event.fire", args: "{name, tick, target?, x?, y?}", doc: "Record an interaction event (C7): appended to the document's event prefix; evaluation folds events up to the queried tick (relations.md §4). Events are irreversible facts — the inverse is noop." },
+        CmdSpec { name: "event.fire", args: "{name, tick, target?, x?, y?, radius?}", doc: "Record an interaction event (C7/C8; v2 target: a node on the input control line): appended to the document's event prefix (and in v1 C8 materialized as a phase key on gesture/<target>, broadcast → gesture/pointer). Fully reversible (inverse restores exact pre-state); evaluation folds events up to the queried tick (relations.md §4)." },
+        CmdSpec { name: "event.delete", args: "{seq}", doc: "Delete a recorded interaction event by seq index (renumbering remaining seqs and updating the phase lane); reversible." },
+        CmdSpec { name: "event.clear", args: "{target?}", doc: "Clear all recorded interaction events (or only those targeting `target`, resetting interaction history without a special reset mode); reversible." },
         CmdSpec { name: "relation.delete", args: "{id}", doc: "Delete a relation." },
         CmdSpec { name: "track.create", args: "{line, node, attr?: position|width, tick?, value?}", doc: "Create a track line (auto id trk_<line>_<node>_<attr>) + its track relation + the first keyframe (defaults: tick 0, value = the node's current value). This is the gesture command for node→timeline connect; AI uses it too, so both channels produce identical documents." },
         CmdSpec { name: "style.create", args: "{id?, width?, color?, fillColor?, strokeOn?, fillOn?, brush?}", doc: "Define a named line-attribute template (B2 styles). Auto id st<N>." },
@@ -529,6 +530,7 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
                             || r.resp_guard.as_ref().map(|g| g.line == id).unwrap_or(false)
                             || r.respond_target_lines().contains(&id.as_str())
                     }
+                    RelationKind::Constraint => r.const_line == id,
                 };
                 if touches {
                     doc.relations.remove(i);
@@ -1063,6 +1065,38 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
                     }
                     r
                 }
+                "constraint" => {
+                    let line_id = need_str(cmd, "line")?.to_string();
+                    let mut pins = Vec::new();
+                    if let Some(pv) = cmd.arg("pins") {
+                        let arr = pv.as_arr().ok_or("relation.create: constraint pins must be an array")?;
+                        for p in arr {
+                            let n = p.as_i64().ok_or("relation.create: constraint pins must be integers")?;
+                            if n < 0 {
+                                return Err(format!("relation.create: constraint pin index {} must be >= 0", n));
+                            }
+                            pins.push(n as usize);
+                        }
+                    }
+                    let mut r = Relation::new_constraint("", &line_id, &pins);
+                    if let Some(x) = cmd.arg("angleStiffness") {
+                        r.const_angle_stiffness = x.as_f64().ok_or("relation.create: constraint angleStiffness must be a number")?;
+                    }
+                    if let Some(x) = cmd.arg("minAngle") {
+                        r.const_min_angle_deg = Some(x.as_f64().ok_or("relation.create: constraint minAngle must be a number")?);
+                    }
+                    if let Some(x) = cmd.arg("maxAngle") {
+                        r.const_max_angle_deg = Some(x.as_f64().ok_or("relation.create: constraint maxAngle must be a number")?);
+                    }
+                    if let Some(x) = cmd.arg("iterations") {
+                        let it = x.as_i64().ok_or("relation.create: constraint iterations must be an integer")?;
+                        if it < 1 {
+                            return Err(format!("relation.create: constraint iterations must be >= 1, got {}", it));
+                        }
+                        r.const_iterations = it as usize;
+                    }
+                    r
+                }
                 o => return Err(format!("relation.create: unknown type '{}'", o)),
             };
             r.id = match cmd.arg("id").and_then(|v| v.as_str()) {
@@ -1294,6 +1328,47 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
                         }
                     }
                 }
+                RelationKind::Constraint => {
+                    ensure_gesture_readonly(&r.const_line, "relation.create constraint")?;
+                    let l = doc.line(&r.const_line).map_err(|e| format!("relation.create constraint: {}", e))?;
+                    if l.is_track() {
+                        return Err("relation.create constraint: the constrained line must be a geometric line".into());
+                    }
+                    if l.nodes.len() < 2 {
+                        return Err("relation.create constraint: the constrained line needs ≥ 2 nodes".into());
+                    }
+                    let mut seen_pins = Vec::new();
+                    for &pin in &r.const_pins {
+                        if pin >= l.nodes.len() {
+                            return Err(format!("relation.create constraint: pin node {} out of range ({} nodes)", pin, l.nodes.len()));
+                        }
+                        if seen_pins.contains(&pin) {
+                            return Err(format!("relation.create constraint: duplicate pin node {}", pin));
+                        }
+                        seen_pins.push(pin);
+                    }
+                    if !(0.0..=1.0).contains(&r.const_angle_stiffness) {
+                        return Err("relation.create constraint: angleStiffness must be in 0..1".into());
+                    }
+                    if r.const_iterations == 0 || r.const_iterations > 256 {
+                        return Err("relation.create constraint: iterations must be in 1..256".into());
+                    }
+                    if let Some(min_a) = r.const_min_angle_deg {
+                        if !(-180.0..=180.0).contains(&min_a) {
+                            return Err("relation.create constraint: minAngle must be in -180..180 degrees".into());
+                        }
+                    }
+                    if let Some(max_a) = r.const_max_angle_deg {
+                        if !(-180.0..=180.0).contains(&max_a) {
+                            return Err("relation.create constraint: maxAngle must be in -180..180 degrees".into());
+                        }
+                    }
+                    if let (Some(min_a), Some(max_a)) = (r.const_min_angle_deg, r.const_max_angle_deg) {
+                        if min_a > max_a {
+                            return Err(format!("relation.create constraint: minAngle {} > maxAngle {}", min_a, max_a));
+                        }
+                    }
+                }
             }
             doc.relations.push(r.clone());
             let inv = obj_command("relation.delete", &[("id", Value::Str(r.id.clone()))]);
@@ -1377,7 +1452,10 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
             let id = need_str(cmd, "id")?.to_string();
             let idx = doc.relations.iter().position(|r| r.id == id).ok_or_else(|| format!("relation '{}' not found", id))?;
             let removed = doc.relations.remove(idx);
-            let inv = obj_command("relation.create@restore", &[("restore", relation_restore_value(&removed))]);
+            let inv = obj_command(
+                "relation.create@restore",
+                &[("index", Value::Int(idx as i64)), ("restore", relation_restore_value(&removed))],
+            );
             Ok(Effect { inverse: inv, summary: format!("delete relation {}", id) })
         }
 
@@ -1392,7 +1470,10 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
         "relation.create@restore" => {
             let rv = cmd.arg("restore").ok_or("restore payload missing")?;
             let r = relation_from_restore(rv)?;
-            doc.relations.push(r.clone());
+            match cmd.arg("index").and_then(|v| v.as_i64()) {
+                Some(idx) if idx >= 0 => doc.relations.insert((idx as usize).min(doc.relations.len()), r.clone()),
+                _ => doc.relations.push(r.clone()),
+            }
             let inv = obj_command("relation.delete", &[("id", Value::Str(r.id.clone()))]);
             Ok(Effect { inverse: inv, summary: format!("restore relation {}", r.id) })
         }
@@ -1439,56 +1520,131 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
             };
             let x = cmd.arg("x").and_then(|v| v.as_f64());
             let y = cmd.arg("y").and_then(|v| v.as_f64());
-            // Optional materialization radius (transient — not stored on the
-            // MoEvent; the command args replay, so determinism holds).
-            let radius = cmd.arg("radius").and_then(|v| v.as_f64()).unwrap_or(12.0);
-            // C8 atomic dual-write (relations.md §1.2): ① append the
-            // irreversible MoEvent (shape unchanged), ② materialize the phase
-            // key on the gesture line `gesture/<target>` — a step track line
-            // (im=3) whose value is the pointer phase (0 out / 1 hover / 2
-            // pressed). Keys land only on phase changes.
-            let containment = match (&target, x, y) {
-                (Some(t), Some(xx), Some(yy)) => Some(match doc.line(t) {
-                    Ok(l) => crate::eval::distance_to_line(l, Vec3::new(xx, yy, 0.0)) <= radius,
-                    Err(_) => false,
-                }),
-                // No coordinates: trust the recorded target (event_matches rule).
-                (Some(_), _, _) => Some(true),
-                // Broadcast: the pointer line has no containment notion.
-                (None, _, _) => None,
-            };
+            let explicit_radius = cmd.arg("radius").and_then(|v| v.as_f64());
+            let radius = explicit_radius.unwrap_or(12.0);
             let gid = format!("gesture/{}", target.as_deref().unwrap_or("pointer"));
+            let prev_gesture = doc.line(&gid).ok().map(line_restore_value);
             let prev = doc
                 .line(&gid)
                 .ok()
                 .and_then(|l| l.nodes.last().and_then(|n| n.value.as_ref()))
                 .and_then(|v| v.as_f64())
                 .unwrap_or(0.0);
-            let phase = match (target.as_deref(), containment) {
-                // Pointer line: press/release only (no containment notion).
-                (None, _) => match name.as_str() {
-                    "press" => 2,
-                    "release" => 1,
-                    _ => prev as i64,
-                },
-                (_, Some(c)) => match name.as_str() {
-                    "press" => if c { 2 } else { 0 },
-                    "release" => if c { 1 } else { 0 },
-                    // hover/move/tap/named: containment with press continuity
-                    _ => if c { if prev == 2.0 { 2 } else { 1 } } else { 0 },
-                },
-                (_, None) => unreachable!("containment is always Some for targeted events"),
-            };
+            let phase = compute_event_phase(doc, &doc.events, tick, target.as_deref(), &name, x, y, radius, prev);
             if phase as f64 != prev {
                 gesture_upsert(doc, &gid, tick, phase);
             }
             let seq = doc.events.len() as i64;
             doc.events.push(MoEvent { name, tick, seq, target, x, y });
-            // Events are irreversible facts (relations.md §1.2): deleting one
-            // would change everything folded after it (including the
-            // materialized gesture line) — the inverse is noop.
-            let inv = obj_command("noop", &[]);
+            // Reversible: evaluation f(doc, tick, events) is pure, so popping
+            // the recorded event and restoring the v1 gesture lane recovers
+            // the exact pre-event world byte-for-byte.
+            let mut undo_fields = vec![
+                ("seq", Value::Int(seq)),
+                ("gestureId", Value::Str(gid)),
+                ("prevGesture", prev_gesture.unwrap_or(Value::Null)),
+            ];
+            if let Some(r) = explicit_radius {
+                undo_fields.push(("radius", Value::Num(r)));
+            }
+            let inv = obj_command("event.fire@undo", &undo_fields);
             Ok(Effect { inverse: inv, summary: "fire event".into() })
+        }
+
+        "event.fire@undo" => {
+            let seq = cmd.arg("seq").and_then(|v| v.as_i64()).ok_or("event.fire@undo: 'seq' required")?;
+            if seq < 0 || (seq as usize) >= doc.events.len() {
+                return Err(format!("event.fire@undo: seq {} out of range ({} events)", seq, doc.events.len()));
+            }
+            let gid = need_str(cmd, "gestureId")?.to_string();
+            let prev_gesture = cmd.arg("prevGesture").cloned().unwrap_or(Value::Null);
+            let removed = doc.events.remove(seq as usize);
+            renumber_events(&mut doc.events);
+            match prev_gesture {
+                Value::Null => {
+                    doc.lines.retain(|l| l.id != gid);
+                }
+                other => {
+                    let restored = line_from_restore(&other)?;
+                    if let Some(pos) = doc.lines.iter().position(|l| l.id == gid) {
+                        doc.lines[pos] = restored;
+                    } else {
+                        doc.lines.push(restored);
+                    }
+                }
+            }
+            let mut redo_fields = vec![
+                ("name", Value::Str(removed.name)),
+                ("tick", Value::Int(removed.tick)),
+            ];
+            if let Some(t) = removed.target {
+                redo_fields.push(("target", Value::Str(t)));
+            }
+            if let Some(xx) = removed.x {
+                redo_fields.push(("x", Value::Num(xx)));
+            }
+            if let Some(yy) = removed.y {
+                redo_fields.push(("y", Value::Num(yy)));
+            }
+            if let Some(r) = cmd.arg("radius").and_then(|v| v.as_f64()) {
+                redo_fields.push(("radius", Value::Num(r)));
+            }
+            Ok(Effect {
+                inverse: obj_command("event.fire", &redo_fields),
+                summary: format!("undo event #{}", seq),
+            })
+        }
+
+        "event.delete" => {
+            let seq = cmd.arg("seq").and_then(|v| v.as_i64()).ok_or("event.delete: 'seq' must be an integer")?;
+            if seq < 0 || (seq as usize) >= doc.events.len() {
+                return Err(format!("event.delete: seq {} out of range ({} events)", seq, doc.events.len()));
+            }
+            let inv = snapshot_events_restore(doc);
+            doc.events.remove(seq as usize);
+            renumber_events(&mut doc.events);
+            rebuild_all_gestures(doc);
+            Ok(Effect { inverse: inv, summary: format!("delete event #{}", seq) })
+        }
+
+        "event.clear" => {
+            let target_filter = match cmd.arg("target") {
+                None | Some(Value::Null) => None,
+                Some(v) => Some(v.as_str().ok_or("event.clear: 'target' must be a string")?.to_string()),
+            };
+            let inv = snapshot_events_restore(doc);
+            match &target_filter {
+                None => {
+                    doc.events.clear();
+                    doc.lines.retain(|l| !l.id.starts_with("gesture/"));
+                    Ok(Effect { inverse: inv, summary: "clear all events".into() })
+                }
+                Some(t) => {
+                    if t == "pointer" {
+                        doc.events.retain(|e| e.target.is_some());
+                    } else {
+                        doc.events.retain(|e| e.target.as_deref() != Some(t.as_str()));
+                    }
+                    renumber_events(&mut doc.events);
+                    rebuild_all_gestures(doc);
+                    Ok(Effect { inverse: inv, summary: format!("clear events for {}", t) })
+                }
+            }
+        }
+
+        "event.restore" => {
+            let inv = snapshot_events_restore(doc);
+            let ev_val = cmd.arg("events").ok_or("event.restore: 'events' missing")?;
+            let gs_val = cmd.arg("gestures").and_then(|v| v.as_arr()).ok_or("event.restore: 'gestures' missing")?;
+            doc.events = events_from_restore(ev_val)?;
+            doc.lines.retain(|l| !l.id.starts_with("gesture/"));
+            for slot in gs_val {
+                let idx = slot.get("index").and_then(|v| v.as_i64()).ok_or("event.restore: slot index missing")? as usize;
+                let lv = slot.get("line").ok_or("event.restore: slot line missing")?;
+                let line = line_from_restore(lv)?;
+                doc.lines.insert(idx.min(doc.lines.len()), line);
+            }
+            Ok(Effect { inverse: inv, summary: "restore events".into() })
         }
 
         "svg.import" => {
@@ -1685,6 +1841,315 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
 
         other => Err(format!("unknown command '{}' (protocol v{}; see registry)", other, PROTOCOL_VERSION)),
     }
+}
+
+// ---------------------------------------------------------------------------
+// Pure 3-tuple addressing helpers (Promote-on-Address anchors, 1D `u`, actors)
+// ---------------------------------------------------------------------------
+
+/// Scoped deterministic auto id: `"{actor}/{prefix}{N}"` when the command
+/// carries an `actor`, bare `"{prefix}{N}"` otherwise (C5 collaborative merge:
+/// two actors never mint the same id, so their streams commute).
+fn scoped_auto_id(doc: &Document, cmd: &Command, prefix: &str) -> String {
+    match cmd.arg("actor").and_then(|v| v.as_str()) {
+        Some(a) if !a.is_empty() => next_auto_id(doc, &format!("{}/{}", a, prefix)),
+        _ => next_auto_id(doc, prefix),
+    }
+}
+
+/// Context line key of a command's top-level node references.
+fn top_context_line(cmd: &Command) -> Option<String> {
+    for key in ["line", "emitter", "target"] {
+        if let Some(s) = cmd.arg(key).and_then(|v| v.as_str()) {
+            return Some(s.to_string());
+        }
+    }
+    None
+}
+
+fn resolve_anchor_name(doc: &Document, line: Option<&str>, name: &str, ctx: &str) -> Result<Value, String> {
+    let lid = line.ok_or_else(|| format!("{}: anchor '{}' needs a line context", ctx, name))?;
+    let l = doc.line(lid)?;
+    let idx = l
+        .find_anchor_slot(name)
+        .ok_or_else(|| format!("{}: line '{}' has no anchor '{}'", ctx, lid, name))?;
+    Ok(Value::Int(idx as i64))
+}
+
+/// Recursively rewrite anchor-name references (`node`/`index` string values,
+/// string entries of `pins`) to the anchor's current slot, using the nearest
+/// enclosing `line` as context. Storage-level indices are a runtime SoA
+/// detail; the protocol addresses `(line, anchor)` entities.
+fn resolve_refs_in(doc: &Document, v: &Value, line: Option<&str>, ctx: &str) -> Result<Value, String> {
+    match v {
+        Value::Obj(fields) => {
+            let own = fields.iter().find(|(k, _)| k == "line").and_then(|(_, x)| x.as_str()).map(|s| s.to_string());
+            let here = own.as_deref().or(line);
+            let mut out = Value::obj();
+            for (k, x) in fields {
+                let nv = match (k.as_str(), x) {
+                    ("node" | "index", Value::Str(name)) => resolve_anchor_name(doc, here, name, ctx)?,
+                    ("pins", Value::Arr(items)) => {
+                        let mut arr = Vec::new();
+                        for it in items {
+                            arr.push(match it {
+                                Value::Str(name) => resolve_anchor_name(doc, here, name, ctx)?,
+                                o => o.clone(),
+                            });
+                        }
+                        Value::Arr(arr)
+                    }
+                    _ => resolve_refs_in(doc, x, here, ctx)?,
+                };
+                out.set(k, nv);
+            }
+            Ok(out)
+        }
+        Value::Arr(items) => Ok(Value::Arr(
+            items.iter().map(|it| resolve_refs_in(doc, it, line, ctx)).collect::<Result<Vec<_>, _>>()?,
+        )),
+        o => Ok(o.clone()),
+    }
+}
+
+fn resolve_anchor_refs(doc: &Document, cmd: &Command) -> Result<Command, String> {
+    let ctx_line = top_context_line(cmd);
+    let mut args = Vec::new();
+    for (k, v) in &cmd.args {
+        let nv = match (k.as_str(), v) {
+            ("node" | "index", Value::Str(name)) => resolve_anchor_name(doc, ctx_line.as_deref(), name, &cmd.op)?,
+            ("pins", Value::Arr(_)) => {
+                let mut o = Value::obj();
+                if let Some(l) = &ctx_line {
+                    o.set("line", Value::Str(l.clone()));
+                }
+                o.set("pins", v.clone());
+                resolve_refs_in(doc, &o, None, &cmd.op)?.get("pins").cloned().unwrap_or(Value::Null)
+            }
+            _ => resolve_refs_in(doc, v, ctx_line.as_deref(), &cmd.op)?,
+        };
+        args.push((k.clone(), nv));
+    }
+    Ok(Command { op: cmd.op.clone(), args })
+}
+
+/// Remap every relation's node index on `line` through `f`; `f` returning
+/// `None` means the knot disappears — rejected when a relation still binds it
+/// (relations address the knot entity; deleting it would dangle the edge).
+fn remap_relation_nodes(doc: &mut Document, line: &str, f: &dyn Fn(usize) -> Option<usize>) -> Result<(), String> {
+    let map = |n: usize, rid: &str| f(n).ok_or_else(|| format!("knot {}#{} is referenced by relation '{}' — delete or retarget the relation first", line, n, rid));
+    // Dry-run check first so a rejection leaves the document untouched.
+    let mut staged = doc.relations.clone();
+    for r in &mut staged {
+        let rid = r.id.clone();
+        if r.kind == RelationKind::Track && r.track_target_line == line {
+            if let Some(n) = r.track_target_node {
+                r.track_target_node = Some(map(n, &rid)?);
+            }
+        }
+        if r.kind == RelationKind::Share {
+            if r.share_driver.0 == line {
+                r.share_driver.1 = map(r.share_driver.1, &rid)?;
+            }
+            if r.share_driven.0 == line {
+                r.share_driven.1 = map(r.share_driven.1, &rid)?;
+            }
+        }
+        if r.kind == RelationKind::Sim {
+            let on_sim = r.sim_line == line;
+            for a in &mut r.sim_anchors {
+                if on_sim {
+                    a.0 = map(a.0, &rid)?;
+                }
+                if a.1 == line {
+                    a.2 = map(a.2, &rid)?;
+                }
+            }
+        }
+        if r.kind == RelationKind::Particles && r.part_emitter == line {
+            r.part_node = map(r.part_node, &rid)?;
+        }
+        if r.kind == RelationKind::Oscillate && r.osc_target == line {
+            if let Some(n) = r.osc_node {
+                r.osc_node = Some(map(n, &rid)?);
+            }
+        }
+        if r.kind == RelationKind::Respond {
+            if let Some(g) = &mut r.resp_guard {
+                if g.line == line {
+                    if let Some(n) = g.node {
+                        g.node = Some(map(n, &rid)?);
+                    }
+                }
+            }
+            for a in &mut r.resp_actions {
+                match a {
+                    RespondAction::WriteWidth { line: l, node, .. } | RespondAction::WritePosition { line: l, node, .. } => {
+                        if l == line {
+                            if let Some(n) = node {
+                                *node = Some(map(*n, &rid)?);
+                            }
+                        }
+                    }
+                    RespondAction::Fire { .. } => {}
+                }
+            }
+        }
+        if r.kind == RelationKind::Constraint && r.const_line == line {
+            for p in &mut r.const_pins {
+                *p = map(*p, &rid)?;
+            }
+        }
+    }
+    doc.relations = staged;
+    Ok(())
+}
+
+/// Default `u` for a knot inserted at slot `idx` (integer midpoint
+/// subdivision; extrapolate one `KNOT_U_STEP` at either end).
+fn default_insert_u(l: &Line, idx: usize) -> Result<i64, String> {
+    let n = l.nodes.len();
+    if n == 0 {
+        return Ok(0);
+    }
+    if idx == 0 {
+        return Ok(l.knot_u(0).saturating_sub(KNOT_U_STEP));
+    }
+    if idx >= n {
+        return Ok(l.knot_u(n - 1).saturating_add(KNOT_U_STEP));
+    }
+    let (a, b) = (l.knot_u(idx - 1), l.knot_u(idx));
+    let mid = a + (b - a).div_euclid(2);
+    if mid <= a {
+        return Err(format!("no integer u left between {} and {} on line '{}'", a, b, l.id));
+    }
+    Ok(mid)
+}
+
+/// Topology splice: insert knot `n` at slot `idx`, splitting segment
+/// `idx-1` (its attributes are cloned unless `seg` is given), keeping every
+/// surviving knot's `u` and remapping relation indices `>= idx` by +1.
+fn splice_insert_knot(doc: &mut Document, line_id: &str, idx: usize, mut n: Node, seg: Option<SegAttrs>) -> Result<(), String> {
+    {
+        let l = doc.line(line_id)?;
+        if idx > l.nodes.len() {
+            return Err(format!("insert slot {} out of range ({} nodes)", idx, l.nodes.len()));
+        }
+        if let Some(a) = &n.anchor {
+            if l.find_anchor_slot(a).is_some() {
+                return Err(format!("line '{}' already has anchor '{}'", line_id, a));
+            }
+        }
+        if matches!(n.pos, NodePos::Geom(_)) && n.u.is_none() {
+            n.u = Some(default_insert_u(l, idx)?);
+        }
+    }
+    remap_relation_nodes(doc, line_id, &|k| Some(if k >= idx { k + 1 } else { k }))?;
+    let l = doc.line_mut(line_id)?;
+    l.materialize_knot_u();
+    let seg = seg.unwrap_or_else(|| {
+        if idx > 0 {
+            l.segs.get(idx - 1).cloned().unwrap_or_default()
+        } else {
+            l.segs.first().cloned().unwrap_or_default()
+        }
+    });
+    let had_segs = !l.nodes.is_empty();
+    l.nodes.insert(idx, n);
+    if had_segs {
+        let at = if l.closed { idx.min(l.segs.len()) } else { idx.min(l.segs.len()) };
+        l.segs.insert(at, seg);
+    }
+    l.sync_segs();
+    l.normalize_uniform_knot_u();
+    Ok(())
+}
+
+/// Topology splice: delete knot `idx` (and the segment leaving it), keeping
+/// surviving knots' `u`; rejected when a relation binds the knot. Returns the
+/// removed node and segment (for exact inverses).
+fn splice_delete_knot(doc: &mut Document, line_id: &str, idx: usize) -> Result<(Node, Option<SegAttrs>), String> {
+    {
+        let l = doc.line(line_id)?;
+        if idx >= l.nodes.len() {
+            return Err(format!("knot slot {} out of range ({} nodes)", idx, l.nodes.len()));
+        }
+        if !l.is_track() && l.nodes.len() <= 2 {
+            return Err("a geometric line must keep at least 2 nodes".into());
+        }
+    }
+    remap_relation_nodes(doc, line_id, &|k| if k == idx { None } else if k > idx { Some(k - 1) } else { Some(k) })?;
+    let l = doc.line_mut(line_id)?;
+    l.materialize_knot_u();
+    let removed = l.nodes.remove(idx);
+    let seg = if l.segs.is_empty() {
+        None
+    } else {
+        let at = idx.min(l.segs.len() - 1);
+        Some(l.segs.remove(at))
+    };
+    l.sync_segs();
+    l.normalize_uniform_knot_u();
+    let mut removed = removed;
+    if matches!(removed.pos, NodePos::Geom(_)) && removed.u.is_none() {
+        removed.u = None;
+    }
+    Ok((removed, seg))
+}
+
+fn seg_value(s: &SegAttrs) -> Value {
+    let mut o = Value::obj();
+    o.set("type", Value::Str(match s.seg_type { SegType::Straight => "straight", SegType::Curve => "curve" }.into()));
+    o.set("visible", Value::Bool(s.visible));
+    if let Some(i) = &s.interp {
+        o.set("interp", interp_value(i));
+    }
+    o
+}
+
+fn seg_from_value(v: &Value, ctx: &str) -> Result<SegAttrs, String> {
+    let mut s = SegAttrs::default();
+    if let Some(t) = v.get("type").and_then(|x| x.as_str()) {
+        s.seg_type = match t {
+            "straight" => SegType::Straight,
+            "curve" => SegType::Curve,
+            o => return Err(format!("{}: unknown segment type '{}'", ctx, o)),
+        };
+    }
+    if let Some(b) = v.get("visible").and_then(|x| x.as_bool()) {
+        s.visible = b;
+    }
+    if let Some(iv) = v.get("interp") {
+        let im = iv.get("im").and_then(|x| x.as_i64()).ok_or_else(|| format!("{}: interp.im required", ctx))?;
+        let mut b = None;
+        if let Some(bv) = iv.get("b").and_then(|x| x.as_arr()) {
+            let mut handles = Vec::new();
+            for hv in bv {
+                let mut h = BezierHandle::default_handle();
+                if let Some(x) = hv.get("ao").and_then(|x| x.as_f64()) { h.ao = x; }
+                if let Some(x) = hv.get("ai").and_then(|x| x.as_f64()) { h.ai = x; }
+                if let Some(x) = hv.get("po").and_then(|x| x.as_f64()) { h.po = x; }
+                if let Some(x) = hv.get("pi").and_then(|x| x.as_f64()) { h.pi = x; }
+                handles.push(h);
+            }
+            b = Some(handles);
+        }
+        s.interp = Some(Interp { im, b });
+    }
+    Ok(s)
+}
+
+/// Validate a paint-profile reference (`widthProfile` arity 1, `colorProfile` arity 3/4).
+fn parse_profile_ref(doc: &Document, v: &Value, key: &str) -> Result<Option<String>, String> {
+    if matches!(v, Value::Null) {
+        return Ok(None);
+    }
+    let id = v.as_str().ok_or_else(|| format!("{} must be a track line id or null", key))?;
+    let l = doc.line(id).map_err(|e| format!("{}: {}", key, e))?;
+    if !l.is_track() {
+        return Err(format!("{}: '{}' must be a track (1D control) line", key, id));
+    }
+    Ok(Some(id.to_string()))
 }
 
 fn style_restore_value(s: &Style) -> Value {
@@ -1931,3 +2396,152 @@ fn gesture_upsert(doc: &mut Document, line_id: &str, tick: i64, phase: i64) {
         sg.interp = Some(Interp { im: 3, b: None });
     }
 }
+
+#[allow(clippy::too_many_arguments)]
+fn compute_event_phase(
+    doc: &Document,
+    prefix_events: &[MoEvent],
+    tick: i64,
+    target: Option<&str>,
+    name: &str,
+    x: Option<f64>,
+    y: Option<f64>,
+    radius: f64,
+    prev: f64,
+) -> i64 {
+    let containment = match (target, x, y) {
+        (Some(t), Some(xx), Some(yy)) => Some(crate::eval::hit_test_target_at(
+            doc,
+            prefix_events,
+            tick,
+            t,
+            Vec3::new(xx, yy, 0.0),
+            radius,
+        )),
+        // No coordinates: trust the recorded target (event_matches rule).
+        (Some(_), _, _) => Some(true),
+        // Broadcast: the pointer line has no containment notion.
+        (None, _, _) => None,
+    };
+    match (target, containment) {
+        // Pointer line: press/release only (no containment notion).
+        (None, _) => match name {
+            "press" => 2,
+            "release" => 1,
+            _ => prev as i64,
+        },
+        (_, Some(c)) => match name {
+            "press" => if c { 2 } else { 0 },
+            "release" => if c { 1 } else { 0 },
+            // hover/move/tap/named: containment with press continuity
+            _ => if c { if prev == 2.0 { 2 } else { 1 } } else { 0 },
+        },
+        (_, None) => unreachable!("containment is always Some for targeted events"),
+    }
+}
+
+fn renumber_events(events: &mut [MoEvent]) {
+    for (i, e) in events.iter_mut().enumerate() {
+        e.seq = i as i64;
+    }
+}
+
+fn snapshot_events_restore(doc: &Document) -> Command {
+    let mut tmp = Document::default();
+    tmp.events = doc.events.clone();
+    let ev_val = format::doc_to_value(&tmp)
+        .get("events")
+        .cloned()
+        .unwrap_or_else(|| Value::Arr(vec![]));
+    let mut slots = Vec::new();
+    for (idx, l) in doc.lines.iter().enumerate() {
+        if l.id.starts_with("gesture/") {
+            let mut slot = Value::obj();
+            slot.set("index", Value::Int(idx as i64));
+            slot.set("line", line_restore_value(l));
+            slots.push(slot);
+        }
+    }
+    obj_command("event.restore", &[("events", ev_val), ("gestures", Value::Arr(slots))])
+}
+
+fn events_from_restore(v: &Value) -> Result<Vec<MoEvent>, String> {
+    let mut full = Value::obj();
+    full.set("format", Value::Str("mo2d".into()));
+    full.set("version", Value::Int(1));
+    full.set("minReader", Value::Int(1));
+    full.set("generator", Value::Str("mo2d 0.1.0".into()));
+    full.set("root", Value::obj());
+    full.set("lines", Value::Arr(vec![]));
+    full.set("relations", Value::Arr(vec![]));
+    full.set("events", v.clone());
+    let doc = format::doc_from_value(&full)?;
+    Ok(doc.events)
+}
+
+fn rebuild_all_gestures(doc: &mut Document) {
+    let mut active_targets: Vec<Option<String>> = Vec::new();
+    for e in &doc.events {
+        if !active_targets.iter().any(|t| t.as_deref() == e.target.as_deref()) {
+            active_targets.push(e.target.clone());
+        }
+    }
+    doc.lines.retain(|l| {
+        if let Some(rest) = l.id.strip_prefix("gesture/") {
+            let want = if rest == "pointer" { None } else { Some(rest) };
+            active_targets.iter().any(|t| t.as_deref() == want)
+        } else {
+            true
+        }
+    });
+    for t in &active_targets {
+        rebuild_gesture_for_target(doc, t.as_deref());
+    }
+}
+
+fn rebuild_gesture_for_target(doc: &mut Document, target: Option<&str>) {
+    let gid = format!("gesture/{}", target.unwrap_or("pointer"));
+    let orig_pos = doc.lines.iter().position(|l| l.id == gid);
+    doc.lines.retain(|l| l.id != gid);
+    let default_radius = target
+        .and_then(|t| {
+            doc.relations
+                .iter()
+                .filter(|r| r.kind == RelationKind::Respond && r.resp_trigger == t && r.resp_radius > 0.0)
+                .map(|r| r.resp_radius)
+                .fold(None, |acc: Option<f64>, r| Some(acc.map_or(r, |a| a.max(r))))
+        })
+        .unwrap_or(12.0);
+    let all_events = doc.events.clone();
+    if !all_events.iter().any(|e| e.target.as_deref() == target) {
+        return;
+    }
+    let mut prev = 0.0;
+    for (i, e) in all_events.iter().enumerate() {
+        if e.target.as_deref() != target {
+            continue;
+        }
+        let phase = compute_event_phase(
+            doc,
+            &all_events[..i],
+            e.tick,
+            target,
+            &e.name,
+            e.x,
+            e.y,
+            default_radius,
+            prev,
+        );
+        if phase as f64 != prev {
+            gesture_upsert(doc, &gid, e.tick, phase);
+            prev = phase as f64;
+        }
+    }
+    if let (Some(want_idx), Some(cur_idx)) = (orig_pos, doc.lines.iter().position(|l| l.id == gid)) {
+        if cur_idx != want_idx && want_idx < doc.lines.len() {
+            let line = doc.lines.remove(cur_idx);
+            doc.lines.insert(want_idx, line);
+        }
+    }
+}
+

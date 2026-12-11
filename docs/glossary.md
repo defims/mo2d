@@ -4,7 +4,7 @@ title: "Glossary (English–Chinese)"
 description: One-sentence definitions of every mo2d term — entity/component/relation first; line/node/segment/three-level attributes; the three line classes and human-friendly projection forms; the predefined relation library; the gesture lane as a pure event projection; the two non-line boundary categories (session state / binary asset endpoints); GPU scope; command & session state.
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T09:39:31Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -59,7 +59,7 @@ sources:
 | Ownership | 归属/层级映射 | Parent-child nesting = relation mapping; depth/occlusion = its ordering parameters |
 | Node Sharing | 节点共享 | Multiple lines share the same node (skeleton polylines, warp/weft mesh intersections) |
 | Bind | 绑定 | Nodes move with a bone line/mesh line/control bar (skinning/texture anchoring/gradient mounting) |
-| Constraint | 约束 | Geometric restrictions such as angle/length/tangency (a static relation) |
+| Constraint | 约束 | Undirected Cartesian geometric relation preserving rest segment lengths and optional relative joint-angle bounds via 3-tier compliance (`Pin < Driven < Free`) — eliminates chord shrinkage and unifies bidirectional FK, IK and closed linkages without polar coordinates or parent-child trees (landed) |
 | Propagate | 传导 | One control line drives multiple target lines (a generalization of smart bones) |
 | Derive | 派生 | The output line is computed from input lines (medial axis/envelope/loft/text→outline); engine-internal relations keep a single `per-tick` schedule — AI analysis is an authoring-time toolchain that emits commands ([line-projection.md](line-projection.md) §6) |
 | Track | 轨道 | Temporal relation: a straight line + keyframe nodes, carrying the time series of one parameter |
@@ -82,7 +82,7 @@ sources:
 | Discrete Detent Line | 离散档位线 | N equally spaced tick nodes; the snapped node = the enum value (`blend`, `cap`, `fillRule`) |
 | Directed Wire | 有向连线 | Projection of one relation instance: source → target; drag endpoints to rebind, delete to remove |
 | Sample Line / Prototype Line | 样本线 / 原型线 | A short segment rendering a style template / a registry entry as a line with port nodes and default sliders |
-| Gesture Lane | 手势泳道 | A read-only step (im=3) time-axis lane `gesture/<target>` — a **deterministic pure projection of `Document.events`**, not a stored line (no dual-write, no reserved namespace; engine refactor pending) |
+| Gesture Lane | 手势泳道 | A read-only step (im=3) time-axis lane `gesture/<target>` — a **deterministic pure projection** of the reversible input event control line (v1: `Document.events`), not a stored line (no dual-write, no reserved namespace; ECS input-line + pure-projection refactor pending) |
 
 ## Domain projections (line-model mapping)
 
@@ -111,7 +111,7 @@ none of them is a separate boundary class ([line-model.md](line-model.md) §4).
 | Payload | 载荷 | Non-geometric content bound to structure through relations (media payloads like fill; the loaded file behind an external ref) |
 | Media Field | 媒体场 | Sampling payloads (bitmap pixels/audio samples/video frames) — like fill: relation-bound, anchored/deformed/driven by lines and rendered by the relation (statement 12; not a boundary item) |
 | Logic | 逻辑 | The function body of a relation — expressions/scripts/solvers/fill rules live inside relations (statement 11), not in the boundary |
-| Session State | 会话状态 | Editor/host state outside the document — not saved, resets on reopen: view (playhead/current tick/zoom/pan), selection, undo/redo stack, clipboard, chat context, caches, and the projection-line views themselves. Boundary test: delete it → same doc + same tick → identical pixels. `Document.events` is document truth, not session state — [line-projection.md](line-projection.md) §4 |
+| Session State | 会话状态 | Editor/host state outside the document — not saved, resets on reopen: view (playhead/current tick/zoom/pan), paused selection, undo/redo stack, clipboard, chat context, caches, and the projection-line views themselves. Boundary test: delete it → same doc + same tick → identical pixels. Recorded interaction events are reversible document truth on the input control line (a viewer-only player host disables disk persistence via `--no-save`, never splitting a shadow `session.event` state) — [line-projection.md](line-projection.md) §4 |
 
 ## Evaluation & rendering
 

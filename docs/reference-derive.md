@@ -4,7 +4,7 @@ title: "Reference objects & derivation chains — video layer, white-model pipel
 description: mo2d design resolution — "reference" is a role, not a type (any entity may serve as reference and continue deriving); the video layer (frame box + payload + time-remap track, own timeline); the white-model pipeline as an authoring-time AI toolchain that emits commands into the document (the engine keeps one per-tick schedule); derivation chains with live-link vs snapshot and re-run rules; fill kinds reconciled as components (query-modify unified, ownership split).
 tags: [reference, derivation, video-layer, white-model, fill, reconciliation]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T09:39:31Z }
 sources:
   - id: h2o-survey
     resource: /h2o-decompose-survey.md
@@ -118,10 +118,12 @@ evaluation takes over. The measurement stages follow h2o (see
    joint is the fixed point**, solved sub-pixel from two time samples; part hierarchy
    from relative-motion complexity;
 4. **Skeleton = the polyline through joints** (shared nodes — the owner's normative
-   form); **bind relations** attach part outline nodes to their bone;
-5. **Motion migration**: per-part affine sequences decompose into the owning bone's
-   angle/position channels → track lines with Tick keyframes (the h2o measurement table
-   is exactly a keyframe table).
+   form), paired with an undirected **`constraint` relation** holding bone rest lengths
+   invariant; **bind relations** attach part outline nodes to their bone;
+5. **Motion migration**: solved joint trajectories write directly as Cartesian `position`
+   track lines with Tick keyframes (no polar bone-angle decomposition or parent-child tree
+   conversion needed — `constraint` projects noisy/chord-interpolated joint positions onto
+   the rigid bone manifold per tick; the h2o measurement table is directly a keyframe table).
 
 **Boundary honesty** (h2o's L1/L2/L3 adopted): rigid cutout parts = 🟢 full pipeline;
 perspective flips (3D head turns) = 🟡 — the white-model assumption breaks → **turn
@@ -196,7 +198,7 @@ schedule. See [line-projection.md](line-projection.md) §6 and §3 above.
 
 - **C9 Reference layers & white-model derivation** (roadmap): video layer + the §3 authoring-time
   AI toolchain (emits commands) + live-link/snapshot/re-run; depends on B5 (media payload) and the
-  landed bind/track relations;
+  landed `bind`/`track`/`constraint` relations;
 - fill-kind registry: `gradient` assembly is a thin UX command over landed B3;
   `video`/`image` fills land with C9/B5.
 
@@ -208,6 +210,8 @@ schedule. See [line-projection.md](line-projection.md) §6 and §3 above.
       or track?
 - [ ] Multi-video-layer reference mixing (two references, different time mappings) —
       does the white-model derivation take a primary/secondary?
-- [ ] *Decided 2026-12-05, engine refactor pending*: gesture lanes are pure projections of
-      `Document.events` (see [line-projection.md](line-projection.md) §3); the landed C8 still
-      materializes them — the engine change is tracked as the pending refactor.
+- [ ] *Decided 2026-12-05 & 2026-12-08, engine refactor pending*: the event stream reduces to a
+      reversible input control line (`event.fire` undo + `event.delete`/`event.clear` landed), and
+      gesture phase lanes are pure projections derived from it at view time (see
+      [line-projection.md](line-projection.md) §3); collapsing v1 `Document.events` + materialized
+      `gesture/*` into ECS input control-line entities + pure projection is tracked as the pending refactor.

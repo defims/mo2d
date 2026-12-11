@@ -13,9 +13,11 @@
 use crate::model::Document;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Reverse-dependency index: line id → relation indices that read it.
+/// Reverse-dependency index: line id → relation indices that read it, plus
+/// structural line-to-line edges (1D paint profiles and shared `Anchor` joints).
 pub struct DepIndex {
     readers: BTreeMap<String, Vec<usize>>,
+    line_followers: BTreeMap<String, Vec<String>>,
 }
 
 impl DepIndex {
@@ -26,7 +28,33 @@ impl DepIndex {
                 readers.entry(read.to_string()).or_default().push(i);
             }
         }
-        DepIndex { readers }
+        let mut line_followers: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut anchor_lines: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for l in &doc.lines {
+            if let Some(wp) = &l.width_profile {
+                line_followers.entry(wp.clone()).or_default().push(l.id.clone());
+            }
+            if let Some(cp) = &l.color_profile {
+                line_followers.entry(cp.clone()).or_default().push(l.id.clone());
+            }
+            for n in &l.nodes {
+                if let Some(a) = n.anchor.as_deref() {
+                    anchor_lines.entry(a).or_default().push(l.id.as_str());
+                }
+            }
+        }
+        for (_, ids) in anchor_lines {
+            if ids.len() >= 2 {
+                for &src in &ids {
+                    for &dst in &ids {
+                        if src != dst {
+                            line_followers.entry(src.to_string()).or_default().push(dst.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        DepIndex { readers, line_followers }
     }
 
     /// Transitive closure of dirty lines over reverse edges. Includes the
@@ -41,6 +69,13 @@ impl DepIndex {
                         if dirty.insert(out.to_string()) {
                             queue.push(out.to_string());
                         }
+                    }
+                }
+            }
+            if let Some(followers) = self.line_followers.get(line.as_str()) {
+                for dst in followers {
+                    if dirty.insert(dst.clone()) {
+                        queue.push(dst.clone());
                     }
                 }
             }

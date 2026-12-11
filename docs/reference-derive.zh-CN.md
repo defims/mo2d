@@ -4,7 +4,7 @@ title: "可参考对象与派生链——视频层、白模管线、填充对账
 description: mo2d 设计决议——"参考"是角色不是类型(任意实体可作参考并继续派生);视频层(帧框线+载荷+时间映射轨道,自带时间线);白模管线=创作期 AI 工具链,把命令写进文档(引擎只保留单一 per-tick 调度);派生链的活链接/快照/重跑规则;填充类型=组件对账(查改一体,所有权两分)。
 tags: [reference, derivation, video-layer, white-model, fill, reconciliation]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T09:39:31Z }
 sources:
   - id: h2o-survey
     resource: /h2o-decompose-survey.zh-CN.md
@@ -105,10 +105,9 @@ per-tick 求值接管。测量各阶段照 h2o(见
 3. **关节推断(数学核心)**:相邻部件 B 相对父部件 A 的变换序列 `T_rel(t) = A(t)⁻¹·B(t)`
    是绕关节的旋转——**关节就是不动点**,两个时刻的不动点求交,亚像素解出;部件层级
    由相对运动复杂度推出;
-4. **骨架 = 过关节的折线**(共享节点——owner 规范形态);**bind 关系**把部件轮廓
+4. **骨架 = 过关节的折线**(共享节点——owner 规范形态),配无向 **`constraint` 关系**保持骨段静止长不变;**bind 关系**把部件轮廓
    节点绑到所属骨线;
-5. **运动迁移**:每部件仿射序列分解为所属骨骼的角度/位置分量 → 带.Tick 关键帧的
-   轨道线(h2o 测量表就是关键帧表)。
+5. **运动迁移**:解出的关节轨迹直接写成带 Tick 关键帧的笛卡尔 `position` 轨道线(无需极坐标骨骼角度拆解或父子树转换——`constraint` 每 tick 把插值/微噪关节坐标投射到刚性骨骼流形上;h2o 测量表直接就是关键帧表)。
 
 **边界诚实**(采用 h2o 的 L1/L2/L3):刚体剪纸部件 = 🟢 全管线直通;透视翻转
 (3D 转头)= 🟡——白模假设破坏 → **转面表**:每个朝向一套白模,String 轨道切换
@@ -173,7 +172,7 @@ DeriveSystem(kind): FillComponent 变更 → 确保派生物存在且链接(缺�
 ## 6. 路线图落位
 
 - **C9 参考层与白模派生**(roadmap):视频层 + §3 创作期 AI 工具链(产出命令)+ 活链接/快照/
-  重跑;依赖 B5(媒体载荷)与已落地的 bind/track;
+  重跑;依赖 B5(媒体载荷)与已落地的 `bind`/`track`/`constraint`;
 - 填充类型注册表:`gradient` 组装是已落地 B3 之上的薄 UX 命令;`video`/`image` 填充
   随 C9/B5 落地。
 
@@ -182,6 +181,7 @@ DeriveSystem(kind): FillComponent 变更 → 确保派生物存在且链接(缺�
 - [ ] expr/body 语言最小文法(C1)——FillComponent 参数可调用什么;
 - [ ] 外界变量的宿主输入线接口(光标/音频/手柄)——载荷还是轨道?;
 - [ ] 多视频层参考混用(两个参考,不同时间映射)——白模派生是否取主/辅?
-- [*2026-12-05 已定,引擎重构待做*]:手势泳道是 `Document.events` 的纯投影
-      (见 [line-projection.zh-CN.md](line-projection.zh-CN.md) §3);已落地的 C8 仍物化手势线
-      ——引擎变更按待做重构跟踪。
+- [*2026-12-05 与 2026-12-08 已定,引擎重构待做*]:事件流归约为可逆输入控制线(`event.fire` 撤销与
+      `event.delete`/`event.clear` 已落地),手势相位泳道由其在视图时刻纯投影派生(见
+      [line-projection.zh-CN.md](line-projection.zh-CN.md) §3);把 v1 `Document.events` 与物化
+      `gesture/*` 收束为 ECS 输入控制线实体 + 纯投影泳道按待做重构跟踪。

@@ -3,7 +3,7 @@
 //! - step interpolation im=3: discrete parameters hold their key value
 //! - respond + event stream: the fold of the recorded event prefix decides
 //!   what fires; evaluation = pure f(doc, tick, eventPrefix); events are
-//!   irreversible facts (inverse noop) persisted in the document
+//!   reversible, editable facts persisted in the document
 
 mod common;
 
@@ -359,25 +359,77 @@ fn respond_overlap_rising_edge_at_moments() {
 }
 
 #[test]
-fn events_are_irreversible_and_round_trip_stable() {
+fn events_are_reversible_editable_and_round_trip_stable() {
+    // Registry discipline: every public command op name appears at most once.
+    let mut reg_seen = std::collections::BTreeSet::new();
+    for spec in mo2d::command::registry() {
+        assert!(reg_seen.insert(spec.name), "duplicate command in registry: {}", spec.name);
+    }
+    assert!(reg_seen.contains("event.fire") && reg_seen.contains("event.delete") && reg_seen.contains("event.clear"));
+
     let doc = tap_doc("respond_first");
-    // Double apply from scratch → byte-identical (determinism gate class).
-    let mut again = Document::default();
-    let text = std::fs::read_to_string(repo_root().join("demo/cmd/tap_jump.json")).unwrap_or_default();
-    let _ = text; // (covered by the frozen demo below)
-    let _ = &mut again;
     // Round trip: events serialize and parse back byte-stably.
     let b1 = doc_bytes(&doc);
     let parsed = mo2d::format::parse_doc(&String::from_utf8(b1.clone()).unwrap()).unwrap();
     assert_eq!(parsed.events.len(), 1, "events survive the round trip");
     let b2 = doc_bytes(&parsed);
     assert_eq!(b1, b2);
-    // Irreversible: the inverse of event.fire is noop — events stay.
-    let mut doc2 = tap_doc("respond_first");
-    let before = doc2.events.clone();
-    let inv = mo2d::command::Command { op: "noop".into(), args: vec![] };
-    apply_stream(&mut doc2, &[inv]).unwrap();
-    assert_eq!(doc2.events, before, "noop must not touch the event prefix");
+
+    // Reversible event.fire: firing then applying Effect.inverse restores
+    // exact pre-event document bytes (and undo's inverse re-fires identically).
+    let mut base = doc_from(
+        r#"{"v":1,"cmds":[
+          {"op":"line.create","id":"g","width":6,"color":[10,10,10,255],
+           "nodes":[{"p":[0,0,0]},{"p":[100,0,0]}]},
+          {"op":"relation.create","type":"respond","trigger":"g","event":"tap","radius":30,
+           "actions":[{"write":{"line":"g","attr":"width","mode":"add","value":4.0}}]}
+        ]}"#,
+    );
+    let before_bytes = doc_bytes(&base);
+    let fire_cmds = parse_stream(
+        r#"{"v":1,"cmds":[{"op":"event.fire","name":"tap","tick":10000000000,"target":"g","x":50,"y":0,"radius":30}]}"#,
+    )
+    .unwrap();
+    let effs = apply_stream(&mut base, &fire_cmds).unwrap();
+    let after_bytes = doc_bytes(&base);
+    assert_eq!(base.events.len(), 1);
+    assert!(base.line("gesture/g").is_ok());
+
+    let undo_effs = apply_stream(&mut base, &[effs[0].inverse.clone()]).unwrap();
+    assert!(base.events.is_empty());
+    assert!(base.line("gesture/g").is_err(), "undoing the first event removes the materialized lane");
+    assert_eq!(doc_bytes(&base), before_bytes, "undo of event.fire must restore byte-identical pre-state");
+
+    apply_stream(&mut base, &[undo_effs[0].inverse.clone()]).unwrap();
+    assert_eq!(doc_bytes(&base), after_bytes, "redo of event.fire must restore byte-identical post-state");
+
+    // event.delete + event.clear: edit/reset the event stream like any track,
+    // keeping canonical seq == index and full reversibility.
+    let fire2 = parse_stream(
+        r#"{"v":1,"cmds":[{"op":"event.fire","name":"tap","tick":20000000000,"target":"g","x":50,"y":0,"radius":30}]}"#,
+    )
+    .unwrap();
+    apply_stream(&mut base, &fire2).unwrap();
+    let two_events_bytes = doc_bytes(&base);
+    assert_eq!(base.events.len(), 2);
+
+    let del = parse_stream(r#"{"v":1,"cmds":[{"op":"event.delete","seq":0}]}"#).unwrap();
+    let del_effs = apply_stream(&mut base, &del).unwrap();
+    assert_eq!(base.events.len(), 1);
+    assert_eq!(base.events[0].seq, 0, "remaining event seq renumbered to canonical 0");
+    assert_eq!(base.events[0].tick, 20_000_000_000);
+    assert!(mo2d::validate::validate(&base).is_empty(), "post-delete doc passes validator");
+
+    apply_stream(&mut base, &[del_effs[0].inverse.clone()]).unwrap();
+    assert_eq!(doc_bytes(&base), two_events_bytes, "undo of event.delete restores exact bytes");
+
+    let clr = parse_stream(r#"{"v":1,"cmds":[{"op":"event.clear"}]}"#).unwrap();
+    let clr_effs = apply_stream(&mut base, &clr).unwrap();
+    assert_eq!(doc_bytes(&base), before_bytes, "event.clear resets interaction history to pristine doc bytes");
+
+    apply_stream(&mut base, &[clr_effs[0].inverse.clone()]).unwrap();
+    assert_eq!(doc_bytes(&base), two_events_bytes, "undo of event.clear restores exact bytes");
+
     // Writer discipline: respond + track on the same claim conflict.
     let both = r#"{"v":1,"cmds":[
       {"op":"line.create","id":"g","width":6,"color":[10,10,10,255],
