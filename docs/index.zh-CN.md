@@ -29,8 +29,8 @@ mo2d 的正式文档库。
 * [landscape.md](landscape.zh-CN.md) - 全景调研:传统与 AI 动画软件——概念清单、本质 vs 偶然、学习成本证据、AI 工具可控性判定(F1–F13)
 * [ai-era.md](ai-era.zh-CN.md) - AI 时代替代审计:动画软件全部概念与环节按 SVML 模式逐项判定(词锚定源、时间轴投影化);替换/半替/保持判定+提案 P1-P5(待 owner)
 * [vector-tools.md](vector-tools.zh-CN.md) - 主流矢量编辑器工具清单对比与最小工具集(六工具+四面板+撤销;mo2d 中四面板即四组按需展开投影线;mo2d 映射含落地状态)
-* [line-model.md](line-model.zh-CN.md) - **万物皆线**(核心):线、节点、三级属性(线/节点/段)、十大映射与两类非线边界(会话态/二进制资产端点)
-* [line-projection.md](line-projection.zh-CN.md) - 三类线(几何/控制/投影):一切属性(含非空间属性)皆线原语、皆可作联动端点(按需展开);GPU 论证缩范围、会话态、单一 per-tick 调度
+* [line-model.md](line-model.zh-CN.md) - **万物皆线**(核心):线、节点、三级属性(线/节点/段)、十大映射与唯一非线边界(文档外二进制资产端点,无引擎内会话态)
+* [line-projection.md](line-projection.zh-CN.md) - 三类线(几何/控制/投影):统一 0D 端口 + 按维度适配 0D/1D/2D 原语(无 1D 教条)、用户自控显隐(无会话态)、GPU 论证缩范围、单一 per-tick 调度
 * [moho-mapping.md](moho-mapping.zh-CN.md) - Moho 概念逐项映射:点线属性关系全表(完整属性值/关系参数词表)
 * [relations.md](relations.zh-CN.md) - 关系即函数:预定义关系标准库与自定义关系
 * [ai-interaction.md](ai-interaction.zh-CN.md) - AI 原生交互:舞台即界面,控件即线,一切操作皆命令;MCP apply/list/screenshot + 一等 Query ECS 只读

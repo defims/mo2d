@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "术语表(中英对照)"
-description: mo2d 全部术语的一句话定义——实体/组件/关系优先;线/节点/段/三级属性;三类线与对人友好投影形态;预定义关系库;手势泳道=事件纯投影;两类非线边界(会话态/二进制资产端点);GPU 范围;命令与会话状态。
+description: mo2d 全部术语的一句话定义——实体/组件/关系优先;线/节点/锚点/段/三级属性;统一 0D 端口 + 按维度适配的 0D/1D/2D 投影与用户自控显隐(无会话态);预定义关系库;手势泳道=事件纯投影;二进制资产端点为唯一非线边界;GPU 范围与命令。
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T12:07:49Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T14:25:53Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -77,12 +77,13 @@ sources:
 |---|---|---|
 | 几何线 | Geometry Line | 落文档的线实体,自身几何即被渲染之物(轮廓/骨骼/粒子线段);[line-projection.zh-CN.md](line-projection.zh-CN.md) §1 |
 | 控制线 | Control Line | 落文档的线实体,是关系的**输入**——拖它驱动目标(变换方框/渐变棒/相机框/轨道);绝不是成员包围的投影 |
-| 投影线 | Projection Line | 实体组件之上的会话视图——**绝不落文档**;读 = 组件→线,写 = 拖→组件写 |
-| 序线 | Order Line | 竖直投影线:每节点 = 一个排序值,沿线顺序即次序(`zOrder`) |
-| 连续滑块线 | Continuous Slider Line | 3 节点横线:`(中点−左端)/(右端−左端)` = 标量;中点在左端 = 0,在右端 = 1(`opacity`、H/S/L) |
-| 离散档位线 | Discrete Detent Line | N 个等距刻度节点;吸附所选节点 = 枚举值(`blend`、`cap`、`fillRule`) |
-| 有向连线 | Directed Wire | 一条关系实例的投影:源→目标;拖端点换绑,删线即删关系 |
-| 样本线 / 原型线 | Sample Line / Prototype Line | 把样式模板渲染在自身之上的短线段 / 注册表项作为带端口节点与默认滑块的线 |
+| 投影 | Projection | 由实体组件实时派生的 0D/1D/2D 视觉原语——读 = 组件→原语,写 = 拖→写回组件;显隐由用户自行控制,可见即参与渲染([line-projection.zh-CN.md](line-projection.zh-CN.md) §1–§4) |
+| 端口 | Port | 任意可驱动字段 `(EntityId, Component, FieldPath?)` 暴露的极简 0D 拓扑锚点;一切关系连线都接在端口上,与值透镜显隐独立([line-projection.zh-CN.md](line-projection.zh-CN.md) §2) |
+| 值透镜 | Value Lens | 绑定在端口旁、按数据维度匹配 mo2d 自身图元的编辑原语:0D 开关点(`strokeOn`/`fillOn`/`closed`)、1D 滑块/序线(`opacity`/`zOrder`)、2D 图形盘(`fillColor` 色盘、`gravity`/`dir` 极坐标向量盘)或紧凑文字胶囊(`blend`);打关键帧时统一展开为 1D `track` 轨道线([line-projection.zh-CN.md](line-projection.zh-CN.md) §2) |
+| 序线 | Order Line | 竖直 1D 投影线:每节点 = 一个排序值,沿线顺序即次序(`zOrder`) |
+| 连续滑块线 | Continuous Slider Line | 3 节点横 1D 线:`(中点−左端)/(右端−左端)` = 标量;中点在左端 = 0,在右端 = 1(`opacity`、标量参数) |
+| 有向连线 | Directed Wire | 一条关系实例在 0D 端口间的投影:源→目标;拖端点换绑,删线即删关系 |
+| 样本线 / 原型线 | Sample Line / Prototype Line | 把样式模板渲染在自身之上的短线段 / 注册表项作为带端口节点与默认值透镜的线 |
 | 手势泳道 | Gesture Lane | 只读步进(im=3)时间轴泳道 `gesture/<target>`——可逆输入事件控制线(v1:`Document.events`)**确定性派生的纯投影**,不是落文档线(无双写、无保留命名空间;ECS 输入线与纯投影重构待做) |
 
 ## 域投影(line-model 映射)
@@ -90,7 +91,7 @@ sources:
 | 术语 | 英文 | 一句话定义 |
 |---|---|---|
 | 骨骼 | Bone | 2 个节点的线段(owner 规范表述) |
-| 骨架 | Skeleton | 一条折线;分叉=多折线共享节点 |
+| 骨架 | Skeleton | 一条折线;分叉=多折线共享晋升 `Anchor` 实体 |
 | 时间轴 | Timeline | 多条含多节点的直线(=轨道族) |
 | 位图网格 | Bitmap Mesh | 经纬两组交织的线,节点即纹理锚点 |
 | 渐变 | Gradient | 控制棒(2 节点线段)+ 色标节点 |
@@ -100,18 +101,16 @@ sources:
 | 填充域 | Fill Region | 闭合线围合的区域;解释规则(非零/奇偶)属逻辑载荷 |
 | 摄像机 | Camera | 一个方框线,推拉摇移=其节点动画 |
 
-## 非线边界(两类)
+## 非线边界
 
-真正不在文档实体世界内的只有两类:文档外会话态(第一类)与文档外二进制资产端点(第二类)。
-命名/标签/样式模板是带线投影的文档实体;载荷、媒体场、逻辑分别由关系绑定或属于关系函数体
-——都不是独立边界类别([line-model.md](line-model.zh-CN.md) §4)。
+真正不在文档实体世界内的只有**文档外二进制资产端点**。引擎内**没有所谓会话态**:一切投影的显隐由用户自行控制,可见状态即可直接渲染(owner,2026-12-13;[line-projection.zh-CN.md](line-projection.zh-CN.md) §4)。命名/标签/样式模板是带投影的文档实体;载荷、媒体场、逻辑分别由关系绑定或属于关系函数体([line-model.md](line-model.zh-CN.md) §4)。
 
 | 术语 | 英文 | 一句话定义 |
 |---|---|---|
 | 载荷 | Payload | 经关系绑定到结构上的非几何内容(与填充同类的媒体载荷;外部引用背后的已载入文件) |
 | 媒体场 | Media Field | 采样载荷(位图像素/音频采样/视频帧)——与填充同类:关系绑定,线锚定/变形/驱动,关系渲染(第 12 条;非边界项) |
 | 逻辑 | Logic | 关系的函数体——表达式/脚本/求解器/填充规则在关系之内(第 11 条),不在边界 |
-| 会话状态 | Session State | 编辑器/宿主进程内、文档之外的状态——不存盘、重开即重置:视图(播放头/当前 tick/缩放/平移)、暂停选中集、撤销/重做栈、剪贴板、聊天上下文、缓存,以及投影线视图本身。边界判据:删掉它 → 同文档同 tick → 像素一致。已记录的交互事件是输入控制线上的可逆文档真值(纯观众播放器通过 `--no-save` 关闭写盘,绝不拆出 `session.event` 影子状态)——[line-projection.zh-CN.md](line-projection.zh-CN.md) §4 |
+| 二进制资产端点 | Binary Asset Endpoint | 文档引用的外部位图/音频/视频/字体字节流(`--BLOBS--` 区或外部 refs);文档模型唯一的非线边界([line-model.md](line-model.zh-CN.md) §4) |
 
 ## 求值与渲染
 

@@ -4,7 +4,7 @@ title: "AI-Native Interaction: The Stage Is the Interface"
 description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + MCP with apply/list/screenshot + first-class Query ECS read); unified undo/history.
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T03:44:57Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T14:25:53Z }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -72,10 +72,10 @@ Temporary controls **are themselves lines**, generated on demand by AI and disca
 | Transform box | a 4-node closed box line |
 | Playback controls | a time base line + a short playhead line |
 
-[Inference] Controls and content are isomorphic — the natural extension of "everything is lines" to the interaction layer:
-if you can draw a line, you can make a control; AI generating a control = AI drawing a line.
-Therefore non-spatial attributes have no widget exception either: color, opacity and enums are line
-primitives too, so every attribute can be a linkage endpoint and expand into a track line
+[Inference] Controls and content are isomorphic — the natural extension of "everything is visualizable" to the interaction layer:
+if you can draw points, lines and shapes, you can make a control; AI generating a control = AI drawing native 2D primitives.
+Every drivable attribute exposes a unified **0D port** for relation wires and expands into a **1D track line** when keyframed,
+while its static value lens matches its data dimension (0D toggle / 1D slider & order line / 2D color or vector disc shape / compact label capsule)
 ([line-projection.md](line-projection.md) §2).
 
 ## 4. Every operation is a command
@@ -92,7 +92,7 @@ primitives too, so every attribute can be a linkage endpoint and expand into a t
   editable/clearable via `event.delete` / `event.clear` — clearing the line resets interaction
   history with no modal record toggle or reset button; [relations.md](relations.md) §1.2,
   architecture §3.3). On the stage (D8, zero buttons/panels), tap splits naturally by playhead
-  motion: paused tap = session selection (zero document write), playing tap = `event.fire`. **Each
+  motion: paused tap selects for inspection, playing tap fires `event.fire`. **Each
   gesture's phase edges project as a deterministic pure view** — a read-only reference lane on the
   time axis (`gesture/<target>`, step im=3) derived from the input event stream, never dual-written.
 
@@ -107,13 +107,12 @@ read the truth the render pipeline reads ([architecture.md](architecture.md) §2
 channel lands **before C1 in two steps**: near-term read-only MCP document queries on the v1
 model, then full Query ECS with ECS + the bootstrapped registry as C1's prerequisite.
 
-## 5. Drawing the boundary between document state and session state
+## 5. Single truth & host-process tooling (no engine session state)
 
-Based on [line-model.md](line-model.md) §4, the **first** class of the non-line boundary (out-of-document session state):
+Per [line-projection.md](line-projection.md) §4 and [line-model.md](line-model.md) §4, there is **no engine-internal session state**:
 
-- **Document state** (persisted): lines, relations, parameters, payloads;
-- **Session state** (not persisted): view camera, selection set, undo stack, clipboard, AI conversation context;
-- The command stream records **document changes**; session state is managed by the host itself and is not carried by save/load.
+- **Document truth** (persisted & rendered): entities, components, relations, parameters, payloads, and user-controlled projection visibility — what the user keeps visible on stage renders directly;
+- **Host-process tooling** (outside the engine): OS clipboard, undo/redo stack, decode/eval caches, AI conversation context, and `--no-save` disk-persistence policy are managed by the host process and are not a second state layer inside the engine.
 
 ## 6. Security and permissions
 

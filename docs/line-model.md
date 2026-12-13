@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Everything is Lines: The Unified Model of Lines, Nodes, and Relations"
-description: mo2d core concept document — a line = an ordered sequence of nodes, with three-level attributes (line-level defaults / node-level overrides with interpolation / segment-level direct storage); bones/skeletons/timelines/gradients/layers/meshes/simulation are all projections of lines; the non-line boundary (two categories: out-of-document session state and binary asset endpoints) with criteria — names/tags/style templates are document entities with line projections; plus a Moho concept mapping and absorption table.
+description: mo2d core concept document — a line = an ordered sequence of nodes, with three-level attributes (line-level defaults / node-level overrides with interpolation / segment-level direct storage); bones/skeletons/timelines/gradients/layers/meshes/simulation are all projections of lines; the sole non-line boundary is external binary asset endpoints (no engine-internal session state; visibility is controlled directly by the user); plus a Moho concept mapping and absorption table.
 tags: [line-model, node, segment, attribute, core-concepts]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T09:39:31Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T14:25:53Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -147,25 +147,26 @@ Each traditional concept = a projection of lines (or relations). The first four 
 | Brush scattering | Stamping along a line at intervals of a spacing parameter |
 | Lipsync/Switch | Nodes carrying discrete values on a track's straight line |
 
-## 4. The Non-Line Boundary (Two Categories)
+## 4. The Non-Line Boundary
 
-The document world is entities + components + relations, and **every entity has a 2D line
-projection** ([line-projection.md](line-projection.md) §3). Names/IDs, tags and style templates are
-**not** a boundary category: they are document entities (or component fields) with their own
-projection lines — a name is a text label on the entity's line, a tag is an anchor plus membership
-wires, a style template is a sample line. Code, solvers and fill rules are relation bodies or
-parameters (statement 11); sampling payloads are relation-bound like fill (statement 12) and are
-not boundary items either. Only two kinds of thing genuinely lie outside the document entity world:
+The document world is entities + components + relations, and **every entity has a 2D projection**
+([line-projection.md](line-projection.md) §2–§3) whose visibility is controlled directly by the
+user — there is **no engine-internal session state** ([line-projection.md](line-projection.md) §4).
+Names/IDs, tags and style templates are **not** a boundary category: they are document entities
+(or component fields) with their own projections — a name is a text label on the entity's line, a
+tag is an anchor plus membership wires, a style template is a sample line. Code, solvers and fill
+rules are relation bodies or parameters (statement 11); sampling payloads are relation-bound like
+fill (statement 12) and are not boundary items either. Only **one** category genuinely lies
+outside the document entity world:
 
 | # | Category | Contents | Why it cannot be absorbed |
 |---|---|---|---|
-| 1 | **Out-of-document session state** | View (zoom/pan/current tick/expand-collapse), selection, hover, undo stack, clipboard, AI chat context, caches and the projection-line views themselves; also collaboration/versioning and export/publishing configuration | Not document truth — it is the host/environment state. Criterion: delete it, re-render the same document at the same tick → identical pixels ([line-projection.md](line-projection.md) §4) |
-| 2 | **Out-of-document binary asset endpoints** | External bitmap/audio/video/font byte streams referenced by the document (the `--BLOBS--` area or external refs) | The bytes are not entities; the document holds an anchor/reference endpoint and relations bind and render the payload like fill ([file-format.md](file-format.md) §2) |
+| 1 | **Out-of-document binary asset endpoints** | External bitmap/audio/video/font byte streams referenced by the document (the `--BLOBS--` area or external refs) | The bytes are not entities; the document holds an anchor/reference endpoint and relations bind and render the payload like fill ([file-format.md](file-format.md) §2) |
 
-Criteria: **not document truth / not an entity** — anything that is an entity (including names,
-tags and styles) is inside the document and always has a line projection. Document-level parameters
-(frame rate, color space) are component fields of the root entity/root relation, not a third
-category ([relations.md](relations.md)).
+Host-process tooling (OS clipboard, undo/redo history stack, decode/eval caches, AI chat context,
+or whether a viewer host writes to disk via `--no-save`) lives outside the engine process and is
+not a second state layer inside the document model. Document-level parameters (frame rate, color
+space) are component fields of the root entity/root relation ([relations.md](relations.md)).
 
 ## 5. Data Model Skeleton (stack-agnostic pseudo-types)
 

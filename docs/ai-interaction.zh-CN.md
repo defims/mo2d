@@ -4,7 +4,7 @@ title: "AI 原生交互:舞台即界面"
 description: mo2d 交互模型——两个一等用户(人的舞台、AI 的协议);展示编辑一体(同一渲染核心的多个客户端);双通道(直接操纵+自然语言);控件即线(临时控件由 AI 按需生成);一切操作皆命令(JSON 命令流 + MCP:apply/list/screenshot + 一等 Query ECS 只读查询);撤销/历史统一。
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T03:44:57Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T14:25:53Z }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -67,9 +67,10 @@ owner 的出发点:**有了 AI,不仅 GUI 控件等几乎就不怎么需要了,�
 | 变换框 | 4 节点闭合方框线 |
 | 播放控制 | 时间基准线 + 播放头短线 |
 
-[推导] 控件与内容同构,是"万物皆线"在交互层的自然延伸:能画线就能做控件,
-AI 生成控件 = AI 画线。因此非空间属性同样没有"控件例外":颜色、不透明度、枚举都是线原语,
-任一属性都能作联动端点、都能展开成轨道线([line-projection.md](line-projection.zh-CN.md) §2)。
+[推导] 控件与内容同构,是"实体皆可可视化"在交互层的自然延伸:能画点、线、图形就能做控件,
+AI 生成控件 = AI 绘制原生 2D 图元。每个可驱动属性暴露统一的 **0D 端口** 供关系连线接入,
+打关键帧时展开为 **1D 轨道线**,静态值透镜则按数据维度匹配(0D 开关 / 1D 滑块与序线 / 2D 色盘与向量盘图形 /
+紧凑文字胶囊)([line-projection.md](line-projection.zh-CN.md) §2)。
 
 ## 4. 一切操作皆命令
 
@@ -82,7 +83,7 @@ AI 生成控件 = AI 画线。因此非空间属性同样没有"控件例外":�
 - **事件是输入控制线上的可逆命令(C7/C8)**:交互以可逆的 `event.fire` 命令进入同一命令流
   (目标 ECS/v2:输入控制线上的节点,支持撤销及 `event.delete` / `event.clear` 删改清空——清空输入线即重置交互历史,
   无需模态录制开关或重置按钮;[relations.zh-CN.md](relations.zh-CN.md) §1.2、architecture §3.3)。
-  舞台上(D8,零按钮零面板)点按由时间走停自然分流:暂停点实体 = 会话态选中(零文档写入),播放点实体 = `event.fire`。
+  舞台上(D8,零按钮零面板)点按由时间走停自然分流:暂停点实体用于检视选中,播放点实体触发 `event.fire`。
   **每个手势的相位边沿投影为确定性纯只读视图**——时间轴上的参考泳道(`gesture/<目标线>`,步进 im=3),
   由输入事件流派生、不双写落盘。
 
@@ -95,13 +96,12 @@ AI 生成控件 = AI 画线。因此非空间属性同样没有"控件例外":�
 ([architecture.md](architecture.zh-CN.md) §2.3)。只读通道**排在 C1 之前,分两步**:近期在
 v1 模型上补 MCP 只读文档查询,随后随 ECS 与自举注册表升级为完整 Query ECS,作为 C1 前置件。
 
-## 5. 文档状态与会话状态的划界
+## 5. 单一真值与宿主进程工具(无引擎内会话态)
 
-依据 [line-model.md](line-model.zh-CN.md) §4 非线边界**第一**类(文档外会话态):
+依据 [line-projection.md](line-projection.zh-CN.md) §4 与 [line-model.md](line-model.zh-CN.md) §4,引擎内**没有所谓会话态**:
 
-- **文档状态**(入库):线、关系、参数、载荷;
-- **会话状态**(不入库):视图相机、选择集、撤销栈、剪贴板、AI 对话上下文;
-- 命令流记录**文档变更**;会话状态由宿主自行管理,保存/载出不携带。
+- **文档真值**(入库且可渲染):实体、组件、关系、参数、载荷以及由用户掌控的投影显隐——舞台上用户保持可见的状态即可直接渲染;
+- **宿主进程工具**(引擎之外):系统剪贴板、撤销/重做栈、解码/求值缓存、AI 对话上下文以及 `--no-save` 落盘策略由外部宿主进程自行管理,不是引擎内部的第二套状态层。
 
 ## 6. 安全与权限
 

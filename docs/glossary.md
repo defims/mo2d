@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "Glossary (English–Chinese)"
-description: One-sentence definitions of every mo2d term — entity/component/relation first; line/node/segment/three-level attributes; the three line classes and human-friendly projection forms; the predefined relation library; the gesture lane as a pure event projection; the two non-line boundary categories (session state / binary asset endpoints); GPU scope; command & session state.
+description: One-sentence definitions of every mo2d term — entity/component/relation first; line/node/anchor/segment/three-level attributes; unified 0D ports + dimension-matched 0D/1D/2D projections with user-controlled visibility (no session state); the predefined relation library; the gesture lane as a pure event projection; binary asset endpoints as the sole non-line boundary; GPU scope and commands.
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T12:07:49Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T14:25:53Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -77,12 +77,13 @@ sources:
 |---|---|---|
 | Geometry Line | 几何线 | A stored line entity whose geometry is what gets rendered (outline/bone/particle segment); [line-projection.md](line-projection.md) §1 |
 | Control Line | 控制线 | A stored line entity that is a relation's **input** — dragging it drives targets (transform box/gradient bar/camera box/track); never a projection of member bounds |
-| Projection Line | 投影线 | A session view over an entity's components — **never stored**; read = component → line, write = drag → component write |
-| Order Line | 序线 | Vertical projection line: each node = one ordering value, the order along the line = the order (`zOrder`) |
-| Continuous Slider Line | 连续滑块线 | 3-node horizontal line: `(mid−left)/(right−left)` = scalar; mid at left = 0, at right = 1 (`opacity`, H/S/L) |
-| Discrete Detent Line | 离散档位线 | N equally spaced tick nodes; the snapped node = the enum value (`blend`, `cap`, `fillRule`) |
-| Directed Wire | 有向连线 | Projection of one relation instance: source → target; drag endpoints to rebind, delete to remove |
-| Sample Line / Prototype Line | 样本线 / 原型线 | A short segment rendering a style template / a registry entry as a line with port nodes and default sliders |
+| Projection | 投影 | A live 0D/1D/2D visual primitive derived from an entity's components — read = component → primitive, write = drag → component write; visibility is controlled directly by the user and any visible projection renders ([line-projection.md](line-projection.md) §1–§4) |
+| Port | 端口 | Minimal 0D topology anchor exposed by any drivable `(EntityId, Component, FieldPath?)` field; all relation wires attach to ports independently of value-lens visibility ([line-projection.md](line-projection.md) §2) |
+| Value Lens | 值透镜 | Dimension-matched mo2d editing primitive bound to a port: 0D toggle point (`strokeOn`/`fillOn`/`closed`), 1D slider/order line (`opacity`/`zOrder`), 2D shape disc (`fillColor` color disc, `gravity`/`dir` polar vector disc), or compact label capsule (`blend`); keyframing any port expands it into a 1D `track` line ([line-projection.md](line-projection.md) §2) |
+| Order Line | 序线 | Vertical 1D projection line: each node = one ordering value, the order along the line = the order (`zOrder`) |
+| Continuous Slider Line | 连续滑块线 | 3-node horizontal 1D line: `(mid−left)/(right−left)` = scalar; mid at left = 0, at right = 1 (`opacity`, scalar parameters) |
+| Directed Wire | 有向连线 | Projection of one relation instance between 0D ports: source → target; drag endpoints to rebind, delete to remove |
+| Sample Line / Prototype Line | 样本线 / 原型线 | A short segment rendering a style template / a registry entry with port nodes and default value lenses |
 | Gesture Lane | 手势泳道 | A read-only step (im=3) time-axis lane `gesture/<target>` — a **deterministic pure projection** of the reversible input event control line (v1: `Document.events`), not a stored line (no dual-write, no reserved namespace; ECS input-line + pure-projection refactor pending) |
 
 ## Domain projections (line-model mapping)
@@ -90,7 +91,7 @@ sources:
 | Term | 中文 | Definition |
 |---|---|---|
 | Bone | 骨骼 | A line segment of 2 nodes (owner normative statement) |
-| Skeleton | 骨架 | One polyline; branching = multiple polylines sharing nodes |
+| Skeleton | 骨架 | One polyline; branching = multiple polylines sharing promoted `Anchor` entities |
 | Timeline | 时间轴 | Multiple straight lines containing multiple nodes (= a family of tracks) |
 | Bitmap Mesh | 位图网格 | Two interwoven sets of warp/weft lines; the nodes are the texture anchors |
 | Gradient | 渐变 | A control bar (2-node line segment) + color-stop nodes |
@@ -100,19 +101,20 @@ sources:
 | Fill Region | 填充域 | The region enclosed by a closed line; interpretation rules (non-zero/even-odd) belong to the logic payload |
 | Camera | 摄像机 | A box line; push/pull/pan/truck = its node animation |
 
-## Non-line boundaries (two kinds)
+## Non-line boundary
 
-Only two kinds of thing lie outside the document entity world: out-of-document session state
-(class 1) and binary asset endpoints (class 2). Names/tags/style templates are document entities
-with line projections; payloads, media fields and logic are relation-bound or relation bodies —
-none of them is a separate boundary class ([line-model.md](line-model.md) §4).
+Only **external binary asset endpoints** lie outside the document entity world. There is **no
+engine-internal session state**: projection visibility is controlled directly by the user so
+visible state renders directly (owner, 2026-12-13; [line-projection.md](line-projection.md) §4).
+Names/tags/style templates are document entities with projections; payloads, media fields and logic
+are relation-bound or relation bodies ([line-model.md](line-model.md) §4).
 
 | Term | 中文 | Definition |
 |---|---|---|
 | Payload | 载荷 | Non-geometric content bound to structure through relations (media payloads like fill; the loaded file behind an external ref) |
 | Media Field | 媒体场 | Sampling payloads (bitmap pixels/audio samples/video frames) — like fill: relation-bound, anchored/deformed/driven by lines and rendered by the relation (statement 12; not a boundary item) |
 | Logic | 逻辑 | The function body of a relation — expressions/scripts/solvers/fill rules live inside relations (statement 11), not in the boundary |
-| Session State | 会话状态 | Editor/host state outside the document — not saved, resets on reopen: view (playhead/current tick/zoom/pan), paused selection, undo/redo stack, clipboard, chat context, caches, and the projection-line views themselves. Boundary test: delete it → same doc + same tick → identical pixels. Recorded interaction events are reversible document truth on the input control line (a viewer-only player host disables disk persistence via `--no-save`, never splitting a shadow `session.event` state) — [line-projection.md](line-projection.md) §4 |
+| Binary Asset Endpoint | 二进制资产端点 | External bitmap/audio/video/font byte stream referenced by the document (`--BLOBS--` or external refs); the sole non-line boundary in the document model ([line-model.md](line-model.md) §4) |
 
 ## Evaluation & rendering
 

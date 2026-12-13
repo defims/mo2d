@@ -28,8 +28,8 @@ editing any .md here) and [log.md](log.md) for the change journal.
 * [landscape.md](landscape.md) - Landscape survey: traditional & AI animation software — concept inventories, essential vs incidental, learning-cost evidence, AI control verdict (F1–F13)
 * [ai-era.md](ai-era.md) - The AI-era replacement audit: every animation concept & stage judged against the SVML pattern (word-anchored source, timeline as projection); replace/semi/keep verdicts + proposals P1-P5 (pending owner)
 * [vector-tools.md](vector-tools.md) - Mainstream vector editors: tool inventory comparison and the minimal tool set (six tools + four panels + undo; in mo2d the four panels are four on-demand projection-line groups; mo2d mapping with landed/pending)
-* [line-model.md](line-model.md) - **Everything is lines** (core): lines, nodes, three-level attributes, the ten mappings, the two-category non-line boundary (session state / binary asset endpoints)
-* [line-projection.md](line-projection.md) - Three classes of lines (geometry/control/projection): every attribute, including non-spatial ones, is a line primitive and a possible linkage endpoint (expand on demand); a scoped GPU argument, session state, one per-tick schedule
+* [line-model.md](line-model.md) - **Everything is lines** (core): lines, nodes, three-level attributes, the ten mappings, binary asset endpoints as the sole non-line boundary (no engine session state)
+* [line-projection.md](line-projection.md) - Three classes of lines (geometry/control/projection): unified 0D ports + dimension-matched 0D/1D/2D primitives (no 1D dogma), user-controlled visibility (no session state), scoped GPU argument, one per-tick schedule
 * [moho-mapping.md](moho-mapping.md) - Moho concept mapping: complete attribute/relation value inventories
 * [relations.md](relations.md) - Relations are functions: the standard relation library and custom relations
 * [ai-interaction.md](ai-interaction.md) - AI-native interaction: the stage is the interface; controls are lines; MCP apply/list/screenshot + first-class Query ECS read
