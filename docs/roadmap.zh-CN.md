@@ -4,7 +4,7 @@ title: "路线图:三阶段推进(2026-11-11 v4,舞台提前入 MVP)"
 description: Phase A=MVP 触手 v4(AI 编译引擎执行 + A6 最小舞台=生成的视图第一例);Phase B=性能与词表铺开(渲染与失效正式化/笔触/渐变/层群组/位图网格/模拟/格式正式化);Phase C=AI 生态(关系 IR/控件即线/导入/音频/协作/wasm);六部件→阶段映射与性能指标。
 tags: [roadmap, phases, mvp, long-term, interactivity]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-09T03:40:09Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T12:07:49Z }
 sources:
   - id: mvp-doc
     resource: /mvp.md
@@ -80,7 +80,7 @@ round-trip 字节相等、求值吞吐、校验器在岗、**直接操纵等价*
 | C2 控件即线 | 临时控件系统(滑杆=轨道线+游标线;取色条=控制棒;变换框=方框) | AI 按需生成控件,用后即弃 |
 | C3 导入器/交换 | **SVG 双向**:帧级导出(展示编辑一体的自然产物)+ 几何导入([file-format.md](file-format.zh-CN.md) §4 三层格式);.moho 远期选项([moho-mapping.md](moho-mapping.zh-CN.md) 即现成映射表,84 教程语料验收)——**几何导入已落地(2026-11-22)**:`svg.import` 命令+舞台拖放 → 可编辑三次曲线成一层(gate_svg+svg_face 冻结 demo);帧级导出仍待做 | 导出帧 SVG 任意工具可看;导入真实 SVG/教程工程 |
 | C4 音频 | 音轨层:媒体载荷+level/jump 轨道;Tick 整除 44.1k/48k 正为此 | 口型/节拍驱动动画 |
-| C5 协作与版本 | 命令流合并、变更记录、引用层 | 多会话协作无冲突 |
+| C5 协作与版本 | 按 actor 分域确定性 ID(`<actor>/<prefix><N>`)、按 1D 坐标 `u` 可交换节点合并(`knot.upsert`/`knot.delete`)、命令流合并、变更记录、引用层 | 多会话协作无冲突 |
 | C6 WebAssembly + 帧流 | wasm 发布 + MCP over WebSocket + **流式渲染**(architecture §3.2:帧流协议,像素流导出/显示列表流远端舞台) | 网页里跑触手 demo,零安装;远端舞台渐进呈现 |
 | C7 **交互**(2026-11-17 owner 确立;[relations.md](relations.zh-CN.md) §1.2、architecture §3.3) | **respond** 关系族(事件×守卫→写参数/触发事件;状态机=离散参数+带守卫的 respond;基于求值后**表面几何**的因果左极限命中/重叠/守卫判定)、**oscillate** 周期驱动器、**step 插值 im=3**(离散参数——Switch 基座)、事件作为输入控制线上的**可逆**命令进入命令流(**`event.fire`**、**`event.delete`**、**`event.clear`**)、舞台 tap 走停分流(D8:暂停点按 = 会话态选中,播放点按 = `event.fire`;`--no-save` = 纯观众播放器宿主)、最小**表演录制**(手势→轨道关键帧,走 auto-key);求值=纯 `Frame(t) = Slice(doc, Fold(0→t), t, All)`,空前缀=既有行为 | "点它就跳":**tap_jump demo 离线重放逐字节一致,无 AI 无代码**(小白门 N3);呼吸/摆动 oscillate demo;同流+同事件 → 同字节 |
 | C8 **交互手势时间线**(2026-11-17 owner 确立;line-model §0 规范表述、[relations.md](relations.zh-CN.md) §1.2、[decisions.md](decisions.zh-CN.md) D10) | **输入事件控制线 + 纯投影手势泳道**:输入事件线(v1:`Document.events`)是唯一事件真值;步进(im=3)泳道 `gesture/<target>` / `gesture/pointer` **在视图时刻由它派生**(仅相位变化落键;无双写、无保留命名空间——两者一并废止);播放录制端相位边沿(press/release/hoverIn/hoverOut 检测器加入 tap);**时长感知 respond**——`minHold`/`maxHold`=press→release 事件对测距(fold 回看,浏览器 click 语义;泳道跟踪因果表面包含,浏览器 hover 语义);舞台时间轴上的只读参考泳道渲染(离线渲染按 `track` 线同样跳过 `gesture` 泳道——`MoEvent` 为可逆单 tick 事件节点);*事件可逆与因果表面包含已落地;ECS 输入线与纯投影重构待做* | "tap_vs_hold" demo:短按跳一下、长按(按住 ≥ 0.4s)变大——离线重放逐字节一致,无 AI 无代码(N3 式);同一脚本下手势键字节稳定——**已落地(C8 P1,2026-11-17)**:gate_c8+tap_vs_hold 冻结 demo |

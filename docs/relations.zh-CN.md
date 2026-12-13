@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "关系即函数:预定义关系库与自定义关系"
-description: mo2d 的行为模型——关系=实体与组件之上的纯函数;集合/层/群组=预定义关系;标准库分**结构关系**(拓扑与引用边)与**求值关系**(纯 per-tick 函数、声明读写组件集)两组;统一属性寻址 `(EntityId, Component, FieldPath?, NodeIndex?)`(§0.1);自定义关系、DAG 求值、事件前缀折叠与冲突处理。
+description: mo2d 的行为模型——关系=实体与组件之上的纯函数;集合/层/群组=预定义关系;标准库分**结构关系**(拓扑与引用边)与**求值关系**(纯 per-tick 函数、声明读写组件集)两组;统一三元组属性寻址 `(EntityId, Component, FieldPath?)` 与按需晋升 `Anchor` 实体、1D 流形坐标 `u`(§0.1);自定义关系、DAG 求值、事件前缀折叠与冲突处理。
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-09T03:40:09Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T12:07:49Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -57,14 +57,25 @@ sources:
 
 ## 0.1 统一属性寻址
 
-**一次读写,一套地址**:目标 ECS 架构下,`track`、传导 `propagate`、交互响应 `respond`、
-命令协议与 `Query ECS` 一律用元组 **`(EntityId, Component, FieldPath?, NodeIndex?)`** 寻址
-——例如 `(shape_a, Paint, opacity)`、`(shape_a, Paint, fillColor.h)`、`(skel_1, LineCore, pos, 2)`。
-每条关系把读写集声明为这些元组的列表,于是**任一组件字段(含非空间属性)**都能作联动端点、
+**一次读写,一套三元组地址**:目标 ECS 架构下,`track`、传导 `propagate`、交互响应 `respond`、
+命令协议与 `Query ECS` 一律用纯三元组 **`(EntityId, Component, FieldPath?)`** 寻址
+——例如 `(shape_a, Paint, opacity)`、`(shape_a, Paint, fillColor.h)`、`(elbow, Point, pos)`。
+任何协议与关系地址中**不再存在数组下标槽**:
+
+- **按需晋升 `Anchor` 实体(Promote-on-Address)**:曲线上的普通内部控制点密集存储在
+  `LineCore` 的 SoA 数组中,零逐点实体开销;一旦某节点被关系引用或被 ≥ 2 条线共享,即按需晋升为
+  一等 **`Anchor` 实体**(`anchor: "<name>"`),以 `(elbow, Point, pos)` 寻址。拓扑编辑
+  (`knot.upsert` / `knot.delete`)移动底层数组槽位时,关系地址永不失效;
+- **时空同构的 1D 单调整数流形坐标 `u: i64`**:每条线都是一维有序流形——时间轨道取 `u = tick`,
+  几何曲线取严格递增的整数坐标 `u`(默认等距网格 `k * 2^32`,插入时取整数中点细分;
+  存活节点的 `u` 永不改变;处于等距网格时 JSON 省略 `u`)。曲线与轨道共用完全相同的
+  `knot.upsert {line, at: u, ...}` 与 `knot.delete {line, at: u}` 操作。
+
+每条关系把读写集声明为三元组列表,于是**任一组件字段(含非空间属性)**都能作联动端点、
 被轨道线打关键帧、或被查询读取,无需为每类关系另造字段
 ([architecture.md](architecture.zh-CN.md) §2.3、[line-projection.md](line-projection.zh-CN.md) §2)。
 v1 引擎的 `target{line, node?, attr}` / `write{line, attr}` / `trigger` 字段是历史 MVP 形态
-(§1.1);v1 → v2/ECS 迁移后统一为该元组,旧 v1 文档经 MIGRATIONS 链永久可读
+(§1.1);过渡期同时接受晋升后的锚点名与遗留整数槽位,旧 v1 文档经 MIGRATIONS 链永久可读
 ([file-format.md](file-format.zh-CN.md) §2)。
 
 ## 1. 预定义关系(标准关系库)
@@ -79,8 +90,8 @@ v1 引擎的 `target{line, node?, attr}` / `write{line, attr}` / `trigger` 字�
 | 组织 | **层 layer** | (线集合) → 有序可渲染单元 | 可见性、不透明度、混合模式、变换(方框线) |
 | 组织 | **群组 group** | (线集合) → 命名包 | 名称、展开态 |
 | 组织 | **归属/层级映射 ownership** | (父关系, 子线/子关系) → 嵌套 | 深度/遮挡排序参数 |
-| 连接 | **节点共享 node-sharing** | (线 A 的节点 ↔ 线 B 的节点) → 同一节点 | 共享模式(骨架折线、经纬网格交点) |
-| 生成 | **形状 shape(填充域)** | 边界引用:([曲线引用/段引用(带方向)], …) → 可渲染区域;**一曲线可被 N 个 shape 关系共享**(关系只读线,曲线复用即多关系同输入) | fillOn/strokeOn、填充规则、样式、**zOrder(参数,叠放可动画)** |
+| 连接 | **共享锚点(拓扑关联)** | (线 A 节点 ↔ 线 B 节点)携带同一晋升 `Anchor` 实体 `(a, Point, pos)`——**无向拓扑关联**,淘汰单向复制式的 `share` 关系 | 单写者检查作用于共享 `Anchor` 实体(所有关联线中至多一个活跃位置写者;`sim` 自动锚定到共享锚点) |
+| 生成 | **形状 shape(填充域)** | 边界引用:有向 1D 曲线区间 `[(curve, from: u, to: u, dir: ±1), …]` → 可渲染区域;**一曲线可被 N 个 shape 关系共享**且插点零缝隙漂移(关系只读线,曲线复用即多关系同输入) | fillOn/strokeOn、填充规则、样式、1D 画笔剖面线(`widthProfile` / `colorProfile`)、**zOrder(参数,叠放可动画)** |
 | 引用 | **外部资产引用 external-ref** | (文档外实体) → 可锚定的载荷 | file:// 路径、相对基准 |
 
 **求值关系——声明读写组件集的纯 `per-tick` 函数**:
@@ -109,17 +120,19 @@ v1 引擎的 `target{line, node?, attr}` / `write{line, attr}` / `trigger` 字�
 
 **一个曲线多个图形的本质:一条曲线 + 一个图形群组,与层完全同构——将线和图形拆开来。**
 
-- **线 = 纯几何**:有序节点序列 + 段/手柄,**不再携带 fill/stroke 语义**;
-- **节点级 `width`/`color` 同属图形画笔**(owner):逐节点的描边宽度与颜色是图形画笔的
-  逐边界节点属性,不是线的属性——所以同一条曲线上的两个图形可以有不同的粗细
-  (逐节点颜色一族 `colorStrength`/`colored` 随 `color` 一并——推论);
-- **上一条的范围**:只适用于**几何线**的边界节点;在**控制线**(渐变控制棒、
-  轨道线)上,节点级 color/width 是该线自己的数据——色标颜色就是节点颜色,关键帧值就是节点属性
-  ([line-projection.zh-CN.md](line-projection.zh-CN.md) §1);
-- **图形(shape)= 独立实体**:边界引用(整条曲线/某段带方向/多线复合带洞,对应 Moho
-  `edges {curve, segment, flag}`[^mohoproj-format])+ **画笔(填充+描边)+ zOrder**;
-- **一曲线 N 图形** = 该曲线被 N 个 shape 实体引用(改曲线一处,N 个形状同变);
-  曲线不再有 fillOn/strokeOn——描边也走图形(Moho 的"一曲线双角色"以更彻底的形态回归);
+- **线 = 纯几何**:1D 流形 `u` 上的有序节点序列 + 段/手柄,**不再携带 fill/stroke 语义**;
+- **可变描边粗细/颜色 = 1D 画笔剖面控制线**(`widthProfile: u ↦ width`、`colorProfile: u ↦ rgb(a)`):
+  可变描边画笔不再按节点下标绑定,而是以曲线的 `u` 为定义域的普通 1D 轨道线——因此同一条曲线上的两个图形
+  可独立持有不同粗细与色彩,增删几何控制点永不扰动画笔外观(逐节点颜色一族 `colorStrength`/`colored`
+  随 `color` 一并——推论);
+- **上一条的范围**:只适用于**几何线**;在**控制线**(渐变控制棒、轨道线、画笔剖面线)上,
+  节点级 color/width/value 是该线自己的数据——色标颜色就是节点颜色,关键帧值就是节点属性
+  ([line-projection.md](line-projection.zh-CN.md) §1);
+- **图形(shape)= 独立实体**:边界引用为有向 1D 曲线区间 `(curve, from: u, to: u, dir: ±1)`
+  (整条曲线 / De Casteljau 裁剪子区间 / 多线复合带洞——Moho `edges {curve, segment, flag}`
+  [^mohoproj-format] 的拓扑不变升级)+ **画笔(填充+描边+1D 剖面线)+ zOrder**;
+- **一曲线 N 图形** = 该曲线被 N 个 shape 实体引用(改曲线一处,N 个形状同变,且在共享接缝上插入节点
+  对所有 N 个图形保持零缝隙);曲线不再有 fillOn/strokeOn——描边也走图形(Moho 的"一曲线双角色"以更彻底的形态回归);
 - **裸线便捷糖**:开放线的描边由引擎自动生成**隐式图形**(显式化后即可编辑)——
   线是纯几何,画笔统一住在图形上;
 - 同构原则:**几何(线/节点)与语义组织(层/图形/骨架)正交**——层组织线集合,

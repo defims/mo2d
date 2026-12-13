@@ -80,15 +80,27 @@ Stream envelope: `{"v":1,"cmds":[{...}, ...]}`. Every op is in
 - `line.create` — `p:[x,y,z]` geometric or `p:[tick]` for track lines
   (a track IS a line: node = keyframe, `v` = value, segment `interp.im`
   0=Linear / 9=Bezier with per-component `{ao,ai,po,pi}` handles);
+  optional `u` (1D monotone integer manifold coordinate, omitted on uniform
+  `k * 2^32` grid), `anchor` (promoted `Anchor` entity id; shared across lines
+  as undirected topological incidence), `widthProfile` / `colorProfile` (1D
+  paint profile control lines), `actor` (scoped deterministic IDs `<actor>/l<N>`),
   `pr` = node pressure (B2), `brush` = line-level brush object (B2).
+- `knot.upsert {line, at, p?|v?, ...}` / `knot.delete {line, at}` — unified 1D
+  manifold edit for both geometric curves (`at = u`) and time tracks
+  (`at = tick`); preserves surviving knots' `u`, remaps relation indices,
+  normalizes uniform grids back to zero JSON overhead, and commutes across
+  concurrent actors on distinct `u`.
 - `node.set {…, atTick}` — auto-key: upserts a keyframe when a track already
-  drives that node for `p` (position), `w` (width) or `c` (color, B3).
+  drives that node for `p` (position), `w` (width) or `c` (color, B3);
+  `index` accepts slot integer or anchor name, or `at` by 1D `u`.
 - `track.create {line,node,attr?,tick?}` — the node→timeline connect gesture;
-  creates track line + relation + first key. Attrs: `position` | `width` |
-  `color` (B3 — what makes gradient stops animatable).
+  creates track line + relation + first key (`node` accepts slot or anchor
+  name). Attrs: `position` | `width` | `color` (B3 — what makes gradient stops
+  animatable).
 - `relation.create` —
   `bind` (projection-distance linear weights, offset rides the bone frame,
-  optional stretch), `share` (welded nodes), `track`,
+  optional stretch), `share` (legacy welded nodes — superseded by promoted
+  shared `anchor`), `track`,
   **`constraint`** (`{line, pins?, angleStiffness?, minAngle?, maxAngle?,
   iterations?}` — undirected Cartesian segment-length & joint-angle constraint
   with 3-tier compliance `Pin < Driven < Free`, eliminating chord shrinkage and

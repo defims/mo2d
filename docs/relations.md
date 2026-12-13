@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Relations are Functions: The Predefined Relation Library and Custom Relations"
-description: mo2d's behavior model — relation = a pure function over entities/components; sets/layers/groups = predefined relations; the standard library splits into structural relations (topology/reference edges) and per-tick evaluation relations (declared read/write component sets); unified attribute addressing `(EntityId, Component, FieldPath?, NodeIndex?)` (§0.1); custom relations, DAG evaluation, event-prefix folding and conflict handling.
+description: mo2d's behavior model — relation = a pure function over entities/components; sets/layers/groups = predefined relations; the standard library splits into structural relations (topology/reference edges) and per-tick evaluation relations (declared read/write component sets); unified 3-tuple attribute addressing `(EntityId, Component, FieldPath?)` with Promote-on-Address `Anchor` entities and 1D manifold `u` (§0.1); custom relations, DAG evaluation, event-prefix folding and conflict handling.
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-09T03:40:09Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T12:07:49Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -67,16 +67,30 @@ is a parameter of that relation function; document-level parameters such as "fra
 
 ## 0.1 Unified attribute addressing
 
-**One address syntax for every read and write**: in the target ECS architecture, `track`,
-`propagate`, `respond`, the command protocol and Query ECS all address a value with the tuple
-`(EntityId, Component, FieldPath?, NodeIndex?)` — e.g. `(shape_a, Paint, opacity)`,
-`(shape_a, Paint, fillColor.h)`, `(skel_1, LineCore, pos, 2)`. A relation declares its read and
-write sets as lists of these tuples, so any component field — including non-spatial attributes —
-can be a linkage endpoint, keyframed by a track line, or queried, without per-relation field
-inventions ([architecture.md](architecture.md) §2.3, [line-projection.md](line-projection.md) §2).
-The v1 engine's `target{line, node?, attr}` / `write{line, attr}` / `trigger` fields are the
-historical MVP form (§1.1); they are superseded by this tuple in the v1 → v2/ECS migration, and
-old v1 documents stay readable through the MIGRATIONS chain ([file-format.md](file-format.md) §2).
+**One 3-tuple address syntax for every read and write**: in the target ECS architecture, `track`,
+`propagate`, `respond`, the command protocol and Query ECS all address a value with the pure
+3-tuple **`(EntityId, Component, FieldPath?)`** — e.g. `(shape_a, Paint, opacity)`,
+`(shape_a, Paint, fillColor.h)`, `(elbow, Point, pos)`. There is **no array-index slot** in any
+protocol or relation address:
+
+- **Promote-on-Address (`Anchor` entities)**: ordinary interior knots of a curve live densely in
+  `LineCore` SoA arrays with zero per-knot entity overhead. The moment a knot is addressed by a
+  relation or shared across ≥ 2 lines, it is promoted to a first-class **`Anchor` entity**
+  (`anchor: "<name>"`), addressed as `(elbow, Point, pos)`. Topology edits (`knot.upsert` /
+  `knot.delete`) shift array slots underneath without ever breaking a relation address;
+- **Space-time isomorphic 1D manifold coordinate `u: i64`**: every line is a 1D ordered manifold
+  — time tracks use `u = tick`, geometric curves use a strictly ascending integer coordinate
+  `u` (default uniform grid `k * 2^32`, integer midpoint subdivision on insert; surviving knots'
+  `u` never change; omitted in JSON when uniform). Curves and tracks share the exact same
+  `knot.upsert {line, at: u, ...}` and `knot.delete {line, at: u}` operations.
+
+A relation declares its read and write sets as lists of 3-tuples, so any component field —
+including non-spatial attributes — can be a linkage endpoint, keyframed by a track line, or
+queried, without per-relation field inventions ([architecture.md](architecture.md) §2.3,
+[line-projection.md](line-projection.md) §2). The v1 engine's `target{line, node?, attr}` /
+`write{line, attr}` / `trigger` fields are the historical MVP form (§1.1); they accept promoted
+anchor names as well as legacy integer slots during the v1 → v2/ECS transition, and old v1
+documents stay readable through the MIGRATIONS chain ([file-format.md](file-format.md) §2).
 
 ## 1. Predefined Relations (the Standard Relation Library)
 
@@ -92,8 +106,8 @@ structural edges / component references):
 | Organization | **layer** | (set of lines) → an ordered renderable unit | Visibility, opacity, blend mode, transform (box line) |
 | Organization | **group** | (set of lines) → a named package | Name, expanded state |
 | Organization | **ownership / hierarchy mapping** | (parent relation, child line/child relation) → nesting | Depth/occlusion ordering parameters |
-| Connection | **node sharing** | (node of line A ↔ node of line B) → the same node | Sharing mode (skeleton polylines, warp/weft mesh crossings) |
-| Generate | **shape (fill region)** | boundary reference: ([curve-ref / segment-ref (with direction flag)], …) → a renderable region; **one curve may be shared by N shape relations** (relations only read lines; curve reuse = several relations with the same input) | fillOn/strokeOn, fill rule, style, **zOrder (a parameter — stacking is animatable)** |
+| Connection | **shared anchor (topological incidence)** | (line A knot ↔ line B knot) carry the same promoted `Anchor` entity `(a, Point, pos)` — **undirected incidence**, retiring directional `share` copy hacks | Single-writer check applies to the shared `Anchor` entity (at most one active position driver across all incident lines; `sim` auto-anchors to shared anchors) |
+| Generate | **shape (fill region)** | boundary reference: oriented 1D curve intervals `[(curve, from: u, to: u, dir: ±1), …]` → a renderable region; **one curve may be shared by N shape relations** with zero seam drift across knot insertions (relations only read lines; curve reuse = several relations with the same input) | fillOn/strokeOn, fill rule, style, 1D paint profiles (`widthProfile` / `colorProfile`), **zOrder (a parameter — stacking is animatable)** |
 | Reference | **external asset reference external-ref** | (out-of-document entity) → an anchorable payload | file:// path, relative base |
 
 **Evaluation relations — pure `per-tick` functions declaring read/write component sets**:
@@ -126,21 +140,26 @@ entity.
 **The essence of "one closed curve, multiple shapes": one curve + a group of shape
 entities — structurally identical to layers. Line and shape are split apart.**
 
-- **Line = pure geometry**: ordered nodes + segments/handles, carrying **no fill/stroke
-  semantics**;
-- **Node-level `width` / `color` are shape paint too** (owner): per-node stroke width and color are
-  per-boundary-node attributes of the shape's paint, not attributes of the line — so two shapes on one curve may
-  carry different widths (the per-node color family `colorStrength`/`colored` travels with `color` — a corollary);
-- **Scope of the previous bullet**: it applies to the boundary nodes of a **geometry
-  line**; on a **control line** (gradient control bar, track line) node-level color/width are that
+- **Line = pure geometry**: ordered knots on the 1D `u` manifold + segments/handles, carrying
+  **no fill/stroke semantics**;
+- **Variable stroke width / color = 1D Paint Profile Control Lines** (`widthProfile: u ↦ width`,
+  `colorProfile: u ↦ rgb(a)`): rather than indexing stroke width/color by knot count, variable
+  stroke paint is an ordinary 1D track line sampled over the curve's `u` domain — so two shapes
+  sharing one curve carry independent widths/colors, and adding/deleting geometric knots never
+  distorts stroke paint (the per-node color family `colorStrength`/`colored` travels with `color`
+  as a corollary);
+- **Scope of the previous bullet**: it applies to **geometry lines**; on a **control line**
+  (gradient control bar, track line, paint profile line) node-level color/width/value are that
   line's own data — a stop color is a node color, a keyframe value is a node attribute
   ([line-projection.md](line-projection.md) §1);
-- **Shape = an independent entity**: boundary reference (whole curve / a segment with
-  direction / multi-curve compound with holes — Moho's `edges {curve, segment, flag}`
-  [^mohoproj-format]) + **paint (fill + stroke) + zOrder**;
+- **Shape = an independent entity**: boundary reference as oriented 1D curve intervals
+  `(curve, from: u, to: u, dir: ±1)` (whole curve / De Casteljau-trimmed sub-interval /
+  multi-curve compound with holes — topology-invariant upgrade of Moho's `edges {curve, segment,
+  flag}` [^mohoproj-format]) + **paint (fill + stroke + 1D profiles) + zOrder**;
 - **One curve, N shapes** = the curve referenced by N shape entities (edit the curve
-  once, all N shapes change); the curve no longer carries fillOn/strokeOn — strokes live
-  on shapes too (Moho's "one curve, two roles" returns in a more thorough form);
+  once, all N shapes change, and inserting knots on a shared seam keeps 0 gap across all N
+  shapes); the curve no longer carries fillOn/strokeOn — strokes live on shapes too (Moho's
+  "one curve, two roles" returns in a more thorough form);
 - **Bare-line sugar**: an open line's stroke is auto-materialized by the engine as an
   **implicit shape** (explicit once edited) — lines are pure geometry, all paint lives on
   shapes;

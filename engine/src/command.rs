@@ -81,21 +81,23 @@ pub struct CmdSpec {
 pub fn registry() -> Vec<CmdSpec> {
     vec![
         CmdSpec { name: "doc.setRoot", args: "{width?, height?, fps?, ticksPerSecond?}", doc: "Set root parameters (canvas size, fps is display-only)." },
-        CmdSpec { name: "line.create", args: "{id?, tags?, closed?, width?, color?, fillColor?, strokeOn?, fillOn?, brush?, texture?, nodes: [{p, w?, pr?, uv?, c?, hi?, ho?, v?}], segs?: [{type?, visible?, interp?}]}", doc: "Create a line. 'p' = [x,y,z] geometric or [tick] for track lines; 'pr' = node pressure (B2); 'uv' = node texture anchor (B5); 'brush' = line-level brush object (B2); 'texture' = external image path (B5 textured fill). Auto id l<N> when omitted." },
-        CmdSpec { name: "line.setAttrs", args: "{id, closed?, width?, color?, fillColor?, strokeOn?, fillOn?, brush?, texture?}", doc: "Merge line-level attributes. brush: object sets/replaces the line brush; null clears it. texture: path or null." },
+        CmdSpec { name: "line.create", args: "{id?, actor?, tags?, closed?, width?, color?, fillColor?, strokeOn?, fillOn?, brush?, texture?, widthProfile?, colorProfile?, nodes: [{p, u?, anchor?, w?, pr?, uv?, c?, hi?, ho?, v?}], segs?: [{type?, visible?, interp?}]}", doc: "Create a line. 'p' = [x,y,z] geometric or [tick] for track lines; 'u' = 1D manifold coordinate (omitted on uniform grid); 'anchor' = promoted Anchor entity id; 'pr' = node pressure (B2); 'uv' = node texture anchor (B5); 'brush' = line-level brush object (B2); 'texture' = external image path (B5 textured fill); 'widthProfile'/'colorProfile' = 1D paint profile track line ids. Auto id l<N> (or <actor>/l<N> with actor) when omitted." },
+        CmdSpec { name: "line.setAttrs", args: "{id, closed?, width?, color?, fillColor?, strokeOn?, fillOn?, brush?, texture?, widthProfile?, colorProfile?}", doc: "Merge line-level attributes. brush/texture/widthProfile/colorProfile: null clears." },
         CmdSpec { name: "line.delete", args: "{id}", doc: "Delete a line (relations referencing it are deleted too)." },
-        CmdSpec { name: "node.set", args: "{line, index, p?, w?, pr?, c?, hi?, ho?, atTick?}", doc: "Set node fields ('pr' = pressure, B2). With atTick and an existing track on this node+attr, upserts a keyframe instead (auto-key)." },
-        CmdSpec { name: "node.append", args: "{line, p, w?, pr?, c?, hi?, ho?, v?}", doc: "Append a node to a line." },
-        CmdSpec { name: "node.delete", args: "{line, index}", doc: "Delete a node (and its keyframe if it lives on a track line)." },
+        CmdSpec { name: "node.set", args: "{line, index|at, p?, u?, anchor?, w?, pr?, c?, hi?, ho?, atTick?}", doc: "Set node fields ('index' accepts integer slot or anchor name; 'at' addresses by 1D u/tick). With atTick and an existing track on this node+attr, upserts a keyframe instead (auto-key)." },
+        CmdSpec { name: "node.append", args: "{line, p, u?, anchor?, w?, pr?, c?, hi?, ho?, v?}", doc: "Append a node to a line." },
+        CmdSpec { name: "node.delete", args: "{line, index}", doc: "Delete a node by slot or anchor name (splices segments, remaps relation indices, rejects deleting a relation-bound knot)." },
+        CmdSpec { name: "knot.upsert", args: "{line, at, p?, v?, w?, pr?, uv?, c?, hi?, ho?, anchor?, actor?}", doc: "Unified 1D manifold upsert: updates the knot at coordinate `at` (`u` on geometric curves, `tick` on tracks) or inserts it in ascending `u` order (remapping relation indices, preserving surviving knots' `u`)." },
+        CmdSpec { name: "knot.delete", args: "{line, at}", doc: "Unified 1D manifold delete: removes the knot at coordinate `at` (`u` on geometric curves, `tick` on tracks), splicing segments and preserving surviving knots' `u`." },
         CmdSpec { name: "seg.set", args: "{line, index, type?, visible?, interp?}", doc: "Merge segment attributes (straight/curve, visibility, interp for track segments)." },
-        CmdSpec { name: "relation.create", args: "{id?, type: bind|share|track|gradient|group|sim|particles|oscillate|respond|constraint, ...}", doc: "bind: {target, skeleton, falloff?, stretch?}; share: {driver: {line,node}, driven: {line,node}}; track: {trackLine, target: {line, node?, attr: position|width|color}}; gradient (B3): {bar, target, role?: fill|stroke}; group (B4): {box, members, visible?} — transform-box line; sim (B6): {line, anchors: [{node, driver: {line,node}}], gravity?, damping?, iterations?, collideWith?, radius?, selfCollide?} — deterministic trailing rope with optional collisions; particles (B6): {emitter, node?, rate?, speed?, dir?, spread?, life?, gravity?, damping?, size?, color?, len?, seed?, collideWith?, bounce?, radius?}; oscillate (C7): {target, node?, attr?: position|width, axis?, wave?: 0|1|2, period?, phase?, amplitude?} — deterministic periodic driver (breathe/sway/float); respond (C7): {trigger, event: tap|press|release|hoverIn|hoverOut|overlap|timePoint|<named>, at? (timePoint tick), other? (overlap), radius?, minHold?, maxHold? (release hold discrimination, C8), guard?: {line, node?, op?: <|<=|=|>=|>, value} — line may be a gesture/<target> phase line, actions: [{write: {line, node?, attr: width|position, mode?: set|add, value}} | {fire: {name}}]}; constraint: {line, pins?: [node...], angleStiffness?: 0..1, minAngle?: -180..180, maxAngle?: -180..180, iterations?: 1..256} — undirected Cartesian length/angle constraint (3-tier compliance Pin < Driven < Free). Auto id r<N>." },
+        CmdSpec { name: "relation.create", args: "{id?, actor?, type: bind|share|track|gradient|group|sim|particles|oscillate|respond|constraint, ...}", doc: "Create a relation (node slots accept integer index or promoted anchor name). Auto id r<N> (or <actor>/r<N> with actor)." },
         CmdSpec { name: "svg.import", args: "{xml, name?, scale?}", doc: "Import an SVG document (C3 geometry import): paths/shapes (rect/circle/ellipse/line/polygon/polyline), transforms flattened, paint inherited — everything converted to editable cubic lines, wrapped as one layer (invisible transform-box line + group relation). v1 skips text/image/gradients/clip/mask/CSS. Deterministic; the inverse removes the whole layer. Stage: drag-drop an .svg file posts this command." },
         CmdSpec { name: "event.fire", args: "{name, tick, target?, x?, y?, radius?}", doc: "Record an interaction event (C7/C8; v2 target: a node on the input control line): appended to the document's event prefix (and in v1 C8 materialized as a phase key on gesture/<target>, broadcast → gesture/pointer). Fully reversible (inverse restores exact pre-state); evaluation folds events up to the queried tick (relations.md §4)." },
         CmdSpec { name: "event.delete", args: "{seq}", doc: "Delete a recorded interaction event by seq index (renumbering remaining seqs and updating the phase lane); reversible." },
         CmdSpec { name: "event.clear", args: "{target?}", doc: "Clear all recorded interaction events (or only those targeting `target`, resetting interaction history without a special reset mode); reversible." },
         CmdSpec { name: "relation.delete", args: "{id}", doc: "Delete a relation." },
-        CmdSpec { name: "track.create", args: "{line, node, attr?: position|width, tick?, value?}", doc: "Create a track line (auto id trk_<line>_<node>_<attr>) + its track relation + the first keyframe (defaults: tick 0, value = the node's current value). This is the gesture command for node→timeline connect; AI uses it too, so both channels produce identical documents." },
-        CmdSpec { name: "style.create", args: "{id?, width?, color?, fillColor?, strokeOn?, fillOn?, brush?}", doc: "Define a named line-attribute template (B2 styles). Auto id st<N>." },
+        CmdSpec { name: "track.create", args: "{line, node, attr?: position|width|color, tick?, value?, actor?}", doc: "Create a track line (auto id trk_<line>_<node>_<attr>) + its track relation + the first keyframe (defaults: tick 0, value = the node's current value). 'node' accepts slot index or anchor name." },
+        CmdSpec { name: "style.create", args: "{id?, actor?, width?, color?, fillColor?, strokeOn?, fillOn?, brush?}", doc: "Define a named line-attribute template (B2 styles). Auto id st<N> (or <actor>/st<N>)." },
         CmdSpec { name: "style.delete", args: "{id}", doc: "Delete a style template." },
         CmdSpec { name: "style.apply", args: "{id, line}", doc: "Copy the style's defined attributes onto a line (undefined fields leave the line untouched). Switching a line between brush strokes = applying different styles." },
     ]
@@ -186,6 +188,28 @@ fn parse_node_spec(cmd: &Command, v: &Value, ctx: &str) -> Result<Node, String> 
     }
     if let Some(h) = v.get("ho") {
         n.handle_out = Some(parse_json_vec3(h, ctx)?);
+    }
+    if let Some(uv) = v.get("u") {
+        if matches!(n.pos, NodePos::Tick(_)) {
+            return Err(format!("{}: track nodes use tick in 'p', not 'u'", ctx));
+        }
+        let u = uv.as_i64().ok_or_else(|| format!("{}: 'u' must be an integer", ctx))?;
+        if u.abs() > TICK_LIMIT {
+            return Err(format!("{}: 'u' {} beyond ±{} limit", ctx, u, TICK_LIMIT));
+        }
+        n.u = Some(u);
+    }
+    if let Some(av) = v.get("anchor") {
+        if !matches!(av, Value::Null) {
+            if matches!(n.pos, NodePos::Tick(_)) {
+                return Err(format!("{}: track nodes cannot carry 'anchor'", ctx));
+            }
+            let a = av.as_str().ok_or_else(|| format!("{}: 'anchor' must be a string", ctx))?;
+            if a.is_empty() {
+                return Err(format!("{}: 'anchor' must be non-empty", ctx));
+            }
+            n.anchor = Some(a.to_string());
+        }
     }
     let _ = cmd;
     Ok(n)
@@ -309,6 +333,14 @@ fn upsert_keyframe(doc: &mut Document, rel: &Relation, tick: i64, val: Value, cr
 
 /// Apply one command to the document. Returns the effect carrying the inverse.
 pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
+    let resolved_cmd;
+    let cmd = match cmd.op.as_str() {
+        "node.set" | "node.delete" | "relation.create" | "track.create" | "knot.upsert" | "knot.delete" => {
+            resolved_cmd = resolve_anchor_refs(doc, cmd)?;
+            &resolved_cmd
+        }
+        _ => cmd,
+    };
     match cmd.op.as_str() {
         "doc.setRoot" => {
             let mut inv = Value::obj();
@@ -316,6 +348,7 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
             let mut changed = false;
             let set_field = |doc: &mut Document, key: &str, val: &Value, inv: &mut Value, changed: &mut bool| -> Result<(), String> {
                 match key {
+                    "actor" => {}
                     "width" => {
                         inv.set("width", Value::Int(doc.root.width as i64));
                         doc.root.width = val.as_i64().ok_or("width must be an integer")? as u32;
@@ -352,13 +385,23 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
         "line.create" => {
             let id = match cmd.arg("id").and_then(|v| v.as_str()) {
                 Some(s) => s.to_string(),
-                None => next_auto_id(doc, "l"),
+                None => scoped_auto_id(doc, cmd, "l"),
             };
             ensure_gesture_readonly(&id, "line.create")?;
             if doc.line(&id).is_ok() {
                 return Err(format!("line '{}' already exists", id));
             }
+            let width_profile = match cmd.arg("widthProfile") {
+                Some(v) => parse_profile_ref(doc, v, "line.create widthProfile")?,
+                None => None,
+            };
+            let color_profile = match cmd.arg("colorProfile") {
+                Some(v) => parse_profile_ref(doc, v, "line.create colorProfile")?,
+                None => None,
+            };
             let mut l = Line::new(&id);
+            l.width_profile = width_profile;
+            l.color_profile = color_profile;
             if let Some(tags) = cmd.arg("tags").and_then(|v| v.as_arr()) {
                 for t in tags {
                     l.tags.push(t.as_str().ok_or("tags must be strings")?.to_string());
@@ -396,38 +439,11 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
             if let Some(segs) = cmd.arg("segs").and_then(|v| v.as_arr()) {
                 for (i, sv) in segs.iter().enumerate() {
                     let ctx = format!("line.create {} seg {}", id, i);
-                    let mut s = SegAttrs::default();
-                    if let Some(t) = sv.get("type").and_then(|x| x.as_str()) {
-                        s.seg_type = match t {
-                            "straight" => SegType::Straight,
-                            "curve" => SegType::Curve,
-                            o => return Err(format!("{}: unknown segment type '{}'", ctx, o)),
-                        };
-                    }
-                    if let Some(b) = sv.get("visible").and_then(|x| x.as_bool()) {
-                        s.visible = b;
-                    }
-                    if let Some(iv) = sv.get("interp") {
-                        let im = iv.get("im").and_then(|x| x.as_i64()).ok_or_else(|| format!("{}: interp.im required", ctx))?;
-                        let mut b = None;
-                        if let Some(bv) = iv.get("b").and_then(|x| x.as_arr()) {
-                            let mut handles = Vec::new();
-                            for hv in bv {
-                                let mut h = BezierHandle::default_handle();
-                                if let Some(x) = hv.get("ao").and_then(|x| x.as_f64()) { h.ao = x; }
-                                if let Some(x) = hv.get("ai").and_then(|x| x.as_f64()) { h.ai = x; }
-                                if let Some(x) = hv.get("po").and_then(|x| x.as_f64()) { h.po = x; }
-                                if let Some(x) = hv.get("pi").and_then(|x| x.as_f64()) { h.pi = x; }
-                                handles.push(h);
-                            }
-                            b = Some(handles);
-                        }
-                        s.interp = Some(Interp { im, b });
-                    }
-                    l.segs.push(s);
+                    l.segs.push(seg_from_value(sv, &ctx)?);
                 }
             }
             l.sync_segs();
+            l.normalize_uniform_knot_u();
             let min_nodes = if l.is_track() { 1 } else { 2 };
             if l.nodes.len() < min_nodes {
                 return Err(format!("line.create {}: a line needs at least {} nodes, got {}", id, min_nodes, l.nodes.len()));
@@ -439,12 +455,20 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
 
         "line.setAttrs" => {
             let id = need_str(cmd, "id")?.to_string();
+            let wp_update = match cmd.arg("widthProfile") {
+                Some(v) => Some(parse_profile_ref(doc, v, "line.setAttrs widthProfile")?),
+                None => None,
+            };
+            let cp_update = match cmd.arg("colorProfile") {
+                Some(v) => Some(parse_profile_ref(doc, v, "line.setAttrs colorProfile")?),
+                None => None,
+            };
             let l = doc.line_mut(&id)?;
             let mut inv = Value::obj();
             inv.set("op", Value::Str("line.setAttrs".into()));
             inv.set("id", Value::Str(id.clone()));
             for (k, v) in &cmd.args {
-                if k == "id" {
+                if k == "id" || k == "actor" {
                     continue;
                 }
                 match k.as_str() {
@@ -488,6 +512,14 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
                         } else {
                             l.texture = Some(v.as_str().ok_or("texture must be a string")?.to_string());
                         }
+                    }
+                    "widthProfile" => {
+                        inv.set("widthProfile", l.width_profile.clone().map(Value::Str).unwrap_or(Value::Null));
+                        l.width_profile = wp_update.clone().flatten();
+                    }
+                    "colorProfile" => {
+                        inv.set("colorProfile", l.color_profile.clone().map(Value::Str).unwrap_or(Value::Null));
+                        l.color_profile = cp_update.clone().flatten();
                     }
                     "tags" => {
                         inv.set("tags", Value::Arr(l.tags.iter().map(|t| Value::Str(t.clone())).collect()));
@@ -545,12 +577,23 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
         "node.set" => {
             let line_id = need_str(cmd, "line")?.to_string();
             ensure_gesture_readonly(&line_id, "node.set")?;
-            let index = cmd.arg("index").and_then(|v| v.as_i64()).ok_or("node.set: 'index' must be an integer")? as usize;
+            let index = {
+                let l = doc.line(&line_id)?;
+                if let Some(at) = cmd.arg("at").and_then(|v| v.as_i64()) {
+                    l.find_knot_by_u(at)
+                        .ok_or_else(|| format!("node.set: line '{}' has no knot at u={}", line_id, at))?
+                } else {
+                    cmd.arg("index")
+                        .and_then(|v| v.as_i64())
+                        .ok_or("node.set: 'index' (slot or anchor) or 'at' (u) required")? as usize
+                }
+            };
             let l = doc.line(&line_id)?;
             if index >= l.nodes.len() {
                 return Err(format!("node.set: index {} out of range (line '{}' has {} nodes)", index, line_id, l.nodes.len()));
             }
             let old = l.nodes[index].clone();
+            let old_u = l.knot_u(index);
 
             // Auto-key: atTick + existing track on (line, node, attr) → keyframe upsert.
             let at_tick = cmd.arg("atTick").and_then(|v| v.as_i64());
@@ -585,9 +628,6 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
                         _ => return Err("node.set: auto-key needs 'p', 'w' or 'c' alongside atTick".into()),
                     };
                     upsert_keyframe(doc, &rel, tick, val, false)?;
-                    // Inverse: remove the keyframe again. (Documented limitation:
-                    // undoing the re-key of an existing tick cannot resurrect the
-                    // previous value — record-level undo restores it; see history.)
                     let inv = obj_command(
                         "node.set@dropKey",
                         &[("line", Value::Str(line_id.clone())), ("index", Value::Int(index as i64)), ("atTick", Value::Int(tick))],
@@ -605,7 +645,6 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
             let mut any = false;
             if let Some(pv) = cmd.arg("p") {
                 let pos = parse_pos_arg(pv, "node.set p")?;
-                // Geometric ↔ track switch is not allowed (keeps line kind stable).
                 match (&old.pos, &pos) {
                     (NodePos::Geom(_), NodePos::Geom(_)) | (NodePos::Tick(_), NodePos::Tick(_)) => {}
                     _ => return Err("node.set: cannot switch node kind (geom ↔ track) — lines are uniformly geometric or track lines".into()),
@@ -614,9 +653,49 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
                 l.nodes[index].pos = pos;
                 any = true;
             }
+            if let Some(uv) = cmd.arg("u") {
+                if l.is_track() {
+                    return Err("node.set: track nodes use tick in 'p', not 'u'".into());
+                }
+                let new_u = uv.as_i64().ok_or("node.set: 'u' must be an integer")?;
+                if new_u.abs() > TICK_LIMIT {
+                    return Err(format!("node.set: 'u' {} beyond ±{} limit", new_u, TICK_LIMIT));
+                }
+                if index > 0 && new_u <= l.knot_u(index - 1) {
+                    return Err(format!("node.set: 'u' {} must be > previous knot u {}", new_u, l.knot_u(index - 1)));
+                }
+                if index + 1 < l.nodes.len() && new_u >= l.knot_u(index + 1) {
+                    return Err(format!("node.set: 'u' {} must be < next knot u {}", new_u, l.knot_u(index + 1)));
+                }
+                inv.set("u", Value::Int(old_u));
+                l.materialize_knot_u();
+                l.nodes[index].u = Some(new_u);
+                l.normalize_uniform_knot_u();
+                any = true;
+            }
+            if let Some(av) = cmd.arg("anchor") {
+                inv.set("anchor", old.anchor.clone().map(Value::Str).unwrap_or(Value::Null));
+                if matches!(av, Value::Null) {
+                    l.nodes[index].anchor = None;
+                } else {
+                    if l.is_track() {
+                        return Err("node.set: track nodes cannot carry 'anchor'".into());
+                    }
+                    let a = av.as_str().ok_or("node.set: 'anchor' must be a string or null")?;
+                    if a.is_empty() {
+                        return Err("node.set: 'anchor' must be non-empty".into());
+                    }
+                    if let Some(other) = l.find_anchor_slot(a) {
+                        if other != index {
+                            return Err(format!("node.set: line '{}' already has anchor '{}'", line_id, a));
+                        }
+                    }
+                    l.nodes[index].anchor = Some(a.to_string());
+                }
+                any = true;
+            }
             if let Some(wv) = cmd.arg("w") {
                 inv.set("w", old.width.map(Value::Num).unwrap_or(Value::Null));
-                // null clears the override (falls back to line level).
                 if matches!(wv, Value::Null) {
                     l.nodes[index].width = None;
                 } else {
@@ -680,7 +759,7 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
                 // atTick given but no track matched: plain set above (static value).
             }
             if !any {
-                return Err("node.set: nothing to set (p/w/pr/uv/c/hi/ho)".into());
+                return Err("node.set: nothing to set (p/u/anchor/w/pr/uv/c/hi/ho)".into());
             }
             let inv = value_to_command(&inv)?;
             Ok(Effect { inverse: inv, summary: format!("set node {}#{}", line_id, index) })
@@ -698,6 +777,28 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
                     Node::track(t, val)
                 }
             };
+            if let Some(uv) = cmd.arg("u") {
+                if matches!(n.pos, NodePos::Tick(_)) {
+                    return Err("node.append: track nodes use tick in 'p', not 'u'".into());
+                }
+                let u = uv.as_i64().ok_or("node.append: 'u' must be an integer")?;
+                if u.abs() > TICK_LIMIT {
+                    return Err(format!("node.append: 'u' {} beyond ±{} limit", u, TICK_LIMIT));
+                }
+                n.u = Some(u);
+            }
+            if let Some(av) = cmd.arg("anchor") {
+                if !matches!(av, Value::Null) {
+                    if matches!(n.pos, NodePos::Tick(_)) {
+                        return Err("node.append: track nodes cannot carry 'anchor'".into());
+                    }
+                    let a = av.as_str().ok_or("node.append: 'anchor' must be a string")?;
+                    if a.is_empty() {
+                        return Err("node.append: 'anchor' must be non-empty".into());
+                    }
+                    n.anchor = Some(a.to_string());
+                }
+            }
             if let Some(w) = cmd.arg("w").and_then(|v| v.as_f64()) {
                 n.width = Some(w);
             }
@@ -711,7 +812,12 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
                 n.handle_out = Some(parse_json_vec3(h, "node.append ho")?);
             }
             let l = doc.line_mut(&line_id)?;
-            // Track lines keep ticks ascending on insert.
+            if let Some(a) = &n.anchor {
+                if l.find_anchor_slot(a).is_some() {
+                    return Err(format!("node.append: line '{}' already has anchor '{}'", line_id, a));
+                }
+            }
+            // Track lines keep ticks ascending on insert; geometric lines keep `u` ascending.
             if let NodePos::Tick(t) = n.pos {
                 if let Some(last) = l.nodes.last() {
                     if let NodePos::Tick(lt) = last.pos {
@@ -720,9 +826,20 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
                         }
                     }
                 }
+            } else if !l.nodes.is_empty() {
+                let last_u = l.knot_u(l.nodes.len() - 1);
+                if let Some(u) = n.u {
+                    if u <= last_u {
+                        return Err(format!("node.append: geometric u must be strictly ascending ({} <= {})", u, last_u));
+                    }
+                    l.materialize_knot_u();
+                } else if l.has_custom_knot_u() {
+                    n.u = Some(last_u.saturating_add(KNOT_U_STEP));
+                }
             }
             l.nodes.push(n);
             l.sync_segs();
+            l.normalize_uniform_knot_u();
             let inv = obj_command("node.delete", &[("line", Value::Str(line_id.clone())), ("index", Value::Int(l.nodes.len() as i64 - 1))]);
             Ok(Effect { inverse: inv, summary: format!("append node to {}", line_id) })
         }
@@ -730,37 +847,217 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
         "node.delete" => {
             let line_id = need_str(cmd, "line")?.to_string();
             ensure_gesture_readonly(&line_id, "node.delete")?;
-            let index = cmd.arg("index").and_then(|v| v.as_i64()).ok_or("node.delete: 'index' must be an integer")? as usize;
-            let l = doc.line_mut(&line_id)?;
-            if index >= l.nodes.len() {
-                return Err(format!("node.delete: index {} out of range", index));
+            let index = cmd.arg("index").and_then(|v| v.as_i64()).ok_or("node.delete: 'index' must be an integer or anchor name")? as usize;
+            let (removed, seg) = splice_delete_knot(doc, &line_id, index)?;
+            let mut inv_fields = vec![
+                ("line", Value::Str(line_id.clone())),
+                ("index", Value::Int(index as i64)),
+                ("node", node_value(&removed)),
+            ];
+            if let Some(s) = seg {
+                inv_fields.push(("seg", seg_value(&s)));
             }
-            let removed = l.nodes.remove(index);
-            if l.nodes.len() < 2 && !l.nodes.is_empty() {
-                // Lines need ≥ 2 nodes; allow dropping to 0 only for track lines being emptied by undo.
-                if !l.is_track() {
-                    l.nodes.insert(index, removed.clone());
-                    return Err("node.delete: a geometric line must keep at least 2 nodes".into());
-                }
-            }
-            l.sync_segs();
-            let inv = obj_command("node.insert", &[("line", Value::Str(line_id.clone())), ("index", Value::Int(index as i64)), ("node", node_value(&removed))]);
+            let inv = obj_command("node.insert", &inv_fields);
             Ok(Effect { inverse: inv, summary: format!("delete node {}#{}", line_id, index) })
         }
 
         "node.insert" => {
             let line_id = need_str(cmd, "line")?.to_string();
+            ensure_gesture_readonly(&line_id, "node.insert")?;
             let index = cmd.arg("index").and_then(|v| v.as_i64()).ok_or("node.insert: 'index' must be an integer")? as usize;
             let nv = cmd.arg("node").ok_or("node.insert: 'node' required")?;
             let n = parse_node_spec(cmd, nv, "node.insert")?;
-            let l = doc.line_mut(&line_id)?;
-            if index > l.nodes.len() {
-                return Err(format!("node.insert: index {} out of range", index));
-            }
-            l.nodes.insert(index, n);
-            l.sync_segs();
+            let seg = match cmd.arg("seg") {
+                Some(sv) => Some(seg_from_value(sv, "node.insert seg")?),
+                None => None,
+            };
+            splice_insert_knot(doc, &line_id, index, n, seg)?;
             let inv = obj_command("node.delete", &[("line", Value::Str(line_id.clone())), ("index", Value::Int(index as i64))]);
             Ok(Effect { inverse: inv, summary: format!("insert node {}#{}", line_id, index) })
+        }
+
+        "knot.upsert" => {
+            let line_id = need_str(cmd, "line")?.to_string();
+            ensure_gesture_readonly(&line_id, "knot.upsert")?;
+            let at = cmd.arg("at").and_then(|v| v.as_i64()).ok_or("knot.upsert: 'at' (integer u or tick) required")?;
+            if at.abs() > TICK_LIMIT {
+                return Err(format!("knot.upsert: 'at' {} beyond ±{} limit", at, TICK_LIMIT));
+            }
+            let (is_track, existing) = {
+                let l = doc.line(&line_id)?;
+                (l.is_track(), l.find_knot_by_u(at))
+            };
+            if let Some(idx) = existing {
+                let l = doc.line_mut(&line_id)?;
+                let old = l.nodes[idx].clone();
+                let mut inv = Value::obj();
+                inv.set("op", Value::Str("knot.upsert".into()));
+                inv.set("line", Value::Str(line_id.clone()));
+                inv.set("at", Value::Int(at));
+                let mut any = false;
+                if let Some(pv) = cmd.arg("p") {
+                    if is_track {
+                        return Err("knot.upsert: track knots update 'v', not 'p'".into());
+                    }
+                    let pos = parse_pos_arg(pv, "knot.upsert p")?;
+                    if !matches!(pos, NodePos::Geom(_)) {
+                        return Err("knot.upsert: geometric knot 'p' must be [x,y,z]".into());
+                    }
+                    inv.set("p", value_of_pos(&old.pos));
+                    l.nodes[idx].pos = pos;
+                    any = true;
+                }
+                if let Some(vv) = cmd.arg("v") {
+                    if !is_track {
+                        return Err("knot.upsert: geometric knots do not carry 'v'".into());
+                    }
+                    inv.set("v", old.value.clone().unwrap_or(Value::Null));
+                    l.nodes[idx].value = Some(vv.clone());
+                    any = true;
+                }
+                if let Some(av) = cmd.arg("anchor") {
+                    inv.set("anchor", old.anchor.clone().map(Value::Str).unwrap_or(Value::Null));
+                    if matches!(av, Value::Null) {
+                        l.nodes[idx].anchor = None;
+                    } else {
+                        if is_track {
+                            return Err("knot.upsert: track knots cannot carry 'anchor'".into());
+                        }
+                        let a = av.as_str().ok_or("knot.upsert: 'anchor' must be a string or null")?;
+                        if a.is_empty() {
+                            return Err("knot.upsert: 'anchor' must be non-empty".into());
+                        }
+                        if let Some(other) = l.find_anchor_slot(a) {
+                            if other != idx {
+                                return Err(format!("knot.upsert: line '{}' already has anchor '{}'", line_id, a));
+                            }
+                        }
+                        l.nodes[idx].anchor = Some(a.to_string());
+                    }
+                    any = true;
+                }
+                if let Some(wv) = cmd.arg("w") {
+                    inv.set("w", old.width.map(Value::Num).unwrap_or(Value::Null));
+                    l.nodes[idx].width = if matches!(wv, Value::Null) { None } else { Some(wv.as_f64().ok_or("knot.upsert: 'w' must be a number")?) };
+                    any = true;
+                }
+                if let Some(prv) = cmd.arg("pr") {
+                    inv.set("pr", old.pressure.map(Value::Num).unwrap_or(Value::Null));
+                    l.nodes[idx].pressure = if matches!(prv, Value::Null) { None } else { Some(prv.as_f64().ok_or("knot.upsert: 'pr' must be a number")?) };
+                    any = true;
+                }
+                if let Some(uvv) = cmd.arg("uv") {
+                    inv.set("uv", old.uv.map(|uv| Value::Arr(vec![Value::Num(uv[0]), Value::Num(uv[1])])).unwrap_or(Value::Null));
+                    if matches!(uvv, Value::Null) {
+                        l.nodes[idx].uv = None;
+                    } else {
+                        let arr = uvv.as_arr().ok_or("knot.upsert: 'uv' must be [u,v]")?;
+                        if arr.len() != 2 {
+                            return Err("knot.upsert: 'uv' must have 2 components".into());
+                        }
+                        l.nodes[idx].uv = Some([
+                            arr[0].as_f64().ok_or("knot.upsert: uv[0] must be a number")?,
+                            arr[1].as_f64().ok_or("knot.upsert: uv[1] must be a number")?,
+                        ]);
+                    }
+                    any = true;
+                }
+                if let Some(cv) = cmd.arg("c") {
+                    inv.set("c", old.color.map(color_arr).unwrap_or(Value::Null));
+                    l.nodes[idx].color = if matches!(cv, Value::Null) { None } else { Some(parse_json_color(cv, "knot.upsert c")?) };
+                    any = true;
+                }
+                if let Some(hv) = cmd.arg("hi") {
+                    inv.set("hi", old.handle_in.map(vec3_value).unwrap_or(Value::Null));
+                    l.nodes[idx].handle_in = if matches!(hv, Value::Null) { None } else { Some(parse_json_vec3(hv, "knot.upsert hi")?) };
+                    any = true;
+                }
+                if let Some(hv) = cmd.arg("ho") {
+                    inv.set("ho", old.handle_out.map(vec3_value).unwrap_or(Value::Null));
+                    l.nodes[idx].handle_out = if matches!(hv, Value::Null) { None } else { Some(parse_json_vec3(hv, "knot.upsert ho")?) };
+                    any = true;
+                }
+                if !any {
+                    return Err("knot.upsert: nothing to update on existing knot".into());
+                }
+                Ok(Effect { inverse: value_to_command(&inv)?, summary: format!("update knot {}@{}", line_id, at) })
+            } else {
+                let mut n = if is_track {
+                    let val = cmd.arg("v").cloned().ok_or("knot.upsert: new track knot requires 'v'")?;
+                    Node::track(at, val)
+                } else {
+                    let pv = cmd.arg("p").ok_or("knot.upsert: new geometric knot requires 'p' [x,y,z]")?;
+                    let g = parse_json_vec3(pv, "knot.upsert p")?;
+                    let mut n = Node::geom(g);
+                    n.u = Some(at);
+                    n
+                };
+                if let Some(av) = cmd.arg("anchor") {
+                    if !matches!(av, Value::Null) {
+                        if is_track {
+                            return Err("knot.upsert: track knots cannot carry 'anchor'".into());
+                        }
+                        let a = av.as_str().ok_or("knot.upsert: 'anchor' must be a string")?;
+                        if a.is_empty() {
+                            return Err("knot.upsert: 'anchor' must be non-empty".into());
+                        }
+                        n.anchor = Some(a.to_string());
+                    }
+                }
+                if let Some(w) = cmd.arg("w").and_then(|v| v.as_f64()) {
+                    n.width = Some(w);
+                }
+                if let Some(pr) = cmd.arg("pr").and_then(|v| v.as_f64()) {
+                    n.pressure = Some(pr);
+                }
+                if let Some(uvv) = cmd.arg("uv") {
+                    let arr = uvv.as_arr().ok_or("knot.upsert: 'uv' must be [u,v]")?;
+                    if arr.len() != 2 {
+                        return Err("knot.upsert: 'uv' must have 2 components".into());
+                    }
+                    n.uv = Some([
+                        arr[0].as_f64().ok_or("knot.upsert: uv[0] must be a number")?,
+                        arr[1].as_f64().ok_or("knot.upsert: uv[1] must be a number")?,
+                    ]);
+                }
+                if let Some(c) = cmd.arg("c") {
+                    n.color = Some(parse_json_color(c, "knot.upsert c")?);
+                }
+                if let Some(h) = cmd.arg("hi") {
+                    n.handle_in = Some(parse_json_vec3(h, "knot.upsert hi")?);
+                }
+                if let Some(h) = cmd.arg("ho") {
+                    n.handle_out = Some(parse_json_vec3(h, "knot.upsert ho")?);
+                }
+                let idx = {
+                    let l = doc.line(&line_id)?;
+                    (0..l.nodes.len()).find(|&i| l.knot_u(i) > at).unwrap_or(l.nodes.len())
+                };
+                splice_insert_knot(doc, &line_id, idx, n, None)?;
+                let inv = obj_command("knot.delete", &[("line", Value::Str(line_id.clone())), ("at", Value::Int(at))]);
+                Ok(Effect { inverse: inv, summary: format!("insert knot {}@{}", line_id, at) })
+            }
+        }
+
+        "knot.delete" => {
+            let line_id = need_str(cmd, "line")?.to_string();
+            ensure_gesture_readonly(&line_id, "knot.delete")?;
+            let at = cmd.arg("at").and_then(|v| v.as_i64()).ok_or("knot.delete: 'at' (integer u or tick) required")?;
+            let idx = doc
+                .line(&line_id)?
+                .find_knot_by_u(at)
+                .ok_or_else(|| format!("knot.delete: line '{}' has no knot at {}", line_id, at))?;
+            let (removed, seg) = splice_delete_knot(doc, &line_id, idx)?;
+            let mut inv_fields = vec![
+                ("line", Value::Str(line_id.clone())),
+                ("index", Value::Int(idx as i64)),
+                ("node", node_value(&removed)),
+            ];
+            if let Some(s) = seg {
+                inv_fields.push(("seg", seg_value(&s)));
+            }
+            let inv = obj_command("node.insert", &inv_fields);
+            Ok(Effect { inverse: inv, summary: format!("delete knot {}@{}", line_id, at) })
         }
 
         "seg.set" => {
@@ -1101,7 +1398,7 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
             };
             r.id = match cmd.arg("id").and_then(|v| v.as_str()) {
                 Some(s) => s.to_string(),
-                None => next_auto_id(doc, "r"),
+                None => scoped_auto_id(doc, cmd, "r"),
             };
             if doc.relation(&r.id).is_ok() {
                 return Err(format!("relation '{}' already exists", r.id));
@@ -1429,7 +1726,7 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
             tl.nodes.push(Node::track(tick, value));
             tl.sync_segs();
             doc.lines.push(tl);
-            let rel_id = next_auto_id(doc, "r");
+            let rel_id = scoped_auto_id(doc, cmd, "r");
             let rel = Relation::new_track(&rel_id, &track_id, &line_id, Some(node), attr.clone());
             doc.relations.push(rel);
             // Undo: delete relation + track line (one internal multi-op inverse).
@@ -1714,7 +2011,7 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
         "style.create" => {
             let id = match cmd.arg("id").and_then(|v| v.as_str()) {
                 Some(s) => s.to_string(),
-                None => next_auto_id(doc, "st"),
+                None => scoped_auto_id(doc, cmd, "st"),
             };
             if doc.style(&id).is_ok() {
                 return Err(format!("style '{}' already exists", id));
@@ -2190,6 +2487,12 @@ fn interp_value(i: &Interp) -> Value {
 fn node_value(n: &Node) -> Value {
     let mut o = Value::obj();
     o.set("p", value_of_pos(&n.pos));
+    if let Some(u) = n.u {
+        o.set("u", Value::Int(u));
+    }
+    if let Some(a) = &n.anchor {
+        o.set("anchor", Value::Str(a.clone()));
+    }
     if let Some(w) = n.width {
         o.set("w", Value::Num(w));
     }

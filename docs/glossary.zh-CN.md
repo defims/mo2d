@@ -4,7 +4,7 @@ title: "术语表(中英对照)"
 description: mo2d 全部术语的一句话定义——实体/组件/关系优先;线/节点/段/三级属性;三类线与对人友好投影形态;预定义关系库;手势泳道=事件纯投影;两类非线边界(会话态/二进制资产端点);GPU 范围;命令与会话状态。
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T09:39:31Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T12:07:49Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -25,16 +25,17 @@ sources:
 | 实体 | Entity | 唯一真值原语:文档中的一切(几何线/控制线、图形、事件、样式、关系实例、注册表项)都是带 EntityId 的实体,连组件定义与校验规则本身也是实体([vision.md](vision.zh-CN.md) §0) |
 | 组件 | Component | 挂在实体上的带类型数据表(LineCore/Paint/Shape/events/…);组件字段就是关系读写的可寻址、可驱动的值 |
 | 线 | Line | 携带几何组件的实体(几何线/控制线),以及对一切实体组件作面向人的统一 2D 可视化投影层——是同一份真值的看/改面,绝不是存储原语([vision.md](vision.zh-CN.md) §0、[line-projection.zh-CN.md](line-projection.zh-CN.md) §1) |
-| 节点 | Node | 线上的点:位置 + 节点级属性 + 语义标签;关节/关键帧/锚点/色标的统一抽象 |
+| 节点 | Node | 1D 线流形上的节点(按整数坐标 `u` 有序;轨道线上 `u = tick`):位置 + 节点级属性 + 可选按需晋升的 `anchor` 实体 id;关节/关键帧/锚点/色标的统一抽象 |
+| 锚点实体 | Anchor | 当节点被关系引用或被 ≥ 2 条线共享时按需晋升的一等实体(`anchor: "<name>"`),以纯三元组 `(anchor, Point, pos)` 寻址,彻底消除数组下标脆弱性([relations.md](relations.zh-CN.md) §0.1) |
 | 段 | Segment | 相邻节点之间的部分,可直可曲;自身持有段级属性 |
-| 线级属性 | Line Attribute | D12 生效口径:几何线只持有几何状态(`closed`);填充/描边/宽度/颜色/不透明度全部是图形(shape)实体 Paint 组件的字段,按 `(EntityId, Component, FieldPath?, NodeIndex?)` 寻址([relations.md](relations.zh-CN.md) §1.0.1) |
-| 节点级属性 | Node Attribute | 按 `(EntityId, Component, FieldPath?, NodeIndex?)` 寻址的逐节点组件字段:几何线持有 `position`/`handle`(段间插值);逐节点 width/color 属图形画笔、不属线(D12);控制线上则是该线自身数据([relations.md](relations.zh-CN.md) §1.0.1) |
+| 线级属性 | Line Attribute | D12 生效口径:几何线只持有几何状态(`closed`);填充/描边/宽度/颜色/不透明度及 1D 画笔剖面线(`widthProfile`/`colorProfile`)全部是图形(shape)实体 Paint 组件的字段,按纯三元组 `(EntityId, Component, FieldPath?)` 寻址([relations.md](relations.zh-CN.md) §1.0.1) |
+| 节点级属性 | Node Attribute | 1D 流形 `u` 上的逐节点组件字段(或经纯三元组 `(EntityId, Component, FieldPath?)` 寻址的晋升 `(anchor, Point, pos)`):几何线持有 `position`/`handle`;可变描边粗细/颜色属图形画笔上的 1D 剖面控制线、不属线(D12);控制线上则是该线自身数据([relations.md](relations.zh-CN.md) §1.0.1) |
 | 段级属性 | Segment Attribute | 每条线段的直接状态值(段类型/可见/插值/填充参与),不在段间插值 |
 | 笔触 | Brush Stroke | 线级样式 + 节点级压力/宽度变化 |
 | 压力 | Pressure | 节点级宽度参数(笔尖输入):宽度 = 线宽 × 压力;显式节点宽度优先(B2 落地) |
 | 样式模板 | Style Template | 具名的线级属性模板;`style.apply` 把已定义字段复制到线上——切换笔触 = 应用另一个模板(B2) |
 | 回落 | Fallback | 节点属性缺省时取线级默认值的规则 |
-| 参数（通道） | Parameter (Channel) | 由统一元组 `(EntityId, Component, FieldPath?, NodeIndex?)` 寻址的可驱动组件字段(如 `(shape_a, Paint, opacity)`)。三个角色分开:元组是它的**地址**;字段值是被驱动的**量**;写值的**映射**是关系(track/respond/oscillate/sim——D1:轨道是数据,关系是导线)。"通道"(Moho/AE 行话)仅作旧称别名保留 |
+| 参数（通道） | Parameter (Channel) | 由纯三元组 `(EntityId, Component, FieldPath?)` 寻址的可驱动组件字段(如 `(shape_a, Paint, opacity)`、`(elbow, Point, pos)`)。三个角色分开:元组是它的**地址**;字段值是被驱动的**量**;写值的**映射**是关系(track/respond/oscillate/sim——D1:轨道是数据,关系是导线)。"通道"(Moho/AE 行话)仅作旧称别名保留 |
 | 语义标签 | Semantic Tag | 标在线上的角色标注(bone/skeleton/track/mesh-warp…) |
 
 > **D12 状态**:上表为目标词表;已落地引擎仍写线级 fill/stroke 角色——一次重构([relations.md](relations.zh-CN.md) §1.0.1)。

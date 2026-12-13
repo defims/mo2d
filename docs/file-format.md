@@ -4,7 +4,7 @@ title: "File Format: Design Recommendations and References"
 description: Design of the mo2d native format — three-layer format architecture (.mo2d single-file deliverable package = delivery equals project / optional project-directory (unpacked) form / SVG frame view), trailing BLOB area, Tick integer time, byte-level determinism, extension namespaces, JSON Schema validation and version-migration discipline; v1 (landed flat lines + relations envelope) vs the target v2 (ECS entities/components) with a deterministic MIGRATIONS upgrade and permanent v1 readability; the reference table covers glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada, each annotated with what to take and what to avoid.
 tags: [file-format, storage, reference, gltf, ticks, svg-view]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T09:39:22Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T12:07:49Z }
 sources:
   - id: gltf
     resource: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
@@ -103,7 +103,13 @@ Eight rules:
    milliseconds/microseconds, NTSC 30000/1001 (= 8,475,667,200 exactly), and audio sample rates
    44.1k/48k/96k/192k all divide it evenly — frame ↔ tick ↔ audio-sample conversions are all exact integer
    arithmetic; the value range is clamped to i64/4 (±105 days), leaving 2 bits of headroom so time
-   differences / intermediate interpolation calculations do not overflow;
+   differences / intermediate interpolation calculations do not overflow.
+   **Space-time isomorphic 1D manifold coordinate `u: i64` on geometric curves**: geometric knots
+   carry the same `i64` monotone integer domain (`|u| ≤ i64::MAX / 4`), defaulting to the uniform
+   grid `u_k = k * 2^32` and subdividing by integer midpoint on insert so surviving knots' `u`
+   never change; when all knots of a curve lie on the uniform grid, `"u"` is omitted in JSON (zero
+   overhead and zero frozen-hash drift on existing documents). Promoted knots carry `"anchor": "<name>"`,
+   and variable stroke paint references 1D profile track lines via `"widthProfile"` / `"colorProfile"`;
 2. **Trailing BLOB area** (vectorcraft-style): after the JSON header come a magic number and byte areas;
    payload entries write `"blob": [offset, length]` instead of base64; small items (below the INLINE_MAX
    threshold) stay inline — vectorcraft is MIT/Apache, so **even its code can legally be referenced**[^vc-format];

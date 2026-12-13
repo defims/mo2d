@@ -4,7 +4,7 @@ title: "架构草案:分层、文档模型、GPU 策略与格式原则"
 description: 真值层的工程化——flecs 式自举 ECS(一切皆实体,注册表与校验规则也是实体;极小原生种子)、L0–L4 分层、D13 持久化边界(内置项回放生成、不落盘)、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
 tags: [architecture, gpu, damage-rendering, storage-format, layering, events]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-09T03:40:09Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T12:07:49Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -197,7 +197,7 @@ LineCore 组件束(已核实:`engine/src` 与 `engine/tests` 中无这些标识�
 (1) rel.create  { id: "mo2d/root", type: "root" }     # 根关系:文档参数挂载点
 (2) ns.reserve  "mo2d"                                 # 仅保留核心命名空间(校验器强制)
 (3) reltype.register { id: "bind",    reads: [(skel_1, Bone, WorldXform)],
-                      writes: [(line_a, LineCore, pos, 2)], params: [strength] }
+                      writes: [(elbow, Point, pos)], params: [strength] }
 (4) reltype.register { id: "track",   reads: [(track_1, Track, value)],
                       writes: [(shape_a, Paint, opacity)] }
 (5) reltype.register { id: "gradient", … }   # 每个预定义关系一条
@@ -257,14 +257,15 @@ query  { entities: 按组件 / 按关系 / 按 id / 按命名空间 }
        → 组件值、声明的读写集、关系接线、注册表条目
 ```
 
-**统一属性寻址(目标架构)**:`track`、传导 `propagate`、交互响应 `respond`、命令协议与
-`Query ECS` 一律用同一个元组寻址:**`(EntityId, Component, FieldPath?, NodeIndex?)`**——例如
-`(shape_a, Paint, opacity)`、`(shape_a, Paint, fillColor.h)`、`(skel_1, LineCore, pos, 2)`。
-它取代 v1 中 `line + node + attr` 目标与关系专有字段(`trackLine`、`target.attr`、`write.line`…)
-的割裂寻址:每条关系用同一套语法声明读写地址,于是**任一组件字段(含非空间属性)**都能作联动
-端点、在轨道线上打关键帧、或被查询读取([relations.md](relations.zh-CN.md) §1、
-[line-projection.md](line-projection.zh-CN.md) §2)。v1 命令词表保留旧字段,直到 v1 → v2/ECS
-迁移(§2.2)收束。
+**统一三元组属性寻址(目标架构)**:`track`、传导 `propagate`、交互响应 `respond`、命令协议与
+`Query ECS` 一律用纯三元组寻址:**`(EntityId, Component, FieldPath?)`**——例如
+`(shape_a, Paint, opacity)`、`(shape_a, Paint, fillColor.h)`、`(elbow, Point, pos)`。
+普通曲线控制点保持密集存储在 `LineCore` 的 SoA 数组中,按 1D 单调整数坐标 `u: i64` 排序(零逐点
+实体开销);一旦节点被关系引用或被 ≥ 2 条线共享,即按需晋升为 `Anchor` 实体(`anchor: "<name>"`),
+数组槽位绝不泄漏进协议与关系地址。每条关系用同一套语法声明读写地址,于是**任一组件字段(含非空间属性)**
+都能作联动端点、在轨道线上打关键帧、或被查询读取([relations.md](relations.zh-CN.md) §0.1、
+[line-projection.md](line-projection.zh-CN.md) §2)。v1 命令词表在 v1 → v2/ECS 过渡期同时接受
+晋升锚点名与遗留整数槽位(§2.2)。
 
 ## 3. GPU 策略(专节)
 

@@ -4,7 +4,7 @@ title: "Glossary (English–Chinese)"
 description: One-sentence definitions of every mo2d term — entity/component/relation first; line/node/segment/three-level attributes; the three line classes and human-friendly projection forms; the predefined relation library; the gesture lane as a pure event projection; the two non-line boundary categories (session state / binary asset endpoints); GPU scope; command & session state.
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T09:39:31Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T12:07:49Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -25,16 +25,17 @@ sources:
 | Entity | 实体 | The single truth primitive: every document thing (geometry/control lines, shapes, events, styles, relation instances, registry entries) is an entity with an EntityId; component definitions and validator rules are entities too ([vision.md](vision.md) §0) |
 | Component | 组件 | A typed data table attached to an entity (LineCore/Paint/Shape/events/…); its fields are the addressable, drivable values that relations read and write |
 | Line | 线 | A geometry/control entity carrying a geometry component (几何线/控制线), and the unified human-facing 2D visualization/projection layer over every entity's components — the view/edit face of the one truth, never a storage primitive ([vision.md](vision.md) §0, [line-projection.md](line-projection.md) §1) |
-| Node | 节点 | A point on a line: position + node-level attributes + semantic tag; the unified abstraction of joints/keyframes/anchors/color stops |
+| Node | 节点 | A knot on a 1D line manifold (ordered by integer coordinate `u`; `u = tick` on tracks): position + node-level attributes + optional promoted `anchor` entity id; the unified abstraction of joints/keyframes/anchors/color stops |
+| Anchor | 锚点实体 | A knot promoted on demand to a first-class entity (`anchor: "<name>"`) when addressed by a relation or shared across ≥ 2 lines; addressed by pure 3-tuple `(anchor, Point, pos)` with zero array-index fragility ([relations.md](relations.md) §0.1) |
 | Segment | 段 | The portion between adjacent nodes, straight or curved; holds its own segment-level attributes |
-| Line Attribute | 线级属性 | Under D12 a geometry line holds only geometry state (`closed`); all paint (fill/stroke/width/color/opacity) is a field of a shape entity's Paint component, addressed by `(EntityId, Component, FieldPath?, NodeIndex?)` ([relations.md](relations.md) §1.0.1) |
-| Node Attribute | 节点级属性 | Per-node component fields addressed by `(EntityId, Component, FieldPath?, NodeIndex?)`: a geometry line carries `position`/`handle` (interpolated across segments); per-node width/color belong to the shape's Paint, not the line (D12); on control lines they are that line's own data ([relations.md](relations.md) §1.0.1) |
+| Line Attribute | 线级属性 | Under D12 a geometry line holds only geometry state (`closed`); all paint (fill/stroke/width/color/opacity and 1D paint profiles `widthProfile`/`colorProfile`) is a field of a shape entity's Paint component, addressed by pure 3-tuple `(EntityId, Component, FieldPath?)` ([relations.md](relations.md) §1.0.1) |
+| Node Attribute | 节点级属性 | Per-knot component fields on a 1D `u` manifold (or promoted `(anchor, Point, pos)` via pure 3-tuple `(EntityId, Component, FieldPath?)`): a geometry line carries `position`/`handle`; variable stroke width/color live in 1D paint profile control lines on the shape's Paint (D12); on control lines they are that line's own data ([relations.md](relations.md) §1.0.1) |
 | Segment Attribute | 段级属性 | The direct state value held by each segment (segment type/visibility/interpolation/fill participation); not interpolated across segments |
 | Brush Stroke | 笔触 | Line-level style + node-level pressure/width variation |
 | Pressure | 压力 | Node-level width parameter (stylus input): width = line width × pressure; an explicit node width wins (landed in B2) |
 | Style Template | 样式模板 | A named line-attribute template; `style.apply` copies its defined fields onto a line — switching brush strokes = applying another template (B2) |
 | Fallback | 回落 | The rule that a missing node attribute takes the line-level default value |
-| Parameter (Channel) | 参数（通道） | A drivable component field addressed by the unified tuple `(EntityId, Component, FieldPath?, NodeIndex?)` (e.g. `(shape_a, Paint, opacity)`). Three roles stay distinct: the tuple is its **address**; the field value is the **quantity** being driven; the **mapping** that writes it is a relation (track/respond/oscillate/sim — D1: the track is data, the relation is the wire). "Channel" (the Moho/AE term) survives only as the legacy alias |
+| Parameter (Channel) | 参数（通道） | A drivable component field addressed by the pure 3-tuple `(EntityId, Component, FieldPath?)` (e.g. `(shape_a, Paint, opacity)`, `(elbow, Point, pos)`). Three roles stay distinct: the tuple is its **address**; the field value is the **quantity** being driven; the **mapping** that writes it is a relation (track/respond/oscillate/sim — D1: the track is data, the relation is the wire). "Channel" (the Moho/AE term) survives only as the legacy alias |
 | Semantic Tag | 语义标签 | A role annotation attached to a line (bone/skeleton/track/mesh-warp…) |
 
 > **D12 status**: the rows above are the target vocabulary; the landed engine still writes line-level fill/stroke roles — one refactor ([relations.md](relations.md) §1.0.1).
