@@ -4,7 +4,7 @@ title: "Relations are Functions: The Predefined Relation Library and Custom Rela
 description: mo2d's behavior model — relation = a pure function over entities/components; sets/layers/groups = predefined relations; the standard library splits into structural relations (topology/reference edges) and per-tick evaluation relations (declared read/write component sets); unified 3-tuple attribute addressing `(EntityId, Component, FieldPath?)` with Promote-on-Address `Anchor` entities and 1D manifold `u` (§0.1); custom relations, DAG evaluation, event-prefix folding and conflict handling.
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:00:05Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:28:58Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -259,7 +259,7 @@ an essential capability. It lands entirely inside "relations are functions":
   undoes cleanly), individual events can be deleted (`event.delete`), and clearing/deleting the
   input line (`event.clear`) resets interaction history with no modal "record switch" or
   "one-click reset" button. On the stage, static selection and dynamic triggering split naturally
-  by playhead motion (paused tap = session selection, zero document write; playing tap =
+  by playhead motion (paused tap = selection for inspection, zero document write; playing tap =
   `event.fire`), while a read-only player host runs the exact same document truth in memory
   with disk persistence disabled (`--no-save`), never introducing a shadow `session.event` state;
 - **Event vocabulary v1**: `tap` / `press` / `release` / `hoverIn` / `hoverOut`
@@ -349,7 +349,7 @@ node value = the phase code (0 out / 1 hover / 2 pressed):
   line's evaluated width via `Slice(doc, Σ(m⁻), m, Cone({guard.line}))` while keeping `Slice`
   itself strictly DAG-acyclic;
 - **Rendering = read-only reference lane**: the stage draws gesture lines as faint
-  lanes on the time axis (session overlay; tags `track` + `gesture` — the offline
+  lanes on the time axis (projection lane; tags `track` + `gesture` — the offline
   renderer and the scene snapshot skip them exactly like `track` lines), the pressed
   segment's drawn length being the duration. Offline frames and frozen PNG hashes
   are untouched; picking (hit tests) ignores gesture lines.
@@ -416,9 +416,26 @@ the non-line boundary no longer lists code; see the revised line-model §4).
   tick `t = k · Δ_sim + rem` (`rem > 0`), `Slice` computes one non-mutating lookahead step to
   `(k + 1) · Δ_sim` and interpolates free nodes by `rem / Δ_sim` while welding anchored nodes to
   their exact `Slice` driver positions at `t`. The empty event prefix reduces identically to pure
-  time-driven `f(doc, t)` — every existing gate and frozen hash is untouched. If long timelines ever
-  demand seek caching, a single derived checkpoint table `(tick, Σ)` caches physics and event state
-  together (excluded from the canonical hash);
+  time-driven `f(doc, t)` — every existing gate and frozen hash is untouched;
+- **Runtime execution & state-machine local clock (design decided 2026-12-13; *engine implementation
+  pending*)**:
+  1. **Incremental cursor + `(tick, Σ)` checkpoints**: the runtime maintains a derived
+     `EvalCursor { tick, Σ, docHash }` and periodic `(tick, Σ)` checkpoints (excluded from the
+     canonical hash) — forward playback folds incrementally in `O(Δt)`, and seeking/undoing at
+     `t_e` invalidates only snapshots with `tick ≥ t_e`, remaining byte-identical to `Fold(0 → t)`;
+  2. **Authoring/recording vs. long-running interactive player (`--no-save`)**: authoring/debugging
+     (default save) keeps the full reversible input event line for gesture-lane projection,
+     `event.delete`, and full-history undo/replay; a long-running `--no-save` player host may run
+     **rolling horizon compaction** — periodically folding settled events (`t < t_horizon`) into a
+     base snapshot `Σ_base` and trimming old event records (retaining only unpaired `press` entries
+     for `minHold`/`maxHold`) so live interactive sessions run in `O(1)` memory on the same
+     `Slice ∘ Fold` evaluator;
+  3. **Local relative clock (`tick - entered_at`)**: `Σ` records each state channel's last
+     transition tick `entered_at` (set to `e.tick` when `respond` writes that channel), and
+     `track` / `oscillate` accept an optional `clock: global | state(channel)` — when
+     `state(channel)` is selected, sampling evaluates at `t_local = tick - Σ.entered_at(channel)`
+     inside pure `Slice ∘ Fold`, letting hand-keyed animations play from frame 0 on any trigger
+     tick with full byte determinism;
 - **One evaluation schedule (respecified 2026-12-05)**: every engine-internal relation is a
   pure function inside `f(doc, tick, eventPrefix)` — deterministic, no AI, no
   neighbouring-frame reads (the one-vote veto). AI analysis such as reference-video →

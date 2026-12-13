@@ -4,7 +4,7 @@ title: "The Everyday-Concept Layer: Zero-Jargon Authoring for Novices"
 description: The novice vision made concrete — owner normative statement; first-principles definitions of learning cost / controllability / familiarity; the everyday-word → engine-compilation dictionary (pull/follow/bounce/appear/tap…); the six-step novice interaction loop; ten design rules; progressive disclosure without terminology; five acceptance gates and the concept budget.
 tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T03:44:57Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:17:19Z }
 sources:
   - id: landscape-doc
     resource: /landscape.md
@@ -166,6 +166,13 @@ verb must either compile to existing vocabulary or justify a new predefined rela
 a **budget**, reviewed like any other gate.
 
 ## 3. The novice interaction loop (six steps)
+
+**Default entry = a live guided starter project & examples** (never an empty blank stage): on first
+launch, mo2d opens an interactive starter `.mo2d` project with runnable examples — draggable lines,
+0D ports, value lenses and everyday-word labels are already live on the stage. Onboarding is just an
+ordinary `.mo2d` document (no modal tutorial framework needed), so a panel-free stage stays
+immediately discoverable while complex projects stay uncluttered through user-controlled visibility
+([ai-interaction.md](ai-interaction.md) §1).
 
 Distilled from landscape §3.4/§3.6/F13 — every trusted AI tool shares this shape:
 

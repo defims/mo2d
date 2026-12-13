@@ -4,7 +4,7 @@ title: "The AI-era Replacement Audit: Every Animation Concept & Stage, Judged Ag
 description: Careful sweep of all animation software concepts and stages (14 pipeline stages + 16 mechanisms), judged against Hypit's SVML pattern (word-anchored declarative source, timeline demoted to a projection, deterministic compiler, agent-writes-source); each entry gets an AI-era replacement candidate or a keep verdict, with the mo2d status and roadmap proposals — all pending owner confirmation.
 tags: [ai-era, svml, hypit, replacement-audit, timeline, authoring, intent, anchors]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T09:39:31Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
 sources:
   - id: hypit-components
     resource: https://hypit.ai/developers/custom-components
@@ -144,7 +144,7 @@ must stay in lines/laws (vision §6.1: AI 三无 — no precision, no physics, n
 | 物理 physics | baked curves or realtime sims | **laws live in lines**: sim (replay-from-seed) / oscillate / constraints — AI picks law+params (vision §6.1) | ✅ 保持(定律在参数) |
 | 约束/IK constraints | solver editors | undirected `constraint` relation (library §1: 3-tier compliance `Pin < Driven < Free`, emergent FK/IK/closed linkages, landed) | ✅ |
 | 权重/蒙皮 weights/skinning | weight painting | linear bind landed; multi-bone blending pending | 部分 |
-| 洋葱皮 onion skin | ghost frames | overlay lines (session layer) | ✅ 机制 |
+| 洋葱皮 onion skin | ghost frames | projection lines (user-controlled visibility) | ✅ 机制 |
 | 素材库/模板 libraries | asset folders | style templates (B2) + group packages + svg.import layers | ✅ |
 | 导出/发布 export | dialogs/presets | declarative config (file-format §4) | ✅ |
 | 预览 preview | play button | display=edit (§1.5) — preview is continuous | ✅ |

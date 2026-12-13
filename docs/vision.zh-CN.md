@@ -4,7 +4,7 @@ title: "愿景:人和 AI 同为一等用户的 2D 引擎（自举 ECS 真值，2
 description: mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。AI 时代引擎六部件;四条核心理念(GPU 论证限于渲染层);分工原则;成功判据;待定决策项。
 tags: [vision, positioning, ai-native, engine-definition, novice-gates]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T13:14:39Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -145,7 +145,8 @@ AI/引擎分工(§6)的推论。
 投影为 2D 线:几何线与控制线是携带几何组件的实体,图形、事件、样式模板与自举注册表实体则
 由各自的组件形状生成投影线——线是看/改面,绝不是真值原语
 ([line-projection.md](line-projection.zh-CN.md) §1–2)。参数是可驱动的组件字段。不是实体的
-东西诚实地留在边界之外:会话态与文档外二进制资产端点([line-model.md](line-model.zh-CN.md) §4)。
+东西诚实地留在边界之外:文档外二进制资产端点(引擎内不设会话态,[line-model.md](line-model.zh-CN.md) §4、
+[line-projection.md](line-projection.zh-CN.md) §4)。
 
 ## 6. AI 与引擎的分工
 

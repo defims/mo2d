@@ -4,7 +4,7 @@ title: "Animation Software Landscape Survey: Traditional & AI Tools and Concepts
 description: First-principles survey of 20+ traditional and AI-era animation tools — paradigms, concept inventories, essential-vs-incidental decomposition, novice learning-cost evidence, and a control-dimension verdict on AI tools; distills the irreducible core of animation authoring and feeds the everyday-concept layer (vernacular.md).
 tags: [landscape, survey, first-principles, essential-incidental, ai-tools, learning-cost, interactivity]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
 sources:
   - id: adobe-animate
     resource: https://helpx.adobe.com/animate/desktop.html
@@ -446,7 +446,7 @@ references the ten mappings of [line-model.md](line-model.md) §3 (N1–N10) and
 | Interpolation / tween / inbetween | all | synthesize between states | E | N4 segment attribute |
 | Easing / curve editor | Animate·AE·Harmony·Krita·Dreams | rate of change | E | N4 segment attribute (per-component handles) |
 | Layer / column / track | all | parallel z-ordered streams | E | N7 set relation + zOrder parameter |
-| Onion skin | frame-by-frame family | see neighboring states | D | session-layer overlay (lines) |
+| Onion skin | frame-by-frame family | see neighboring states | D | projection lines (user-controlled visibility) |
 | Reuse (symbol/library/instance) | Animate·TVPaint·Harmony·Scratch | define once, place many | E | one curve, N shape relations (relations.md §1.0.1) |
 | Transform hierarchy (parent/peg/pegsbar) | AE·Harmony·OpenToonz·Moho | motion inheritance | E | bind + node sharing (N2/N3) |
 | Deformer / bone / puppet | Harmony·Animate·AE·Moho·OpenToonz·Spine·Live2D·Rive | non-rigid reshaping | E(char) | N2/N3 (bone=segment, skeleton=polyline) |

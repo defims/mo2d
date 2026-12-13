@@ -4,7 +4,7 @@ title: "架构决策注册表(D1–D13)"
 description: mo2d 全项目唯一冻结架构决策索引——D1–D13 按语义分组并逐项标注落地状态,含修正后的 D13 两步 Query ECS 落地口径(作为 C1 前置件)。
 tags: [decisions, architecture, registry, d1-d13, ecs]
 status: stable
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:00:05Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
 sources:
   - id: mvp-doc
     resource: /mvp.zh-CN.md
@@ -65,7 +65,7 @@ as-built 引擎仍是旧形态;📋 **设计已定**——决议生效,实现尚
 |---|---|---|---|
 | D2 | 命令流带**协议版本字段**;补=加新版不改旧版 | ✅ 已落地(v1 命令协议、`a4_*` 门) | P0-2 |
 | D6 | 渲染器**即 3D**:z-buffer/透视/背面剔除/平色无光照,2D 同管线 | ✅ 已落地(`a1_scene3d_static_frozen`) | owner 决定基础 3D 直接支持[^3d-doc] |
-| D8 | 最小舞台提前为 A6,**五操作**——画 / 拖 / 连 / scrub / **tap**(暂停点按 = 会话态选中;播放点按 = 可逆 `event.fire`;`--no-save` = 纯观众播放器宿主;仍零按钮、零面板) | ✅ 已落地(`a6_stage_five_operations_all_commands`、`a6_stage_undo_and_player_no_save_policy`) | owner 决定 B1 提前;第五操作随 C7 与走停分流统一落地(路线图)[^roadmap-doc] |
+| D8 | 最小舞台提前为 A6,**五操作**——画 / 拖 / 连 / scrub / **tap**(暂停点按 = 选中检视;播放点按 = 可逆 `event.fire`;`--no-save` = 纯观众播放器宿主;仍零按钮、零面板) | ✅ 已落地(`a6_stage_five_operations_all_commands`、`a6_stage_undo_and_player_no_save_policy`) | owner 决定 B1 提前;第五操作随 C7 与走停分流统一落地(路线图)[^roadmap-doc] |
 | D9 | 演示物含闭合吸盘(填充验收物)+ z≠0 静态场景(3D 验收物) | ✅ 已落地(tentacle + scene3d 冻结演示物) | P0-3 / D6 |
 
 ## 3. 架构演进(D10 / D11 / D12 / D13)

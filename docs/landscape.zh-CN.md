@@ -4,7 +4,7 @@ title: "动画软件全景调研:传统与 AI 工具及概念"
 description: 对 20+ 款传统与 AI 时代动画工具的第一性原理调研——范式、概念清单、本质/偶然而判定、新手学习成本证据、AI 工具的五维可控性判定;提炼动画创作的不可约内核,支撑生活概念层(vernacular.md)。
 tags: [landscape, survey, first-principles, essential-incidental, ai-tools, learning-cost, interactivity]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
 sources:
   - id: adobe-animate
     resource: https://helpx.adobe.com/animate/desktop.html
@@ -306,7 +306,7 @@ Motion Diffusion Models(文本→动作,transformer 骨干)[^mdm];涂鸦→绑�
 | 插值 / 补间 / 中间帧 | 全部 | 在状态之间合成 | E | N4 段属性 |
 | 缓动 / 曲线编辑器 | Animate·AE·Harmony·Krita·Dreams | 变化速率 | E | N4 段属性(逐分量手柄) |
 | 图层 / 列 / 轨道 | 全部 | 平行的 z 序内容流 | E | N7 集合关系+zOrder 参数 |
-| 洋葱皮 | 逐帧族 | 看见相邻状态 | D | 会话层叠加物(线) |
+| 洋葱皮 | 逐帧族 | 看见相邻状态 | D | 投影线(用户自控显隐) |
 | 复用(元件/库/实例) | Animate·TVPaint·Harmony·Scratch | 定义一次,放置多次 | E | 一曲线 N shape 关系(relations §1.0.1) |
 | 变换层级(父/peg/pegsbar) | AE·Harmony·OpenToonz·Moho | 运动继承 | E | bind+节点共享(N2/N3) |
 | 变形器 / 骨骼 / 木偶 | Harmony·Animate·AE·Moho·OpenToonz·Spine·Live2D·Rive | 非刚性重塑 | E(角色) | N2/N3(骨=段,骨架=折线) |

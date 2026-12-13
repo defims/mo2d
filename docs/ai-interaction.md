@@ -4,7 +4,7 @@ title: "AI-Native Interaction: The Stage Is the Interface"
 description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + MCP with apply/list/screenshot + first-class Query ECS read); unified undo/history.
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T14:25:53Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:17:19Z }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -30,7 +30,10 @@ The owner's starting point: **有了 AI,不仅 GUI 控件等几乎就不怎么�
 - **No built-in standard toolbar/menu/properties panel**. The interface = the stage (the world of lines) + the command protocol (the agent's interface);
 - GUI is demoted from "product" to "**generatable view**": any control can be generated on demand by AI and discarded after use;
 - Users do not learn controls; they learn **the domain itself** — drawing a line, connecting a relation; this is closer
-  to the heart of animation than memorizing which panel hides under which menu.
+  to the heart of animation than memorizing which panel hides under which menu;
+- **Default entry = a guided starter project & examples**: instead of greeting the user with an empty canvas, mo2d opens a
+  live interactive starter `.mo2d` project (draggable lines, ports, value lenses, everyday-word labels) — onboarding is itself
+  an ordinary `.mo2d` document with zero modal tutorial chrome ([vernacular.md](vernacular.md) §3).
 
 ## 1.5 Display equals edit (established by the owner, 2026-11-11)
 
@@ -41,8 +44,10 @@ The technical implication of "GUI no longer matters": **there is no editor/playe
 - Editing = commands change the document; display = the same pipeline renders the same document — there is no pair of
   representations, "edit-mode model" vs "playback-mode model" (a viewer-only player host simply runs with disk
   persistence disabled, `--no-save`, keeping one truth and one evaluation pipeline);
-- **Overlays** (node handles, selection highlights, connection indicators) do not belong to the document but to the
-  session layer, and **overlays are lines too** (the same family as the §3 controls-are-lines);
+- **Overlays** (node handles, selection highlights, connection indicators) **are lines/projections too**
+  (the same family as the §3 controls-are-lines); there is **no engine-internal session layer** —
+  visibility is controlled directly by the user, and whatever stays visible renders directly (§5,
+  [line-projection.md](line-projection.md) §4);
 - Corollary: **the view of any frame is faithful** — SVG can serve as a per-frame view/exchange format
   (the engineering source of truth remains .mo2d; see [file-format.md](file-format.md) §4 Three-layer format architecture).
 

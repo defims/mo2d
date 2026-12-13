@@ -4,7 +4,7 @@ title: "关系即函数:预定义关系库与自定义关系"
 description: mo2d 的行为模型——关系=实体与组件之上的纯函数;集合/层/群组=预定义关系;标准库分**结构关系**(拓扑与引用边)与**求值关系**(纯 per-tick 函数、声明读写组件集)两组;统一三元组属性寻址 `(EntityId, Component, FieldPath?)` 与按需晋升 `Anchor` 实体、1D 流形坐标 `u`(§0.1);自定义关系、DAG 求值、事件前缀折叠与冲突处理。
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:00:05Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:28:58Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -210,7 +210,7 @@ group/sim 认领其成员/整线位置,`constraint` 则把一条线经逐节点�
   `f(doc, tick, 事件前缀)` 是无外部副作用的纯函数,**事件完全可逆、可编辑**:`event.fire` 产出精确逆命令
   (误点可直接 `Undo`),单条事件可删(`event.delete`),清空/删除整条输入线(`event.clear`)即重置交互历史,
   无需任何模态"录制开关"或"一键重置"按钮。舞台上"静态选改"与"动态触发"按播放走停自然分流(暂停点实体 =
-  会话态选中、零文档写入;播放点实体 = `event.fire`),纯观众播放器则以禁止写盘策略(`--no-save`)在内存运行
+  选中检视、零文档写入;播放点实体 = `event.fire`),纯观众播放器则以禁止写盘策略(`--no-save`)在内存运行
   同一份真值与命令流,绝不引入破坏人机对等的 `session.event` 影子状态;
 - **事件词表 v1**:`tap` / `press` / `release` / `hoverIn` / `hoverOut`
   (指针相对目标线求值后的**表面几何**:闭合填充区域 `closed && fillOn` 按奇偶规则包含整个 2D 内部,拍平后的三次贝塞尔/直线描边与轮廓段在 `max(radius, halfStrokeWidth)` 内命中——与舞台实时拾取一致)、
@@ -267,7 +267,7 @@ group/sim 认领其成员/整线位置,`constraint` 则把一条线经逐节点�
   保持现状(录制端合成的"按下且未拖动",`tap_jump` 冻结 demo 原样);概念上它是
   短且未移动的 press→release 对的速记;
 - **读取保持无环**:守卫对严格先前的因果状态 `Σ(m⁻)` 求值——既可读 `gesture/*` 泳道与任意标量/分量轨道线,也可经 `Slice(doc, Σ(m⁻), m, Cone({guard.line}))` 读取任意几何线的当前求值线宽,同时保持 `Slice` 自身严格为有向无环图;
-- **渲染 = 只读参考泳道**:舞台把手势线画成时间轴上的淡泳道(会话覆盖层;
+- **渲染 = 只读参考泳道**:舞台把手势线画成时间轴上的淡泳道(投影泳道;
   tags `track` + `gesture`——离线渲染与场景快照按 `track` 线同样跳过),按下段的
   画出长度即时长。离线帧与冻结 PNG 哈希原样不动;拾取(命中测试)忽略手势线。
 
@@ -308,7 +308,20 @@ owner 规范表述:**模拟过程本质是线和线的关系**——不是线之
   `Σ(t) = Fold(0 → t, doc, events_{≤t})` 与 `Frame(t) = Slice(doc, Σ(t), t, All)`;
 - **`Slice(doc, Σ, t, Cone(Q))`——纯瞬时代数切片**:把 `Σ` 投影到工作副本,并在目标集合 `Q` 的**最小上游依赖锥 `Cone(Q)`**(整帧输出取 `All`)上按拓扑序求值瞬时 DAG(`track` / `oscillate` / `respond` → `share` → `constraint` → `bind` / `group` → `sim` 投影 → `gradient` / `particles`)。同层独立关系保持高度并行(与 GPU 执行模型同构),而子步积分与命中测试中的局部锥绝不克隆或蒙皮无关的重型网格;
 - **`Fold(0 → t)`——稀疏混合因果时钟上的状态跃迁**:时刻集 `M ⊆ [0, t]` 是两类精确时刻排序去重后的并集——①截至 `t` 的离散 `event.fire` 精确整数 `tick`(保持 D7 整数 `Tick` 精度与 `(tick, seq)` 全序,不被 240Hz 量化吞没)与声明的 `timePoint(at ≤ t)`,②*仅当*文档存在 `sim`、存活 `particles` 或带连续位置驱动的 `overlap` 对时才并入的规范 240Hz 子步 `k · Δ_sim`(`Δ_sim = 254,016,000,000 / 240 = 1,058,400,000` ticks;纯静态/关键帧文档 `M = ∅`,0 步折叠、单次 `O(1)` `Slice`)。在每个时刻 `m ∈ M`:(1)按序投递 `m` 处的记录事件(`Σ(e⁻) → Σ(e⁺)`)及 FIFO `fire` 连锁反应,(2)触发 `timePoint(m)` 响应,(3)在 `m mod Δ_sim == 0` 处按拓扑序推进 `sim` 链并对求值上游锥生成/推进存活 `particles`(`track`/`constraint`/`bind`/`sim` 任意多级链路与运动碰撞体无缝咬合),(4)在求值后表面几何上采样 `overlap` 上升沿;
-- **种子重放与子步内 `C⁰` 连续插值**:`sim` 严格在规范 `k · Δ_sim` 辛网格上从 tick 0 积分(在 `rem = t mod Δ_sim == 0` 的一切 24/30/60/120/240fps 帧上回擦/重放/离线导出逐位一致);当查询落在非网格余数 `t = k · Δ_sim + rem`(`rem > 0`)时,`Slice` 做 1 步不改状态的只读前瞻至 `(k + 1) · Δ_sim`,自由节点按 `rem / Δ_sim` 线性插值、锚点节点取 `t` 处的精确 `Slice` 驱动位置。空事件前缀恒等退化为纯时间驱动 `f(doc, t)`——一切既有门与冻结哈希原样不动。日后若长时轴需要 Seek 加速,只需一套统一的派生检查点表 `(tick, Σ)` 即可同时缓存物理态与事件折叠态(不计入规范哈希);
+- **种子重放与子步内 `C⁰` 连续插值**:`sim` 严格在规范 `k · Δ_sim` 辛网格上从 tick 0 积分(在 `rem = t mod Δ_sim == 0` 的一切 24/30/60/120/240fps 帧上回擦/重放/离线导出逐位一致);当查询落在非网格余数 `t = k · Δ_sim + rem`(`rem > 0`)时,`Slice` 做 1 步不改状态的只读前瞻至 `(k + 1) · Δ_sim`,自由节点按 `rem / Δ_sim` 线性插值、锚点节点取 `t` 处的精确 `Slice` 驱动位置。空事件前缀恒等退化为纯时间驱动 `f(doc, t)`——一切既有门与冻结哈希原样不动;
+- **运行时执行与状态机局部相对时钟(2026-12-13 设计定案;*引擎实现待做*)**:
+  1. **增量求值游标 + `(tick, Σ)` 检查点**:运行时标配派生游标 `EvalCursor { tick, Σ, docHash }`
+     与周期 `(tick, Σ)` 检查点(不计入规范哈希)——连续播放沿游标以 `O(Δt)` 增量折叠,回退或撤销
+     `t_e` 处事件时仅作废 `tick ≥ t_e` 的快照并就近续算,结果与从 0 重放 `Fold(0 → t)` 逐字节一致;
+  2. **创作录制态 vs 长时交互播放器(`--no-save`)**:创作/调试态(默认保存)保留完整可逆输入事件线,
+     支撑手势泳道投影、`event.delete` 与全历史 Undo/重放;长时运行的 `--no-save` 纯播放器支持
+     **滚动地平线结算(Horizon Compaction)**——在内存中定期把已完成旧事件(`t < t_horizon`)折叠进
+     基准快照 `Σ_base` 后裁剪旧记录(仅保留未配对 `press` 以供 `minHold`/`maxHold` 计算),在同一套
+     `Slice ∘ Fold` 求值器上实现 `O(1)` 内存与恒定帧率;
+  3. **状态机局部相对时钟(`tick - entered_at`)**:`Σ` 记录各状态通道最近一次跃迁时刻 `entered_at`
+     (由 `respond` 写入该通道时的 `e.tick` 更新),`track` / `oscillate` 支持可选时钟源
+     `clock: global | state(channel)`——选 `state(channel)` 时在纯 `Slice ∘ Fold` 框架内按
+     `t_local = tick - Σ.entered_at(channel)` 采样,使手调关键帧动作在任意触发时刻均从第 0 帧起播且保持字节级确定性;
 - **单一求值调度(2026-12-05 重申)**:引擎内部一切关系都是 `f(doc, tick, 事件前缀)`
   内的纯函数——确定性、不调 AI、不读前后帧(一票否决)。AI 分析(如
   参考视频→白模)是**创作期 AI 工具链/命令生产者**:它把命令写进文档;它不是关系

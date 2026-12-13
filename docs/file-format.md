@@ -4,7 +4,7 @@ title: "File Format: Design Recommendations and References"
 description: Design of the mo2d native format — three-layer format architecture (.mo2d single-file deliverable package = delivery equals project / optional project-directory (unpacked) form / SVG frame view), trailing BLOB area, Tick integer time, byte-level determinism, extension namespaces, JSON Schema validation and version-migration discipline; v1 (landed flat lines + relations envelope) vs the target v2 (ECS entities/components) with a deterministic MIGRATIONS upgrade and permanent v1 readability; the reference table covers glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada, each annotated with what to take and what to avoid.
 tags: [file-format, storage, reference, gltf, ticks, svg-view]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T12:07:49Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
 sources:
   - id: gltf
     resource: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
@@ -151,8 +151,8 @@ MVP's `lines + relations` model. The target v2 envelope converges on the ECS tru
 ([architecture.md](architecture.md) §2.2, [vision.md](vision.md) §0). The move is an explicit,
 deterministic v1 → v2 step pushed onto the existing **MIGRATIONS** chain (rule 7); old v1 documents
 stay readable forever, newer versions are refused rather than guessed, and the frozen gate pins the
-before/after hashes. Neither version stores session state or screen-space projection sizes
-([line-projection.md](line-projection.md) §4).
+before/after hashes. Neither version stores host-process tooling state (undo stack, caches,
+clipboard) or screen-space projection sizes ([line-projection.md](line-projection.md) §4).
 
 ## 3. Reference table: projects and specifications
 
@@ -161,7 +161,7 @@ before/after hashes. Neither version stores session state or screen-space projec
 | **glTF 2.0** (Khronos)[^gltf] | open specification | the `asset.version/minVersion` mandatory discipline; the extensionsUsed/Required mechanism; JSON header + BIN data separation; official JSON Schema + validator culture | its 3D concept system (accessor/bufferView indirection layers) is too heavy for mo2d — a simplified trailing BLOB area is enough |
 | **vectorcraft `.vectorcraft`**[^vc-format] | MIT/Apache (**code can legally be referenced**) | envelope shape; trailing BLOB area (magic number + offset/length + INLINE_MAX threshold); atomic writes; the `document.unknown` slot for foreign data; step-by-step v1→v4 evolution | — |
 | **maohou `.maop` spec**[^maop-spec] | external format notes (facts only) | the **Tick time model** (bare integers / 254,016,000,000 per second / clamp-and-repair); keys in ascending time order; specification-first documents with a per-field must-write/never-write annotation style | its double-written extension keys (standard + extension) exist to accommodate Moho's key stripping — mo2d has no such baggage and writes once |
-| **Moho `.moho/.mohoproj`**[^mohoproj-format] | factual reference (no code referenced) | two forms coexisting (ZIP container + single-file JSON); preview either external or embedded; lenient readers (unknown-key tolerance) | ① **strips foreign keys** on save; ② editor state (documentviewstate 48 keys / onion skin) leaks into the document — mo2d already separates session state, the format carries document only; ③ container quirks such as empty layer lists being rejected |
+| **Moho `.moho/.mohoproj`**[^mohoproj-format] | factual reference (no code referenced) | two forms coexisting (ZIP container + single-file JSON); preview either external or embedded; lenient readers (unknown-key tolerance) | ① **strips foreign keys** on save; ② opaque editor UI chrome (documentviewstate 48 keys) leaks into the document — mo2d has no engine-internal session state (user-controlled visibility lives in the document, while host-process tooling stays outside the engine); ③ container quirks such as empty layer lists being rejected |
 | **Lottie** (JSON animation)[^lottie] | open specification | an industrial comparison for the JSON encoding of keyframes/interpolation/precomps; the most realistic exchange target if Web interoperability is wanted later | no strict schema, accretion of historical concepts; its "shape = layer tree" does not fit the line model — borrow the encoding, not the model |
 | **OpenRaster (ORA)**[^ora] | open specification | ZIP container discipline: mimetype as the first, uncompressed entry; mergedimage.png preview; separate layer files — follow this if a packaged form is ever defined | — |
 | **AniCraft `.anicraft`**[^anicraft] | external engineering precedent (format facts only) | FORMAT_VERSION per-version reader migration + sidecar files carrying compatibility data | — |

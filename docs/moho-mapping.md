@@ -4,7 +4,7 @@ title: "Moho Concept-by-Concept Mapping: Complete Table of Point/Line Attributes
 description: Every concept of Moho Pro 14.4 understood one by one and classified into mo2d's lines/nodes/three attribute levels (line-level/node-level/segment-level)/the predefined relation library/channels/payloads — covering 31 top-level keys, 25 project_data keys, 10 layer types and 49 common keys, the mesh three-layer structure, 61 Bone keys, 34 style keys, and 135 channel codes, producing a complete mo2d-side list of attribute values and relation parameters.
 tags: [moho, mapping, attributes, segment, relations, reference-table]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
 sources:
   - id: mohoscripting
     resource: https://mohoscripting.com
@@ -45,7 +45,7 @@ For each Moho key/concept, ask the six questions in order and land it in one of 
 3. Is it a quantity that **varies point by point**? → node-level attribute (interpolated between segments); otherwise uniform along the whole line → line-level attribute;
 4. Does it describe behavior **between two objects**? → relation (one of the nine predefined classes) + relation parameters;
 5. Does it vary over time? → any attribute can get a track (channel);
-6. None of the above → root parameters / payloads (media/logic) / session state / envelope metadata.
+6. None of the above → root parameters / payloads (media/logic) / host UI chrome / envelope metadata.
 
 | Slot | mo2d definition |
 |---|---|
@@ -58,7 +58,7 @@ For each Moho key/concept, ask the six questions in order and land it in one of 
 | Track | a time line + keyframe nodes (value/interpolation/action) |
 | Root parameters | parameters of the root relation (document-level) |
 | Payloads | media fields / logic |
-| Session state | editor state outside the document |
+| Host UI chrome | editor UI state outside the engine (no engine-internal session state) |
 | Envelope | file-format metadata |
 
 ## 1. Master table: concept → slot
@@ -98,8 +98,8 @@ For each Moho key/concept, ask the six questions in order and land it in one of 
 | Particle layer (ParticleLayer) | simulate relation (emitter lines) | boundary, pending verification (zero instances in corpus) |
 | NoteLayer/PatchLayer | semantic tags + payloads | boundary, pending verification (zero instances in corpus) |
 | project_data project settings | **root parameters** | absorb |
-| documentviewstate/onion skin | **session state** | boundary (outside the document) |
-| _SEL companion channels | session state (selection) | boundary |
+| documentviewstate/onion skin | **user-controlled projections / host UI chrome** | visible guides/onion-skin = projections; host UI chrome stays outside the engine |
+| _SEL companion channels | host-side inspection selection | drop (no engine-internal session state) |
 | mime/version/uuid/dates | envelope | absorb |
 | layercomps (layer comps) | named views of the ownership relation | degrade |
 | tracking point / poser | node semantic tags + relations | undecided (no sample files) |
@@ -123,7 +123,7 @@ three-layer container and lands directly on lines/nodes — a **factual preceden
 | `weight_in`/`weight_out` ⟨ch:Val⟩ | 10032 | **handle weight** | handle influence |
 | `segments_on` bool | — | segment visibility switch | the segment between this point and the next |
 | `parent` int (bound bone) | — | **bind-relation endpoint** (not an attribute) | -2 = none; see §4.1 |
-| `selected` bool | 10031 POINT_SEL | session state | not part of the document model |
+| `selected` bool | 10031 POINT_SEL | host-side selection | not part of the document model |
 | `curves` (reference) | — | structural reverse index | engine-internal |
 
 **Conclusion: the first-version node-level attribute vocabulary = {position, width, color, color_strength, colored, handle{type, offsetIn, offsetOut, weightIn, weightOut}}**;
@@ -265,7 +265,7 @@ the propagate relation.
 | `angle/pos/scale_control_parent` (-1)/`_scale`/`_delay` | **propagate-relation parameters** (control bones: parent/scale/delay) | static; delay = propagation lag |
 | `angle_weight`/`pos_weight`/`scale_weight` (14.0) | propagation mixing weights | static |
 | `bone_enable_arc_solver` | constraint-solver switch (arc IK) | static |
-| `hidden`/`shy`/`selected`/`bone_label_showing` | session state / display switch | shy/selected = session |
+| `hidden`/`shy`/`selected`/`bone_label_showing` | visibility / host UI chrome | visible = user-controlled; selected = host |
 | `bone_tags` (int32 color tags) | semantic tags (color) | — |
 | `offset`{x,y} | node attribute (draw offset) | — |
 | `ignored_by_ik` | constraint parameter (IK bypass) | static |
@@ -286,7 +286,7 @@ the propagate relation.
   - `when[]` (integer frames) → **the node's position in time**;
   - `val[]` → **node value**;
   - `actions[]` → the §3.3 propagate lookup table;
-- nearly every channel has a `_SEL` companion channel[^chan] → **session state** (selection does not enter the document);
+- nearly every channel has a `_SEL` companion channel[^chan] → **host-side selection** (not stored in the document);
 - `expr` (a maop extension) → logic payloads attached to tracks.
 
 ### 5.2 Segment attributes (interpolation, InterpSetting[^interp])
@@ -317,7 +317,7 @@ attribute values"), the out-segment semantics are **promoted off the keys into a
 | camera_track⟨Vec3⟩ (z=3.732)/camera_zoom⟨Val, val=2.0 i.e. 1:1>/camera_roll/camera_pan_tilt⟨Vec2⟩ | node channels of the **camera transform-box line** (10134-10137) |
 | timeline_markers⟨String⟩ (when's first key = -1000000, values carry a trailing \n) | annotation track (10133 DOC_MARKERS) |
 
-## 6. Root parameters and session state
+## 6. Root parameters and view chrome
 
 ### 6.1 Root parameters (source: project_data's 25 keys[^fmt])
 
@@ -329,14 +329,16 @@ Misc: extraSwfFrame (Flash legacy)/colorPalette (→ external reference)/soundtr
 The maop extension maop_color (color management) → root parameter color. **Envelope metadata**:
 mime/version/major/rev/doc_uuid/created/modified/comment (cleared on save)/thumbnail (regenerated on save).
 
-### 6.2 Session state (outside the document; source: documentviewstate's 48 keys + onion skin[^fmt])
+### 6.2 View chrome & guides (source: documentviewstate's 48 keys + onion skin[^fmt])
 
 Grid (gridOn/gridSize/gridStyle/gridSnappingOn), safe area / rule-of-thirds lines / output-only area,
 playback range (playStart/playEnd), four viewports (zoom/viewOffset/rotation/stereo/outsideView*),
 onion skin (onions_enabled/sellayer/filled/colored/relative/behind + frame0..7 offsets),
 layer panel expanded, selection family (_SEL), metadata editor state, `shown_in_timeline`.
-→ In mo2d all of these land in **session state** (the first class of the non-line boundary); they are not
-carried by save/load (or are saved to a separate session file).
+→ mo2d has **no engine-internal session state** ([line-projection.md](line-projection.md) §4):
+guides and onion-skin ghosts are ordinary projections whose visibility is controlled directly by
+the user (rendering whenever visible), while viewport camera / host UI chrome / selection live
+outside the engine as host-process tooling and are never stored in `.mo2d`.
 
 ## 7. Complete mo2d-side inventories (merged result)
 

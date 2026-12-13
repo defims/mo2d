@@ -4,7 +4,7 @@ title: "Architecture Decision Register (D1–D13)"
 description: The sole project-wide index of mo2d's frozen architecture decisions D1–D13, grouped by theme with each decision's landing status, including the corrected D13 two-step Query ECS sequencing (a C1 prerequisite).
 tags: [decisions, architecture, registry, d1-d13, ecs]
 status: stable
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:00:05Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
 sources:
   - id: mvp-doc
     resource: /mvp.md
@@ -71,7 +71,7 @@ supported separately — it converts into 2D support." (owner 2026-11-18; basis 
 |---|---|---|---|
 | D2 | The command stream carries a **protocol version field**; supplement = add a new version, never change an old one | ✅ landed (v1 command protocol, `a4_*` gates) | P0-2 |
 | D6 | The renderer **is 3D**: z-buffer/perspective/back-face culling/flat color with no lighting, 2D through the same pipeline | ✅ landed (`a1_scene3d_static_frozen`) | Owner decided to directly support basic 3D[^3d-doc] |
-| D8 | Minimal stage pulled forward as A6, **five operations** — draw / drag / connect / scrub / **tap** (paused tap = session selection; playing tap = reversible `event.fire`; `--no-save` = viewer-only player host; still zero buttons, zero panels) | ✅ landed (`a6_stage_five_operations_all_commands`, `a6_stage_undo_and_player_no_save_policy`) | Owner decided to pull B1 forward; the fifth operation came with C7 and pause-vs-play unification (roadmap)[^roadmap-doc] |
+| D8 | Minimal stage pulled forward as A6, **five operations** — draw / drag / connect / scrub / **tap** (paused tap = selection for inspection; playing tap = reversible `event.fire`; `--no-save` = viewer-only player host; still zero buttons, zero panels) | ✅ landed (`a6_stage_five_operations_all_commands`, `a6_stage_undo_and_player_no_save_policy`) | Owner decided to pull B1 forward; the fifth operation came with C7 and pause-vs-play unification (roadmap)[^roadmap-doc] |
 | D9 | Demo artifact includes a closed sucker (fill acceptance artifact) + a static z≠0 scene (3D acceptance artifact) | ✅ landed (tentacle + scene3d frozen artifacts) | P0-3 / D6 |
 
 ## 3. Architecture evolution (D10 / D11 / D12 / D13)

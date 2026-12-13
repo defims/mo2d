@@ -4,7 +4,7 @@ title: "主流矢量编辑器工具清单对比与最小工具集"
 description: 主流矢量编辑器逐个工具清单(Illustrator ~35、Inkscape ~22、Affinity/CorelDRAW ~25、Figma ~10、Boxy SVG ~14、Vectr ~8),跨编辑器交集,以及推导出的最小工具集——六个交互工具+四个面板+撤销,每个都映射到 mo2d 原语并标注落地状态;在 mo2d 中四面板即四组按需展开的投影线,绝不是常驻界面(§4)。
 tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:00:05Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
 sources:
   - id: adobe-tools
     resource: https://helpx.adobe.com/illustrator/desktop/get-started/learn-the-basics/select-and-use-tools-in-the-toolbar.html
@@ -58,7 +58,7 @@ sources:
 | 3 | **画线**(钢笔/贝塞尔/铅笔——自由或精确) | 创建任意曲线 |
 | 4 | **参数形状**(矩形 · 椭圆 · 直线 · 多边形;多数含星形变体) | 快速结构化创建 |
 | 5 | **文字** | 除纯游戏素材编辑器外人人都有 |
-| 6 | **视口**(缩放/平移/抓手) | 导航,会话层 |
+| 6 | **视口**(缩放/平移/抓手) | 导航(`camera` 参数 / 宿主视口) |
 | 7 | **填充/描边**(绘制属性——面板+吸管) | 通用面板 |
 | 8 | **层/对象树** | 通用面板 |
 | 9 | **对齐/分布** | 近通用面板 |
@@ -77,7 +77,7 @@ sources:
 3. **画线** ——自由铅笔 + 精确钢笔(一个手势面,两档容差);
 4. **形状** ——矩形 · 椭圆 · 直线 · 多边形(参数化,可调);
 5. **文字** ——文本输入(转轮廓获得完全控制);
-6. **视口** ——缩放/平移/抓手(会话层,非文档);
+6. **视口** ——缩放/平移/抓手(`camera` 渲染参数 / 宿主导航);
 7. **填充/描边面板** ——填充、描边、宽度、不透明度(面板+吸管=属性复制);
 8. **层面板** ——对象树、排序、成组/解组;
 9. **对齐面板** ——对齐/分布(+吸附);

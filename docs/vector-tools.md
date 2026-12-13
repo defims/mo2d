@@ -4,7 +4,7 @@ title: "Mainstream Vector Editors: Tool Inventory Comparison and the Minimal Too
 description: Tool-by-tool inventory of the mainstream vector editors (Illustrator ~35 tools, Inkscape ~22, Affinity/CorelDRAW ~25, Figma ~10, Boxy SVG ~14, Vectr ~8), the cross-editor intersection, and the derived minimal tool set — six interaction tools + four panels + undo — each mapped to mo2d's primitives with landed/pending status; in mo2d the four panels are four on-demand projection-line groups, never resident UI (§4).
 tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:00:05Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
 sources:
   - id: adobe-tools
     resource: https://helpx.adobe.com/illustrator/desktop/get-started/learn-the-basics/select-and-use-tools-in-the-toolbar.html
@@ -60,7 +60,7 @@ editors* — what tools they ship, what the cross-editor intersection is, and th
 | 3 | **Draw** (pen / bezier / pencil — freehand or precise) | create arbitrary curves |
 | 4 | **Parametric shapes** (rect · ellipse · line · polygon; star/star-variants in most) | quick structured creation |
 | 5 | **Text** | everywhere except pure game-asset editors |
-| 6 | **Viewport** (zoom / pan / hand) | navigation, session-layer |
+| 6 | **Viewport** (zoom / pan / hand) | navigation (`camera` arg / host viewport) |
 | 7 | **Fill / stroke** (paint attributes — panel + eyedropper) | universal panel |
 | 8 | **Layers / object tree** | universal panel |
 | 9 | **Align / distribute** | near-universal panel |
@@ -80,7 +80,7 @@ capability of every editor above — everything else is a macro or a parameter p
 3. **画线 (draw)** — freehand pencil + precise pen (one gesture surface, two tolerances);
 4. **形状 (shapes)** — rect · ellipse · line · polygon (parametric, resizable);
 5. **文本 (text)** — text entry (convert-to-outlines for full control);
-6. **视口 (viewport)** — zoom/pan/hand (session-layer, not document);
+6. **视口 (viewport)** — zoom/pan/hand (`camera` render arg / host navigation);
 7. **填充/描边面板 (paint)** — fill, stroke, width, opacity (panel + eyedropper = attribute copy);
 8. **层面板 (layers)** — object tree, reorder, group/ungroup;
 9. **对齐面板 (align)** — align/distribute (+ snapping);

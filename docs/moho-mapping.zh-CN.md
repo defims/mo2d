@@ -4,7 +4,7 @@ title: "Moho 概念逐项映射:点线属性关系全表"
 description: Moho Pro 14.4 全部概念逐个理解并归入 mo2d 的线/节点/三级属性(线级/节点级/段级)/预定义关系库/通道/载荷——覆盖 31 顶层键、project_data 25 键、10 层型 49 公共键、mesh 三层结构、Bone 61 键、styles 34 键、通道码 135 项,产出 mo2d 侧完整属性值与关系参数清单。
 tags: [moho, mapping, attributes, segment, relations, reference-table]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
 sources:
   - id: mohoscripting
     resource: https://mohoscripting.com
@@ -43,7 +43,7 @@ mo2d 侧**完整的属性值与关系参数清单**。事实全部来自 maohou 
 3. 是**逐点变化**的量吗?→ 节点级属性(段间插值);否则整条一致 → 线级属性;
 4. 描述**两个对象之间**的行为吗?→ 关系(九类预定义之一)+ 关系参数;
 5. 随时间变化吗?→ 任何属性都可加轨道(通道);
-6. 都不是 → 根参数 / 载荷(媒体/逻辑) / 会话状态 / 信封元数据。
+6. 都不是 → 根参数 / 载荷(媒体/逻辑) / 宿主 UI 杂项 / 信封元数据。
 
 | 槽位 | mo2d 定义 |
 |---|---|
@@ -56,7 +56,7 @@ mo2d 侧**完整的属性值与关系参数清单**。事实全部来自 maohou 
 | 轨道 | 时间直线 + 关键帧节点(值/插值/动作) |
 | 根参数 | 根关系(文档级)参数 |
 | 载荷 | 媒体场 / 逻辑 |
-| 会话状态 | 文档外编辑器状态 |
+| 宿主 UI 杂项 | 引擎外宿主进程界面状态(mo2d 引擎内不设会话态) |
 | 信封 | 文件格式元数据 |
 
 ## 1. 总表:概念 → 槽位
@@ -96,8 +96,8 @@ mo2d 侧**完整的属性值与关系参数清单**。事实全部来自 maohou 
 | 粒子层 ParticleLayer | 模拟关系(发射线) | 边界待证(corpus 零实例) |
 | NoteLayer/PatchLayer | 语义标签 + 载荷 | 边界待证(corpus 零实例) |
 | project_data 工程设置 | **根参数** | 吸收 |
-| documentviewstate/洋葱皮 | **会话状态** | 边界(文档外) |
-| _SEL 伴随通道 | 会话状态(选择) | 边界 |
+| documentviewstate/洋葱皮 | **用户自控投影 / 宿主 UI 杂项** | 可见参考线/洋葱皮=投影;宿主 UI 杂项留在引擎外 |
+| _SEL 伴随通道 | 宿主检视选中 | 丢弃(引擎内不设会话态) |
 | mime/version/uuid/dates | 信封 | 吸收 |
 | layercomps(层组合) | 归属关系的命名视图 | 退化 |
 | tracking point / poser | 节点语义标签 + 关系 | 待定(无样张) |
@@ -121,7 +121,7 @@ Moho 的矢量层 = `mesh` 子结构(points/curves/shapes 三层)[^fmt]。mo2d �
 | `weight_in`/`weight_out` ⟨ch:Val⟩ | 10032 | **手柄权重** | 手柄影响力 |
 | `segments_on` bool | — | 段可见开关 | 该点与下一点之间的段 |
 | `parent` int(绑骨) | — | **绑定关系端点**(非属性) | -2=无;见 §4.1 |
-| `selected` bool | 10031 POINT_SEL | 会话状态 | 不入文档模型 |
+| `selected` bool | 10031 POINT_SEL | 宿主检视选中 | 不入文档模型 |
 | `curves`(引用) | — | 结构性反向索引 | 引擎内部 |
 
 **结论:节点级属性首版词表 = {position, width, color, color_strength, colored, handle{type, offsetIn, offsetOut, weightIn, weightOut}}**;
@@ -255,7 +255,7 @@ Action 权重 angle_weight/pos_weight/scale_weight[^fmt] → 传导关系的混�
 | `angle/pos/scale_control_parent`(-1)/`_scale`/`_delay` | **传导关系参数**(控制骨:父/缩放/延迟) | 静态;delay=传导时滞 |
 | `angle_weight`/`pos_weight`/`scale_weight`(14.0) | 传导混合权重 | 静态 |
 | `bone_enable_arc_solver` | 约束求解器开关(弧线 IK) | 静态 |
-| `hidden`/`shy`/`selected`/`bone_label_showing` | 会话状态/显示开关 | shy/selected=会话 |
+| `hidden`/`shy`/`selected`/`bone_label_showing` | 显示开关 / 宿主 UI 杂项 | visible=用户自控;selected=宿主 |
 | `bone_tags`(int32 色标签) | 语义标签(色) | — |
 | `offset`{x,y} | 节点属性(绘制偏移) | — |
 | `ignored_by_ik` | 约束参数(IK 旁路) | 静态 |
@@ -276,7 +276,7 @@ Action 权重 angle_weight/pos_weight/scale_weight[^fmt] → 传导关系的混�
   - `when[]`(整数帧) → **节点的时间位置**;
   - `val[]` → **节点值**;
   - `actions[]` → §3.3 传导查找表;
-- 几乎每个通道有 `_SEL` 伴随通道[^chan] → **会话状态**(选择不入文档);
+- 几乎每个通道有 `_SEL` 伴随通道[^chan] → **宿主检视选中**(不入文档);
 - `expr`(maop 扩展)→ 逻辑载荷挂轨道。
 
 ### 5.2 段属性(插值,InterpSetting[^interp])
@@ -304,7 +304,7 @@ Action 权重 angle_weight/pos_weight/scale_weight[^fmt] → 传导关系的混�
 | camera_track⟨Vec3⟩(z=3.732)/camera_zoom⟨Val,val=2.0 即 1:1>/camera_roll/camera_pan_tilt⟨Vec2⟩ | **摄像机方框线**的节点通道(10134-10137) |
 | timeline_markers⟨String⟩(when 首键=-1000000,值带尾随\n) | 标注轨道(10133 DOC_MARKERS) |
 
-## 6. 根参数与会话状态
+## 6. 根参数与视图杂项
 
 ### 6.1 根参数(源:project_data 25 键[^fmt])
 
@@ -315,12 +315,14 @@ Action 权重 angle_weight/pos_weight/scale_weight[^fmt] → 传导关系的混�
 杂项:extraSwfFrame(Flash 遗留)/colorPalette(→外部引用)/soundtrack(→外部引用,音频载荷)。
 maop 扩展 maop_color(色彩管理)→ 根参数 color。**信封元数据**:mime/version/major/rev/doc_uuid/created/modified/comment(保存时清空)/thumbnail(保存时再生)。
 
-### 6.2 会话状态(文档外,源:documentviewstate 48 键 + 洋葱皮[^fmt])
+### 6.2 视图杂项与辅助参考(源:documentviewstate 48 键 + 洋葱皮[^fmt])
 
 网格(gridOn/gridSize/gridStyle/gridSnappingOn)、安全区/三分线/仅输出区、播放范围(playStart/playEnd)、
 四视口(zoom/viewOffset/rotation/stereo/outsideView*)、洋葱皮(onions_enabled/sellayer/filled/colored/relative/behind + frame0..7 偏移)、
 层面板 expanded、选中族(_SEL)、metadata 编辑器状态、`shown_in_timeline`。
-→ mo2d 全部落**会话状态**(非线边界第一类);保存/载出不携带(或另存会话文件)。
+→ mo2d 引擎内**不设会话态**([line-projection.md](line-projection.zh-CN.md) §4):参考线与洋葱皮
+属普通投影,显隐由用户自行控制(可见即可直接渲染);视口镜头、宿主 UI 杂项与检视选中属引擎外
+宿主进程工具,不写入 `.mo2d`。
 
 ## 7. mo2d 侧完整清单(归并结果)
 

@@ -4,7 +4,7 @@ title: "Vision: A 2D engine for humans and AI as first-class users (bootstrapped
 description: mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an entity, every entity is visualizable, hence everything is lines). The AI-era engine's six components; four core ideas with the GPU argument scoped to the render layer; division of labor; success criteria; open decision items.
 tags: [vision, positioning, ai-native, engine-definition, novice-gates]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T13:14:39Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -157,8 +157,9 @@ turns *any* entity into a 2D line: geometry and control lines are entities that 
 components, while shapes, events, styles and bootstrapped registry entities get projection lines
 from their own component shapes — a line is the view/edit face, never a truth primitive
 ([line-projection.md](line-projection.md) §1–2). Parameters are drivable component fields.
-Whatever is not an entity honestly stays outside the boundary: session state and out-of-document
-binary asset endpoints ([line-model.md](line-model.md) §4).
+Whatever is not an entity honestly stays outside the boundary: out-of-document binary asset
+endpoints (no engine-internal session state; [line-model.md](line-model.md) §4,
+[line-projection.md](line-projection.md) §4).
 
 ## 6. Division of Labor Between AI and the Engine
 

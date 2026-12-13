@@ -4,7 +4,7 @@ title: "生活概念层:小白的零术语创作"
 description: 小白愿景的具体化——owner 规范表述;学习成本/可控性/熟悉度的第一性原理定义;生活词→引擎编译字典(拉/跟随/弹/出现/点击…);小白交互六步循环;十条设计规则;无术语的渐进披露;五道验收门与概念预算。
 tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T03:44:57Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:17:19Z }
 sources:
   - id: landscape-doc
     resource: /landscape.zh-CN.md
@@ -135,6 +135,11 @@ sources:
 **字典纪律**:小白界面只允许这些词(≤ ~25 个词根)。每个新动词要么编译到既有词汇,要么论证一个新的预定义关系——字典是一份**预算**,像其他门一样受审。
 
 ## 3. 小白交互循环(六步)
+
+**默认入口 = 可交互的引导工程与示例**(绝非空白画布):首次打开时,mo2d 默认载入一份可玩的引导
+`.mo2d` 工程及示例——可拖动的线、0D 端口、值透镜与生活词标签直接在舞台上鲜活可见。新手引导
+本身就是一份普通 `.mo2d` 文档(无需额外开发弹窗教程框架),既消解了无面板舞台的冷启动门槛,
+又通过用户自控显隐保持复杂工程的画面整洁([ai-interaction.md](ai-interaction.zh-CN.md) §1)。
 
 提炼自 landscape §3.4/§3.6/F13——每个被信任的 AI 工具都长这样:
 
