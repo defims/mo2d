@@ -4,7 +4,7 @@ title: "主流矢量编辑器工具清单对比与最小工具集"
 description: 主流矢量编辑器逐个工具清单(Illustrator ~35、Inkscape ~22、Affinity/CorelDRAW ~25、Figma ~10、Boxy SVG ~14、Vectr ~8),跨编辑器交集,以及推导出的最小工具集——六个交互工具+四个面板+撤销,每个都映射到 mo2d 原语并标注落地状态;在 mo2d 中四面板即四组按需展开的投影线,绝不是常驻界面(§4)。
 tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:00:05Z }
 sources:
   - id: adobe-tools
     resource: https://helpx.adobe.com/illustrator/desktop/get-started/learn-the-basics/select-and-use-tools-in-the-toolbar.html
@@ -96,22 +96,23 @@ sources:
 | 选·移 | 舞台直接操纵+`node.set`/群组变换盒 | ✅ A6/D8 |
 | 节点编辑 | `node.set`(p/hi/ho)+段可见性 | ✅ |
 | 画线 | 画线手势→`line.create`;舞台五操作 | ✅ A6 |
-| 形状 | `line.create` 参数节点序列(rect/circle 构造器已在 svgimport;参数形状命令是薄 AI/宏层) | ✅(逐形状糖待) |
-| 文字 | **derive** 关系(文字→轮廓)——库 §1,引擎待 | 📋 C-队列 |
-| 视口 | 会话状态(永不入文档) | ✅ |
-| 填充/描边 | **D12 图形画笔**:填充/描边/宽度/颜色/不透明度是图形(shape)实体 Paint 组件的字段,投影为滑块/档位/色标棒线;`style.apply` 复制具名画笔模板(吸管=样式复制)。*已落地 B2 仍写线 fill/stroke 角色——一次重构*([relations.md](relations.zh-CN.md) §1.0.1) | ✅ B2(as-built)/D12 目标 |
-| 层 | layer/group 关系+变换盒 | ✅ B4 |
-| 对齐 | 确定性几何运算(AI/命令层);吸附=会话状态 | 部分(命令层) |
-| 撤销 | 命令流逆命令(每个操作可逆) | ✅ A4 |
-| **布尔运算**(第二层,唯一真缺口) | 多边形并/差/交作为**关系**——确定性几何已在 `hull.rs`(Sutherland–Hodman 交集+marching squares);候选:`carve`/`union` 关系族 | 📋 候选(可复用 hull 先例) |
+| 形状 | 参数化意图控制实体 + **`derive` 关系**(多边形/星形/矩形/圆保持参数可调,直至显式烘焙解绑为自由曲线;自由曲线走 `line.create`) | ✅ 自由 / 📋 `derive` |
+| 文字 | **`derive` 关系**(字体资产端点 + 文本 → 2D 轮廓曲线,直接汇入同一布尔/绑定/渲染管线) | 📋 C-队列 |
+| 视口 | `Render(doc, tick, camera)` 的显式 `camera` 参数(或相机控制线;无隐藏会话态) | ✅ |
+| 填充/描边 | **D12 图形画笔**:复合路径与镂空走有向 1D 曲线区间 `[(curve, from: u, to: u, dir: ±1)]` + `even-odd`/`non-zero` 环绕规则;填充/描边/不透明度/1D 画笔剖面线住图形 Paint 组件,暴露 0D 端口 + 按维度适配的 0D/1D/2D 原语;`style.apply` 复制具名画笔模板。*已落地 B2 仍写线 fill/stroke 角色——一次重构*([relations.md](relations.zh-CN.md) §1.0.1) | ✅ B2(as-built)/D12 目标 |
+| 裁剪/蒙版 | `Shape` / `Layer` 关系上的正交字段 **`clip: ShapeRef`**(用任意已有图形裁剪目标绘制域;淘汰嵌套遮罩层标志位,直接打通 SVG `<clipPath>`) | 📋 D12 切片 |
+| 层 | layer/group 关系 + 变换盒 + 可选 `clip: ShapeRef` | ✅ B4 / 📋 `clip` |
+| 对齐 | 确定性几何运算(AI/命令层) | 部分(命令层) |
+| 撤销 | 命令流逆命令 + 通用原子事务信封 `tx { intent, cmds }`(每个操作可逆) | ✅ A4 / 📋 `tx` |
+| **布尔运算** | 非破坏性 **`derive` 关系** `boolean(A, B, union|subtract|intersect|xor)`——确定性 2D 求交可复用 `hull.rs` 算法先例 | 📋 候选(可复用 hull 先例) |
 | 渐变工具 | gradient 关系+颜色参数(B3) | ✅ |
 | 平滑/雕刻 | sim 关系+微调即 sim(有机变形=动态关系) | ✅ 机制(B6)/糖待 |
-| 橡皮/剪刀 | 节点/段删除+路径分割=命令宏 | ✅ 原语级 |
+| 橡皮/剪刀 | `knot.upsert`/`knot.delete` + 有向曲线区间拆分 = 命令宏 | ✅ 原语级 |
 | 混合 | derive/插值实例序列 | 📋 |
 | 测量/标注 | 测量=线几何查询(命令),标注=文字+线关系 | 📋 |
-| 画笔/书法 | brush(B2)+压力(节点属性) | ✅ B2 |
+| 画笔/书法 | brush(B2) + 压力 + 1D `widthProfile`/`colorProfile` 控制线 | ✅ B2 + 1D 剖面 |
 
-**读表**:最小集约 90% 映射到已落地原语。真缺口是**布尔/路径运算关系族**(可复用 `hull.rs` 的确定性求交代码)、**文字→轮廓 derive**、**混合**——全是"加一个关系,不加原语"(relations §3)。
+**读表**:最小集约 90% 映射到已落地原语。四项真正的 2D 刚需缺口——**复合路径与镂空**(D12 有向区间 + 环绕规则)、**裁剪/蒙版**(`clip: ShapeRef`)、**非破坏性布尔运算**(`derive`)、**文字→轮廓/描边展开**(`derive`)——全部在不新增任何几何容器或层类型的前提下收口(relations §1 与 §3)。
 
 ## 5. 来源
 

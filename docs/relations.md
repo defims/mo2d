@@ -4,7 +4,7 @@ title: "Relations are Functions: The Predefined Relation Library and Custom Rela
 description: mo2d's behavior model — relation = a pure function over entities/components; sets/layers/groups = predefined relations; the standard library splits into structural relations (topology/reference edges) and per-tick evaluation relations (declared read/write component sets); unified 3-tuple attribute addressing `(EntityId, Component, FieldPath?)` with Promote-on-Address `Anchor` entities and 1D manifold `u` (§0.1); custom relations, DAG evaluation, event-prefix folding and conflict handling.
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T12:07:49Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:00:05Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -103,11 +103,11 @@ structural edges / component references):
 
 | Class | Relation | Semantics (function-signature sketch) | Parameters — examples |
 |---|---|---|---|
-| Organization | **layer** | (set of lines) → an ordered renderable unit | Visibility, opacity, blend mode, transform (box line) |
+| Organization | **layer** | (set of lines) → an ordered renderable unit | Visibility, opacity, blend mode, transform (box line), optional **`clip: ShapeRef`** (clips the layer's render domain to any existing shape) |
 | Organization | **group** | (set of lines) → a named package | Name, expanded state |
 | Organization | **ownership / hierarchy mapping** | (parent relation, child line/child relation) → nesting | Depth/occlusion ordering parameters |
 | Connection | **shared anchor (topological incidence)** | (line A knot ↔ line B knot) carry the same promoted `Anchor` entity `(a, Point, pos)` — **undirected incidence**, retiring directional `share` copy hacks | Single-writer check applies to the shared `Anchor` entity (at most one active position driver across all incident lines; `sim` auto-anchors to shared anchors) |
-| Generate | **shape (fill region)** | boundary reference: oriented 1D curve intervals `[(curve, from: u, to: u, dir: ±1), …]` → a renderable region; **one curve may be shared by N shape relations** with zero seam drift across knot insertions (relations only read lines; curve reuse = several relations with the same input) | fillOn/strokeOn, fill rule, style, 1D paint profiles (`widthProfile` / `colorProfile`), **zOrder (a parameter — stacking is animatable)** |
+| Generate | **shape (fill region)** | boundary reference: oriented 1D curve intervals `[(curve, from: u, to: u, dir: ±1), …]` (outer + reversed inner intervals for compound paths & holes) → a renderable region; **one curve may be shared by N shape relations** with zero seam drift across knot insertions (relations only read lines; curve reuse = several relations with the same input) | fillOn/strokeOn, fill rule (`even-odd` / `non-zero`), style, 1D paint profiles (`widthProfile` / `colorProfile`), optional **`clip: ShapeRef`**, **zOrder (a parameter — stacking is animatable)** |
 | Reference | **external asset reference external-ref** | (out-of-document entity) → an anchorable payload | file:// path, relative base |
 
 **Evaluation relations — pure `per-tick` functions declaring read/write component sets**:
@@ -123,7 +123,7 @@ structural edges / component references):
 | Dynamic | **simulate** | (line set, force field) → the line set after frame-by-frame integration | Spring/damping/gravity/wind/collision/particle emission rate; random seed |
 | Dynamic | **particles** | (emitter line/node, explicit **seed**, params) → emitted short directed segments | rate/speed/dir/spread/life/size/color/len, gravity, damping, collision, bounce; replay-from-seed is byte-identical (roadmap B6) |
 | Interaction | **respond** | (event × guard) → ordered actions: **write** a parameter {target line+attr, value \| add} / **fire** an event; events ∈ {tap, press, release, hoverIn, hoverOut, overlap(lineB), timePoint(t)}; **a state machine = a discrete parameter + guarded respond relations**; a listener = a respond relation on a target line — no new concept (established 2026-11-17, see §1.2) | Event vocabulary, guard {channel, op, value}, actions list, hit-test radius, `minHold`/`maxHold` (release-class hold discrimination — C8, see §1.2) |
-| Generate | **derive** | (input line set) → an output line | Generation parameters for medial axis/envelope/loft/text→outline |
+| Generate | **derive** | (input line set / parametric intent controller) → a deterministic derived curve or shape; preserves high-level authoring intent (parametric polygons/stars, non-destructive 2D boolean ops `union`/`subtract`/`intersect`/`xor`, text→outline, stroke expand, medial axis/envelope/loft) until explicitly baked/detached into a free curve | Parametric controller fields (`radius`, `points`, `innerRatio`, …), boolean op, font ref + text, loft/envelope params |
 
 **Multi-source composition under single-writer**: when several evaluation relations drive the same
 target attribute node, they do **not** each write it. Their wires converge at one explicit

@@ -4,7 +4,7 @@ title: "Mainstream Vector Editors: Tool Inventory Comparison and the Minimal Too
 description: Tool-by-tool inventory of the mainstream vector editors (Illustrator ~35 tools, Inkscape ~22, Affinity/CorelDRAW ~25, Figma ~10, Boxy SVG ~14, Vectr ~8), the cross-editor intersection, and the derived minimal tool set — six interaction tools + four panels + undo — each mapped to mo2d's primitives with landed/pending status; in mo2d the four panels are four on-demand projection-line groups, never resident UI (§4).
 tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:00:05Z }
 sources:
   - id: adobe-tools
     resource: https://helpx.adobe.com/illustrator/desktop/get-started/learn-the-basics/select-and-use-tools-in-the-toolbar.html
@@ -105,24 +105,26 @@ fill assignment; symbol sprayer = instanced copies; artboard/slice = document/ex
 | 选·移 select & move | stage direct manipulation + `node.set` / group transform-box | ✅ A6/D8 |
 | 节点编辑 node edit | `node.set` (p/hi/ho) + seg visibility | ✅ |
 | 画线 draw | draw gesture → `line.create`; stage five-operations | ✅ A6 |
-| 形状 shapes | `line.create` parametric node sequences (rect/circle builders live in svgimport for SVG; parametric shape commands are a thin AI/macro layer) | ✅ (per-shape sugar pending) |
-| 文本 text | **derive** relation (text→outline) — library §1, engine pending | 📋 C-队列 |
-| 视口 viewport | session state (never document) | ✅ |
-| 填充/描边 paint | **D12 shape paint**: fill/stroke/width/color/opacity are fields of a shape entity's Paint component, projected as slider/detent/color-stop lines; `style.apply` copies a named paint template (eyedropper = style copy). *As-built B2 still writes line fill/stroke roles — one refactor* ([relations.md](relations.md) §1.0.1) | ✅ B2 (as-built) / D12 目标 |
-| 层 layers | layer/group relation + transform box | ✅ B4 |
-| 对齐 align | deterministic geometry ops (AI/command layer); snapping = session state | 部分 (命令层) |
-| 撤销 undo | command stream inverses (every op reversible) | ✅ A4 |
-| **布尔 boolean ops** (second tier, the one real gap) | polygon union/subtract/intersect as a **relation** — deterministic geometry already exists in `hull.rs` (Sutherland–Hodman intersection + marching squares); candidate: a `carve`/`union` relation family | 📋 候选(可复用 hull 先例) |
+| 形状 shapes | parametric intent controller + **`derive` relation** (live editable polygon/star/rect/circle until explicitly baked into a free curve; `line.create` for free curves) | ✅ free / 📋 `derive` |
+| 文本 text | **`derive` relation** (font asset endpoint + text → 2D outline curves, entering the same boolean/bind/render pipeline) | 📋 C-队列 |
+| 视口 viewport | explicit `camera` argument to `Render(doc, tick, camera)` (or camera control line; no hidden session state) | ✅ |
+| 填充/描边 paint | **D12 shape paint**: compound paths & holes via oriented 1D curve intervals `[(curve, from: u, to: u, dir: ±1)]` + `even-odd`/`non-zero` winding; fill/stroke/opacity/1D paint profiles live on Shape's Paint component, exposed as 0D ports + dimension-matched 0D/1D/2D primitives; `style.apply` copies a named paint template. *As-built B2 still writes line fill/stroke roles — one refactor* ([relations.md](relations.md) §1.0.1) | ✅ B2 (as-built) / D12 目标 |
+| 裁剪/蒙版 clip & mask | orthogonal **`clip: ShapeRef`** field on `Shape` / `Layer` relations (clips target render domain to any existing shape; replaces nested mask-layer flags and bridges SVG `<clipPath>`) | 📋 D12 切片 |
+| 层 layers | layer/group relation + transform box + optional `clip: ShapeRef` | ✅ B4 / 📋 `clip` |
+| 对齐 align | deterministic geometry ops (AI/command layer) | 部分 (命令层) |
+| 撤销 undo | command stream inverses + generic atomic transaction envelope `tx { intent, cmds }` (every op reversible) | ✅ A4 / 📋 `tx` |
+| **布尔 boolean ops** | non-destructive **`derive` relation** `boolean(A, B, union|subtract|intersect|xor)` — deterministic 2D intersection reusable from `hull.rs` | 📋 候选(可复用 hull 先例) |
 | 渐变 gradient tool | gradient relation + color 参数 (B3) | ✅ |
 | 平滑/雕刻 sculpt | sim 关系 + tweak-as-sim (organic deform = dynamic relations) | ✅ 机制(B6)/Sugar 待 |
-| 橡皮/剪刀 eraser/scissors | node/seg delete + path split = command macros | ✅ 原语级 |
+| 橡皮/剪刀 eraser/scissors | `knot.upsert`/`knot.delete` + oriented curve interval split = command macros | ✅ 原语级 |
 | 混合 blend | derive/interpolated instance sequence | 📋 |
 | 测量/标注 measure | measure = line-geometry query (command), dimension = text+line relation | 📋 |
-| 画笔/书法 brush/calligraphy | brush (B2) + pressure (node attr) | ✅ B2 |
+| 画笔/书法 brush/calligraphy | brush (B2) + pressure + 1D `widthProfile`/`colorProfile` control lines | ✅ B2 + 1D 剖面 |
 
-**Reading**: the minimal set maps ~90% onto landed mo2d primitives. The genuine gaps are the
-**boolean/path-op relation family** (reusable from `hull.rs`'s deterministic intersection code),
-**text→outline derive**, and **blend** — all "add a relation, not a primitive" per relations §3.
+**Reading**: the minimal set maps ~90% onto landed mo2d primitives. The four genuine 2D gaps —
+**compound paths & holes** (D12 oriented intervals + winding), **clip/mask** (`clip: ShapeRef`),
+**non-destructive boolean ops** (`derive`), and **text→outline / stroke expand** (`derive`) — all
+land without adding a single new geometry container or layer type (relations §1 & §3).
 
 ## 5. Sources
 

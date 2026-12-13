@@ -4,7 +4,7 @@ title: "关系即函数:预定义关系库与自定义关系"
 description: mo2d 的行为模型——关系=实体与组件之上的纯函数;集合/层/群组=预定义关系;标准库分**结构关系**(拓扑与引用边)与**求值关系**(纯 per-tick 函数、声明读写组件集)两组;统一三元组属性寻址 `(EntityId, Component, FieldPath?)` 与按需晋升 `Anchor` 实体、1D 流形坐标 `u`(§0.1);自定义关系、DAG 求值、事件前缀折叠与冲突处理。
 tags: [relation, function, linkage, evaluation, interaction, events]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T12:07:49Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:00:05Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -87,11 +87,11 @@ v1 引擎的 `target{line, node?, attr}` / `write{line, attr}` / `trigger` 字�
 
 | 类 | 关系 | 语义(函数签名示意) | 参数举例 |
 |---|---|---|---|
-| 组织 | **层 layer** | (线集合) → 有序可渲染单元 | 可见性、不透明度、混合模式、变换(方框线) |
+| 组织 | **层 layer** | (线集合) → 有序可渲染单元 | 可见性、不透明度、混合模式、变换(方框线)、可选 **`clip: ShapeRef`**(以任意已有图形裁剪该层绘制域) |
 | 组织 | **群组 group** | (线集合) → 命名包 | 名称、展开态 |
 | 组织 | **归属/层级映射 ownership** | (父关系, 子线/子关系) → 嵌套 | 深度/遮挡排序参数 |
 | 连接 | **共享锚点(拓扑关联)** | (线 A 节点 ↔ 线 B 节点)携带同一晋升 `Anchor` 实体 `(a, Point, pos)`——**无向拓扑关联**,淘汰单向复制式的 `share` 关系 | 单写者检查作用于共享 `Anchor` 实体(所有关联线中至多一个活跃位置写者;`sim` 自动锚定到共享锚点) |
-| 生成 | **形状 shape(填充域)** | 边界引用:有向 1D 曲线区间 `[(curve, from: u, to: u, dir: ±1), …]` → 可渲染区域;**一曲线可被 N 个 shape 关系共享**且插点零缝隙漂移(关系只读线,曲线复用即多关系同输入) | fillOn/strokeOn、填充规则、样式、1D 画笔剖面线(`widthProfile` / `colorProfile`)、**zOrder(参数,叠放可动画)** |
+| 生成 | **形状 shape(填充域)** | 边界引用:有向 1D 曲线区间 `[(curve, from: u, to: u, dir: ±1), …]`(外环 + 反向内环天然构成复合路径与镂空)→ 可渲染区域;**一曲线可被 N 个 shape 关系共享**且插点零缝隙漂移(关系只读线,曲线复用即多关系同输入) | fillOn/strokeOn、填充规则(`even-odd` / `non-zero`)、样式、1D 画笔剖面线(`widthProfile` / `colorProfile`)、可选 **`clip: ShapeRef`**、**zOrder(参数,叠放可动画)** |
 | 引用 | **外部资产引用 external-ref** | (文档外实体) → 可锚定的载荷 | file:// 路径、相对基准 |
 
 **求值关系——声明读写组件集的纯 `per-tick` 函数**:
@@ -107,7 +107,7 @@ v1 引擎的 `target{line, node?, attr}` / `write{line, attr}` / `trigger` 字�
 | 动态 | **模拟 simulate** | (线集, 力场) → 逐帧积分后的线集 | 弹簧/阻尼/重力/风/碰撞/粒子发射率;随机种子 |
 | 动态 | **粒子 particles** | (发射线/节点, 显式 **seed**, 参数族) → 发射出的有向短线段 | rate/speed/dir/spread/life/size/color/len、重力、阻尼、碰撞、bounce;种子重放逐字节一致(路线图 B6) |
 | 交互 | **响应 respond** | (事件 × 守卫) → 有序动作:**写**参数{目标线+属性, 值 \| 增量} / **触发**事件;事件 ∈ {tap, press, release, hoverIn, hoverOut, overlap(lineB), timePoint(t)};**状态机 = 离散参数 + 带守卫的 respond 关系**;监听器 = 目标线上的 respond 关系——不新增概念(2026-11-17 确立,见 §1.2) | 事件词表、守卫{channel, op, value}、动作列表、命中半径、`minHold`/`maxHold`(release 类时长判别——C8,见 §1.2) |
-| 生成 | **派生 derive** | (输入线集) → 输出线 | 中轴/包络/放样/文本→轮廓的生成参数 |
+| 生成 | **派生 derive** | (输入线集 / 参数化意图控制实体) → 确定性派生曲线或图形;留存高层构造意图(参数化多边形/星形、非破坏性 2D 布尔运算 `union`/`subtract`/`intersect`/`xor`、文本→轮廓、描边展开、中轴/包络/放样),直至显式烘焙解绑为纯自由曲线 | 参数化控制字段(`radius`、`points`、`innerRatio`…)、布尔算子、字体引用与文本、放样/包络参数 |
 
 **单写者下的多源合成**:多条求值关系指向同一目标属性节点时,**不各自写入**。它们的有向连线
 汇流到一个**显式合成节点**,节点携带确定性算子(`add` / `mul` / `blend` / `override`,按固定
