@@ -1,10 +1,10 @@
 ---
 type: Design Document
-title: "Relations & Operators: Render Tree Components and Four Computational Operators (D15 / D30 / D31)"
-description: mo2d's organization and behavior model (D15/D18/D30/D31) — separates 1 recursive Render Tree component (`RenderNode`, unifying `Group` + `RenderBind`, outside DAG) + orthogonal `Paint` component (retiring `EntityRef<Paint>`) from 4 pure computational operators (`Map` topology-preserving & compile-time inlinable, `Gen` variable-length topology derivation, `Solve` iterative projection, `Fold` causal stepping — scheduled in the DAG); cross-line sharing via explicit `Map`/`Solve` operators; unified addressing `(EntityId, Component, FieldPath?, u?)` directly over `LineCore` `u: i64` without `Anchor` entity promotion (§0.1); custom `Map` operators, DAG evaluation, event-prefix folding and conflict handling.
-tags: [relation, operator, function, linkage, evaluation, interaction, events, d15, d18, d24, d25, d26, d27, d30, d31]
+title: "Relations & Operators: Render Tree Components and Four Computational Operators (D15 / D30 / D31 / D33)"
+description: mo2d's organization and behavior model (D15/D18/D30/D31/D33) — separates 1 recursive Render Tree component (`RenderNode`, unifying `Group` + `RenderBind` + whole `DerivedPaths` consumption, outside DAG) + orthogonal `Paint` component (retiring `EntityRef<Paint>`) from 4 pure computational operators (`Map` topology-preserving & compile-time inlinable, `Gen` variable-length non-addressable `DerivedPaths` derivation, `Solve` iterative projection, `Fold` causal stepping — scheduled in the DAG); cross-line sharing via explicit `Map`/`Solve` operators; unified addressing `(EntityId, Component, FieldPath?, u?)` directly over `LineCore` `u: i64` without `Anchor` entity promotion and closed via non-addressable `DerivedPaths` (§0.1); custom `Map` operators, DAG evaluation, event-prefix folding and conflict handling.
+tags: [relation, operator, function, linkage, evaluation, interaction, events, d15, d18, d24, d25, d26, d27, d30, d31, d33]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:20:13Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T15:12:19Z" }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -28,9 +28,9 @@ sources:
 
 > **This document's scope**: the organization & behavior half of the truth layer — **1 recursive
 > Render Tree component (`RenderNode`, unifying `Group` + `RenderBind`) + orthogonal `Paint`
-> component** (D15/D30) and **4 pure computational operators** (`Map`, `Gen`, `Solve`, `Fold`, D15/D31),
-> custom `Map` operators, DAG evaluation and event-prefix folding. Every structural binding or
-> operator instance is an entity projected onto the stage via a Bidirectional Lens
+> component** (D15/D30/D33) and **4 pure computational operators** (`Map`, `Gen`, `Solve`, `Fold`,
+> D15/D31/D33), custom `Map` operators, DAG evaluation and event-prefix folding. Every structural
+> binding or operator instance is an entity projected onto the stage via a Bidirectional Lens
 > ([line-projection.md](line-projection.md) §3).
 
 **Data organization vs. computation**: Render Tree & appearance components (`RenderNode`, `Paint`)
@@ -89,6 +89,7 @@ array-index slot** and **no dual-state `Anchor` promotion** in any protocol or o
   operations. Because `(LineId, u)` is already globally unique and insertion-stable, knots stay
   densely in `LineCore` SoA arrays with zero per-knot entity overhead and zero array-vs-entity state
   transitions; the SoA array slot is purely an internal runtime cache looked up by `u`.
+- **Static `EntityId` closure & non-addressable `DerivedPaths` Geometry Stream (D33)**: `EntityId`s are created/deleted exclusively by L4 `Command`s (L2 evaluation never mints runtime entity IDs). Variable-length outputs from `Gen` and `Fold(particles)` emit an ephemeral, non-addressable **`DerivedPaths`** Geometry Stream `{ producer: EntityId, paths: [DerivedPath { closed, points, kernels }] }` (**not** a 4th persisted ECS component) with zero sub-path `EntityId` and zero `u: i64` keys. `Map`, `Solve`, and `RenderNode.intervals` cannot address inside `DerivedPaths`; consumers read it whole via `RenderNode.derived` or downstream `Gen`, and knot-level direct editing requires an explicit L4 `Command` bake/snapshot into ordinary `LineCore` entities.
 
 Every computational operator declares its read and write sets as lists of addresses, so any
 component field or manifold knot — including non-spatial attributes — can be a linkage endpoint,
@@ -98,10 +99,10 @@ engine's `target{line, node?, attr}` / `write{line, attr}` / `trigger` / `anchor
 historical MVP form (§1.1); old v1 documents stay readable through the MIGRATIONS chain
 ([file-format.md](file-format.md) §2).
 
-## 1. Render Tree Components + Four Computational Operators (D15 / D18 / D30 / D31)
+## 1. Render Tree Components + Four Computational Operators (D15 / D18 / D30 / D31 / D33)
 
 Rather than lumping static organization and dynamic evaluation together under 16+ domain-named
-"relations", D15/D30/D31 separate the vocabulary along its true first-principles axis into **Render Tree
+"relations", D15/D30/D31/D33 separate the vocabulary along its true first-principles axis into **Render Tree
 & Appearance components (`RenderNode`, `Paint`)** (pure data/binding, outside the DAG numeric
 scheduler) and **4 pure computational operators** (`Map`, `Gen`, `Solve`, `Fold` — scheduled in the DAG
 with declared read/write sets). Cross-line knot sharing (skeleton branching, shared seams) is
@@ -112,7 +113,7 @@ constraint) rather than implicit `anchor` string matching (D18).
 
 | # | Component | Absorbs (v1 / domain spellings) | Structural role & fields |
 |---|---|---|---|
-| **S1** | **`RenderNode`** *(Unified Recursive Render Tree Node, D12/D15/D24/D26/D30)* | `layer`, `group`, `ownership`, `shape` (`Group` + `RenderBind`) | **Unified recursive Render Tree node** (strictly outside DAG numeric solving): `{ children, intervals, fillRule, paint?, order, clip?, visible, opacity, blend }`. When `children` is non-empty it acts as a Render Scope (interior node); when `intervals` `[(curve, from: u, to: u, dir: ±1), …]` is non-empty it draws oriented 1D manifold intervals (absorbing per-segment stroke visibility & compound contour closure, D12/D26; or acts as a clip-only mask when no `Paint` is resolved). Any `RenderNode` can carry `clip: Option<EntityId>`, `opacity`, `blend`, `visible`, and animatable local `order` (v1 alias `zOrder`) directly with zero wrapper scope; `paint: Option<EntityId>` selects which entity's `Paint` component applies (omitted ⇒ `self`; v1 alias `paintRef`). Coordinate mapping from a transform-box manifold lives in `Map`, never in `RenderNode` |
+| **S1** | **`RenderNode`** *(Unified Recursive Render Tree Node, D12/D15/D24/D26/D30/D33)* | `layer`, `group`, `ownership`, `shape` (`Group` + `RenderBind`) | **Unified recursive Render Tree node** (strictly outside DAG numeric solving): `{ children, intervals, derived?, fillRule, paint?, order, clip?, visible, opacity, blend }`. When `children` is non-empty it acts as a Render Scope (interior node); when `intervals` `[(curve, from: u, to: u, dir: ±1), …]` is non-empty it draws oriented 1D manifold intervals (absorbing per-segment stroke visibility & compound contour closure, D12/D26), or when `derived: Option<EntityId>` is set it consumes a whole non-addressable `DerivedPaths` stream emitted by `Gen` or `Fold(particles)` (D33; acts as a clip-only mask when no `Paint` is resolved). Any `RenderNode` can carry `clip: Option<EntityId>`, `opacity`, `blend`, `visible`, and animatable local `order` (v1 alias `zOrder`) directly with zero wrapper scope; `paint: Option<EntityId>` selects which entity's `Paint` component applies (omitted ⇒ `self`; v1 alias `paintRef`). Coordinate mapping from a transform-box manifold lives in `Map`, never in `RenderNode` |
 | **S2** | **`Paint`** *(Orthogonal Pure-Visual Appearance Component, D27/D30)* | inline shape paint, `styles` (`Style` templates) | **Orthogonal pure-visual ECS component** (retiring standalone copy-on-apply `Style` templates and any special `EntityRef<Paint>` sum type): `{ stroke?: StrokeSpec(width, color, widthProfile, colorProfile), fill?: FillSource::Solid \| Media(AssetRef) }` for visual bitmaps/video. Dedicated paint simply attaches `(self, Paint)` on the same entity as `RenderNode`; shared paint places `Paint` on a standalone entity referenced by `RenderNode.paint` (v1 `paintRef` / `style.set`). Zero non-visual assets (`Font` routes to `Gen`, `Audio` to `Fold` `audio.play` / `Map`) |
 
 ### 1B. Computational operators (4 — pure evaluation, scheduled in the DAG)
@@ -120,13 +121,13 @@ constraint) rather than implicit `anchor` string matching (D18).
 | # | Operator | Absorbs (v1 / domain spellings) | Mathematical essence & parameters |
 |---|---|---|---|
 | **C1** | **`Map`** *(topology-preserving closed-form pure mapping)* | `bind`, `transformBox`, `track`, `oscillate`, `propagate`, `gradient`, `share`, 1D paint profiles, multi-source blending, **C1 custom operators** | **Topology-preserving stateless closed-form per-tick pure function `f(inputs) → target`** (fixed output knot/buffer shape, branch-free & compile-time inlinable into `Pure Expr AST` and AOT `--target wgsl` shaders with zero dynamic allocation, D20/D23/D24/D31): declares read/write address sets and evaluates deterministically in DAG order. Built-in hot-path kernels include closed-form skinning (`bind`: weights/falloff vertex blending), transform-box coordinate mapping (`transformBox`: rest→current similarity/affine transform from a 4-node box manifold onto target coordinates; v1 `group` box transform), piecewise track sampling (`tick → value`, Moho codes `0` linear / `3` step / `9` Bézier, D1), periodic oscillation (`base + amp × wave(tick − phase)`), parameter propagation, gradient stop sampling, master→slave knot sharing (`share`), 1D paint profiles, and multi-source blending (`a + b` / `lerp(a, b, w)`). **C1 custom operators are user/AI-authored `Map` operators whose bodies are capability-free `Pure Expr AST`s inlined by the AOT compiler (D20/D31)** |
-| **C2** | **`Gen`** *(stateless variable-length topology derivation, D31)* | `derive` (parametric shapes, 2D booleans, text→outline, stroke expand, loft, visual-hull derivation) | **Stateless deterministic variable-length topology derivation `Gen(inputs) → Manifold[]`** (D20/D27/D31): output knot/curve/entity count depends on runtime inputs, serving as the explicit DAG allocation & geometry-kernel boundary executed on the CPU Oracle, AOT `--target wasm` / `--target svg`, or GPU pre-pass rather than branch-free fixed-buffer WGSL shader inlining. Absorbs parametric shape generation (with snapshot/bake), non-destructive 2D booleans (`union`/`subtract`/`intersect`/`xor`), **`Font` `AssetRef` text→glyph contour derivation** (superseding `Map.derive`), stroke expansion, lofting, and visual-hull silhouette derivation (distinct from inter-step stateful `Fold`/`particles`) |
+| **C2** | **`Gen`** *(stateless variable-length topology derivation, D31 / D33)* | `derive` (parametric shapes, 2D booleans, text→outline, stroke expand, loft, visual-hull derivation) | **Stateless deterministic variable-length topology derivation `Gen(inputs) → DerivedPaths`** (D20/D27/D31/D33): output path/vertex count depends on runtime inputs, serving as the explicit DAG allocation & geometry-kernel boundary executed on the CPU Oracle, AOT `--target wasm` / `--target svg`, or GPU pre-pass rather than branch-free fixed-buffer WGSL shader inlining. Emits a non-addressable **`DerivedPaths`** Geometry Stream (zero runtime `EntityId` / `u: i64`), consumed whole by `RenderNode.derived` or downstream `Gen`, and baked into editable `LineCore` entities only via explicit L4 `Command`. Absorbs parametric shape generation (with snapshot/bake), non-destructive 2D booleans (`union`/`subtract`/`intersect`/`xor`), **`Font` `AssetRef` text→glyph contour derivation** (superseding `Map.derive`), stroke expansion, lofting, and visual-hull silhouette derivation (distinct from inter-step stateful `Fold`/`particles`) |
 | **C3** | **`Solve`** *(topology-preserving iterative intra-step geometric projection)* | `constraint` | **Topology-preserving iterative intra-step fixed-point projection `x_{k+1} = Proj(x_k)`** (D23): undirected Cartesian rest-length / relative joint-angle projection (`constraint`: pure `Vec3`, zero parent-child tree, 3-tier node compliance `Pin (0) < Driven (ε) < Free (1)`, `pins[]`, `angleStiffness`, `minAngle`/`maxAngle`, `iterations`) and bidirectional coincident sharing — unifying anti-chord-shrinkage, bidirectional FK, IK, and closed linkages |
-| **C4** | **`Fold`** *(inter-step causal stepping)* | `simulate`, `particles`, `respond` | **Inter-step causal state evolution `(Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u))` (D21)**: all cross-frame and event-driven state evolution shares one causal state `Σ = {channels, overlapping, simStates, aliveParticles}` and single-writer discipline — Verlet/spring/collision `simulate` (240 Hz substeps), explicit-seed `particles` (byte-identical replay), and guarded event `respond` (`event × guard → write \| fire \| emit Effect`, events ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`, `minHold`/`maxHold` hold lookback; state machine = step channel + guarded `Fold`/`respond`, §1.2). Real-world side effects are emitted purely as **`Effects[]`** data intents and executed by external Host Effect Handlers (D21) |
+| **C4** | **`Fold`** *(inter-step causal stepping)* | `simulate`, `particles`, `respond` | **Inter-step causal state evolution `(Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u))` (D21 / D33)**: all cross-frame and event-driven state evolution shares one causal state `Σ = {channels, overlapping, simStates, aliveParticles}` and single-writer discipline — Verlet/spring/collision `simulate` (240 Hz substeps), explicit-seed `particles` (byte-identical replay; spawner mode emits a non-addressable **`DerivedPaths`** Geometry Stream alongside `Σ.aliveParticles`, D33), and guarded event `respond` (`event × guard → write \| fire \| emit Effect`, events ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`, `minHold`/`maxHold` hold lookback; state machine = step channel + guarded `Fold`/`respond`, §1.2). Real-world side effects are emitted purely as **`Effects[]`** data intents and executed by external Host Effect Handlers (D21) |
 
 *Engine status (v1 → v2/ECS)*: the as-built v1 engine preserves the concrete relation-type spellings
 (`group`, `bind`, `constraint`, `track`, `gradient`, `oscillate`, `sim`, `particles`, `respond`)
-and passes all frozen gates while projecting onto `RenderNode` + `Paint` (`Document::{render_nodes, paint_component}`, `D15Role::StructuralRenderNode`, `query(kind="renderNodes")`) and D31's `Map`/`Gen`/`Solve`/`Fold` split (`D15Role::OperatorGen`, `D15Role::{is_aot_inlinable, preserves_topology}`, `query(kind="relations")` inlinability flags, `AssetKind::primary_consumer`); v2/ECS unifies storage and scheduling onto **3 orthogonal components (`LineCore`, `RenderNode`, `Paint`) + 4 computational operators (`Map`, `Gen`, `Solve`, `Fold`)** with a deterministic v1 → v2 migration
+and passes all frozen gates while projecting onto `RenderNode` + `Paint` (`Document::{render_nodes, paint_component}`, `D15Role::StructuralRenderNode`, `query(kind="renderNodes")`), D31's `Map`/`Gen`/`Solve`/`Fold` split (`D15Role::OperatorGen`, `D15Role::{is_aot_inlinable, preserves_topology}`, `query(kind="relations")` inlinability flags, `AssetKind::primary_consumer`), and D33's non-addressable `DerivedPaths` closure (`DerivedPath`/`DerivedPaths`, `RenderNode.derived`, `D15Role::{can_emit_derived_paths, output_kind}`, `EvalFrame.derived_streams`, `validate.rs` D33 static addressing closure, `query(kind="derivedStreams")`, and `mo2d/stream/DerivedPaths` + `mo2d/validator/static-addressing`); v2/ECS unifies storage and scheduling onto **3 orthogonal components (`LineCore`, `RenderNode`, `Paint`) + 4 computational operators (`Map`, `Gen`, `Solve`, `Fold`)** with a deterministic v1 → v2 migration
 ([file-format.md](file-format.md) §2).
 
 **Multi-source composition = an ordinary `Map` (zero-exception single-writer, D23)**: when several
@@ -204,21 +205,27 @@ Grounding in Moho semantics:
 Like AE's precompositions: video, shapes and groups are intermediate results treated as wholes —
 intermediate variables. Every relation's output is a first-class addressable entity — video layers, shapes,
 groups, white models, gradient compositions are intermediate results treated as wholes
-(AE precomps):
+(AE precomps). For variable-length `Gen` / `Fold(particles)` operators under **D33**, the
+**producer entity** itself remains a statically-named whole intermediate (`RenderNode.derived`,
+downstream whole-stream `Gen`, cache boundary), while its variable-length **`DerivedPaths` interior
+is non-addressable** (zero runtime `EntityId` minting or internal `u: i64` targeting until
+explicitly baked into `LineCore` entities via an L4 `Command`):
 
 - **Whole-level operations**: transform/effects/time-mapping act on the intermediate
   itself; composition transforms **never write into members** (live);
-- **Member-level operations**: query-modify unified — members remain their own entities,
-  openable and editable; the intermediate is a function of its members' current state;
-- **Snapshot** (a parameter of the derivation relation, see
-  [reference-derive.md](reference-derive.md) §4): freeze the composed result into
-  independent content, decoupled afterwards;
+- **Member-level operations**: query-modify unified over `LineCore` / statically addressed
+  entities — members remain their own entities, openable and editable; for non-addressable
+  `DerivedPaths` streams (`Gen` / `Fold(particles)`), knot-level editing applies only after an
+  explicit L4 `Command` snapshot/bake into ordinary `LineCore` entities (D33);
+- **Snapshot** (an explicit L4 bake/snapshot operation, see
+  [reference-derive.md](reference-derive.md) §4): freeze the composed or derived result into
+  independent `LineCore` content, decoupled afterwards;
 - **Naming**: intermediates can be named — AI natural-language reference, debugging and
   export all use the name as the interface (h2o's named semantic points, same technique);
 - **Cache boundaries**: invalidation is cut at intermediates (inputs unchanged →
   whole-block cache hit) — the natural cache hierarchy for B1's change detection;
 - **Composition freedom**: intermediates keep participating in any relation
-  (re-transform / re-clip / re-nest) — the relation graph IS the dataflow; AE
+  (re-transform / re-clip / re-nest / downstream `Gen`) — the relation graph IS the dataflow; AE
   precomp-in-precomp freedom with zero special mechanisms.
 
 ### 1.1 Landed forms in the engine
@@ -234,7 +241,7 @@ the geometric constraint and Phase B vocabulary:
 | **gradient** | (bar line, target line, role `fill`\|`stroke`) → per-node colors | The bar's nodes are the color stops (node color = stop color, projection on the bar chord = stop position); target nodes sample the ramp by the same projection. Stops animate through **color tracks** (track attr `color`) — this is the "color-changing tentacle" acceptance (roadmap B3) |
 | **group** | (box line, members[], `visible`) → transformed member lines | The box's rest→current similarity (anchor = first node, reference = last; 2D rotation + uniform scale, z scaled, widths scaled) applies to every member node; `visible` is the layer-visibility parameter; nested groups compose (an inner group's box may be an outer group's member) — roadmap B4 |
 | **sim** | (line, anchors[{node, driver}], gravity, damping, iterations, collideWith?, radius?, selfCollide?) → integrated line | Verlet + distance constraints stepped on the canonical 240 Hz grid inside `Fold` and projected in `Slice` (with 1-step read-only lookahead `C⁰` interpolation on sub-substep remainder ticks); anchors and colliders slice their minimal upstream dependency cone per substep (`track`/`oscillate`/`respond` → `constraint` → `bind`/`group` → `sim` → `bind` → `sim` all compose); **replay-from-seed** determinism (§4); collisions: free nodes keep clearance from evaluated collider segments and (optionally) non-adjacent chain pairs keep separation — roadmap B6 |
-| **particles** | (emitter line/node, rate, speed, dir, spread, life, gravity, damping, size, color, len, **seed**, collideWith?, bounce?, radius?) → generated segment lines | Each particle = a short directed segment (`<emitter>#p<k>`); spawns from the emitter's evaluated upstream cone at `t_spawn` and steps ballistically against evaluated moving colliders; scatter angles hash through splitmix64 on the explicit seed — same doc + same seed → byte-identical output; collider segments reflect the inward velocity with restitution `bounce` — roadmap B6 |
+| **particles** | (emitter line/node, rate, speed, dir, spread, life, gravity, damping, size, color, len, **seed**, collideWith?, bounce?, radius?) → generated segment lines | Each particle = a short directed segment (legacy v1 synthetic `<emitter>#p<k>` IDs are non-addressable under **D33** and project cleanly onto `EvalFrame.derived_streams` `DerivedPaths` consumed whole by `RenderNode.derived`); spawns from the emitter's evaluated upstream cone at `t_spawn` and steps ballistically against evaluated moving colliders; scatter angles hash through splitmix64 on the explicit seed — same doc + same seed → byte-identical output; collider segments reflect the inward velocity with restitution `bounce` — roadmap B6 |
 
 One writer per output still governs: gradient claims a recolor parameter of a
 line (fill and stroke roles compose), group/sim claim their members'/line's

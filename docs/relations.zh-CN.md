@@ -1,10 +1,10 @@
 ---
 type: Design Document
-title: "结构绑定与计算算子:渲染树组件与四种计算算子(D15 / D30 / D31)"
-description: mo2d 的组织与行为模型(D15/D18/D30/D31)——将 16+ 种旧关系分流为 1 种递归渲染树组件(`RenderNode`,统一 `Group` 与 `RenderBind`,不进 DAG) + 正交 `Paint` 组件(淘汰 `EntityRef<Paint>`)与 4 种纯计算算子(`Map` 保拓扑编译期可内联、`Gen` 变长拓扑派生、`Solve` 迭代求解、`Fold` 因果步进,进入统一 DAG 调度);跨线共享显式表达为 `Map`/`Solve`;统一寻址 `(EntityId, Component, FieldPath?, u?)` 直接定位 `LineCore` `u: i64`(§0.1);自定义 `Map` 算子、DAG 求值、事件前缀折叠与冲突处理。
-tags: [relation, operator, function, linkage, evaluation, interaction, events, d15, d18, d24, d25, d26, d27, d30, d31]
+title: "结构绑定与计算算子:渲染树组件与四种计算算子(D15 / D30 / D31 / D33)"
+description: mo2d 的组织与行为模型(D15/D18/D30/D31/D33)——将 16+ 种旧关系分流为 1 种递归渲染树组件(`RenderNode`,统一 `Group` 与 `RenderBind` 并整块消费 `DerivedPaths`,不进 DAG) + 正交 `Paint` 组件(淘汰 `EntityRef<Paint>`)与 4 种纯计算算子(`Map` 保拓扑编译期可内联、`Gen` 变长非寻址 `DerivedPaths` 派生、`Solve` 迭代求解、`Fold` 因果步进,进入统一 DAG 调度);跨线共享显式表达为 `Map`/`Solve`;统一寻址 `(EntityId, Component, FieldPath?, u?)` 直接定位 `LineCore` `u: i64` 并以非寻址 `DerivedPaths` 闭合(§0.1);自定义 `Map` 算子、DAG 求值、事件前缀折叠与冲突处理。
+tags: [relation, operator, function, linkage, evaluation, interaction, events, d15, d18, d24, d25, d26, d27, d30, d31, d33]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:20:13Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T15:12:19Z" }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -24,8 +24,8 @@ sources:
 > **统一定位**——mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。
 > 完整陈述见 [vision.md](vision.zh-CN.md) §0。
 
-> **本文职责**:真值层的组织与行为一半——**1 种递归渲染树组件(`RenderNode`,统一 `Group` + `RenderBind`) + 正交 `Paint` 组件**(D15/D30)与 **4 种纯计算算子**
-> (`Map`、`Gen`、`Solve`、`Fold`,D15/D31)、自定义 `Map` 算子、DAG 求值与事件前缀折叠。每条结构绑定或算子实例本身也是实体,
+> **本文职责**:真值层的组织与行为一半——**1 种递归渲染树组件(`RenderNode`,统一 `Group` + `RenderBind`) + 正交 `Paint` 组件**(D15/D30/D33)与 **4 种纯计算算子**
+> (`Map`、`Gen`、`Solve`、`Fold`,D15/D31/D33)、自定义 `Map` 算子、DAG 求值与事件前缀折叠。每条结构绑定或算子实例本身也是实体,
 > 经双向透镜投影到舞台([line-projection.md](line-projection.zh-CN.md) §3)。
 
 **数据组织 vs 计算求值**:渲染树与外观组件(`RenderNode`、`Paint`)声明*实体如何归组与如何渲染*,不参与每帧数值求解;
@@ -61,18 +61,19 @@ sources:
 **一次读写,一套统一地址(D18)**:目标 ECS 架构下,`Map`、`Gen`、`Solve`、`Fold`、命令协议与 `Query ECS` 一律用纯元组 **`(EntityId, Component, FieldPath?, u?)`** 寻址——例如 `(node_a, RenderNode, opacity)`、`(node_a, Paint, fillColor.h)`、`(arm_line, LineCore, pos, 4294967296)`。任何协议与算子地址中**不再存在数组下标槽**,也**不再存在 `Anchor` 实体双态提升**:
 
 - **时空同构的 1D 单调整数流形坐标 `u: i64` 作为唯一节点主键(D18 / D25)**:每条线(`LineCore`)都是一维有序流形——时间轨道取 `u = tick`,几何曲线取严格递增的整数坐标 `u`(默认初始化在等距网格 `k * 2^32`,插入时取整数中点细分;存活节点的 `u` 永不改变)。内存中 `u: i64` 恒为直接物化实参(`Node.u: i64`,零 `Option` 哨兵或惰性规范化遍);处于等距网格时在 JSON 中省略 `"u"` 严格隔离在 `format.rs` 线编解码层内部(D25)。曲线与轨道共用完全相同的 `knot.upsert {line, at: u, ...}` 与 `knot.delete {line, at: u}` 操作。因为 `(LineId, u)` 已具备全局唯一且增删不漂移的性质,节点始终密集存储在 `LineCore` 的 SoA 数组中(零逐点实体开销、零“数组↔实体”状态跃迁),底层数组槽位只是按 `u` 查找的运行期内部缓存。
+- **静态 `EntityId` 闭包与非寻址派生几何流 `DerivedPaths`（D33）**:一切 `EntityId` 只经 L4 `Command` 增删（L2 求值永不运行时衍生新实体 ID）。`Gen` 与 `Fold(particles)` 的变长输出发射瞬态非寻址的 **`DerivedPaths`** 几何流 `{ producer: EntityId, paths: [DerivedPath { closed, points, kernels }] }`（**不是**第 4 个持久化 ECS 组件），内部路径既无子路径 `EntityId` 也无 `u: i64` 主键。`Map`、`Solve` 与 `RenderNode.intervals` 不得向 `DerivedPaths` 内部寻址；消费者经 `RenderNode.derived` 或下游 `Gen` 整块引用，仅显式 L4 `Command` 快照烘焙可将其固化为可逐点编辑的普通 `LineCore` 实体。
 
 每条计算算子把读写集声明为地址列表,于是**任一组件字段或流形节点(含非空间属性)**都能作联动端点、被轨道流形打关键帧、或被查询读取,无需为每类算子另造字段([architecture.md](architecture.zh-CN.md) §2.3、[line-projection.md](line-projection.zh-CN.md) §2)。v1 引擎的 `target{line, node?, attr}` / `write{line, attr}` / `trigger` / `anchor` 字段是历史 MVP 形态(§1.1);旧 v1 文档经 MIGRATIONS 链永久可读([file-format.md](file-format.zh-CN.md) §2)。
 
-## 1. 渲染树组件 + 四种计算算子(D15 / D18 / D30 / D31)
+## 1. 渲染树组件 + 四种计算算子(D15 / D18 / D30 / D31 / D33)
 
-不再把静态组织与动态求值混为一谈、也不再罗列 16+ 种领域"关系"——D15/D30/D31 按第一性原理将词表拆分为 **渲染树与外观组件(`RenderNode`、`Paint`)**(纯数据/绑定,不进入 DAG 数值调度)与 **4 种纯计算算子**(`Map`、`Gen`、`Solve`、`Fold`,带声明式读写集进入统一 DAG 调度)。跨线节点共享(骨架分叉、共边缝合)显式表达为 **`Map`**(主从恒等映射)或 **`Solve`**(双向重合约束),不再靠同名 `anchor` 字符串隐式合并(D18)。
+不再把静态组织与动态求值混为一谈、也不再罗列 16+ 种领域"关系"——D15/D30/D31/D33 按第一性原理将词表拆分为 **渲染树与外观组件(`RenderNode`、`Paint`)**(纯数据/绑定,不进入 DAG 数值调度)与 **4 种纯计算算子**(`Map`、`Gen`、`Solve`、`Fold`,带声明式读写集进入统一 DAG 调度)。跨线节点共享(骨架分叉、共边缝合)显式表达为 **`Map`**(主从恒等映射)或 **`Solve`**(双向重合约束),不再靠同名 `anchor` 字符串隐式合并(D18)。
 
 ### 1A. 结构与外观组件(渲染树 `RenderNode` + 正交 `Paint`,严格不进 DAG)
 
 | # | 组件 | 吸收(v1 / 领域拼写) | 结构角色与字段 |
 |---|---|---|---|
-| **S1** | **`RenderNode`** *(统一递归渲染树节点,D12/D15/D24/D26/D30)* | `layer`、`group`、`ownership`、`shape`（`Group` + `RenderBind`） | **统一递归渲染树节点**（严格不进 DAG 数值求解）：`{ children, intervals, fillRule, paint?, order, clip?, visible, opacity, blend }`。`children` 非空即充当渲染作用域（内部节点）；`intervals` `[(curve, from: u, to: u, dir: ±1), …]` 非空即绘制有向 1D 流形区间（吸收逐段描边可见性与复合路径镂空/闭合，D12/D26；无 `Paint` 时即纯裁剪遮罩）。任意 `RenderNode` 可直接持有 `clip: Option<EntityId>`、`opacity`、`blend`、`visible` 与可动画局部 `order`（v1 别名 `zOrder`），无需额外包裹 `Group`；`paint: Option<EntityId>` 指定待读取 `Paint` 组件所在实体（缺省即 `self`；v1 别名 `paintRef`）。变换框坐标映射归 `Map` 算子，不归 `RenderNode` |
+| **S1** | **`RenderNode`** *(统一递归渲染树节点,D12/D15/D24/D26/D30/D33)* | `layer`、`group`、`ownership`、`shape`（`Group` + `RenderBind`） | **统一递归渲染树节点**（严格不进 DAG 数值求解）：`{ children, intervals, derived?, fillRule, paint?, order, clip?, visible, opacity, blend }`。`children` 非空即充当渲染作用域（内部节点）；`intervals` `[(curve, from: u, to: u, dir: ±1), …]` 非空即绘制有向 1D 流形区间（吸收逐段描边可见性与复合路径镂空/闭合，D12/D26），若设置 `derived: Option<EntityId>` 则整块消费 `Gen` 或 `Fold(particles)` 产出的非寻址 `DerivedPaths` 流（D33；无 `Paint` 时即纯裁剪遮罩）。任意 `RenderNode` 可直接持有 `clip: Option<EntityId>`、`opacity`、`blend`、`visible` 与可动画局部 `order`（v1 别名 `zOrder`），无需额外包裹 `Group`；`paint: Option<EntityId>` 指定待读取 `Paint` 组件所在实体（缺省即 `self`；v1 别名 `paintRef`）。变换框坐标映射归 `Map` 算子，不归 `RenderNode` |
 | **S2** | **`Paint`** *(正交纯视觉外观组件,D27/D30)* | 图形内联画笔、`styles`（`Style` 模板） | **正交纯视觉 ECS 组件**（在 v2/ECS 退役独立写时拷贝 `Style` 模板并淘汰 `EntityRef<Paint>` 特例）：`{ stroke?: StrokeSpec(width, color, widthProfile, colorProfile), fill?: FillSource::Solid \| Media(AssetRef) }`（位图/视频经此进入 `Paint`）。专用画笔直接将 `(self, Paint)` 挂在绘制实体自身；共享画笔只需将 `Paint` 挂在独立实体上并由 `RenderNode.paint`（v1 `paintRef` / `style.set`）指向。不含任何非视觉资产（`Font` 进 `Gen`，`Audio` 进 `Fold` `audio.play` / `Map`） |
 
 ### 1B. 计算算子(4 种——纯求值,进入统一 DAG 调度)
@@ -80,12 +81,12 @@ sources:
 | # | 算子 | 吸收(v1 / 领域拼写) | 数学本质与参数 |
 |---|---|---|---|
 | **C1** | **`Map`** *(保拓扑无状态闭式纯映射)* | `bind`、`transformBox`、`track`、`oscillate`、`propagate`、`gradient`、`share`、1D 画笔剖面、多源混合、**C1 自定义算子** | **保拓扑无状态闭式每帧纯函数 `f(inputs) → target`**(输出节点/缓冲形状固定、无分支、可编译期内联进 `Pure Expr AST` 与 AOT `--target wgsl` 着色器、零动态内存分配,D20/D23/D24/D31):声明读写地址集并按 DAG 拓扑序确定性求值。内置热路径核涵盖闭式蒙皮(`bind`:权重/衰减顶点混合)、变换框坐标映射(`transformBox`:将 4 节点变换框流形的静止→当前相似/仿射变换作用于目标坐标;对应 v1 `group` 框变换)、分段轨道采样(`tick → value`,Moho 插值码 `0` 线性 / `3` 阶跃 / `9` 贝塞尔,D1)、周期振荡(`base + amp × wave(tick − phase)`)、参数传导、渐变色标采样、主从节点共享(`share`)、1D 画笔剖面与多源混合(`a + b`/`lerp(a, b, w)`)。**C1 自定义算子即用户/AI 编写的 `Map` 算子,其函数体为无权限 `Pure Expr AST`,由 AOT 编译器降维内联(D20/D31)** |
-| **C2** | **`Gen`** *(无状态确定性变长拓扑派生,D31)* | `derive`(参数化图形、2D 布尔运算、文本→轮廓、描边展开、放样、视觉壳派生) | **无状态确定性变长拓扑派生 `Gen(inputs) → Manifold[]`**(D20/D27/D31):输出节点/曲线/实体数量取决于运行期输入,作为显式 DAG 动态分配与几何核边界在 CPU Oracle、AOT `--target wasm` / `--target svg` 或 GPU pre-pass 执行,而不混入固定缓冲 WGSL 着色器内联。吸收参数化图形生成(含快照烘焙)、非破坏性 2D 布尔运算(`union`/`subtract`/`intersect`/`xor`)、**`Font` `AssetRef` 文本→字形轮廓生成**(取代原 `Map.derive`)、描边展开、放样与视觉壳轮廓派生(区别于跨步持状态的 `Fold`/`particles`) |
+| **C2** | **`Gen`** *(无状态确定性变长拓扑派生,D31 / D33)* | `derive`(参数化图形、2D 布尔运算、文本→轮廓、描边展开、放样、视觉壳派生) | **无状态确定性变长拓扑派生 `Gen(inputs) → DerivedPaths`**(D20/D27/D31/D33):输出路径/顶点数取决于运行期输入,作为显式 DAG 动态分配与几何核边界在 CPU Oracle、AOT `--target wasm` / `--target svg` 或 GPU pre-pass 执行,而不混入固定缓冲 WGSL 着色器内联。发射非寻址 **`DerivedPaths`** 几何流（零运行期 `EntityId` / `u: i64`），由 `RenderNode.derived` 或下游 `Gen` 整块消费，仅显式 L4 `Command` 烘焙后才变为可编辑 `LineCore` 实体。吸收参数化图形生成(含快照烘焙)、非破坏性 2D 布尔运算(`union`/`subtract`/`intersect`/`xor`)、**`Font` `AssetRef` 文本→字形轮廓生成**(取代原 `Map.derive`)、描边展开、放样与视觉壳轮廓派生(区别于跨步持状态的 `Fold`/`particles`) |
 | **C3** | **`Solve`** *(保拓扑帧内迭代几何投影)* | `constraint` | **保拓扑帧内迭代几何不动点投影 `x_{k+1} = Proj(x_k)`**(D23):无向笛卡尔静止段长/相对转角限位投影(`constraint`:纯 `Vec3`、零父子树、三档节点柔度 `Pin (0) < Driven (ε) < Free (1)`、`pins[]`、`angleStiffness`、`minAngle`/`maxAngle`、`iterations`)与双向重合共享——统一防弦缩、双向 FK、IK 与闭合连杆 |
-| **C4** | **`Fold`** *(跨帧因果步进)* | `simulate`、`particles`、`respond` | **跨帧/事件因果状态演化 `(Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u))`(D21)**:一切跨帧与交互状态演化共用统一因果态 `Σ = {channels, overlapping, simStates, aliveParticles}` 与单写者纪律——Verlet/弹簧/碰撞 `simulate`(240Hz 子步)、显式种子 `particles`(逐字节重放)、以及带守卫事件 `respond`(`event × guard → write \| fire \| emit Effect`,事件 ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`,`minHold`/`maxHold` 时长回看;状态机 = 步进通道 + 带守卫的 `Fold`/`respond`,§1.2)。现实副作用仅以纯数据 **`Effects[]`** 意图发射,由外部 Host Effect Handler 按白名单执行(D21) |
+| **C4** | **`Fold`** *(跨帧因果步进)* | `simulate`、`particles`、`respond` | **跨帧/事件因果状态演化 `(Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u))`(D21 / D33)**:一切跨帧与交互状态演化共用统一因果态 `Σ = {channels, overlapping, simStates, aliveParticles}` 与单写者纪律——Verlet/弹簧/碰撞 `simulate`(240Hz 子步)、显式种子 `particles`(逐字节重放;发射器模式除更新因果态 `Σ.aliveParticles` 外向外发射非寻址 **`DerivedPaths`** 几何流,D33)、以及带守卫事件 `respond`(`event × guard → write \| fire \| emit Effect`,事件 ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`,`minHold`/`maxHold` 时长回看;状态机 = 步进通道 + 带守卫的 `Fold`/`respond`,§1.2)。现实副作用仅以纯数据 **`Effects[]`** 意图发射,由外部 Host Effect Handler 按白名单执行(D21) |
 
 *引擎现状(v1 → v2/ECS)*:已落地 v1 引擎保留具体关系类型拼写(`group`、`bind`、`constraint`、`track`、
-`gradient`、`oscillate`、`sim`、`particles`、`respond`)并维持全部冻结门绿灯,同时已向 `RenderNode` + `Paint` 投影(`Document::{render_nodes, paint_component}`、`D15Role::StructuralRenderNode`、`query(kind="renderNodes")`)以及 D31 的 `Map`/`Gen`/`Solve`/`Fold` 分治投影(`D15Role::OperatorGen`、`D15Role::{is_aot_inlinable, preserves_topology}`、`query(kind="relations")` 可内联标志、`AssetKind::primary_consumer`);v2/ECS 将存储与调度统一到
+`gradient`、`oscillate`、`sim`、`particles`、`respond`)并维持全部冻结门绿灯,同时已向 `RenderNode` + `Paint` 投影(`Document::{render_nodes, paint_component}`、`D15Role::StructuralRenderNode`、`query(kind="renderNodes")`)、D31 的 `Map`/`Gen`/`Solve`/`Fold` 分治投影(`D15Role::OperatorGen`、`D15Role::{is_aot_inlinable, preserves_topology}`、`query(kind="relations")` 可内联标志、`AssetKind::primary_consumer`),以及 D33 非寻址 `DerivedPaths` 闭合投影(`DerivedPath`/`DerivedPaths`、`RenderNode.derived`、`D15Role::{can_emit_derived_paths, output_kind}`、`EvalFrame.derived_streams`、`validate.rs` D33 静态寻址校验、`query(kind="derivedStreams")` 与 `mo2d/stream/DerivedPaths` + `mo2d/validator/static-addressing`);v2/ECS 将存储与调度统一到
 上述 **3 种正交组件(`LineCore`、`RenderNode`、`Paint`) + 4 种计算算子(`Map`、`Gen`、`Solve`、`Fold`)**,并通过确定性 v1 → v2 迁移保证旧文档永久可读([file-format.md](file-format.zh-CN.md) §2)。
 
 **多源合成 = 普通 `Map` 算子(零例外单写者,D23)**:多条上游来源驱动同一目标属性时,**不再引入隐式"合成节点"或第四类算子特例**。它们的输出直接汇入一个显式 **`Map`** 算子(其 `Pure Expr AST` 即 `a + b`、`a * b`、`lerp(a, b, w)` 或 `select(...)`),由该 `Map` **单写入**目标地址(§0.1);校验器以零例外强制单写者纪律,确定性与冻结哈希牢不可破;在 2D 舞台上该多输入 `Map` 经标准双向透镜投影([line-projection.md](line-projection.zh-CN.md) §3)。
@@ -139,18 +140,17 @@ width/color **归属 `Paint`**([moho-mapping.zh-CN.md](moho-mapping.zh-CN.md) §
 ### 1.0.2 中间变量:关系输出作为一等实体
 
 如同 AE 的合成层:视频、图形、群组是当整体处理的中间结果——中间变量。每条关系的输出都是
-一等可寻址实体
-"中间结果当整体处理"的中间变量(对应 AE 的合成层/precomp):
+一等可寻址实体——"中间结果当整体处理"的中间变量(对应 AE 的合成层/precomp)。在 **D33** 下，对于变长的 `Gen` / `Fold(particles)` 算子，**生产者实体自身**仍是静态命名的整块中间变量（由 `RenderNode.derived`、下游整块 `Gen` 或缓存边界引用），但其变长的 **`DerivedPaths` 内部路径保持非寻址**（零运行期 `EntityId` 派生与内部 `u: i64` 寻址，仅显式 L4 `Command` 烘焙后才固化为 `LineCore` 实体）:
 
 - **整体层操作**:变换/效果/时间映射作用于中间变量本身,合成变换**不写入成员**(实时);
-- **成员层操作**:查改一体,成员仍是各自实体,可打开编辑;中间变量是成员当前状态的函数;
-- **快照**(派生关系的参数,见 [reference-derive.zh-CN.md](reference-derive.zh-CN.md) §4):
-  冻结合成结果为独立内容,此后脱钩独立编辑;
+- **成员层操作**:对 `LineCore` 等静态寻址实体保持查改一体,成员仍是各自实体、可打开编辑;对于非寻址 `DerivedPaths` 流（`Gen` / `Fold(particles)`），仅在显式 L4 `Command` 快照烘焙进普通 `LineCore` 实体后才开启逐节点编辑(D33);
+- **快照**(显式 L4 烘焙/快照操作,见 [reference-derive.zh-CN.md](reference-derive.zh-CN.md) §4):
+  冻结合成或派生结果为独立 `LineCore` 内容,此后脱钩独立编辑;
 - **命名**:中间变量可命名——AI 自然语言引用、调试定位、导出都以名为接口
   (h2o 的命名语义点同一手法);
 - **缓存边界**:失效系统按中间变量切分(输入不变→整块缓存命中)——B1 变更检测的
   天然缓存层级;
-- **组合自由**:中间变量继续参与任意关系(再变换/再裁剪/再嵌套)——关系图即数据流,
+- **组合自由**:中间变量继续参与任意关系(再变换/再裁剪/再嵌套/下游 `Gen`)——关系图即数据流,
   AE precomp 套 precomp 的自由度零特殊机制。
 
 ### 1.1 引擎已落地形态
@@ -166,7 +166,7 @@ width/color **归属 `Paint`**([moho-mapping.zh-CN.md](moho-mapping.zh-CN.md) §
 | **渐变 gradient** | (控制棒线, 目标线, 角色 `fill`\|`stroke`) → 逐节点颜色 | 棒上节点即色标(节点颜色=色标颜色,在棒弦上的投影参数=色标位置);目标节点按同一投影采样色带。色标经**颜色轨道**(track attr `color`)动画——即"会变色的触手"验收(路线图 B3) |
 | **群组 group** | (方框线, members[], `visible`) → 变换后的成员线 | 方框"静止→当前"的相似变换(锚点=首节点,参照=末节点;2D 旋转+等比缩放,z 与线宽同缩)作用于每个成员节点;`visible` 即层可见性参数;嵌套可组合(内层群的方框可为外层群的成员)——路线图 B4 |
 | **模拟 sim** | (线, anchors[{node, driver}], gravity, damping, iterations, collideWith?, radius?, selfCollide?) → 积分后的线 | Verlet + 距离约束,在 `Fold` 内按规范 240Hz 网格推进并在 `Slice` 中投影(非整除余数 tick 走 1 步只读前瞻 `C⁰` 插值);锚点与碰撞体逐子步对最小上游依赖锥切片(`track`/`oscillate`/`respond` → `constraint` → `bind`/`group` → `sim` → `bind` → `sim` 任意组合);**种子重放**确定性(§4);碰撞:自由节点与求值后碰撞体线段保持间隙,(可选)链内非相邻节点保持分离——路线图 B6 |
-| **粒子 particles** | (发射线/节点, rate, speed, dir, spread, life, gravity, damping, size, color, len, **seed**, collideWith?, bounce?, radius?) → 生成的线段线 | 每个粒子=一小段有向线段(`<发射器>#p<k>`);在 `t_spawn` 从发射器的求值上游锥生成并对求值后运动碰撞体推进弹道;散布角经 splitmix64 哈希于显式 seed——同文档+同种子 → 逐字节同输出;碰撞体线段以恢复系数 `bounce` 反射入射速度——路线图 B6 |
+| **粒子 particles** | (发射线/节点, rate, speed, dir, spread, life, gravity, damping, size, color, len, **seed**, collideWith?, bounce?, radius?) → 生成的线段线 | 每个粒子=一小段有向线段(旧版 v1 合成 `<发射器>#p<k>` ID 在 **D33** 下不可寻址,并统一投影为由 `RenderNode.derived` 整块消费的 `EvalFrame.derived_streams` `DerivedPaths`);在 `t_spawn` 从发射器的求值上游锥生成并对求值后运动碰撞体推进弹道;散布角经 splitmix64 哈希于显式 seed——同文档+同种子 → 逐字节同输出;碰撞体线段以恢复系数 `bounce` 反射入射速度——路线图 B6 |
 
 "每输出单写者"仍然统辖:渐变认领线的一条重着色参数(fill 与 stroke 角色可并存),
 group/sim 认领其成员/整线位置,`constraint` 则把一条线经逐节点位置驱动(`track`/`share`/`oscillate`/`respond`)后的位置投射到刚性流形上(与这些逐节点驱动组合,但拒绝同一线上的重复 `constraint` 或与 `bind`/`group`/`sim` 整线覆盖写者并存);同一认领上的第二写者被校验器拒绝。同一目标的多源驱动

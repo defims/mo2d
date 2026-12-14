@@ -366,7 +366,17 @@ fn validate_lines(doc: &Document, p: &mut Vec<Problem>) {
                 }
             }
             Err(_) => {
-                p.push(Problem::new(&format!("{}.curve", base), format!("missing boundary curve '{}'", sh.curve)));
+                if is_non_addressable_derived_stream_ref(doc, &sh.curve) {
+                    p.push(Problem::new(
+                        &format!("{}.curve", base),
+                        format!(
+                            "'{}' is a non-addressable DerivedPaths geometry stream (D33); consume the whole stream via RenderNode.derived or bake it to LineCore at L4",
+                            sh.curve
+                        ),
+                    ));
+                } else {
+                    p.push(Problem::new(&format!("{}.curve", base), format!("missing boundary curve '{}'", sh.curve)));
+                }
             }
         }
         if sh.dir != 1 && sh.dir != -1 {
@@ -794,9 +804,41 @@ fn kinds_contains_track(l: &Line) -> bool {
     l.nodes.iter().any(|n| matches!(n.pos, NodePos::Tick(_)))
 }
 
+fn is_non_addressable_derived_stream_ref(doc: &Document, id: &str) -> bool {
+    if doc
+        .relations
+        .iter()
+        .any(|r| r.id == id && r.kind.outputs_derived_paths())
+    {
+        return true;
+    }
+    if let Some((prefix, suffix)) = id.rsplit_once("#p") {
+        if !suffix.is_empty()
+            && suffix.bytes().all(|b| b.is_ascii_digit())
+            && doc
+                .relations
+                .iter()
+                .any(|r| r.kind == RelationKind::Particles && r.part_emitter == prefix)
+        {
+            return true;
+        }
+    }
+    false
+}
+
 fn check_line(doc: &Document, id: &str, path: &str, p: &mut Vec<Problem>) {
     if doc.line(id).is_err() {
-        p.push(Problem::new(path, format!("line '{}' not found", id)));
+        if is_non_addressable_derived_stream_ref(doc, id) {
+            p.push(Problem::new(
+                path,
+                format!(
+                    "'{}' is a non-addressable DerivedPaths geometry stream (D33) and cannot be targeted by static addressing; bake to LineCore at L4 first",
+                    id
+                ),
+            ));
+        } else {
+            p.push(Problem::new(path, format!("line '{}' not found", id)));
+        }
     }
 }
 

@@ -2,9 +2,9 @@
 type: Reference
 title: "Glossary (English–Chinese)"
 description: One-sentence definitions of every mo2d term — entity/component/operator first; 3 orthogonal core components (pure-geometry 1D manifold `LineCore`, single recursive render-tree `RenderNode`, orthogonal `Paint`, D16/D27/D30) + 4 computational operators (`Map`/`Gen`/`Solve`/`Fold`, D15/D31); Bidirectional Lenses gated by explicit `lens_mask` (D14/D17/D29/D32, single render pipeline + direct L4 `Command` dispatch, zero hidden session state); global read-only `AssetRef` boundary replacing raw non-visual asset refs; GPU scope and commands.
-tags: [glossary, terminology, d27, d29, d30, d31, d32]
+tags: [glossary, terminology, d27, d29, d30, d31, d32, d33]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:41:06Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T15:12:19Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -37,22 +37,23 @@ sources:
 
 > **D12/D16 status**: the rows above are the target ECS vocabulary; the landed v1 engine still carries line-level fill/stroke and per-node width/color fallback during v1 → v2/ECS migration ([line-model.md](line-model.md) §1, [relations.md](relations.md) §1.0.1).
 
-## Render tree / paint components & computational operators (D15 / D24 / D30 / D31)
+## Render tree / paint components & computational operators (D15 / D24 / D30 / D31 / D33)
 
 | Term | 中文 | Definition |
 |---|---|---|
-| RenderNode | 渲染节点 | Single recursive Render Tree node component (strictly outside DAG; D15/D24/D30 unifying `Group` + `RenderBind` and absorbing `layer`/`group`/`ownership`): `{ children, intervals, fillRule, paint?: EntityId, order, clip?, visible, opacity, blend }` — may hold child `RenderNode`s (render scope), oriented 1D manifold intervals (drawable leaf, or both), local `order`, optional `clip`, `visible`, `opacity`, and `blend` without wrapper scopes ([relations.md](relations.md) §1) |
+| RenderNode | 渲染节点 | Single recursive Render Tree node component (strictly outside DAG; D15/D24/D30/D33 unifying `Group` + `RenderBind` and absorbing `layer`/`group`/`ownership`): `{ children, intervals, derived?, fillRule, paint?: EntityId, order, clip?, visible, opacity, blend }` — may hold child `RenderNode`s (render scope), oriented 1D manifold intervals (drawable leaf), or `derived?: EntityId` consuming a whole non-addressable `DerivedPaths` stream (D33), plus local `order`, optional `clip`, `visible`, `opacity`, and `blend` without wrapper scopes ([relations.md](relations.md) §1) |
 | Paint | 画笔组件 | Orthogonal 3rd core ECS component (D30 retiring the paint-binding sum type; incl. visual `FillSource::Media(AssetRef)` and 1D paint profiles): attach `(self, Paint)` directly for dedicated paint, or attach `Paint` to a shared entity and reference it via `RenderNode.paint: EntityId` (`None` defaults to `self`; v1 alias `paintRef` / `styles` + `style.set`) |
 | Map *(operator)* | 纯函数映射 | Topology-preserving stateless closed-form per-tick computational operator `f(inputs) → target` scheduled in the DAG (fixed output knot/buffer shape, branch-free & compile-time inlinable into `Pure Expr AST` and `--target wgsl` shaders; absorbs closed-form `bind` skinning, `transformBox` box coordinate mapping, `track`, `oscillate`, `propagate`, `gradient`, `share`, 1D paint profiles, multi-source blending, and C1 custom operators; D23/D24/D31) |
-| Gen *(operator, D31)* | 变长拓扑派生 | Stateless deterministic variable-length topology derivation operator `Gen(inputs) → Manifold[]` scheduled in the DAG (output knot/curve count depends on runtime inputs — explicit DAG allocation & geometry-kernel boundary executed on CPU Oracle, `--target wasm`/`--target svg`, or GPU pre-pass rather than fixed-buffer WGSL shader inlining; absorbs `derive` parametric shapes, 2D booleans, `Font` `AssetRef` text→glyph contours, stroke expand, loft, and visual-hull silhouette derivation; D20/D27/D31) |
+| Gen *(operator, D31 / D33)* | 变长拓扑派生 | Stateless deterministic variable-length topology derivation operator `Gen(inputs) → DerivedPaths` scheduled in the DAG (output path/vertex count depends on runtime inputs — explicit DAG allocation & geometry-kernel boundary executed on CPU Oracle, `--target wasm`/`--target svg`, or GPU pre-pass rather than fixed-buffer WGSL shader inlining; emits a non-addressable `DerivedPaths` Geometry Stream with zero runtime `EntityId`/`u`, consumed whole by `RenderNode.derived` or downstream `Gen`, baked to `LineCore` only via L4 `Command`; absorbs `derive` parametric shapes, 2D booleans, `Font` `AssetRef` text→glyph contours, stroke expand, loft, and visual-hull silhouette derivation; D20/D27/D31/D33) |
+| DerivedPaths (Geometry Stream) *(D33)* | 派生几何流（非寻址） | Ephemeral evaluated variable-length geometry stream `{ producer: EntityId, paths: [DerivedPath { closed, points, kernels }] }` emitted by `Gen` and `Fold(particles)` (not a 4th persisted ECS component) — zero sub-path `EntityId` and zero `u: i64` keys, closing static `(EntityId, Component, FieldPath?, u?)` addressing; consumed whole by `RenderNode.derived` or downstream `Gen`, and baked into editable `LineCore` entities only via explicit L4 `Command` ([kernel-spec.md](kernel-spec.md) §2, [relations.md](relations.md) §0.1) |
 | Solve *(operator)* | 几何约束求解 | Topology-preserving iterative intra-step fixed-point geometric projection `x_{k+1} = Proj(x_k)` scheduled in the DAG (strictly iterative undirected Cartesian `constraint` with 3-tier compliance `Pin < Driven < Free` and bidirectional coincident sharing; D23) |
-| Fold *(operator)* | 因果状态步进 | Inter-step causal state evolution `(Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u))` scheduled in the DAG (absorbs `simulate`, `particles`, and guarded event `respond`; emits pure-data `Effects[]` under D21) |
+| Fold *(operator)* | 因果状态步进 | Inter-step causal state evolution `(Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u))` scheduled in the DAG (absorbs `simulate`, `particles` emitting non-addressable `DerivedPaths` alongside causal state under D33, and guarded event `respond`; emits pure-data `Effects[]` under D21) |
 | InputManifold *(D28)* | 输入流形 | The document's `Manifold<Time, Event>`: `InputEvent` is not an external black-box stream but knots on this manifold along the sparse hybrid clock; `Fold` consumes only these knots. Host/async events enter it via commands first. |
 | Custom Operator | 自定义算子 | A user/AI-authored `Map` operator whose body is a capability-free **Pure Expr AST** lowered at compile time by the AOT compiler with zero secondary sandbox (D20; roadmap C1) |
 | Effect *(Effect-as-Data)* | 副作用意图 | A pure-data struct emitted in `Fold`'s `Effects[]` outbox describing a real-world IO intent (`http.post`, `audio.play`, `gpio.write`, …); executed by an external **Host Effect Handler** under a host whitelist, keeping the engine pure, AOT-compilable, and byte-deterministic (D21) |
-| AOT Lowering | AOT 多目标降维编译 | Compile-time validation, DAG unrolling, `Map` Expr AST WGSL/Wasm/SVG inlining, and `Gen` geometry-kernel lowering from `.mo2d` truth directly to zero-runtime deliverables (`--target svg`, `--target wgsl`, `--target wasm`; D20/D31) |
+| AOT Lowering | AOT 多目标降维编译 | Compile-time validation, DAG unrolling, `Map` Expr AST WGSL/Wasm/SVG inlining, and `Gen` `DerivedPaths` geometry-kernel lowering from `.mo2d` truth directly to zero-runtime deliverables (`--target svg`, `--target wgsl`, `--target wasm`; D20/D31/D33) |
 | Keyframe | 关键帧 | A knot on a 1D track manifold: time position (`u = tick`) + animation value |
-| Particle | 粒子 | A directed short line segment emitted by a `Fold`/particles emitter (position + velocity vector) |
+| Particle | 粒子 | A directed short path segment (position + velocity vector) emitted inside a non-addressable `DerivedPaths` Geometry Stream by a `Fold`/particles spawner and consumed whole via `RenderNode.derived` (D33; legacy v1 synthetic `<emitter>#p<k>` IDs are non-addressable) |
 
 ## 1D Manifolds & Bidirectional Lenses (D14 / D17 / D22 / D26)
 

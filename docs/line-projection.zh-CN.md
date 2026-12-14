@@ -2,9 +2,9 @@
 type: Design Document
 title: "1D 流形与双向透镜(D14 / D17)"
 description: 第一性原理的"人"这一半(D14/D17/D29/D30/D32)——真值层统一为单一 1D 流形组件(`LineCore` / `Manifold`,取消"几何线/控制线"本体划分),所有派生 2D 检视与编辑图元统一收口为由显式纯渲染参数 `lens_mask` 控制的双向透镜(`Frame = Render(doc, tick, camera, lens_mask)`,渲染走单一图元管线、交互在 L4 直出 `Command` 并废除写回 `Map`,零隐藏会话态);全实体原语映射(采用统一递归 `RenderNode` + 正交 `Paint`)、渲染层 GPU 范围与单一 per-tick 调度。
-tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17, d26, d27, d29, d30, d31, d32]
+tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17, d26, d27, d29, d30, d31, d32, d33]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:41:06Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T15:12:19Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.zh-CN.md
@@ -118,8 +118,9 @@ D14 通过把**数据存储**与**看/改投影**严格切分为两层来解除"
 | 曲线 / 轮廓 / 骨骼 / 骨架 / 碰撞体 / 粒子 | 曲线、线段或折线自身(跨线分支由显式 `Map`/`Solve` 重合连线表达) | 1D 流形(真值) |
 | 群组变换框、渐变控制棒、相机框 | 作为结构绑定/算子输入的无漆面方框 / 棒线 | 1D 流形(真值) |
 | 轨道(关键帧)、时间映射轨道、1D 画笔剖面 | `u` 流形上带关键帧/停靠点的无漆面直线 | 1D 流形(真值) |
-| 渲染树节点(`RenderNode`,D12/D15/D24/D30:递归 `children` / 有向曲线 `intervals` + `paint?` + `clip?` + 局部 `order`) | 边界 = 被引用的流形区间;`RenderNode` / `Paint` 暴露 0D 端口 + 双向透镜:`order`(v1 别名 `zOrder`)竖直序线 / `opacity` 3 节点滑块线 / `fillColor` 2D 色盘图形(带子端口)或渐变棒 / `blend` 文字胶囊 / `fillOn`、`strokeOn` 0D 开关点 | 双向透镜(视图) |
+| 渲染树节点(`RenderNode`,D12/D15/D24/D30/D33:递归 `children` / 有向曲线 `intervals` / 整块 `derived?` + `paint?` + `clip?` + 局部 `order`) | 边界 = 被引用的流形区间或整块非寻址 `DerivedPaths` 流（`derived?`）;`RenderNode` / `Paint` 暴露 0D 端口 + 双向透镜:`order`(v1 别名 `zOrder`)竖直序线 / `opacity` 3 节点滑块线 / `fillColor` 2D 色盘图形(带子端口)或渐变棒 / `blend` 文字胶囊 / `fillOn`、`strokeOn` 0D 开关点 | 双向透镜(视图) |
 | 渲染树 / 计算算子实例(`RenderNode` / `Map` / `Gen` / `Solve` / `Fold`) | 0D 端口间的有向连线(源 → 目标);多输入 `Map` 汇入同一算子透镜 | 双向透镜(视图) |
+| 派生几何流（`Gen` / `Fold(particles)` 产出的 `DerivedPaths`，D33） | 经 `RenderNode.derived` 整块渲染的非寻址求值流——派生子路径上**零内部节点端口或值透镜**（舞台仅投影生产者实体的算子参数端口与整块预览；仅经显式 L4 `Command` 烘焙/快照进普通 `LineCore` 实体后才开启逐节点直接编辑） | 瞬态几何流（无节点透镜） |
 | 参数(静态布尔/标量/枚举/2D 向量/颜色) | 0D 端口 + 按维度适配的值透镜;打关键帧后 → 落盘 1D 轨道流形 | 透镜 → 1D 流形 |
 | 输入/事件流(v2:输入流形;v1:`Document.events`) | 输入事件流形:水平时间直线,每节点 = 一次可逆事件发生(位置 = tick,载荷 = 事件类型/目标/坐标;可撤销、可删节点、可清空);连向目标的有向连线 = `Fold`/`respond`;步进(im=3)相位泳道 `gesture/<target>` 为纯只读透镜 | 1D 流形(真值)+ 透镜(相位泳道) |
 | 共享 `Paint` 实体（v1 `Style`） | 样本线 / 共享 `Paint` 组件预览 | 双向透镜(视图) |

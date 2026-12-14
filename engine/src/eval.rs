@@ -338,11 +338,13 @@ pub fn evaluate(doc: &Document, tick: i64) -> Result<Vec<EvalLine>, String> {
     evaluate_with_events(doc, tick, &[])
 }
 
-/// D21 evaluation output: evaluated renderable lines plus the pure-data
-/// `Effects[]` outbox emitted by `Fold` (`(Σ_{t+1}, Effects[]) = Fold(...)`).
+/// D21/D33 evaluation output: evaluated renderable lines, non-addressable
+/// `DerivedPaths` geometry streams emitted by `Gen` / `Fold(particles)`,
+/// plus the pure-data `Effects[]` outbox emitted by `Fold`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EvalFrame {
     pub lines: Vec<EvalLine>,
+    pub derived_streams: Vec<DerivedPaths>,
     pub effects: Vec<EffectIntent>,
 }
 
@@ -359,7 +361,8 @@ pub fn evaluate_with_events(doc: &Document, tick: i64, extra: &[MoEvent]) -> Res
 /// D28 rendering policy controlling L1–L3 implicit bare-line painting.
 /// `LegacyV1` preserves v1 bare-line auto-stroke/fill for backward compatibility
 /// on frozen/legacy gates; `StrictRenderBindOnly` enforces zero bare-line implicit
-/// shapes in L1–L3 so only explicit `RenderBind` (`"shape"`-tagged) drawables paint.
+/// shapes in L1–L3 so only explicit `RenderBind` (`"shape"`-tagged) or explicit
+/// `RenderNode.derived` (`"particle"`-tagged) drawables paint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RenderPolicy {
     LegacyV1,
@@ -394,18 +397,29 @@ fn evaluate_frame_inner(
     let sa = SharedAnchorInfo::build(doc);
     let sim_cones = build_sim_cones(doc, &order, &sa);
     let state = fold_causal_state(doc, &doc_index, &order, &sa, tick, events, &sim_cones)?;
-    let mut lines = slice_world(doc, &doc_index, &order, &sa, &state, tick, None, &sim_cones)?;
+    let mut derived_streams = Vec::new();
+    let mut lines = slice_world(
+        doc,
+        &doc_index,
+        &order,
+        &sa,
+        &state,
+        tick,
+        None,
+        &sim_cones,
+        Some(&mut derived_streams),
+    )?;
     apply_paint_profiles(doc, &doc_index, &mut lines)?;
     materialize_render_binds(doc, &doc_index, &mut lines)?;
     if policy == RenderPolicy::StrictRenderBindOnly {
         for l in &mut lines {
-            if !l.tags.iter().any(|t| t == "shape") {
+            if !l.tags.iter().any(|t| t == "shape" || t == "particle") {
                 l.stroke_on = false;
                 l.fill_on = false;
             }
         }
     }
-    Ok(EvalFrame { lines, effects: state.fold.effects })
+    Ok(EvalFrame { lines, derived_streams, effects: state.fold.effects })
 }
 
 pub fn evaluate_frame(doc: &Document, tick: i64, extra: &[MoEvent]) -> Result<EvalFrame, String> {
@@ -459,7 +473,7 @@ pub fn hit_test_target_at(
         let sim_cones = build_sim_cones(doc, &order, &sa);
         let state = fold_causal_state(doc, &doc_index, &order, &sa, tick, events, &sim_cones)?;
         let cone = ConeSpec::build(doc, &order, &sa, &[target_id], None);
-        let mut sliced = slice_world(doc, &doc_index, &order, &sa, &state, tick, Some(&cone), &sim_cones)?;
+        let mut sliced = slice_world(doc, &doc_index, &order, &sa, &state, tick, Some(&cone), &sim_cones, None)?;
         apply_paint_profiles(doc, &doc_index, &mut sliced)?;
         Ok(sliced.into_iter().find(|l| l.id == target_id))
     })();
@@ -729,6 +743,7 @@ fn slice_world(
     tick: i64,
     cone: Option<&ConeSpec>,
     sim_cones: &BTreeMap<usize, ConeSpec>,
+    mut derived_streams: Option<&mut Vec<DerivedPaths>>,
 ) -> Result<Vec<EvalLine>, String> {
     let mut lines: Vec<EvalLine> = match cone {
         Some(c) => c.line_indices.iter().map(|&i| eval_line_from_doc(&doc.lines[i])).collect(),
@@ -823,8 +838,11 @@ fn slice_world(
             }
             RelationKind::Particles => {
                 if cone.is_none() {
-                    let generated = project_particles_slice(doc, state, ri, r)?;
+                    let (generated, stream) = project_particles_slice(doc, state, ri, r)?;
                     lines.extend(generated);
+                    if let Some(streams) = derived_streams.as_deref_mut() {
+                        streams.push(stream);
+                    }
                 }
             }
             RelationKind::Oscillate => {
@@ -1160,7 +1178,7 @@ fn guard_ok(
             }
         } else {
             let cone = get_or_build_single_cone(single_cones, doc, order, sa, &g.line);
-            match slice_world(doc, doc_index, order, sa, state, moment, Some(cone), sim_cones)
+            match slice_world(doc, doc_index, order, sa, state, moment, Some(cone), sim_cones, None)
                 .ok()
                 .and_then(|ls| ls.into_iter().find(|el| el.id == g.line))
             {
@@ -1224,7 +1242,7 @@ fn event_matches(
             }
             if let (Some(x), Some(y)) = (e.x, e.y) {
                 let cone = get_or_build_single_cone(single_cones, doc, order, sa, &r.resp_trigger);
-                if let Ok(mut sliced) = slice_world(doc, doc_index, order, sa, state, moment, Some(cone), sim_cones) {
+                if let Ok(mut sliced) = slice_world(doc, doc_index, order, sa, state, moment, Some(cone), sim_cones, None) {
                     let _ = apply_paint_profiles(doc, doc_index, &mut sliced);
                     if let Some(el) = sliced.iter().find(|l| l.id == r.resp_trigger) {
                         return point_hits_eval_line(el, Vec3::new(x, y, 0.0), r.resp_radius);
@@ -1581,7 +1599,7 @@ fn fold_causal_state(
             for &ri in &sim_rel_order {
                 let r = &doc.relations[ri];
                 let driver_lines = match sim_cones.get(&ri) {
-                    Some(sc) => slice_world(doc, doc_index, order, sa, &state, m, Some(sc), sim_cones)?,
+                    Some(sc) => slice_world(doc, doc_index, order, sa, &state, m, Some(sc), sim_cones, None)?,
                     None => Vec::new(),
                 };
                 if let Some(sim_st) = state.sims.get_mut(&ri) {
@@ -1607,7 +1625,7 @@ fn fold_causal_state(
             while plan.next_k <= plan.last_k && plan.next_k * plan.interval == m {
                 let k = plan.next_k;
                 plan.next_k += 1;
-                let em_lines = slice_world(doc, doc_index, order, sa, &state, m, Some(&plan.emitter_cone), sim_cones)?;
+                let em_lines = slice_world(doc, doc_index, order, sa, &state, m, Some(&plan.emitter_cone), sim_cones, None)?;
                 let spawn = em_lines
                     .iter()
                     .find(|l| l.id == r.part_emitter)
@@ -1646,7 +1664,7 @@ fn fold_causal_state(
             if any_steps_due {
                 let collider_segs = match &plan.collider_cone {
                     Some(cc) => {
-                        let col_lines = slice_world(doc, doc_index, order, sa, &state, m, Some(cc), sim_cones)?;
+                        let col_lines = slice_world(doc, doc_index, order, sa, &state, m, Some(cc), sim_cones, None)?;
                         resolve_colliders(&col_lines, &r.part_collide_with)
                     }
                     None => Vec::new(),
@@ -1693,7 +1711,7 @@ fn fold_causal_state(
             for (&ri, ov_cone) in &overlap_cones {
                 let r = &doc.relations[ri];
                 if doc_index.contains_key(r.resp_trigger.as_str()) && doc_index.contains_key(r.resp_other.as_str()) {
-                    let mut sliced = slice_world(doc, doc_index, order, sa, &state, m, Some(ov_cone), sim_cones)?;
+                    let mut sliced = slice_world(doc, doc_index, order, sa, &state, m, Some(ov_cone), sim_cones, None)?;
                     apply_paint_profiles(doc, doc_index, &mut sliced)?;
                     let a_opt = sliced.iter().find(|l| l.id == r.resp_trigger);
                     let b_opt = sliced.iter().find(|l| l.id == r.resp_other);
@@ -2018,7 +2036,7 @@ fn project_sim_slice(
     } else {
         let t_next = t_done + SIM_SUBSTEP_TICKS;
         let driver_next = match sim_cones.get(&ri) {
-            Some(sc) => slice_world(doc, doc_index, order, sa, state, t_next, Some(sc), sim_cones)?,
+            Some(sc) => slice_world(doc, doc_index, order, sa, state, t_next, Some(sc), sim_cones, None)?,
             None => Vec::new(),
         };
         let (p_next, _) = sim_verlet_step(
@@ -2124,13 +2142,14 @@ fn splitmix64(x: u64) -> u64 {
     z ^ (z >> 31)
 }
 
-/// Materialize alive particle `EvalLine`s accumulated in `state.particles[&ri]`.
+/// Materialize alive particle `EvalLine`s and non-addressable `DerivedPaths` (D33)
+/// accumulated in `state.particles[&ri]`.
 fn project_particles_slice(
     doc: &Document,
     state: &CausalState,
     ri: usize,
     r: &Relation,
-) -> Result<Vec<EvalLine>, String> {
+) -> Result<(Vec<EvalLine>, DerivedPaths), String> {
     let emitter = doc.line(&r.part_emitter)?;
     if emitter.is_track() {
         return Err(format!("particles: emitter '{}' must be a geometric line", r.part_emitter));
@@ -2143,12 +2162,24 @@ fn project_particles_slice(
         ));
     }
     let Some(list) = state.particles.get(&ri) else {
-        return Ok(Vec::new());
+        return Ok((
+            Vec::new(),
+            DerivedPaths {
+                producer: r.id.clone(),
+                paths: Vec::new(),
+            },
+        ));
     };
     let mut out = Vec::with_capacity(list.len());
+    let mut paths = Vec::with_capacity(list.len());
     for pt in list {
         let vdir = if pt.pv.len() > 1e-9 { pt.pv.normalize() } else { pt.base_dir };
         let tail = pt.pp.sub(vdir.scale(r.part_len));
+        paths.push(DerivedPath {
+            closed: false,
+            points: vec![pt.pp, tail],
+            kernels: vec![SegmentKernel::Linear],
+        });
         out.push(EvalLine {
             id: format!("{}#p{}", r.part_emitter, pt.k),
             tags: vec!["particle".to_string()],
@@ -2182,7 +2213,13 @@ fn project_particles_slice(
             segs: vec![SegAttrs::default()],
         });
     }
-    Ok(out)
+    Ok((
+        out,
+        DerivedPaths {
+            producer: r.id.clone(),
+            paths,
+        },
+    ))
 }
 
 /// B4 group: carry member lines through the transform box's rest→current

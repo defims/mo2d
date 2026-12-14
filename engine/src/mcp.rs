@@ -259,10 +259,10 @@ pub fn serve(session: &mut McpSession, out_dir: &Path) -> Result<(), String> {
                     tool_spec("list", "List the mo2d command registry (protocol version + every command with its argument shape).", vec![]),
                     tool_spec(
                         "query",
-                        "Read-only Query ECS channel: inspect document lines (with u coordinates), relations, styles, events, optional evaluated state at tick, and the virtual read-only mo2d/* static schema view (D19).",
+                        "Read-only Query ECS channel: inspect document lines (with u coordinates), relations, shapes, renderNodes, derivedStreams, events, input, styles, assets, optional evaluated state at tick, and the virtual read-only mo2d/* static schema view (D19/D33).",
                         vec![
                             ("namespace", "string: doc|mo2d|all"),
-                            ("kind", "string: all|lines|relations|events|styles|schema"),
+                            ("kind", "string: all|lines|relations|shapes|renderNodes|derivedStreams|events|input|styles|assets|schema"),
                             ("id", "string"),
                             ("tag", "string"),
                             ("tick", "integer"),

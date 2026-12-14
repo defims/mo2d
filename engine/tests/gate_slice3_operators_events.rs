@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Slice 3 acceptance gate (D10 + D15 + D18 + D21 + D30 + D31):
+//! Slice 3 acceptance gate (D10 + D15 + D18 + D21 + D30 + D31 + D33):
 //! 1. D15/D30/D31: `RelationKind::d15_role()` partitions every relation into
 //!    `StructuralRenderNode` vs. `OperatorMap` / `OperatorGen` / `OperatorSolve` / `OperatorFold`.
 //! 2. D18: direct `(LineId, u)` addressing (`{"u": i64}`) works in `node.move`,
@@ -10,12 +10,15 @@
 //! 4. D21: `Fold` (`respond` with `{"emit": {"kind": ..., "payload": ...}}`)
 //!    emits pure-data `Effects[]` via `eval::evaluate_frame` with zero engine IO
 //!    and 100% byte-deterministic replay + format round-trip.
+//! 5. D33: variable-length `Gen` / `Fold(particles)` emit non-addressable
+//!    `DerivedPaths` geometry streams consumed whole by `RenderNode.derived`,
+//!    closing static `(EntityId, Component, FieldPath?, u?)` addressing.
 
 use mo2d::command;
 use mo2d::eval;
 use mo2d::format;
 use mo2d::json;
-use mo2d::model::{D15Role, Document, RelationKind, KNOT_U_STEP, TICKS_PER_SECOND};
+use mo2d::model::{D15Role, Document, RelationKind, RenderBind, SegmentKernel, KNOT_U_STEP, TICKS_PER_SECOND};
 use mo2d::query;
 use mo2d::validate;
 
@@ -216,21 +219,29 @@ fn slice3_d31_map_vs_gen_compile_time_inlinability_split() {
     let s_map = find_op("mo2d/operator/Map");
     assert_eq!(s_map.get("aotInlinable").and_then(|v| v.as_bool()), Some(true));
     assert_eq!(s_map.get("topologyPreserving").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(s_map.get("canEmitDerivedPaths").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(s_map.get("outputKind").and_then(|v| v.as_str()), Some("addressable"));
     assert!(!s_map.get("doc").and_then(|v| v.as_str()).unwrap().contains("derive"));
 
     let s_gen = find_op("mo2d/operator/Gen");
     assert_eq!(s_gen.get("aotInlinable").and_then(|v| v.as_bool()), Some(false));
     assert_eq!(s_gen.get("topologyPreserving").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(s_gen.get("canEmitDerivedPaths").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(s_gen.get("outputKind").and_then(|v| v.as_str()), Some("derivedPaths"));
     let gen_doc = s_gen.get("doc").and_then(|v| v.as_str()).unwrap();
-    assert!(gen_doc.contains("D31") && gen_doc.contains("Font"));
+    assert!(gen_doc.contains("D31") && gen_doc.contains("Font") && gen_doc.contains("DerivedPaths"));
 
     let s_solve = find_op("mo2d/operator/Solve");
     assert_eq!(s_solve.get("aotInlinable").and_then(|v| v.as_bool()), Some(false));
     assert_eq!(s_solve.get("topologyPreserving").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(s_solve.get("canEmitDerivedPaths").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(s_solve.get("outputKind").and_then(|v| v.as_str()), Some("addressable"));
 
     let s_fold = find_op("mo2d/operator/Fold");
     assert_eq!(s_fold.get("aotInlinable").and_then(|v| v.as_bool()), Some(false));
     assert_eq!(s_fold.get("topologyPreserving").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(s_fold.get("canEmitDerivedPaths").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(s_fold.get("outputKind").and_then(|v| v.as_str()), Some("causalState|derivedPaths"));
 
     // Relation queries report D31 aotInlinable & topologyPreserving per operator role
     let q_rels = query::query_doc(&doc, &json::parse(r#"{"kind":"relations"}"#).unwrap()).unwrap();
@@ -247,3 +258,208 @@ fn slice3_d31_map_vs_gen_compile_time_inlinability_split() {
     assert_eq!(find_rel("r_fold").get("aotInlinable").and_then(|v| v.as_bool()), Some(false));
     assert_eq!(find_rel("r_fold").get("topologyPreserving").and_then(|v| v.as_bool()), Some(false));
 }
+
+#[test]
+fn slice3_d33_derived_paths_non_addressable_geometry_stream_closes_addressing() {
+    let mut doc = Document::default();
+    let stream = r#"{
+        "v": 1,
+        "cmds": [
+            {"op": "line.create", "id": "emit", "strokeOn": false, "fillOn": false,
+              "nodes": [{"p": [20, 20, 0]}, {"p": [60, 20, 0]}]},
+            {"op": "relation.create", "id": "r_part", "type": "particles",
+              "emitter": "emit", "node": 0, "rate": 20.0, "speed": 40.0,
+              "dir": [1, 0, 0], "spread": 15.0, "life": 1.0,
+              "size": 3.0, "color": [220, 80, 40, 255], "len": 6.0, "seed": 42}
+        ]
+    }"#;
+    command::apply_stream(&mut doc, &command::parse_stream(stream).unwrap()).unwrap();
+    assert!(validate::validate(&doc).is_empty());
+
+    // 1. Evaluators emit deterministic DerivedPaths streams while preserving strict bare-line suppression
+    let t = TICKS_PER_SECOND / 2;
+    let frame_a = eval::evaluate_doc_frame(&doc, t).unwrap();
+    let frame_b = eval::evaluate_doc_frame(&doc, t).unwrap();
+    assert_eq!(frame_a, frame_b, "EvalFrame with DerivedPaths must be byte-deterministic");
+    assert_eq!(frame_a.derived_streams.len(), 1);
+    let ds = &frame_a.derived_streams[0];
+    assert_eq!(ds.producer, "r_part");
+    assert!(!ds.is_empty() && ds.path_count() > 0);
+    assert_eq!(ds.point_count(), 2 * ds.path_count());
+    for dp in &ds.paths {
+        assert!(!dp.closed);
+        assert_eq!(dp.points.len(), 2);
+        assert_eq!(dp.kernels, vec![SegmentKernel::Linear]);
+    }
+
+    let strict = eval::evaluate_doc_frame_strict(&doc, t).unwrap();
+    assert_eq!(strict.derived_streams, frame_a.derived_streams);
+    let strict_emit = strict.lines.iter().find(|l| l.id == "emit").unwrap();
+    assert!(!strict_emit.stroke_on && !strict_emit.fill_on, "strict mode suppresses bare emitter");
+    let strict_parts: Vec<_> = strict.lines.iter().filter(|l| l.tags.iter().any(|tg| tg == "particle")).collect();
+    assert_eq!(strict_parts.len(), ds.path_count());
+    assert!(strict_parts.iter().all(|l| l.stroke_on), "strict mode renders explicit DerivedPaths particles");
+
+    // 2. RenderNode projection consumes whole DerivedPaths stream + orthogonal Paint
+    let nodes = doc.render_nodes();
+    let rn = nodes.iter().find(|n| n.id == "r_part").expect("particles relation projects RenderNode");
+    assert!(rn.intervals.is_empty());
+    assert_eq!(rn.derived.as_deref(), Some("r_part"));
+    assert!(rn.is_drawable() && rn.consumes_derived());
+    let paint = doc.paint_component("r_part").expect("particles producer exposes Paint");
+    let stroke = paint.stroke.expect("particles Paint carries StrokeSpec");
+    assert!((stroke.width - 3.0).abs() < 1e-9);
+    assert_eq!(stroke.color, [220, 80, 40, 255]);
+    assert!(paint.fill.is_none());
+
+    // 3. Query ECS exposes renderNodes.derived, derivedStreams (without id/u), relations flags, and D33 schema
+    let before_bytes = format::doc_to_bytes(&doc).unwrap();
+
+    let q_rn = query::query_doc(&doc, &json::parse(r#"{"kind":"renderNodes"}"#).unwrap()).unwrap();
+    let rn_arr = q_rn.get("renderNodes").and_then(|v| v.as_arr()).unwrap();
+    let q_part_rn = rn_arr.iter().find(|n| n.get("id").and_then(|v| v.as_str()) == Some("r_part")).unwrap();
+    assert_eq!(q_part_rn.get("derived").and_then(|v| v.as_str()), Some("r_part"));
+
+    let q_ds = query::query_doc(
+        &doc,
+        &json::parse(&format!(r#"{{"kind":"derivedStreams","tick":{}}}"#, t)).unwrap(),
+    )
+    .unwrap();
+    let ds_arr = q_ds.get("derivedStreams").and_then(|v| v.as_arr()).unwrap();
+    assert_eq!(ds_arr.len(), 1);
+    assert_eq!(ds_arr[0].get("producer").and_then(|v| v.as_str()), Some("r_part"));
+    assert_eq!(ds_arr[0].get("addressable").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(ds_arr[0].get("pathCount").and_then(|v| v.as_i64()), Some(ds.path_count() as i64));
+    let paths_arr = ds_arr[0].get("paths").and_then(|v| v.as_arr()).unwrap();
+    assert_eq!(paths_arr.len(), ds.path_count());
+    for p in paths_arr {
+        assert!(p.get("id").is_none(), "DerivedPath must carry zero EntityId");
+        assert!(p.get("u").is_none(), "DerivedPath must carry zero u coordinate");
+    }
+
+    let q_ds0 = query::query_doc(&doc, &json::parse(r#"{"kind":"derivedStreams","tick":0}"#).unwrap()).unwrap();
+    let ds0_arr = q_ds0.get("derivedStreams").and_then(|v| v.as_arr()).unwrap();
+    assert_eq!(ds0_arr.len(), 1);
+    assert_eq!(ds0_arr[0].get("producer").and_then(|v| v.as_str()), Some("r_part"));
+
+    let q_rels = query::query_doc(&doc, &json::parse(r#"{"kind":"relations"}"#).unwrap()).unwrap();
+    let rels = q_rels.get("relations").and_then(|v| v.as_arr()).unwrap();
+    let r_part_q = rels.iter().find(|r| r.get("id").and_then(|v| v.as_str()) == Some("r_part")).unwrap();
+    assert_eq!(r_part_q.get("emitsDerivedPaths").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(r_part_q.get("outputKind").and_then(|v| v.as_str()), Some("causalState|derivedPaths"));
+
+    let mut cmp_doc = doc.clone();
+    command::apply_stream(
+        &mut cmp_doc,
+        &command::parse_stream(
+            r#"{
+                "v": 1,
+                "cmds": [
+                    {"op": "line.create", "id": "skel", "nodes": [{"p": [0, 0, 0]}, {"p": [50, 0, 0]}]},
+                    {"op": "relation.create", "id": "r_map", "type": "bind", "target": "emit", "skeleton": "skel"},
+                    {"op": "relation.create", "id": "r_solve", "type": "constraint", "line": "skel", "pins": [{"u": 0}]}
+                ]
+            }"#,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let q_cmp_rels = query::query_doc(&cmp_doc, &json::parse(r#"{"kind":"relations"}"#).unwrap()).unwrap();
+    let cmp_rels = q_cmp_rels.get("relations").and_then(|v| v.as_arr()).unwrap();
+    assert_eq!(
+        cmp_rels.iter().find(|r| r.get("id").and_then(|v| v.as_str()) == Some("r_map")).unwrap()
+            .get("emitsDerivedPaths").and_then(|v| v.as_bool()),
+        Some(false)
+    );
+    assert_eq!(
+        cmp_rels.iter().find(|r| r.get("id").and_then(|v| v.as_str()) == Some("r_solve")).unwrap()
+            .get("emitsDerivedPaths").and_then(|v| v.as_bool()),
+        Some(false)
+    );
+
+    let q_schema = query::query_doc(&doc, &json::parse(r#"{"namespace":"mo2d","kind":"schema"}"#).unwrap()).unwrap();
+    let schema = q_schema.get("schema").and_then(|v| v.as_arr()).unwrap();
+    let comp_ids: Vec<&str> = schema
+        .iter()
+        .filter(|e| e.get("role").and_then(|v| v.as_str()) == Some("component"))
+        .filter_map(|e| e.get("id").and_then(|v| v.as_str()))
+        .collect();
+    assert_eq!(
+        comp_ids,
+        vec![
+            "mo2d/component/LineCore",
+            "mo2d/component/RenderNode",
+            "mo2d/component/Paint",
+        ]
+    );
+    let ds_schema = schema
+        .iter()
+        .find(|e| e.get("id").and_then(|v| v.as_str()) == Some("mo2d/stream/DerivedPaths"))
+        .expect("D33 virtual schema must expose mo2d/stream/DerivedPaths");
+    assert_eq!(ds_schema.get("role").and_then(|v| v.as_str()), Some("stream"));
+    assert_eq!(ds_schema.get("readOnly").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(ds_schema.get("virtual").and_then(|v| v.as_bool()), Some(true));
+    assert!(
+        schema.iter().any(|e| e.get("id").and_then(|v| v.as_str()) == Some("mo2d/validator/static-addressing")),
+        "D33 virtual schema must expose mo2d/validator/static-addressing"
+    );
+    let gen_doc = schema
+        .iter()
+        .find(|e| e.get("id").and_then(|v| v.as_str()) == Some("mo2d/operator/Gen"))
+        .and_then(|e| e.get("doc"))
+        .and_then(|v| v.as_str())
+        .unwrap();
+    assert!(gen_doc.contains("DerivedPaths") && !gen_doc.contains("Manifold[]"));
+
+    let after_bytes = format::doc_to_bytes(&doc).unwrap();
+    assert_eq!(before_bytes, after_bytes);
+    let after_text = String::from_utf8(after_bytes).unwrap();
+    assert!(!after_text.contains("DerivedPaths") && !after_text.contains("#p"));
+
+    // 4. Static addressing closure rejects targeting DerivedPaths producer IDs or synthetic particle IDs
+    let mut bad_bind_prod = doc.clone();
+    command::apply_stream(
+        &mut bad_bind_prod,
+        &command::parse_stream(
+            r#"{"v":1,"cmds":[{"op":"line.create","id":"sk","nodes":[{"p":[0,0,0]},{"p":[10,0,0]}]}]}"#,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    bad_bind_prod.relations.push(mo2d::model::Relation::new_bind("bad_b1", "r_part", "sk"));
+    let probs_b1 = validate::validate(&bad_bind_prod);
+    assert!(
+        probs_b1.iter().any(|pr| pr.message.contains("D33") && pr.message.contains("DerivedPaths")),
+        "Map targeting DerivedPaths producer must fail with D33 diagnostic: {:?}",
+        probs_b1
+    );
+
+    let mut bad_bind_syn = bad_bind_prod.clone();
+    bad_bind_syn.relations.pop();
+    bad_bind_syn.relations.push(mo2d::model::Relation::new_bind("bad_b2", "emit#p0", "sk"));
+    let probs_b2 = validate::validate(&bad_bind_syn);
+    assert!(
+        probs_b2.iter().any(|pr| pr.message.contains("D33") && pr.message.contains("DerivedPaths")),
+        "Map targeting synthetic particle ID must fail with D33 diagnostic: {:?}",
+        probs_b2
+    );
+
+    let mut bad_shape_prod = doc.clone();
+    bad_shape_prod.shapes.push(RenderBind::new("sh_bad1", "r_part"));
+    let probs_s1 = validate::validate(&bad_shape_prod);
+    assert!(
+        probs_s1.iter().any(|pr| pr.message.contains("D33") && pr.message.contains("DerivedPaths")),
+        "RenderBind curve targeting DerivedPaths producer must fail with D33 diagnostic: {:?}",
+        probs_s1
+    );
+
+    let mut bad_shape_syn = doc.clone();
+    bad_shape_syn.shapes.push(RenderBind::new("sh_bad2", "emit#p0"));
+    let probs_s2 = validate::validate(&bad_shape_syn);
+    assert!(
+        probs_s2.iter().any(|pr| pr.message.contains("D33") && pr.message.contains("DerivedPaths")),
+        "RenderBind curve targeting synthetic particle ID must fail with D33 diagnostic: {:?}",
+        probs_s2
+    );
+}
+

@@ -8,14 +8,16 @@
 
 use crate::eval::{self, EvalLine};
 use crate::json::Value;
-use crate::model::{Document, Line, NodePos, Relation, RelationKind, RenderNode, SegmentKernel};
+use crate::model::{
+    DerivedPaths, Document, Line, NodePos, Relation, RelationKind, RenderNode, SegmentKernel,
+};
 
 /// Query the live document and/or the virtual read-only `mo2d/*` static schema
 /// view (D19). Pure read-only: never mutates `doc`.
 ///
 /// Supported query args (all optional):
 /// - `namespace`: `"doc"` (default) | `"mo2d"` | `"all"`
-/// - `kind`: `"all"` (default) | `"lines"` | `"relations"` | `"shapes"` | `"renderNodes"` | `"events"` | `"input"` | `"styles"` | `"assets"` | `"schema"`
+/// - `kind`: `"all"` (default) | `"lines"` | `"relations"` | `"shapes"` | `"renderNodes"` | `"derivedStreams"` | `"events"` | `"input"` | `"styles"` | `"assets"` | `"schema"`
 /// - `id`: exact entity/line/relation/shape/renderNode/style/asset/schema ID filter
 /// - `tag`: semantic tag filter on lines (e.g. `"bone"`, `"track"`, `"gesture"`)
 /// - `tick`: integer tick; when provided, evaluates the document at `tick` and
@@ -32,17 +34,19 @@ pub fn query_doc(doc: &Document, args: &Value) -> Result<Value, String> {
         other => return Err(format!("query: unknown namespace '{}' (expected doc|mo2d|all)", other)),
     }
     match kind {
-        "all" | "lines" | "relations" | "shapes" | "renderNodes" | "events" | "input" | "styles" | "assets" | "schema" => {}
+        "all" | "lines" | "relations" | "shapes" | "renderNodes" | "derivedStreams" | "events" | "input" | "styles" | "assets" | "schema" => {}
         other => {
             return Err(format!(
-                "query: unknown kind '{}' (expected all|lines|relations|shapes|renderNodes|events|input|styles|assets|schema)",
+                "query: unknown kind '{}' (expected all|lines|relations|shapes|renderNodes|derivedStreams|events|input|styles|assets|schema)",
                 other
             ))
         }
     }
 
     let evaluated: Option<Vec<EvalLine>> = match tick {
-        Some(t) if namespace != "mo2d" && kind != "schema" => Some(eval::evaluate(doc, t)?),
+        Some(t) if namespace != "mo2d" && kind != "schema" && kind != "derivedStreams" => {
+            Some(eval::evaluate(doc, t)?)
+        }
         _ => None,
     };
 
@@ -193,6 +197,20 @@ pub fn query_doc(doc: &Document, args: &Value) -> Result<Value, String> {
             }
             out.set("renderNodes", Value::Arr(nodes_arr));
         }
+
+        if kind == "derivedStreams" {
+            let frame = eval::evaluate_doc_frame(doc, tick.unwrap_or(0))?;
+            let mut streams_arr = Vec::new();
+            for ds in &frame.derived_streams {
+                if let Some(fid) = id_filter {
+                    if ds.producer != fid {
+                        continue;
+                    }
+                }
+                streams_arr.push(serialize_derived_paths_view(ds));
+            }
+            out.set("derivedStreams", Value::Arr(streams_arr));
+        }
     }
 
     if include_schema {
@@ -296,6 +314,8 @@ fn serialize_relation_view(rel: &Relation) -> Value {
     o.set("d15Primitive", Value::Str(role.primitive().into()));
     o.set("aotInlinable", Value::Bool(role.is_aot_inlinable()));
     o.set("topologyPreserving", Value::Bool(role.preserves_topology()));
+    o.set("emitsDerivedPaths", Value::Bool(rel.kind.outputs_derived_paths()));
+    o.set("outputKind", Value::Str(role.output_kind().into()));
 
     let mut refs = Vec::new();
     match rel.kind {
@@ -370,6 +390,9 @@ fn serialize_render_node_view(node: &RenderNode) -> Value {
         })
         .collect();
     o.set("intervals", Value::Arr(intervals));
+    if let Some(ref derived) = node.derived {
+        o.set("derived", Value::Str(derived.clone()));
+    }
     o.set("fillRule", Value::Str(node.fill_rule.clone()));
     o.set("paintEntity", Value::Str(node.effective_paint_entity().into()));
     if let Some(ref pref) = node.paint_entity {
@@ -385,22 +408,51 @@ fn serialize_render_node_view(node: &RenderNode) -> Value {
     o
 }
 
+fn serialize_derived_paths_view(ds: &DerivedPaths) -> Value {
+    let mut o = Value::obj();
+    o.set("producer", Value::Str(ds.producer.clone()));
+    o.set("addressable", Value::Bool(false));
+    o.set("pathCount", Value::Int(ds.path_count() as i64));
+    o.set("pointCount", Value::Int(ds.point_count() as i64));
+    let paths = ds
+        .paths
+        .iter()
+        .map(|p| {
+            let mut po = Value::obj();
+            po.set("closed", Value::Bool(p.closed));
+            po.set(
+                "points",
+                Value::Arr(p.points.iter().map(|pt| vec3_val(pt.x, pt.y, pt.z)).collect()),
+            );
+            po.set(
+                "kernels",
+                Value::Arr(p.kernels.iter().map(|k| Value::Str(k.kind_name().into())).collect()),
+            );
+            po
+        })
+        .collect();
+    o.set("paths", Value::Arr(paths));
+    o
+}
+
 /// D19 virtual read-only `mo2d/*` static schema view — projected directly from
 /// compile-time Rust definitions with zero runtime bootstrap replay and zero
 /// persisted document metadata.
 pub fn static_schema_view() -> Vec<Value> {
     let entries: &[(&str, &str, &str)] = &[
         ("mo2d/component/LineCore", "component", "Typed 1D manifold Manifold<Domain, T> (concrete u: i64 -> payload: T, D22/D25/D26/D28/D30): domain in {Space(Open|Loop), Time}, knots(u, payload), kernels(Step|Linear|CubicBezier); zero per-knot handles or render-only seg visibility; bare LineCore carries zero implicit paint in L1–L3 (use RenderNode + Paint or L4 tx), and input-tagged Time tracks store Manifold<Time, Event>"),
-        ("mo2d/component/RenderNode", "component", "Unified recursive Render Tree node (outside DAG; unifies Group + RenderBind under D30): { children, intervals, fillRule, paint?, order, clip?, visible, opacity, blend } — pure scope when children non-empty, drawable when intervals non-empty (absorbing per-segment visibility & contour closure, D26), clip-only mask when intervals set without Paint; local order (v1 alias zOrder) defines deterministic pre-order draw order; paint: Option<EntityId> resolves ordinary ECS (paint.unwrap_or(self), Paint) with zero EntityRef<Paint> special type; sole rendering authority under D28 strict kernel policy"),
+        ("mo2d/component/RenderNode", "component", "Unified recursive Render Tree node (outside DAG; unifies Group + RenderBind under D30/D33): { children, intervals, derived?, fillRule, paint?, order, clip?, visible, opacity, blend } — pure scope when children non-empty, drawable when intervals non-empty (absorbing per-segment visibility & contour closure, D26) or when derived references a whole non-addressable DerivedPaths stream (D33), clip-only mask when boundary set without Paint; local order (v1 alias zOrder) defines deterministic pre-order draw order; paint: Option<EntityId> resolves ordinary ECS (paint.unwrap_or(self), Paint) with zero EntityRef<Paint> special type; sole rendering authority under D28 strict kernel policy"),
         ("mo2d/component/Paint", "component", "Orthogonal pure-visual appearance component (D27/D30): { stroke?: StrokeSpec(width, color, widthProfile, colorProfile), fill?: FillSource::Solid | Media(AssetRef) } — attached directly to a drawable entity via ordinary ECS composition (RenderNode + Paint) or placed on a standalone entity referenced by RenderNode.paint (`paintRef` in v1); zero non-visual assets"),
         ("mo2d/boundary/AssetRef", "boundary", "Global read-only external / --BLOBS-- asset boundary { uri, kind: bitmap|video|audio|font } (D27 Cut 1 / D31): decoupled from RenderNode and routed strictly by mathematical kind — bitmap/video -> FillSource::Media(AssetRef) inside Paint; font -> Gen variable-length glyph contour derivation (D31); audio -> Fold Effect-as-Data (`audio.play`) or Map (never enters Render Tree)"),
+        ("mo2d/stream/DerivedPaths", "stream", "Ephemeral per-frame non-addressable Geometry Stream { producer: EntityId, paths: [DerivedPath { closed, points, kernels }] } emitted by variable-length Gen / Fold(particles) (D33): NOT a persisted 4th ECS component; sub-paths and vertices carry zero EntityId and zero u: i64 knot keys; consumed whole by RenderNode.derived or downstream Gen, and baked into editable LineCore entities only via explicit L4 Command"),
         ("mo2d/operator/Map", "operator", "Topology-preserving stateless closed-form pure function f(inputs) -> target (fixed knot/buffer shape, branch-free & compile-time inlinable into Pure Expr AST and AOT --target wgsl shaders with zero dynamic allocation: bind skinning, transform-box, track, oscillate, propagate, gradient, 1D paint profiles, multi-source blending, C1 custom Pure Expr AST; D20/D23/D24/D31)"),
-        ("mo2d/operator/Gen", "operator", "Stateless deterministic variable-length topology derivation Gen(inputs) -> Manifold[] (output knot/curve count depends on runtime inputs — explicit DAG allocation & geometry-kernel boundary executed on CPU Oracle, AOT --target wasm / --target svg, or GPU pre-pass rather than branch-free shader inlining: 2D booleans, Font AssetRef text-to-glyph contours, parametric shapes, stroke expand, loft, visual-hull silhouette derivation; D20/D27/D31)"),
+        ("mo2d/operator/Gen", "operator", "Stateless deterministic variable-length topology derivation Gen(inputs) -> DerivedPaths (output path/vertex count depends on runtime inputs — explicit DAG allocation & geometry-kernel boundary executed on CPU Oracle, AOT --target wasm / --target svg, or GPU pre-pass rather than branch-free shader inlining; emits non-addressable Geometry Stream DerivedPaths with zero runtime EntityId/u, consumed whole by RenderNode.derived or downstream Gen, and baked to LineCore via L4 Command: 2D booleans, Font AssetRef text-to-glyph contours, parametric shapes, stroke expand, loft, visual-hull silhouette derivation; D20/D27/D31/D33)"),
         ("mo2d/operator/Solve", "operator", "Topology-preserving iterative intra-step geometric fixed-point projection x_{k+1} = Proj(x_k) (Cartesian constraint, bidirectional coincident sharing; D23)"),
-        ("mo2d/operator/Fold", "operator", "Inter-step causal state stepping (Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u)) — consumes discrete knots exclusively from the document's Manifold<Time, Event> along the sparse hybrid clock (simulate, particles, respond + Effect-as-Data outbox; D21/D22/D28)"),
+        ("mo2d/operator/Fold", "operator", "Inter-step causal state stepping (Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u)) — consumes discrete knots exclusively from the document's Manifold<Time, Event> along the sparse hybrid clock; spawner mode (`particles`) emits non-addressable DerivedPaths Geometry Streams alongside causal state (simulate, particles, respond + Effect-as-Data outbox; D21/D22/D28/D33)"),
         ("mo2d/validator/single-writer", "validator", "Every addressable target (EntityId, Component, FieldPath?, u?) has at most one writer"),
         ("mo2d/validator/dag-acyclic", "validator", "Computational operator dependency graph must be acyclic"),
         ("mo2d/validator/ref-integrity", "validator", "All line/RenderNode/Paint/paintRef/AssetRef references must resolve to existing entities"),
+        ("mo2d/validator/static-addressing", "validator", "All EntityIds are statically closed under L4 commands (D18/D33); Map, Solve, and RenderNode.intervals cannot address inside non-addressable DerivedPaths streams or runtime-synthesized particle IDs"),
     ];
 
     entries
@@ -422,6 +474,8 @@ pub fn static_schema_view() -> Vec<Value> {
                 if let Some(d15_role) = d15 {
                     o.set("aotInlinable", Value::Bool(d15_role.is_aot_inlinable()));
                     o.set("topologyPreserving", Value::Bool(d15_role.preserves_topology()));
+                    o.set("canEmitDerivedPaths", Value::Bool(d15_role.can_emit_derived_paths()));
+                    o.set("outputKind", Value::Str(d15_role.output_kind().into()));
                 }
             }
             o.set("doc", Value::Str((*doc).into()));

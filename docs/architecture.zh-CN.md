@@ -2,9 +2,9 @@
 type: Design Document
 title: "架构草案:分层、文档模型、GPU 策略与格式原则"
 description: 真值层的工程化——ECS 单一真值层与 3 种严格正交核心组件(`LineCore`、递归 `RenderNode`、正交 `Paint`)和静态 Schema 虚拟 `mo2d/*` Query ECS 元数据视图(D13/D19/D30,废除启动命令脚本回放)、L0–L4 分层、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31]
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:20:13Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T15:12:19Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -70,22 +70,22 @@ sources:
    人机直接 diff;**AI 生成 → 过确定性门(命令重放字节相等)→ 才入库**;
 3. **运行时永不调 AI**(一票否决,见 [vision.md](vision.zh-CN.md) §6);离线播放与导出产物完全脱离 AI。
 
-### 2.1.1 AOT 多目标降维编译与现实副作用 `Effect-as-Data`(D20 / D21 / D31)
+### 2.1.1 AOT 多目标降维编译与现实副作用 `Effect-as-Data`(D20 / D21 / D31 / D33)
 
 因为 `.mo2d` 文档本质是一张**静态类型数据流图**(`LineCore` + `RenderNode`/`Paint` + `Map`/`Gen`/`Solve`/`Fold`),
-DAG 依赖、无权限 `Map` `Pure Expr AST` 与显式 `Gen` 动态分配边界在编译期 100% 已知,因此将复杂度全部前移至**编译期(AOT)**,交付端零通用运行时、零二级沙箱:
+静态 `EntityId` 集合、DAG 依赖、无权限 `Map` `Pure Expr AST` 与显式 `Gen` 非寻址 `DerivedPaths` 动态分配边界在编译期 100% 已知(D31/D33),因此将复杂度全部前移至**编译期(AOT)**,交付端零通用运行时、零二级沙箱:
 
 1. **真值层 = `.mo2d` JSON**(1D 流形 + 绑定 + 算子 + Pure Expr AST)——AI 可读、可 diff、可 schema 校验、
    字节确定,永不替换为二进制 Wasm(以二进制 Wasm 作源文件会摧毁 AI 可读性、规范哈希、DAG 可见性与字段级编辑);
-2. **AOT 多目标降维编译(交付物零通用运行时,D20 / D31)**:AOT 编译器在编译期完成静态校验、DAG 展开、固定缓冲上的保拓扑 `Map` `Pure Expr AST` 内联特化与变长 `Gen` 几何核隔离,直接输出各平台原生/标准产物:
-   - **`--target svg`**:编译期求值指定 `tick`(或将纯轨道降维为声明式 SVG/CSS 动画),将 `RenderNode` 树、`Paint`、`Gen` 派生路径与 1D
+2. **AOT 多目标降维编译(交付物零通用运行时,D20 / D31 / D33)**:AOT 编译器在编译期完成静态校验、DAG 展开、闭合静态 `EntityId`/固定 SoA 缓冲上的保拓扑 `Map` `Pure Expr AST` 内联特化与发射非寻址 `DerivedPaths` 的变长 `Gen` 几何核隔离,直接输出各平台原生/标准产物:
+   - **`--target svg`**:编译期求值指定 `tick`(或将纯轨道降维为声明式 SVG/CSS 动画),将 `RenderNode` 树、`Paint`、`Gen` 派生的 `DerivedPaths` 路径与 1D
      画笔剖面烘焙为标准 `.svg`(0 JS、0 运行时);
    - **`--target wgsl`**:将保拓扑 `Map` 表达式 AST 直接翻译并内联进 WGSL Compute/Vertex Shader,`LineCore` 打包为静态
-     SoA Storage Buffer(纯 GPU 硬件执行、零动态分配;变长 `Gen` 核留在 CPU Oracle、`--target wasm` 或专用 GPU pre-pass);
-   - **`--target wasm`**:将文档的 `Fold` 状态机、`Solve` 迭代、`Gen` 几何核与 `Map` 表达式特化编译为单个自包含 `.wasm`
+     SoA Storage Buffer(纯 GPU 硬件执行、零动态分配且零运行期派生实体;发射 `DerivedPaths` 的变长 `Gen` 核留在 CPU Oracle、`--target wasm` 或专用 GPU pre-pass);
+   - **`--target wasm`**:将文档的 `Fold` 状态机、`Solve` 迭代、`Gen` `DerivedPaths` 几何核与 `Map` 表达式特化编译为单个自包含 `.wasm`
      (导出极简 `step(dt, event)` / `render()`),纯编译机器码,**不含 mo2d 通用解析器或二级沙箱**;
 3. **创作期预览 = 零依赖 CPU Oracle**:人类拖拽与 AI 实时编辑阶段,由纯 Rust 零依赖 CPU Oracle 直接对
-   `Pure Expr AST`、`Gen` 几何核与 `Solve`/`Fold` 零延迟求值,并作为所有 AOT 后端的字节确定性黄金基准(`demo/frozen.json`);
+   `Pure Expr AST`、`Gen` `DerivedPaths` 几何核与 `Solve`/`Fold` 零延迟求值,并作为所有 AOT 后端的字节确定性黄金基准(`demo/frozen.json`);
 4. **现实副作用 = `Effect-as-Data`(函数式纯核 + 命令式宿主外壳,D21)**:执行副作用是不纯的,但**把副作用意图描述为
    纯数据是 100% 纯的**。`Fold` 签名升级为:
 
@@ -131,8 +131,8 @@ v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移�
 - **集合几何是派生的**:作用域 `RenderNode` 包围 = 成员之上的只读**双向透镜**(惰性/缓存、不落存储、
   不计规范哈希)——它不是变换方框;方框是作为变换 `Map` 算子输入的落盘 1D 流形(D24/D30;
   v1:`group` 关系;拖方框驱动成员,由成员包围反推方框会成环;`RenderNode` 自身严格留在 DAG 之外)——[line-projection.zh-CN.md](line-projection.zh-CN.md) §1;
-- **其余实体一律经双向透镜上舞台**:渲染节点(`RenderNode`,D12/D24/D27/D30 统一作用域与图元的递归渲染树节点:`{ children, intervals, fillRule, paint?: EntityId, order, clip?, visible, opacity, blend }`,v1 别名 `zOrder` 与 `paintRef`,不含非视觉资产)、事件(时间戳事实)、
-  正交 `Paint` 组件/共享实体(D30:独享画笔挂载 `(self, Paint)`,共享画笔挂载独立实体并由 `RenderNode.paint: EntityId` 引用,替代写时拷贝样式模板,v1 `styles` + `style.set`)与自举注册表实体(元数据,含暴露外部资产边界的 `mo2d/boundary/AssetRef` 与 `query_doc(kind="assets")`)各有自己的组件形状;**双向透镜(Lens)**协议把任意
+- **其余实体一律经双向透镜上舞台**:渲染节点(`RenderNode`,D12/D24/D27/D30/D33 统一作用域与图元的递归渲染树节点:`{ children, intervals, derived?, fillRule, paint?: EntityId, order, clip?, visible, opacity, blend }`,v1 别名 `zOrder` 与 `paintRef`,不含非视觉资产;`derived?: EntityId` 整块消费 `Gen`/`Fold(particles)` 产出的非寻址 `DerivedPaths` 流)、事件(时间戳事实)、
+  正交 `Paint` 组件/共享实体(D30:独享画笔挂载 `(self, Paint)`,共享画笔挂载独立实体并由 `RenderNode.paint: EntityId` 引用,替代写时拷贝样式模板,v1 `styles` + `style.set`)与自举注册表实体(元数据,含暴露外部资产边界与非寻址流的 `mo2d/boundary/AssetRef`、`mo2d/stream/DerivedPaths`、`mo2d/validator/static-addressing` 与 `query_doc(kind="assets"|"derivedStreams")`)各有自己的组件形状;**双向透镜(Lens)**协议把任意
   组件形状映射为 mo2d 原生 2D 图元([line-projection.zh-CN.md](line-projection.zh-CN.md) §2–3)。因此舞台
   从不"只读 LineCore":它经透镜读整个组件世界。统一几何红利属于**渲染层**(§3):1D 流形与
   舞台上可见的双向透镜在那里拍平成同一种段/曲线/图形缓冲;`LineCore` 绝不强加到非流形实体上。
@@ -151,7 +151,7 @@ v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移�
 
 | 层 | 覆盖什么 | 生命周期与可变性 |
 |---|---|---|
-| **引擎内置静态 Schema(`mo2d/*` 虚拟视图)** | 组件 Schema（含 `LineCore` / `RenderNode` / `Paint`）、资产边界（`mo2d/boundary/AssetRef`）、算子签名(`Map`/`Gen`/`Solve`/`Fold`)、核心校验规则、内置填充类型、核心命名空间 | **编译期静态 Rust 注册表经 `Query ECS` 按需投影为虚拟只读 `mo2d/*` 视图(D19/D27/D30/D31)**——零启动脚本回放、零运行期 ECS 内存开销、天然不可能被误写或泄漏进 `.mo2d` 与默认舞台,且元数据与 Rust 执行逻辑 100% 永不漂移 |
+| **引擎内置静态 Schema(`mo2d/*` 虚拟视图)** | 组件 Schema（含 `LineCore` / `RenderNode` / `Paint`）、资产边界（`mo2d/boundary/AssetRef`）、非寻址派生流（`mo2d/stream/DerivedPaths`）、静态寻址校验规则（`mo2d/validator/static-addressing`）、算子签名(`Map`/`Gen`/`Solve`/`Fold`)、核心校验规则、内置填充类型、核心命名空间 | **编译期静态 Rust 注册表经 `Query ECS` 按需投影为虚拟只读 `mo2d/*` 视图(D19/D27/D30/D31/D33)**——零启动脚本回放、零运行期 ECS 内存开销、天然不可能被误写或泄漏进 `.mo2d` 与默认舞台,且元数据与 Rust 执行逻辑 100% 永不漂移 |
 | **用户/AI 扩展实体** | 自定义 `Map` 算子(C1)、共享 `Paint` 实体(v1 `styles` + `style.set`,D27/D30)、场景内容、参数化意图控制实体、用户自定义填充类型 | **可写且随文档持久化**,即普通 ECS 实体;多步复合构建统一走通用原子事务信封 `tx { intent, cmds }`(单一撤销边界,淘汰逐命令手写 `@undo` 特例) |
 | **原生种子(永不自举)** | Tick 时钟、SoA 存储、DAG 调度、命令分发、JSON 解析、细分/光栅化、蒙皮数学、GPU 后端 | 纯原生 Rust;文档外媒体与字体/音频经全局只读 `AssetRef { uri, kind }` 边界(`query_doc(kind="assets")`)留在 ECS 外部并按种类分流 |
 
@@ -177,9 +177,9 @@ query  { entities: 按组件 / 按关系 / 按 id / 按命名空间 }
        → 组件值、声明的读写集、关系接线、注册表条目
 ```
 
-**统一属性寻址(目标架构,D18)**:`Map`、`Gen`、`Solve`、`Fold`、命令协议与 `Query ECS` 一律用纯元组寻址:
+**统一属性寻址(目标架构,D18 / D33)**:`Map`、`Gen`、`Solve`、`Fold`、命令协议与 `Query ECS` 一律用纯元组寻址:
 **`(EntityId, Component, FieldPath?, u?)`**——例如 `(shape_a, RenderNode, opacity)`、
-`(shape_a, Paint, fillColor.h)`、`(arm_line, LineCore, pos, 4294967296)`。曲线节点保持密集存储在 `LineCore` 的 SoA 数组中,按 1D 单调整数坐标 `u: i64` 定位(零逐点实体开销、零 `Anchor` 双态提升),数组槽位绝不泄漏进协议与算子地址。每条算子用同一套语法声明读写地址,于是**任一组件字段或流形节点(含非空间属性)**都能作联动端点、在轨道线上打关键帧、或被查询读取([relations.md](relations.zh-CN.md) §0.1、[line-projection.md](line-projection.zh-CN.md) §2)。v1 命令词表在 v1 → v2/ECS 过渡期兼容遗留 `anchor` 名与整数槽位(§2.2)。
+`(shape_a, Paint, fillColor.h)`、`(arm_line, LineCore, pos, 4294967296)`。曲线节点保持密集存储在 `LineCore` 的 SoA 数组中,按 1D 单调整数坐标 `u: i64` 定位(零逐点实体开销、零 `Anchor` 双态提升),数组槽位绝不泄漏进协议与算子地址。在 **D33** 下，`EntityId` 集合严格静态闭合（仅经 L4 `Command` 创建或删除）；`Gen` 与 `Fold(particles)` 的变长输出属于非寻址 **`DerivedPaths`** 几何流，其内部路径不可被 `(EntityId, Component, FieldPath?, u?)` 寻址（`validate.rs` 通过 `mo2d/validator/static-addressing` 强制该寻址闭包）。每条算子用同一套语法声明读写地址,于是**任一组件字段或流形节点(含非空间属性)**都能作联动端点、在轨道线上打关键帧、或被查询读取([relations.md](relations.zh-CN.md) §0.1、[line-projection.md](line-projection.zh-CN.md) §2)。v1 命令词表在 v1 → v2/ECS 过渡期兼容遗留 `anchor` 名与整数槽位(§2.2)。
 
 ## 3. GPU 策略(专节)
 

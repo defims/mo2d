@@ -4,7 +4,7 @@ title: "Mainstream Vector Editors: Tool Inventory Comparison and the Minimal Too
 description: Tool-by-tool inventory of the mainstream vector editors (Illustrator ~35 tools, Inkscape ~22, Affinity/CorelDRAW ~25, Figma ~10, Boxy SVG ~14, Vectr ~8), the cross-editor intersection, and the derived minimal tool set — six interaction tools + four panels + undo — each mapped to mo2d's primitives with landed/pending status; in mo2d the four panels are four on-demand projection-line groups, never resident UI (§4).
 tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:20:13Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T15:12:19Z" }
 sources:
   - id: adobe-tools
     resource: https://helpx.adobe.com/illustrator/desktop/get-started/learn-the-basics/select-and-use-tools-in-the-toolbar.html
@@ -105,15 +105,15 @@ fill assignment; symbol sprayer = instanced copies; artboard/slice = document/ex
 | 选·移 select & move | stage direct manipulation + `node.set` / group transform-box | ✅ A6/D8 |
 | 节点编辑 node edit | `node.set` (p/hi/ho) + seg visibility | ✅ |
 | 画线 draw | draw gesture → `line.create`; stage five-operations | ✅ A6 |
-| 形状 shapes | parametric intent controller + **`Gen` operator** (D31, legacy `derive`: live editable polygon/star/rect/circle until explicitly baked into a free curve; `line.create` for free curves) | ✅ free / 📋 `Gen` |
-| 文本 text | **`Gen` operator** (`Font` `AssetRef` + text → variable-length 2D outline curves, entering the same boolean/bind/render pipeline; D31) | 📋 C-队列 |
+| 形状 shapes | parametric intent controller + **`Gen` operator** (`Gen → DerivedPaths`, D31/D33, legacy `derive`: emits non-addressable `DerivedPaths` consumed whole via `RenderNode.derived` or downstream `Gen` until explicitly baked via L4 `Command` into an editable `LineCore`; `line.create` for free curves) | ✅ free / 📋 `Gen` |
+| 文本 text | **`Gen` operator** (`Font` `AssetRef` + text → non-addressable `DerivedPaths` outline stream consumed whole via `RenderNode.derived` or chained into downstream `Gen`, with explicit L4 `Command` bake to `LineCore`; D31/D33) | 📋 C-队列 |
 | 视口 viewport | explicit `camera` argument to `Render(doc, tick, camera)` (or camera control line; no hidden session state) | ✅ |
 | 填充/描边 paint | **D12/D30 shape paint**: compound paths & holes via oriented 1D curve intervals `[(curve, from: u, to: u, dir: ±1)]` + `even-odd`/`non-zero` winding; fill/stroke/1D paint profiles live on orthogonal `Paint` component (dedicated `(self, Paint)` or shared `RenderNode.paint: EntityId`), while `opacity`/`blend` live on `RenderNode`, exposed as 0D ports + dimension-matched 0D/1D/2D primitives; v1 `style.set` updates shared `Paint` live (`style.apply` retires in v2/ECS). *As-built B2 still writes line fill/stroke roles — one refactor* ([relations.md](relations.md) §1.0.1) | ✅ B2 (as-built) / D12/D30 目标 |
 | 裁剪/蒙版 clip & mask | orthogonal **`clip: Option<EntityId>`** directly on recursive **`RenderNode`** (D24/D30 — clipping a single drawable needs no wrapper `Group` scope, directly mapping to SVG `clip-path="..."` and eliminating split components) | 📋 D12/D24/D30 切片 |
 | 层 layers | `RenderNode` recursive render tree (`children`, `order`, `clip`, `visible`, `opacity`, `blend`) + transform-box `Map` operator (v1: B4 `group` relation) | ✅ B4 / 📋 `clip` |
 | 对齐 align | deterministic geometry ops (AI/command layer) | 部分 (命令层) |
 | 撤销 undo | command stream inverses + generic atomic transaction envelope `tx { intent, cmds }` (every op reversible) | ✅ A4 / 📋 `tx` |
-| **布尔 boolean ops** | non-destructive **`Gen` operator** `boolean(A, B, union|subtract|intersect|xor)` (D31; legacy `derive`) — deterministic 2D intersection reusable from `hull.rs` | 📋 候选(可复用 hull 先例) |
+| **布尔 boolean ops** | non-destructive **`Gen` operator** `boolean(A, B, union|subtract|intersect|xor) → DerivedPaths` (D31/D33; legacy `derive`: non-addressable stream consumed whole via `RenderNode.derived` or downstream `Gen`, L4 `Command` bake to `LineCore`) — deterministic 2D intersection reusable from `hull.rs` | 📋 候选(可复用 hull 先例) |
 | 渐变 gradient tool | gradient relation + color 参数 (B3) | ✅ |
 | 平滑/雕刻 sculpt | sim 关系 + tweak-as-sim (organic deform = dynamic relations) | ✅ 机制(B6)/Sugar 待 |
 | 橡皮/剪刀 eraser/scissors | `knot.upsert`/`knot.delete` + oriented curve interval split = command macros | ✅ 原语级 |

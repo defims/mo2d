@@ -405,12 +405,53 @@ pub struct CurveInterval {
     pub dir: i8,
 }
 
-/// D30 unified recursive Render Tree component (strictly outside the DAG).
+/// D33 single path inside a non-addressable [`DerivedPaths`] geometry stream.
+///
+/// Sub-paths and vertices carry zero `EntityId` and zero `u: i64` knot keys,
+/// ensuring static `(EntityId, Component, FieldPath?, u?)` addressing remains closed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DerivedPath {
+    pub closed: bool,
+    pub points: Vec<Vec3>,
+    pub kernels: Vec<SegmentKernel>,
+}
+
+/// D33 ephemeral per-frame non-addressable Geometry Stream output emitted by
+/// variable-length operators (`Gen` and `Fold` in `particles` spawner mode).
+///
+/// Never persisted as a 4th ECS component (truth components remain strictly
+/// `LineCore`, `RenderNode`, `Paint`); consumed whole by `RenderNode.derived`
+/// or downstream `Gen`, and converted to editable `LineCore` entities only via
+/// explicit L4 bake/snapshot commands.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct DerivedPaths {
+    pub producer: String,
+    pub paths: Vec<DerivedPath>,
+}
+
+impl DerivedPaths {
+    pub fn is_empty(&self) -> bool {
+        self.paths.is_empty()
+    }
+
+    pub fn path_count(&self) -> usize {
+        self.paths.len()
+    }
+
+    pub fn point_count(&self) -> usize {
+        self.paths.iter().map(|p| p.points.len()).sum()
+    }
+}
+
+/// D30/D33 unified recursive Render Tree component (strictly outside the DAG).
 ///
 /// Collapses `Group` (Render Scope) and `RenderBind` (Drawable Leaf) into one
 /// orthogonal recursive component:
 /// - `children` non-empty ⇒ Render Scope;
-/// - `intervals` non-empty ⇒ Drawable (or clip-only mask when no `Paint` is attached);
+/// - `intervals` non-empty ⇒ Drawable over static `LineCore` curve intervals
+///   (or clip-only mask when no `Paint` is attached);
+/// - `derived` `Some(producer_id)` ⇒ Drawable consuming a whole non-addressable
+///   [`DerivedPaths`] geometry stream emitted by `Gen` / `Fold(particles)` (D33);
 /// - `paint_entity: None` resolves `(self.id, Paint)` via ordinary ECS composition;
 ///   `Some(eid)` resolves `(eid, Paint)` with zero `EntityRef<Paint>` special type.
 #[derive(Debug, Clone, PartialEq)]
@@ -418,6 +459,7 @@ pub struct RenderNode {
     pub id: String,
     pub children: Vec<String>,
     pub intervals: Vec<CurveInterval>,
+    pub derived: Option<String>,
     pub fill_rule: String,
     pub paint_entity: Option<String>,
     pub order: i64,
@@ -437,7 +479,11 @@ impl RenderNode {
     }
 
     pub fn is_drawable(&self) -> bool {
-        !self.intervals.is_empty()
+        !self.intervals.is_empty() || self.derived.is_some()
+    }
+
+    pub fn consumes_derived(&self) -> bool {
+        self.derived.is_some()
     }
 }
 
@@ -977,9 +1023,16 @@ impl RelationKind {
             RelationKind::Sim | RelationKind::Particles | RelationKind::Respond => D15Role::OperatorFold,
         }
     }
+
+    /// D33: true when this relation emits a non-addressable `DerivedPaths` geometry
+    /// stream (`Particles` spawner in v1; plus `Gen` in v2/ECS) rather than writing
+    /// static `LineCore` knots.
+    pub fn outputs_derived_paths(&self) -> bool {
+        matches!(self, RelationKind::Particles)
+    }
 }
 
-/// D15/D30/D31 orthogonal role separating structural Render Tree bindings (`RenderNode`)
+/// D15/D30/D31/D33 orthogonal role separating structural Render Tree bindings (`RenderNode`)
 /// from the 4 pure computational operators (`Map` / `Gen` / `Solve` / `Fold`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum D15Role {
@@ -1026,6 +1079,22 @@ impl D15Role {
             self,
             D15Role::StructuralRenderNode | D15Role::OperatorMap | D15Role::OperatorSolve
         )
+    }
+
+    /// D33: true for operators capable of emitting non-addressable `DerivedPaths`
+    /// geometry streams (`Gen`, and `Fold` in spawner mode).
+    pub fn can_emit_derived_paths(&self) -> bool {
+        matches!(self, D15Role::OperatorGen | D15Role::OperatorFold)
+    }
+
+    /// D33: static classification of what an entity/operator produces or addresses.
+    pub fn output_kind(&self) -> &'static str {
+        match self {
+            D15Role::StructuralRenderNode => "renderTree",
+            D15Role::OperatorMap | D15Role::OperatorSolve => "addressable",
+            D15Role::OperatorGen => "derivedPaths",
+            D15Role::OperatorFold => "causalState|derivedPaths",
+        }
     }
 }
 
@@ -1640,7 +1709,7 @@ impl RenderBind {
         self.paint_ref.as_deref().unwrap_or(&self.id)
     }
 
-    /// Project this v1 `RenderBind` drawable leaf onto a unified D30 `RenderNode`.
+    /// Project this v1 `RenderBind` drawable leaf onto a unified D30/D33 `RenderNode`.
     pub fn as_render_node(&self) -> RenderNode {
         RenderNode {
             id: self.id.clone(),
@@ -1651,6 +1720,7 @@ impl RenderBind {
                 to_u: self.to_u,
                 dir: self.dir,
             }],
+            derived: None,
             fill_rule: "non-zero".to_string(),
             paint_entity: self.paint_ref.clone(),
             order: self.z_order,
@@ -1888,24 +1958,43 @@ impl Document {
         set.into_iter().collect()
     }
 
-    /// D30 unified recursive `RenderNode` view over v1 `Group` relations (scopes)
-    /// and `RenderBind` shapes (drawable leaves).
+    /// D30/D33 unified recursive `RenderNode` view over v1 `Group` relations (scopes),
+    /// `Particles` relations (whole `DerivedPaths` consumers), and `RenderBind` shapes (drawable leaves).
     pub fn render_nodes(&self) -> Vec<RenderNode> {
         let mut out = Vec::new();
         for rel in &self.relations {
-            if rel.kind == RelationKind::Group {
-                out.push(RenderNode {
-                    id: rel.id.clone(),
-                    children: rel.group_members.clone(),
-                    intervals: Vec::new(),
-                    fill_rule: "non-zero".to_string(),
-                    paint_entity: None,
-                    order: 0,
-                    clip: None,
-                    visible: rel.group_visible,
-                    opacity: 1.0,
-                    blend: "normal".to_string(),
-                });
+            match rel.kind {
+                RelationKind::Group => {
+                    out.push(RenderNode {
+                        id: rel.id.clone(),
+                        children: rel.group_members.clone(),
+                        intervals: Vec::new(),
+                        derived: None,
+                        fill_rule: "non-zero".to_string(),
+                        paint_entity: None,
+                        order: 0,
+                        clip: None,
+                        visible: rel.group_visible,
+                        opacity: 1.0,
+                        blend: "normal".to_string(),
+                    });
+                }
+                RelationKind::Particles => {
+                    out.push(RenderNode {
+                        id: rel.id.clone(),
+                        children: Vec::new(),
+                        intervals: Vec::new(),
+                        derived: Some(rel.id.clone()),
+                        fill_rule: "non-zero".to_string(),
+                        paint_entity: None,
+                        order: 0,
+                        clip: None,
+                        visible: true,
+                        opacity: 1.0,
+                        blend: "normal".to_string(),
+                    });
+                }
+                _ => {}
             }
         }
         for sh in &self.shapes {
@@ -1914,9 +2003,10 @@ impl Document {
         out
     }
 
-    /// D30 ordinary ECS `(entity_id, Paint)` component lookup (retiring `EntityRef<Paint>`):
-    /// resolves standalone shared `Paint` entities (`styles`) or co-located inline
-    /// `Paint` attached to a drawable `RenderNode` (`shapes` with `paint_ref == None`).
+    /// D30/D33 ordinary ECS `(entity_id, Paint)` component lookup (retiring `EntityRef<Paint>`):
+    /// resolves standalone shared `Paint` entities (`styles`), co-located inline
+    /// `Paint` attached to a drawable `RenderNode` (`shapes` with `paint_ref == None`),
+    /// or particle stream `Paint` on `Particles` relations.
     pub fn paint_component(&self, entity_id: &str) -> Option<Paint> {
         if let Ok(st) = self.style(entity_id) {
             return Some(st.to_paint());
@@ -1924,6 +2014,19 @@ impl Document {
         if let Ok(sh) = self.shape(entity_id) {
             if sh.paint_ref.is_none() {
                 return Some(sh.inline_paint());
+            }
+        }
+        if let Ok(rel) = self.relation(entity_id) {
+            if rel.kind == RelationKind::Particles {
+                return Some(Paint {
+                    stroke: Some(StrokeSpec {
+                        width: rel.part_size,
+                        color: rel.part_color,
+                        width_profile: None,
+                        color_profile: None,
+                    }),
+                    fill: None,
+                });
             }
         }
         None

@@ -2,9 +2,9 @@
 type: Design Document
 title: "万物皆线:线、节点与关系的统一模型"
 description: mo2d 核心概念文档——类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`:`Domain ∈ {Space(Open), Space(Loop), Time}`,自变量坐标 `u: i64` ↦ 类型化载荷 `T`,统一段插值核 `SegmentKernel<T>`,D16/D22/D26 废除 `NodePos::Tick`、`Node.value`、逐节点手柄、仅渲染段 `visible` 与旧三级属性回退模型);骨骼/骨架/时间轴/渐变/层/网格/模拟皆为线的投影;3 种严格正交 ECS 组件(`LineCore`、统一递归 `RenderNode`、正交 `Paint`,D15/D27/D30) + 4 种纯计算算子(`Map`/`Gen`/`Solve`/`Fold`,D31);全局只读 `AssetRef { uri, kind }` 边界(D27/D31);附 Moho 概念对照吸收表。
-tags: [line-model, node, segment, attribute, core-concepts, d16, d22, d25, d26, d27, d30, d31]
+tags: [line-model, node, segment, attribute, core-concepts, d16, d22, d25, d26, d27, d30, d31, d33]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:20:13Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T15:12:19Z" }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -70,12 +70,12 @@ sources:
 | 组件 | 单一职责 | 字段内容 |
 |---|---|---|
 | **`LineCore` (`Manifold<Domain, T>`)** *(D14/D16/D22/D25/D26)* | 类型化 1D 分段函数 `u: i64 ↦ T`——内存中 `u: i64` 恒实参物化、无画笔默认值、无三层回退、无 `NodePos::Tick`/`Node.value` 分裂、零逐节点手柄与仅渲染 `visible`、时间域无 `closed` | `domain ∈ {Space(Open\|Loop), Time}`、`knots(u, payload: T)`、`kernels(Step \| Linear \| CubicBezier)` |
-| **`RenderNode`** *(统一渲染树节点,D12/D15/D24/D26/D30)* | 统一递归渲染树节点(严格不进 DAG;合并 `Group` 与 `RenderBind`):作用域、曲线边界、裁剪、不透明度、混合与局部 `order` | `children`、`intervals[(curve, from: u, to: u, dir: ±1)]`、`fillRule`、`paint: Option<EntityId>`(缺省即 `self`;v1 别名 `paintRef`)、`order`(v1 别名 `zOrder`)、`clip`、`visible`、`opacity`、`blend` |
+| **`RenderNode`** *(统一渲染树节点,D12/D15/D24/D26/D30/D33)* | 统一递归渲染树节点(严格不进 DAG;合并 `Group` 与 `RenderBind`):作用域、曲线边界或整块 `DerivedPaths` 流消费、裁剪、不透明度、混合与局部 `order` | `children`、`intervals[(curve, from: u, to: u, dir: ±1)]`、`derived?: EntityId`(整块消费 `Gen`/`Fold(particles)` 产出的非寻址 `DerivedPaths` 流,D33)、`fillRule`、`paint: Option<EntityId>`(缺省即 `self`;v1 别名 `paintRef`)、`order`(v1 别名 `zOrder`)、`clip`、`visible`、`opacity`、`blend` |
 | **`Paint`** *(正交外观组件,D27/D30)* | 纯视觉填充与描边规范(普通 ECS 组件,直接挂在 `self` 或独立共享实体上——淘汰 `EntityRef<Paint>` 和类型与独立写时拷贝 `Style` 模板) | `stroke?: StrokeSpec(width, color, widthProfile, colorProfile)`、`fill?: FillSource::Solid \| Media(AssetRef)` |
 | **1D `Map` 画笔剖面** *(拓扑不变变化)* | 沿曲线 `u` 域采样的可变描边粗细与色彩 | `widthProfile: Manifold<Space, Scalar>`、`colorProfile: Manifold<Space, Color>`(增删几何节点永不扰动画笔外观) |
 
 - *零例外载荷规则(D22)*:由于每条流形的节点都直接持有各自的类型化 `payload: T`,不再需要区分"有漆面边界流形"与"无漆面输入流形"的规则补丁——曲线坐标、轨道关键帧值、渐变色标与画笔剖面宽度统统是对应 `Manifold<Domain, T>` 上的 `payload: T`。
-- *引擎现状(as-built v1)*:当前 v1 `model.rs` 已率先落地 D25 实参 `Node.u: i64`(等距网格 `"u"` 省略严格隔离在 `format.rs`)、D26 `ManifoldDomain` / `SegmentKernel` 查询投影(`query.rs`)、D27 `AssetRef` / `paint_ref` / `style.set` 共享画笔实时引用,以及 D30 统一 `RenderNode` + 正交 `Paint` ECS 投影(`Document::{render_nodes, paint_component}`、`query(kind="renderNodes")`、三组件虚拟 Schema `LineCore`/`RenderNode`/`Paint`,淘汰 `PaintBinding`),在 v1 → v2/ECS 迁移前暂保留 v1 `line.closed`、`fill_on`/`stroke_on`/`brush`、逐节点 `width`/`color`/`pressure`/`handle_in`/`handle_out`、`segs(seg_type, visible, interp)` 与 `NodePos::Geom|Tick` + `Node.value: Option<Value>`;移除这些字段归入 D12/D16/D22/D26/D30 ECS 重构(由 `format.rs` 透明维持 v1 `.mo2d` 线格式兼容)。
+- *引擎现状(as-built v1)*:当前 v1 `model.rs` 已率先落地 D25 实参 `Node.u: i64`(等距网格 `"u"` 省略严格隔离在 `format.rs`)、D26 `ManifoldDomain` / `SegmentKernel` 查询投影(`query.rs`)、D27 `AssetRef` / `paint_ref` / `style.set` 共享画笔实时引用、D30 统一 `RenderNode` + 正交 `Paint` ECS 投影(`Document::{render_nodes, paint_component}`、`query(kind="renderNodes")`、三组件虚拟 Schema `LineCore`/`RenderNode`/`Paint`,淘汰 `PaintBinding`),以及 D33 非寻址 `DerivedPaths` 闭合投影(`DerivedPath`/`DerivedPaths`、`RenderNode.derived`、`EvalFrame.derived_streams`、`validate.rs` D33 寻址校验、`query(kind="derivedStreams")`),在 v1 → v2/ECS 迁移前暂保留 v1 `line.closed`、`fill_on`/`stroke_on`/`brush`、逐节点 `width`/`color`/`pressure`/`handle_in`/`handle_out`、`segs(seg_type, visible, interp)` 与 `NodePos::Geom|Tick` + `Node.value: Option<Value>`;移除这些字段归入 D12/D16/D22/D26/D30 ECS 重构(由 `format.rs` 透明维持 v1 `.mo2d` 线格式兼容)。
 - 在 v2/ECS 中,经普通 ECS 组合挂载的 **`Paint` 组件(D27/D30)** 取代写时拷贝的独立**样式模板**(`style.apply`,B2)与专门的 `EntityRef<Paint>` 包装:绘制实体既可直接挂 `(self, Paint)`,也可将 `RenderNode.paint` 指向持有 `Paint` 的独立实体(v1 借由 `paintRef` + `style.set` 落地),无需按应用拷贝属性包。
 
 **GPU 契合(仅限渲染层)**:1D 流形与舞台所有可见的双向透镜拍平成同一种段/曲线/图形缓冲,
@@ -104,7 +104,7 @@ sources:
 | 6 | 渐变 | **控制棒=线段**(2 节点);色标=棒上节点(位置参数=色标位置,颜色参数=色标颜色);[推导] 节点可动画 ⇒ 渐变自然可动画 | 规范表述 + 推导;**已落地(B3)**:`gradient` 关系 + 颜色轨道 |
 | 7 | 层/群组 | **线的集合**(预定义关系);嵌套/父子=关系映射;深度/遮挡=关系上的排序参数 | 规范表述;**已落地(B4)**:`group` 关系 + 变换框线 + 可见性 |
 | 8 | 层变换 | **方框=4 节点闭合线**;[推导] 拖方框的节点/边即施加缩放旋转,变换是对方框这条线的操作 | 规范表述 + 推导;**已落地(B4)**:`group` 关系 + 变换框线 |
-| 9 | 模拟 | **线与线的动态关系**(弹簧/力/碰撞/粒子);粒子=发射线发出的有向短线段(位置+速度向量) | 规范表述;**已落地(B6)**:`sim`(Verlet 链,240Hz 子步,种子重放)+ 显式种子 `particles` |
+| 9 | 模拟 | **线与线的动态关系**(弹簧/力/碰撞/粒子);粒子=发射入非寻址 **`DerivedPaths`** 几何流并由 `RenderNode.derived` 整块消费的有向短线段（**D33**，零运行期 `LineCore` 实体生成；旧版 v1 `<emitter>#p<k>` ID 不可寻址） | 规范表述;**已落地(B6 / D33)**:`sim`(Verlet 链,240Hz 子步,种子重放)+ 显式种子 `particles`（`EvalFrame.derived_streams`） |
 | 10 | 交互事件(点击等) | **输入事件控制线 + 纯投影手势泳道**:事件流归约为普通的可逆输入控制线(`Tick` 节点;`event.fire` 可逆撤销,支持 `event.delete`/`event.clear` 删改清空);一次手势的相位边沿(悬停/按下/抬起/移出)在视图时刻确定性派生为**步进轨道线(`gesture/<target>`,im=3;广播落 `gesture/pointer`)**上的相位键,不双写落盘;手势的时长=按下段的长度;离线渲染跳过 | 规范表述(2026-11-17);2026-12-08 统一为可逆输入线+纯投影([relations.md](relations.zh-CN.md) §1.2);*事件可逆已落地,ECS 输入线重构待做* |
 
 ### 3.1 看似不是线、其实归约自然
