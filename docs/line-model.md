@@ -4,7 +4,7 @@ title: "Everything is Lines: The Unified Model of Lines, Nodes, and Relations"
 description: mo2d core concept document — a line = an ordered sequence of nodes, with three-level attributes (line-level defaults / node-level overrides with interpolation / segment-level direct storage); bones/skeletons/timelines/gradients/layers/meshes/simulation are all projections of lines; the sole non-line boundary is external binary asset endpoints (no engine-internal session state; visibility is controlled directly by the user); plus a Moho concept mapping and absorption table.
 tags: [line-model, node, segment, attribute, core-concepts]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T14:25:53Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T03:38:56Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -105,18 +105,23 @@ a pending refactor — two shapes on one curve will then carry different strokes
   channel overrides = precedent for the line/node two levels; `segments_on` (segment visibility) and interpolation settings "one per key, acting on the outgoing segment"
   ([moho-mapping.md](moho-mapping.md) §5.2) = engineering precedent for segment-level attributes.
 
-**GPU fit (render layer only)**: geometry lines, control lines and the projection lines currently
-expanded on the stage flatten into one segment/curve buffer and go through one instanced pipeline
-([line-projection.md](line-projection.md) §5, [architecture.md](architecture.md) §3). Storage and
-evaluation stay split into ECS component tables (SoA): node-level `position`/`handle` belong to
-geometry, while width/color are shape paint (D12) — none of them is flattened in the truth layer.
+**GPU fit (render layer only)**: 1D manifolds and all visible Bidirectional Lenses flatten into one
+segment/curve/shape buffer and go through one instanced pipeline ([line-projection.md](line-projection.md)
+§5, [architecture.md](architecture.md) §3). Storage and evaluation stay split into ECS component
+tables (SoA): node-level `position`/`handle` belong to the unified 1D manifold component (`LineCore`,
+D14), while width/color live on `RenderBind`/`Shape` paint (D12) — none of them is flattened in the
+truth layer.
 
 ## 2. The Relation Primitive
 
-**Relation = function**: takes several lines and parameters as input, and outputs derived structure and values. **Set = predefined relation**,
-and a relation's parameters are the set's parameters (owner normative statement). Document = the relation graph formed by all lines + all relations.
-The full taxonomy of relations is in [relations.md](relations.md); this document keeps only one sentence: layers and groups are organizational predefined relations,
-and bind, constraint, propagate, derive, track, and simulate make up the remaining categories.
+**Relation = function**: takes entities, 1D manifolds and parameters as input, and outputs derived
+structure and values. **Set = predefined relation**, and a relation's parameters are the set's
+parameters (owner normative statement). Document = the relation graph formed by all entities + all
+relations. Under D15 ([relations.md](relations.md) §1), the standard relation library compresses
+into **4 orthogonal computational primitives**: **`Group`** (sets & scopes), **`RenderBind`**
+(render & asset binding), **`Map`** (pure function `PureFn(inputs) → target`, including tracks and
+C1 custom relations), and **`Solve` / `Fold`** (geometric constraint projection & causal state
+evolution).
 
 ## 3. The Ten Mappings
 

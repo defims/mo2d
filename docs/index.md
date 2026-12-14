@@ -29,13 +29,13 @@ editing any .md here) and [log.md](log.md) for the change journal.
 * [ai-era.md](ai-era.md) - The AI-era replacement audit: every animation concept & stage judged against the SVML pattern (word-anchored source, timeline as projection); replace/semi/keep verdicts + proposals P1-P5 (pending owner)
 * [vector-tools.md](vector-tools.md) - Mainstream vector editors: tool inventory comparison and the minimal tool set (six tools + four panels + undo; in mo2d the four panels are four on-demand projection-line groups; mo2d mapping with landed/pending)
 * [line-model.md](line-model.md) - **Everything is lines** (core): lines, nodes, three-level attributes, the ten mappings, binary asset endpoints as the sole non-line boundary (no engine session state)
-* [line-projection.md](line-projection.md) - Three classes of lines (geometry/control/projection): unified 0D ports + dimension-matched 0D/1D/2D primitives (no 1D dogma), user-controlled visibility (no session state), scoped GPU argument, one per-tick schedule
+* [line-projection.md](line-projection.md) - 1D Manifolds & Bidirectional Lenses (D14): unified 1D manifold truth (no geometry-line vs control-line split), Bidirectional Lenses with unified 0D ports + dimension-matched 0D/1D/2D primitives, user-controlled visibility (no session state), scoped GPU argument, one per-tick schedule
 * [moho-mapping.md](moho-mapping.md) - Moho concept mapping: complete attribute/relation value inventories
-* [relations.md](relations.md) - Relations are functions: the standard relation library and custom relations
+* [relations.md](relations.md) - Relations are functions (D15): 4 orthogonal computational primitives (`Group` / `RenderBind` / `Map` / `Solve` & `Fold`) and custom `Map` relations
 * [ai-interaction.md](ai-interaction.md) - AI-native interaction: the stage is the interface; controls are lines; MCP apply/list/screenshot + first-class Query ECS read
 * [vernacular.md](vernacular.md) - The everyday-concept layer: zero-jargon authoring — dictionary, six-step novice loop, ten design rules, gates N1–N5
 * [architecture.md](architecture.md) - Architecture draft: layering, document model, GPU strategy
-* [decisions.md](decisions.md) - Architecture decision register (D1–D13): the sole project-wide frozen-decision index, grouped by theme with each decision's landing status (incl. the corrected two-step Query ECS sequencing as a C1 prerequisite)
+* [decisions.md](decisions.md) - Architecture decision register (D1–D15): the sole project-wide frozen-decision index, grouped by theme with each decision's landing status (incl. D14 1D manifold + Bidirectional Lens and D15 4 orthogonal relation primitives)
 * [file-format.md](file-format.md) - File format: `.mo2d` single-file deliverable, Tick time, reference table
 * [mvp.md](mvp.md) - Phase A (MVP) completed milestone archive: A1–A6 deliverables and eight achieved completion criteria; the frozen decisions D1–D13 moved to [decisions.md](decisions.md)
 * [roadmap.md](roadmap.md) - Roadmap (v4): phase A/B/C (Phase D dissolved by D11 — 3D converts into 2D support)

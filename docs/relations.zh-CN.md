@@ -1,10 +1,10 @@
 ---
 type: Design Document
-title: "关系即函数:预定义关系库与自定义关系"
-description: mo2d 的行为模型——关系=实体与组件之上的纯函数;集合/层/群组=预定义关系;标准库分**结构关系**(拓扑与引用边)与**求值关系**(纯 per-tick 函数、声明读写组件集)两组;统一三元组属性寻址 `(EntityId, Component, FieldPath?)` 与按需晋升 `Anchor` 实体、1D 流形坐标 `u`(§0.1);自定义关系、DAG 求值、事件前缀折叠与冲突处理。
-tags: [relation, function, linkage, evaluation, interaction, events]
+title: "关系即函数:四种正交计算原语与自定义关系(D15)"
+description: mo2d 的行为模型(D15)——关系 = 实体与组件之上的纯函数,正交压缩为 4 种计算原语(`Group`、`RenderBind`、`Map`、`Solve`/`Fold`);共享锚点退回结构关联事实而非独立关系类型;统一三元组属性寻址 `(EntityId, Component, FieldPath?)` 与按需晋升 `Anchor` 实体、1D 流形坐标 `u`(§0.1);自定义 `Map` 关系、DAG 求值、事件前缀折叠与冲突处理。
+tags: [relation, function, linkage, evaluation, interaction, events, d15]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:28:58Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T03:38:56Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -24,11 +24,11 @@ sources:
 > **统一定位**——mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。
 > 完整陈述见 [vision.md](vision.zh-CN.md) §0。
 
-> **本文职责**:真值层的行为一半——关系/系统作为实体与组件之上的纯函数、标准关系库、
-> 自定义关系、DAG 求值与事件前缀折叠。每条关系实例本身也是实体,并有 2D 线投影
+> **本文职责**:真值层的行为一半——正交压缩为 4 种计算原语的关系模型(D15)、自定义 `Map` 关系、
+> DAG 求值与事件前缀折叠。每条关系实例本身也是实体,经双向透镜投影到舞台
 > ([line-projection.md](line-projection.zh-CN.md) §3)。
 
-**关系 = 函数**:输入实体、线与参数,输出派生的结构与值。文档是全部实体之上的关系图;
+**关系 = 函数**:输入实体、流形与参数,输出派生的结构与值。文档是全部实体之上的关系图;
 动画是关系图随时间的逐帧求值。
 
 ## 0. 规范表述(owner 给定,逐字收录)
@@ -52,18 +52,18 @@ sources:
 >
 > **GPU 论证缩范围。** (owner,2026-12-04;见 [line-projection.zh-CN.md](line-projection.zh-CN.md) §5。)
 
-由此:层/群组不是容器类型,而是**组织类预定义关系**;"层的不透明度/混合模式"
-是该关系函数的参数;"帧率/色彩空间"等文档级参数是**根关系**的参数。
+由此:层/群组不是容器类型,而是**组织类关系(`Group`)**;"层的不透明度/混合模式"
+是该关系的参数;"帧率/色彩空间"等文档级参数是**根关系**的参数。
 
 ## 0.1 统一属性寻址
 
-**一次读写,一套三元组地址**:目标 ECS 架构下,`track`、传导 `propagate`、交互响应 `respond`、
+**一次读写,一套三元组地址**:目标 ECS 架构下,`Map`、`Solve`、`Fold`、
 命令协议与 `Query ECS` 一律用纯三元组 **`(EntityId, Component, FieldPath?)`** 寻址
 ——例如 `(shape_a, Paint, opacity)`、`(shape_a, Paint, fillColor.h)`、`(elbow, Point, pos)`。
 任何协议与关系地址中**不再存在数组下标槽**:
 
 - **按需晋升 `Anchor` 实体(Promote-on-Address)**:曲线上的普通内部控制点密集存储在
-  `LineCore` 的 SoA 数组中,零逐点实体开销;一旦某节点被关系引用或被 ≥ 2 条线共享,即按需晋升为
+  `LineCore` 的 SoA 数组中,零逐点实体开销;一旦某节点被关系引用或被 ≥ 2 条流形共享,即按需晋升为
   一等 **`Anchor` 实体**(`anchor: "<name>"`),以 `(elbow, Point, pos)` 寻址。拓扑编辑
   (`knot.upsert` / `knot.delete`)移动底层数组槽位时,关系地址永不失效;
 - **时空同构的 1D 单调整数流形坐标 `u: i64`**:每条线都是一维有序流形——时间轨道取 `u = tick`,
@@ -72,65 +72,51 @@ sources:
   `knot.upsert {line, at: u, ...}` 与 `knot.delete {line, at: u}` 操作。
 
 每条关系把读写集声明为三元组列表,于是**任一组件字段(含非空间属性)**都能作联动端点、
-被轨道线打关键帧、或被查询读取,无需为每类关系另造字段
+被轨道流形打关键帧、或被查询读取,无需为每类关系另造字段
 ([architecture.md](architecture.zh-CN.md) §2.3、[line-projection.md](line-projection.zh-CN.md) §2)。
 v1 引擎的 `target{line, node?, attr}` / `write{line, attr}` / `trigger` 字段是历史 MVP 形态
 (§1.1);过渡期同时接受晋升后的锚点名与遗留整数槽位,旧 v1 文档经 MIGRATIONS 链永久可读
 ([file-format.md](file-format.zh-CN.md) §2)。
 
-## 1. 预定义关系(标准关系库)
+## 1. 四种正交计算关系原语(D15)
 
-标准库按 ECS 语义分为两组纯类:**结构关系**承载拓扑与引用边(无每帧数值计算),
-**求值关系**是声明读写组件集的纯 `per-tick` 函数(寻址见 §0.1)。
+不再按传统动画软件名词罗列 16+ 种领域关系——D15 按**计算本质**把整个标准关系库正交压缩为
+**4 种计算原语**(词表削减 ~70%)。多条流形引用同一晋升 `Anchor` 实体属于结构关联事实,不再作为独立关系类型。
 
-**结构关系——拓扑/引用边,无每帧数值计算**(ECS 实体间的结构边/组件引用):
-
-| 类 | 关系 | 语义(函数签名示意) | 参数举例 |
+| # | 原语 | 吸收(v1 / 领域拼写) | 计算本质与参数 |
 |---|---|---|---|
-| 组织 | **层 layer** | (线集合) → 有序可渲染单元 | 可见性、不透明度、混合模式、变换(方框线)、可选 **`clip: ShapeRef`**(以任意已有图形裁剪该层绘制域) |
-| 组织 | **群组 group** | (线集合) → 命名包 | 名称、展开态 |
-| 组织 | **归属/层级映射 ownership** | (父关系, 子线/子关系) → 嵌套 | 深度/遮挡排序参数 |
-| 连接 | **共享锚点(拓扑关联)** | (线 A 节点 ↔ 线 B 节点)携带同一晋升 `Anchor` 实体 `(a, Point, pos)`——**无向拓扑关联**,淘汰单向复制式的 `share` 关系 | 单写者检查作用于共享 `Anchor` 实体(所有关联线中至多一个活跃位置写者;`sim` 自动锚定到共享锚点) |
-| 生成 | **形状 shape(填充域)** | 边界引用:有向 1D 曲线区间 `[(curve, from: u, to: u, dir: ±1), …]`(外环 + 反向内环天然构成复合路径与镂空)→ 可渲染区域;**一曲线可被 N 个 shape 关系共享**且插点零缝隙漂移(关系只读线,曲线复用即多关系同输入) | fillOn/strokeOn、填充规则(`even-odd` / `non-zero`)、样式、1D 画笔剖面线(`widthProfile` / `colorProfile`)、可选 **`clip: ShapeRef`**、**zOrder(参数,叠放可动画)** |
-| 引用 | **外部资产引用 external-ref** | (文档外实体) → 可锚定的载荷 | file:// 路径、相对基准 |
+| **1** | **`Group`** *(集合与作用域)* | `layer`、`group`、`ownership` | **结构集合与作用域**:把有序实体集(可嵌套子 `Group`)组织为带可选变换框流形、`clip: ShapeRef`、可见性、不透明度、混合模式与层序(`layerOrder`)的作用域;无每帧数值求解 |
+| **2** | **`RenderBind`** *(渲染与资产绑定)* | `shape`、`external-ref` | **结构渲染/载荷绑定**:把有向 1D 流形区间 `[(curve, from: u, to: u, dir: ±1), …]`(复合路径与镂空,D12)或文档外二进制资产端点(`file://` / `--BLOBS--`)绑定为可渲染单元,承载画笔(`fillOn`/`strokeOn`、填充规则 `even-odd`/`non-zero`、样式、1D 画笔剖面 `widthProfile`/`colorProfile`)、可选 `clip: ShapeRef` 与可动画 `zOrder` |
+| **3** | **`Map`** *(纯函数映射)* | `track`、`oscillate`、`propagate`、`gradient`、`derive`、1D 画笔剖面、**C1 自定义关系** | **无状态每帧纯函数 `PureFn(inputs) → target`**:声明读写三元组集并按 DAG 拓扑序确定性求值。内置热路径核涵盖分段轨道采样(`tick → value`,Moho 插值码 `0` 线性 / `3` 阶跃 / `9` 贝塞尔,D1)、周期振荡(`base + amp × wave(tick − phase)`)、参数传导、渐变色标采样、以及确定性几何派生(参数化图形、2D 布尔运算 `union`/`subtract`/`intersect`/`xor`、文本→轮廓、描边展开、放样)。**C1 自定义关系不再是新物种,而是开放给用户/AI 编写的通用 `Map`** |
+| **4a** | **`Solve`** *(几何约束求解)* | `bind`、`constraint` | **帧内几何流形投影求解**:蒙皮(`bind`:权重/衰减顶点混合)与无向笛卡尔静止段长/相对转角限位投影(`constraint`:纯 `Vec3`、零父子树、三档节点柔度 `Pin (0) < Driven (ε) < Free (1)`、`pins[]`、`angleStiffness`、`minAngle`/`maxAngle`、`iterations`)——统一防弦缩、双向 FK、IK 与闭合连杆 |
+| **4b** | **`Fold`** *(因果状态步进)* | `simulate`、`particles`、`respond` | **跨帧/事件因果状态演化 `Fold(Σ, dt \| event) → Σ'`**:一切跨帧与交互状态演化共用统一因果态 `Σ = {channels, overlapping, simStates, aliveParticles}` 与单写者纪律——Verlet/弹簧/碰撞 `simulate`(240Hz 子步)、显式种子 `particles`(逐字节重放)、以及带守卫事件 `respond`(`event × guard → write \| fire`,事件 ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`,`minHold`/`maxHold` 时长回看;状态机 = 步进通道 + 带守卫的 `Fold`/`respond`,§1.2) |
 
-**求值关系——声明读写组件集的纯 `per-tick` 函数**:
+*引擎现状(v1 → v2/ECS)*:已落地 v1 引擎保留具体关系类型拼写(`group`、`bind`、`constraint`、`track`、
+`gradient`、`oscillate`、`sim`、`particles`、`respond`)并维持全部冻结门绿灯;v2/ECS 将存储与调度统一到
+上述 4 原语,并通过确定性 v1 → v2 迁移保证旧文档永久可读([file-format.md](file-format.zh-CN.md) §2)。
 
-| 类 | 关系 | 语义(函数签名示意) | 参数举例 |
-|---|---|---|---|
-| 时间 | **轨道引用 track** | (轨道线, 目标属性) → 每帧采样写入;**轨道本身=线**(节点=关键帧:position=Tick、值=节点级属性)——轨道是数据,track 关系是导线(决议见 [decisions.md](decisions.zh-CN.md) D1) | 插值/缓动=轨道线的段级属性(每分量句柄);插值码对齐 Moho(moho-mapping §5.2):**0 线性 / 3 阶跃 / 9 贝塞尔**——step(im=3) 即离散参数,Switch/状态机的基座(2026-11-17 确立,路线图 C7) |
-| 绑定 | **绑定 bind** | (节点, 骨骼线/网格线/控制棒) → 节点随线动 | 权重、衰减 |
-| 约束 | **约束 constraint** | (折线, 驱动后节点位置) → 投射到静止段长流形上的刚性/限角位置;**无向且零极坐标**:`LineCore` 保持 100% 纯笛卡尔 `Vec3`、零父子树——因果方向(圆弧防弦缩、正向/反向 FK、IK 追随与越界钳位、双脚钉死深蹲、闭合四连杆)每帧由三档节点柔度 `Pin (0) < Driven (ε) < Free (1)` 自动涌现 | `pins[]`(柔度 0 锚点)、`angleStiffness`(`0..1`,自由尾端静止角保持度)、相对静止角的 `minAngle`/`maxAngle`(度)、`iterations` |
-| 驱动 | **传导 propagate** | (控制线, 目标线集) → 目标随控制变 | 驱动映射、值域 |
-| 生成 | **渐变 gradient** | (控制棒, 目标画笔) → 逐节点填充/描边颜色 | 色标(位置/颜色)、fill/stroke 角色;色标经颜色轨道动画(路线图 B3) |
-| 驱动 | **振荡 oscillate** | (目标属性) → tick 的周期值:base + amplitude × wave(tick − phase);确定性的循环驱动器(呼吸/摆/飘/转圈)——物理性摆动仍归 simulate | 波形(sine/triangle/saw)、周期(ticks)、相位、基准值、振幅(2026-11-17 确立) |
-| 动态 | **模拟 simulate** | (线集, 力场) → 逐帧积分后的线集 | 弹簧/阻尼/重力/风/碰撞/粒子发射率;随机种子 |
-| 动态 | **粒子 particles** | (发射线/节点, 显式 **seed**, 参数族) → 发射出的有向短线段 | rate/speed/dir/spread/life/size/color/len、重力、阻尼、碰撞、bounce;种子重放逐字节一致(路线图 B6) |
-| 交互 | **响应 respond** | (事件 × 守卫) → 有序动作:**写**参数{目标线+属性, 值 \| 增量} / **触发**事件;事件 ∈ {tap, press, release, hoverIn, hoverOut, overlap(lineB), timePoint(t)};**状态机 = 离散参数 + 带守卫的 respond 关系**;监听器 = 目标线上的 respond 关系——不新增概念(2026-11-17 确立,见 §1.2) | 事件词表、守卫{channel, op, value}、动作列表、命中半径、`minHold`/`maxHold`(release 类时长判别——C8,见 §1.2) |
-| 生成 | **派生 derive** | (输入线集 / 参数化意图控制实体) → 确定性派生曲线或图形;留存高层构造意图(参数化多边形/星形、非破坏性 2D 布尔运算 `union`/`subtract`/`intersect`/`xor`、文本→轮廓、描边展开、中轴/包络/放样),直至显式烘焙解绑为纯自由曲线 | 参数化控制字段(`radius`、`points`、`innerRatio`…)、布尔算子、字体引用与文本、放样/包络参数 |
-
-**单写者下的多源合成**:多条求值关系指向同一目标属性节点时,**不各自写入**。它们的有向连线
+**单写者下的多源合成**:多条求值关系(`Map`/`Solve`/`Fold`)指向同一目标属性时,**不各自写入**。它们的有向连线
 汇流到一个**显式合成节点**,节点携带确定性算子(`add` / `mul` / `blend` / `override`,按固定
 文档序求值),由该节点**单写入**目标地址(§0.1);校验器仍拒绝同一目标上的第二个独立写者,
-确定性与冻结哈希不受影响。该节点由关系接线自身生成——在 2D 舞台上投影为
+确定性与冻结哈希不受影响。该节点由关系接线自身生成——在 2D 舞台上作为双向透镜投影为
 [line-projection.md](line-projection.zh-CN.md) §3 的"多输入汇于中心节点"形态,用户无需
 手动创建冗余中间实体。
 
-### 1.0.1 线与图形拆分——方案 A:画笔住图形
+### 1.0.1 线与图形拆分——方案 A:画笔住图形(`RenderBind`)
 
-**一个曲线多个图形的本质:一条曲线 + 一个图形群组,与层完全同构——将线和图形拆开来。**
+**一个曲线多个图形的本质:一条 1D 流形 + 一个 `RenderBind` 图形群组,与层完全同构——将线和图形拆开来。**
 
-- **线 = 纯几何**:1D 流形 `u` 上的有序节点序列 + 段/手柄,**不再携带 fill/stroke 语义**;
-- **可变描边粗细/颜色 = 1D 画笔剖面控制线**(`widthProfile: u ↦ width`、`colorProfile: u ↦ rgb(a)`):
-  可变描边画笔不再按节点下标绑定,而是以曲线的 `u` 为定义域的普通 1D 轨道线——因此同一条曲线上的两个图形
+- **线 = 纯 1D 几何流形**:1D 流形 `u` 上的有序节点序列 + 段/手柄,**不再携带 fill/stroke 语义**;
+- **可变描边粗细/颜色 = 1D 画笔剖面流形**(`widthProfile: u ↦ width`、`colorProfile: u ↦ rgb(a)`):
+  可变描边画笔不再按节点下标绑定,而是经 `Map` 在曲线 `u` 域采样的普通 1D 流形——因此同一条曲线上的两个图形
   可独立持有不同粗细与色彩,增删几何控制点永不扰动画笔外观(逐节点颜色一族 `colorStrength`/`colored`
   随 `color` 一并——推论);
-- **上一条的范围**:只适用于**几何线**;在**控制线**(渐变控制棒、轨道线、画笔剖面线)上,
-  节点级 color/width/value 是该线自己的数据——色标颜色就是节点颜色,关键帧值就是节点属性
+- **上一条的范围**:只适用于**带漆面的边界流形**;在**无漆面输入流形**(渐变控制棒、轨道流形、画笔剖面流形)上,
+  节点级 color/width/value 是该流形自己的数据——色标颜色就是节点颜色,关键帧值就是节点属性
   ([line-projection.md](line-projection.zh-CN.md) §1);
-- **图形(shape)= 独立实体**:边界引用为有向 1D 曲线区间 `(curve, from: u, to: u, dir: ±1)`
+- **图形(`RenderBind`)= 独立实体**:边界引用为有向 1D 曲线区间 `(curve, from: u, to: u, dir: ±1)`
   (整条曲线 / De Casteljau 裁剪子区间 / 多线复合带洞——Moho `edges {curve, segment, flag}`
-  [^mohoproj-format] 的拓扑不变升级)+ **画笔(填充+描边+1D 剖面线)+ zOrder**;
+  [^mohoproj-format] 的拓扑不变升级)+ **画笔(填充+描边+1D 剖面)+ zOrder**;
 - **一曲线 N 图形** = 该曲线被 N 个 shape 实体引用(改曲线一处,N 个形状同变,且在共享接缝上插入节点
   对所有 N 个图形保持零缝隙);曲线不再有 fillOn/strokeOn——描边也走图形(Moho 的"一曲线双角色"以更彻底的形态回归);
 - **裸线便捷糖**:开放线的描边由引擎自动生成**隐式图形**(显式化后即可编辑)——

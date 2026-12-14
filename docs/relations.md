@@ -1,10 +1,10 @@
 ---
 type: Design Document
-title: "Relations are Functions: The Predefined Relation Library and Custom Relations"
-description: mo2d's behavior model — relation = a pure function over entities/components; sets/layers/groups = predefined relations; the standard library splits into structural relations (topology/reference edges) and per-tick evaluation relations (declared read/write component sets); unified 3-tuple attribute addressing `(EntityId, Component, FieldPath?)` with Promote-on-Address `Anchor` entities and 1D manifold `u` (§0.1); custom relations, DAG evaluation, event-prefix folding and conflict handling.
-tags: [relation, function, linkage, evaluation, interaction, events]
+title: "Relations are Functions: Four Orthogonal Primitives and Custom Relations (D15)"
+description: mo2d's behavior model (D15) — relation = a pure function over entities/components compressed into 4 orthogonal computational primitives (`Group`, `RenderBind`, `Map`, `Solve`/`Fold`); shared anchors are structural incidence rather than a relation type; unified 3-tuple attribute addressing `(EntityId, Component, FieldPath?)` with Promote-on-Address `Anchor` entities and 1D manifold `u` (§0.1); custom `Map` relations, DAG evaluation, event-prefix folding and conflict handling.
+tags: [relation, function, linkage, evaluation, interaction, events, d15]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:28:58Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T03:38:56Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -26,12 +26,12 @@ sources:
 > humans (everything is an entity, every entity is visualizable, hence everything is lines).
 > Full statement: [vision.md](vision.md) §0.
 
-> **This document's scope**: the behavior half of the truth layer — relations/systems as pure
-> functions over entities and components, the standard relation library, custom relations, DAG
-> evaluation and event-prefix folding. Every relation instance is itself an entity and has a 2D
-> line projection ([line-projection.md](line-projection.md) §3).
+> **This document's scope**: the behavior half of the truth layer — relations compressed into 4
+> orthogonal computational primitives (D15), custom `Map` relations, DAG evaluation and
+> event-prefix folding. Every relation instance is itself an entity projected onto the stage via a
+> Bidirectional Lens ([line-projection.md](line-projection.md) §3).
 
-**Relation = function**: takes entities, lines and parameters as input, and outputs derived
+**Relation = function**: takes entities, manifolds and parameters as input, and outputs derived
 structure and values. The document is the relation graph over all entities; animation is its
 frame-by-frame evaluation over time.
 
@@ -62,20 +62,20 @@ frame-by-frame evaluation over time.
 > **GPU 论证缩范围。**
 > *Narrow the scope of the GPU argument.* (Owner, 2026-12-04; [line-projection.md](line-projection.md) §5.)
 
-Hence: layers/groups are not container types but **organizational predefined relations**; "a layer's opacity/blend mode"
-is a parameter of that relation function; document-level parameters such as "frame rate/color space" are parameters of the **root relation**.
+Hence: layers/groups are not container types but **organizational relations (`Group`)**; "a layer's opacity/blend mode"
+is a parameter of that relation; document-level parameters such as "frame rate/color space" are parameters of the **root relation**.
 
 ## 0.1 Unified attribute addressing
 
-**One 3-tuple address syntax for every read and write**: in the target ECS architecture, `track`,
-`propagate`, `respond`, the command protocol and Query ECS all address a value with the pure
+**One 3-tuple address syntax for every read and write**: in the target ECS architecture, `Map`,
+`Solve`, `Fold`, the command protocol and Query ECS all address a value with the pure
 3-tuple **`(EntityId, Component, FieldPath?)`** — e.g. `(shape_a, Paint, opacity)`,
 `(shape_a, Paint, fillColor.h)`, `(elbow, Point, pos)`. There is **no array-index slot** in any
 protocol or relation address:
 
 - **Promote-on-Address (`Anchor` entities)**: ordinary interior knots of a curve live densely in
   `LineCore` SoA arrays with zero per-knot entity overhead. The moment a knot is addressed by a
-  relation or shared across ≥ 2 lines, it is promoted to a first-class **`Anchor` entity**
+  relation or shared across ≥ 2 manifolds, it is promoted to a first-class **`Anchor` entity**
   (`anchor: "<name>"`), addressed as `(elbow, Point, pos)`. Topology edits (`knot.upsert` /
   `knot.delete`) shift array slots underneath without ever breaking a relation address;
 - **Space-time isomorphic 1D manifold coordinate `u: i64`**: every line is a 1D ordered manifold
@@ -85,74 +85,61 @@ protocol or relation address:
   `knot.upsert {line, at: u, ...}` and `knot.delete {line, at: u}` operations.
 
 A relation declares its read and write sets as lists of 3-tuples, so any component field —
-including non-spatial attributes — can be a linkage endpoint, keyframed by a track line, or
+including non-spatial attributes — can be a linkage endpoint, keyframed by a track manifold, or
 queried, without per-relation field inventions ([architecture.md](architecture.md) §2.3,
 [line-projection.md](line-projection.md) §2). The v1 engine's `target{line, node?, attr}` /
 `write{line, attr}` / `trigger` fields are the historical MVP form (§1.1); they accept promoted
 anchor names as well as legacy integer slots during the v1 → v2/ECS transition, and old v1
 documents stay readable through the MIGRATIONS chain ([file-format.md](file-format.md) §2).
 
-## 1. Predefined Relations (the Standard Relation Library)
+## 1. Four Orthogonal Relation Primitives (D15)
 
-The standard library splits by ECS semantics into two pure groups: **structural relations** carry
-topology and reference edges (no per-tick numeric evaluation), while **evaluation relations** are
-pure `per-tick` functions declaring their read/write component sets (addressing: §0.1).
+Rather than enumerating 16+ domain-named relations inherited from traditional animation tools, D15
+compresses the entire standard relation library by **computational essence** into **4 orthogonal
+primitives** (~70% vocabulary reduction). Structural incidence (multiple manifolds referencing the
+same promoted `Anchor` entity) is a structural fact, not a separate relation type.
 
-**Structural relations — topology / reference edges, no per-tick numeric evaluation** (ECS
-structural edges / component references):
-
-| Class | Relation | Semantics (function-signature sketch) | Parameters — examples |
+| # | Primitive | Absorbs (v1 / domain spellings) | Computational essence & parameters |
 |---|---|---|---|
-| Organization | **layer** | (set of lines) → an ordered renderable unit | Visibility, opacity, blend mode, transform (box line), optional **`clip: ShapeRef`** (clips the layer's render domain to any existing shape) |
-| Organization | **group** | (set of lines) → a named package | Name, expanded state |
-| Organization | **ownership / hierarchy mapping** | (parent relation, child line/child relation) → nesting | Depth/occlusion ordering parameters |
-| Connection | **shared anchor (topological incidence)** | (line A knot ↔ line B knot) carry the same promoted `Anchor` entity `(a, Point, pos)` — **undirected incidence**, retiring directional `share` copy hacks | Single-writer check applies to the shared `Anchor` entity (at most one active position driver across all incident lines; `sim` auto-anchors to shared anchors) |
-| Generate | **shape (fill region)** | boundary reference: oriented 1D curve intervals `[(curve, from: u, to: u, dir: ±1), …]` (outer + reversed inner intervals for compound paths & holes) → a renderable region; **one curve may be shared by N shape relations** with zero seam drift across knot insertions (relations only read lines; curve reuse = several relations with the same input) | fillOn/strokeOn, fill rule (`even-odd` / `non-zero`), style, 1D paint profiles (`widthProfile` / `colorProfile`), optional **`clip: ShapeRef`**, **zOrder (a parameter — stacking is animatable)** |
-| Reference | **external asset reference external-ref** | (out-of-document entity) → an anchorable payload | file:// path, relative base |
+| **1** | **`Group`** *(sets & scopes)* | `layer`, `group`, `ownership` | **Structural set & scope**: groups an ordered set of entities (including nested `Group`s) with optional transform box manifold, `clip: ShapeRef`, visibility, opacity, blend mode, and layer ordering (`layerOrder`). No per-tick numeric solving |
+| **2** | **`RenderBind`** *(render & asset binding)* | `shape`, `external-ref` | **Structural render/payload binding**: binds oriented 1D manifold intervals `[(curve, from: u, to: u, dir: ±1), …]` (compound paths & holes, D12) or out-of-document binary asset endpoints (`file://` / `--BLOBS--`) into a renderable unit with paint (`fillOn`/`strokeOn`, fill rule `even-odd`/`non-zero`, style, 1D paint profiles `widthProfile`/`colorProfile`), optional `clip: ShapeRef`, and animatable `zOrder` |
+| **3** | **`Map`** *(pure function)* | `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, **C1 custom relations** | **Stateless per-tick pure function `PureFn(inputs) → target`**: declares read/write 3-tuple sets and evaluates deterministically in DAG order. Built-in hot-path kernels include piecewise track sampling (`tick → value`, Moho codes `0` linear / `3` step / `9` Bézier, D1), periodic oscillation (`base + amp × wave(tick − phase)`), parameter propagation, gradient stop sampling, and deterministic geometric derivation (parametric shapes, 2D booleans `union`/`subtract`/`intersect`/`xor`, text→outline, stroke expand, loft). **C1 custom relations are not a new species — they are user/AI-authored `Map` functions** |
+| **4a** | **`Solve`** *(geometric constraint projection)* | `bind`, `constraint` | **Intra-step geometric manifold projection**: skinning (`bind`: weights/falloff vertex blending) and undirected Cartesian rest-length / relative joint-angle projection (`constraint`: pure `Vec3`, zero parent-child tree, 3-tier node compliance `Pin (0) < Driven (ε) < Free (1)`, `pins[]`, `angleStiffness`, `minAngle`/`maxAngle`, `iterations`) — unifying anti-chord-shrinkage, bidirectional FK, IK, and closed linkages |
+| **4b** | **`Fold`** *(causal state evolution)* | `simulate`, `particles`, `respond` | **Inter-step causal state stepping `Fold(Σ, dt | event) → Σ'`**: all cross-frame and event-driven state evolution shares one causal state `Σ = {channels, overlapping, simStates, aliveParticles}` and single-writer discipline — Verlet/spring/collision `simulate` (240 Hz substeps), explicit-seed `particles` (byte-identical replay), and guarded event `respond` (`event × guard → write | fire`, events ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`, `minHold`/`maxHold` hold lookback; state machine = step channel + guarded `Fold`/`respond`, §1.2) |
 
-**Evaluation relations — pure `per-tick` functions declaring read/write component sets**:
+*Engine status (v1 → v2/ECS)*: the as-built v1 engine preserves the concrete relation-type spellings
+(`group`, `bind`, `constraint`, `track`, `gradient`, `oscillate`, `sim`, `particles`, `respond`)
+and passes all frozen gates; v2/ECS unifies storage and scheduling onto these 4 primitives with a
+deterministic v1 → v2 migration ([file-format.md](file-format.md) §2).
 
-| Class | Relation | Semantics (function-signature sketch) | Parameters — examples |
-|---|---|---|---|
-| Time | **track relation** | (track line, target attribute) → sampled and written every frame; **the track itself = a line** (nodes = keyframes: position = tick, value = node-level attribute) — the track is data, the track relation is the wiring (decision [decisions.md](decisions.md) D1) | Interpolation/easing = the track line's segment-level attribute (per-component handles); interpolation codes follow Moho (moho-mapping §5.2): **0 linear / 3 step / 9 Bézier** — step (im=3) is the discrete parameter, the basis of Switch/state machines (established 2026-11-17, roadmap C7) |
-| Binding | **bind** | (node, bone line/mesh line/control bar) → the node moves with the line | Weights, falloff |
-| Constraint | **constraint** | (polyline, post-driver positions) → projected rigid/angle-bounded positions on the rest-length manifold; **undirected & polar-free**: `LineCore` stays pure Cartesian `Vec3` with zero parent-child tree — causal direction (circular-arc anti-chord-shrinkage, forward/backward FK, IK reach & clamp, dual-pin squat, closed 4-bar linkages) emerges per frame from 3-tier node compliance `Pin (0) < Driven (ε) < Free (1)` | `pins[]` (compliance-0 anchors), `angleStiffness` (`0..1`, rest-angle preservation on free tails), relative `minAngle`/`maxAngle` (degrees), `iterations` |
-| Drive | **propagate** | (control line, target line set) → targets follow the control | Drive mapping, value range |
-| Generate | **gradient** | (control bar, target paint) → per-node fill/stroke colors | Color stops (position/color), fill/stroke role; stops animate through color tracks (roadmap B3) |
-| Drive | **oscillate** | (target attribute) → a periodic value of tick: base + amplitude × wave(tick − phase); the deterministic cyclic driver (breathe/sway/float/spin) — physical sway stays with simulate | Waveform (sine/triangle/saw), period (ticks), phase, base, amplitude (established 2026-11-17) |
-| Dynamic | **simulate** | (line set, force field) → the line set after frame-by-frame integration | Spring/damping/gravity/wind/collision/particle emission rate; random seed |
-| Dynamic | **particles** | (emitter line/node, explicit **seed**, params) → emitted short directed segments | rate/speed/dir/spread/life/size/color/len, gravity, damping, collision, bounce; replay-from-seed is byte-identical (roadmap B6) |
-| Interaction | **respond** | (event × guard) → ordered actions: **write** a parameter {target line+attr, value \| add} / **fire** an event; events ∈ {tap, press, release, hoverIn, hoverOut, overlap(lineB), timePoint(t)}; **a state machine = a discrete parameter + guarded respond relations**; a listener = a respond relation on a target line — no new concept (established 2026-11-17, see §1.2) | Event vocabulary, guard {channel, op, value}, actions list, hit-test radius, `minHold`/`maxHold` (release-class hold discrimination — C8, see §1.2) |
-| Generate | **derive** | (input line set / parametric intent controller) → a deterministic derived curve or shape; preserves high-level authoring intent (parametric polygons/stars, non-destructive 2D boolean ops `union`/`subtract`/`intersect`/`xor`, text→outline, stroke expand, medial axis/envelope/loft) until explicitly baked/detached into a free curve | Parametric controller fields (`radius`, `points`, `innerRatio`, …), boolean op, font ref + text, loft/envelope params |
-
-**Multi-source composition under single-writer**: when several evaluation relations drive the same
-target attribute node, they do **not** each write it. Their wires converge at one explicit
+**Multi-source composition under single-writer**: when several evaluation relations (`Map`/`Solve`/`Fold`)
+drive the same target attribute, they do **not** each write it. Their wires converge at one explicit
 **composition node** carrying a deterministic operator (`add` / `mul` / `blend` / `override`,
 applied in a fixed document order), and that node is the **single writer** of the target address
 (§0.1); the validator still rejects a second independent writer on the same target, so
 determinism and the frozen hashes hold. The node is generated by the relation wiring itself — on
-the 2D stage it projects as the "multi-input converges at a centre node" form of
-[line-projection.md](line-projection.md) §3, so the user never creates a redundant intermediate
+the 2D stage it projects as a Bidirectional Lens ("multi-input converges at a centre node",
+[line-projection.md](line-projection.md) §3), so the user never creates a redundant intermediate
 entity.
 
-### 1.0.1 Line/shape split — option A: paint lives on shapes
+### 1.0.1 Line/shape split — option A: paint lives on shapes (`RenderBind`)
 
-**The essence of "one closed curve, multiple shapes": one curve + a group of shape
-entities — structurally identical to layers. Line and shape are split apart.**
+**The essence of "one closed curve, multiple shapes": one 1D manifold + a group of `RenderBind`
+shape entities — structurally identical to layers. Line and shape are split apart.**
 
-- **Line = pure geometry**: ordered knots on the 1D `u` manifold + segments/handles, carrying
-  **no fill/stroke semantics**;
-- **Variable stroke width / color = 1D Paint Profile Control Lines** (`widthProfile: u ↦ width`,
+- **Line = pure 1D geometry manifold**: ordered knots on the 1D `u` manifold + segments/handles,
+  carrying **no fill/stroke semantics**;
+- **Variable stroke width / color = 1D Paint Profile Manifolds** (`widthProfile: u ↦ width`,
   `colorProfile: u ↦ rgb(a)`): rather than indexing stroke width/color by knot count, variable
-  stroke paint is an ordinary 1D track line sampled over the curve's `u` domain — so two shapes
-  sharing one curve carry independent widths/colors, and adding/deleting geometric knots never
-  distorts stroke paint (the per-node color family `colorStrength`/`colored` travels with `color`
-  as a corollary);
-- **Scope of the previous bullet**: it applies to **geometry lines**; on a **control line**
-  (gradient control bar, track line, paint profile line) node-level color/width/value are that
-  line's own data — a stop color is a node color, a keyframe value is a node attribute
-  ([line-projection.md](line-projection.md) §1);
-- **Shape = an independent entity**: boundary reference as oriented 1D curve intervals
+  stroke paint is an ordinary 1D manifold sampled over the curve's `u` domain via `Map` — so two
+  shapes sharing one curve carry independent widths/colors, and adding/deleting geometric knots
+  never distorts stroke paint (the per-node color family `colorStrength`/`colored` travels with
+  `color` as a corollary);
+- **Scope of the previous bullet**: it applies to **painted boundary manifolds**; on an **unpainted
+  input manifold** (gradient bar, track manifold, paint profile manifold), node-level
+  color/width/value are that manifold's own data — a stop color is a node color, a keyframe value is
+  a node attribute ([line-projection.md](line-projection.md) §1);
+- **Shape (`RenderBind`) = an independent entity**: boundary reference as oriented 1D curve intervals
   `(curve, from: u, to: u, dir: ±1)` (whole curve / De Casteljau-trimmed sub-interval /
   multi-curve compound with holes — topology-invariant upgrade of Moho's `edges {curve, segment,
   flag}` [^mohoproj-format]) + **paint (fill + stroke + 1D profiles) + zOrder**;

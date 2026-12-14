@@ -4,7 +4,7 @@ title: "mo2d 知识库(中文目录)"
 description: mo2d 文档库中文版目录——英语为主语言,本页为 docs/index.md 的中文孪生。
 tags: [index, zh-CN]
 status: stable
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T15:42:52Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T03:38:56Z }
 ---
 
 [English](index.md) | **简体中文**
@@ -30,13 +30,13 @@ mo2d 的正式文档库。
 * [ai-era.md](ai-era.zh-CN.md) - AI 时代替代审计:动画软件全部概念与环节按 SVML 模式逐项判定(词锚定源、时间轴投影化);替换/半替/保持判定+提案 P1-P5(待 owner)
 * [vector-tools.md](vector-tools.zh-CN.md) - 主流矢量编辑器工具清单对比与最小工具集(六工具+四面板+撤销;mo2d 中四面板即四组按需展开投影线;mo2d 映射含落地状态)
 * [line-model.md](line-model.zh-CN.md) - **万物皆线**(核心):线、节点、三级属性(线/节点/段)、十大映射与唯一非线边界(文档外二进制资产端点,无引擎内会话态)
-* [line-projection.md](line-projection.zh-CN.md) - 三类线(几何/控制/投影):统一 0D 端口 + 按维度适配 0D/1D/2D 原语(无 1D 教条)、用户自控显隐(无会话态)、GPU 论证缩范围、单一 per-tick 调度
+* [line-projection.md](line-projection.zh-CN.md) - 1D 流形与双向透镜(D14):真值层统一为单一 1D 流形(取消几何线/控制线本体划分),视图层统一为双向透镜(0D 端口 + 按维度适配 0D/1D/2D 原语)、用户自控显隐(无会话态)、GPU 论证缩范围、单一 per-tick 调度
 * [moho-mapping.md](moho-mapping.zh-CN.md) - Moho 概念逐项映射:点线属性关系全表(完整属性值/关系参数词表)
-* [relations.md](relations.zh-CN.md) - 关系即函数:预定义关系标准库与自定义关系
+* [relations.md](relations.zh-CN.md) - 关系即函数(D15):4 种正交计算原语(`Group` / `RenderBind` / `Map` / `Solve` & `Fold`)与自定义 `Map` 关系
 * [ai-interaction.md](ai-interaction.zh-CN.md) - AI 原生交互:舞台即界面,控件即线,一切操作皆命令;MCP apply/list/screenshot + 一等 Query ECS 只读
 * [vernacular.md](vernacular.zh-CN.md) - 生活概念层:小白零术语创作——生活词字典、六步交互循环、十条设计规则、验收门 N1–N5
 * [architecture.md](architecture.zh-CN.md) - 架构草案:分层、文档模型、GPU 策略、格式原则(status: draft)
-* [decisions.md](decisions.zh-CN.md) - 架构决策注册表(D1–D13):全项目唯一冻结决策索引,按语义分组并逐项标注落地状态(含修正后的 Query ECS 两步落地口径、作为 C1 前置件)
+* [decisions.md](decisions.zh-CN.md) - 架构决策注册表(D1–D15):全项目唯一冻结决策索引,按语义分组并逐项标注落地状态(含 D14 1D 流形+双向透镜与 D15 4 种正交计算关系原语)
 * [file-format.md](file-format.zh-CN.md) - 文件格式:设计建议与参照(信封草案/Tick 时间/双形态/glTF·vectorcraft·maop 参照表)
 * [mvp.md](mvp.zh-CN.md) - Phase A(MVP)已完成里程碑归档:A1–A6 交付物与八条已达成完成定义;冻结决策 D1–D13 已迁至 [decisions.md](decisions.zh-CN.md)
 * [roadmap.md](roadmap.zh-CN.md) - 路线图 v4:六部件→阶段映射;A MVP(含舞台)/B 性能与词表/C AI 生态

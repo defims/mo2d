@@ -4,7 +4,7 @@ title: "术语表(中英对照)"
 description: mo2d 全部术语的一句话定义——实体/组件/关系优先;线/节点/锚点/段/三级属性;统一 0D 端口 + 按维度适配的 0D/1D/2D 投影与用户自控显隐(无会话态);预定义关系库;手势泳道=事件纯投影;二进制资产端点为唯一非线边界;GPU 范围与命令。
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T14:25:53Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T03:38:56Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -51,40 +51,31 @@ sources:
 | 自定义关系 | Custom Relation | 用户/AI 定义的函数,函数体为逻辑载荷 |
 | 根关系 | Root Relation | 文档级根;帧率/色彩空间等文档参数挂在它上面 |
 
-## 预定义关系
+## 正交计算关系原语(D15)
 
 | 术语 | 英文 | 一句话定义 |
 |---|---|---|
-| 层 | Layer | 组织类关系:线集合 → 有序可渲染单元(参数=可见性/不透明度/混合模式/变换) |
-| 群组 | Group | 组织类关系:线集合 → 命名包;与层本质相同 |
-| 归属/层级映射 | Ownership | 父子嵌套=关系映射;深度/遮挡=其排序参数 |
-| 节点共享 | Node Sharing | 多条线共用同一节点(骨架折线、经纬网格交点) |
-| 绑定 | Bind | 节点随骨骼线/网格线/控制棒动(蒙皮/纹理锚定/渐变挂载) |
-| 约束 | Constraint | 无向笛卡尔几何约束关系:通过三档节点柔度(`Pin < Driven < Free`)保持静止段长不变与可选的相对转角上下限——消除弦缩并以零极坐标、零父子树统一双向 FK、IK 与闭合连杆(已落地) |
-| 传导 | Propagate | 一条控制线驱动多条目标线(智能骨骼的推广) |
-| 派生 | Derive | 输出线由输入线计算得出(中轴/包络/放样/文本→轮廓);引擎内部关系只有单一 `per-tick` 调度——AI 分析是产出命令的创作期工具链([line-projection.zh-CN.md](line-projection.zh-CN.md) §6) |
-| 轨道 | Track | 时间类关系:一条直线 + 关键帧节点,承载一个参数的时间序列 |
-| 关键帧 | Keyframe | 轨道线上的节点:时间位置 + 动画值 |
-| 模拟 | Simulate | 动态类关系:弹簧/阻尼/重力/风/碰撞/粒子,由求解器逐帧积分 |
-| 弹簧 | Spring | 作用于两线之间的动态约束 |
-| 粒子 | Particle | 发射线发出的有向短线段(位置+速度向量) |
-| 求解器 | Solver | 执行动态关系积分的程序(逻辑载荷) |
-| 外部资产引用 | External Asset Reference | 引用类关系:端点为文档外实体(file:// 路径) |
+| 群组 / 作用域 | Group | 结构集合与作用域关系(吸收 `layer`、`group`、`ownership`):有序实体集,带可选变换框流形、`clip`、可见性、不透明度、混合与 `layerOrder`([relations.md](relations.zh-CN.md) §1) |
+| 渲染 / 资产绑定 | RenderBind | 结构渲染与载荷绑定(吸收 `shape`、`external-ref`):把有向 1D 流形区间(D12)或文档外二进制资产端点绑定为可渲染单元,承载画笔、1D 画笔剖面、`clip` 与 `zOrder` |
+| 纯函数映射 | Map | 无状态每帧纯函数 `PureFn(inputs) → target`(吸收 `track`、`oscillate`、`propagate`、`gradient`、`derive`、1D 画笔剖面与 C1 自定义关系) |
+| 几何约束求解 | Solve | 帧内几何流形投影求解(吸收 `bind` 蒙皮与三档柔度 `Pin < Driven < Free` 的无向笛卡尔 `constraint`) |
+| 因果状态步进 | Fold | 跨帧/事件因果状态演化 `Fold(Σ, dt \| event) → Σ'`(吸收 `simulate`、`particles` 与带守卫事件 `respond`) |
+| 关键帧 | Keyframe | 1D 轨道流形上的节点:时间位置(`u = tick`)+ 动画值 |
+| 粒子 | Particle | `Fold`/粒子发射器发出的有向短线段(位置+速度向量) |
 
-## 线形态与投影线原语(2026-12-04)
+## 1D 流形与双向透镜(D14)
 
 | 术语 | 英文 | 一句话定义 |
 |---|---|---|
-| 几何线 | Geometry Line | 落文档的线实体,自身几何即被渲染之物(轮廓/骨骼/粒子线段);[line-projection.zh-CN.md](line-projection.zh-CN.md) §1 |
-| 控制线 | Control Line | 落文档的线实体,是关系的**输入**——拖它驱动目标(变换方框/渐变棒/相机框/轨道);绝不是成员包围的投影 |
-| 投影 | Projection | 由实体组件实时派生的 0D/1D/2D 视觉原语——读 = 组件→原语,写 = 拖→写回组件;显隐由用户自行控制,可见即参与渲染([line-projection.zh-CN.md](line-projection.zh-CN.md) §1–§4) |
+| 1D 流形 | 1D Manifold (`LineCore`) | `u: i64` 上的单一统一有序节点组件(D14——取消"几何线/控制线"本体划分):挂 `RenderBind` 即渲染,或作为 `Map`/`Solve`/`Fold` 的输入;[line-projection.zh-CN.md](line-projection.zh-CN.md) §1 |
+| 双向透镜 | Bidirectional Lens | 从任意实体组件派生 mo2d 0D/1D/2D 图元的统一人类看/改协议——读 = 组件→原语,写 = 拖→派发组件写命令;显隐由用户自行控制,可见即参与渲染([line-projection.zh-CN.md](line-projection.zh-CN.md) §1–§4) |
 | 端口 | Port | 任意可驱动字段 `(EntityId, Component, FieldPath?)` 暴露的极简 0D 拓扑锚点;一切关系连线都接在端口上,与值透镜显隐独立([line-projection.zh-CN.md](line-projection.zh-CN.md) §2) |
-| 值透镜 | Value Lens | 绑定在端口旁、按数据维度匹配 mo2d 自身图元的编辑原语:0D 开关点(`strokeOn`/`fillOn`/`closed`)、1D 滑块/序线(`opacity`/`zOrder`)、2D 图形盘(`fillColor` 色盘、`gravity`/`dir` 极坐标向量盘)或紧凑文字胶囊(`blend`);打关键帧时统一展开为 1D `track` 轨道线([line-projection.zh-CN.md](line-projection.zh-CN.md) §2) |
-| 序线 | Order Line | 竖直 1D 投影线:每节点 = 一个排序值,沿线顺序即次序(`zOrder`) |
-| 连续滑块线 | Continuous Slider Line | 3 节点横 1D 线:`(中点−左端)/(右端−左端)` = 标量;中点在左端 = 0,在右端 = 1(`opacity`、标量参数) |
-| 有向连线 | Directed Wire | 一条关系实例在 0D 端口间的投影:源→目标;拖端点换绑,删线即删关系 |
-| 样本线 / 原型线 | Sample Line / Prototype Line | 把样式模板渲染在自身之上的短线段 / 注册表项作为带端口节点与默认值透镜的线 |
-| 手势泳道 | Gesture Lane | 只读步进(im=3)时间轴泳道 `gesture/<target>`——可逆输入事件控制线(v1:`Document.events`)**确定性派生的纯投影**,不是落文档线(无双写、无保留命名空间;ECS 输入线与纯投影重构待做) |
+| 值透镜 | Value Lens | 绑定在端口旁、按数据维度匹配 mo2d 自身图元的双向透镜:0D 开关点(`strokeOn`/`fillOn`/`closed`)、1D 滑块/序线(`opacity`/`zOrder`)、2D 图形盘(`fillColor` 色盘、`gravity`/`dir` 极坐标向量盘)或紧凑文字胶囊(`blend`);打关键帧时展开为落盘 1D 轨道流形([line-projection.zh-CN.md](line-projection.zh-CN.md) §2) |
+| 序线 | Order Line | 竖直 1D 透镜:每节点 = 一个排序值,沿线顺序即次序(`zOrder`) |
+| 连续滑块线 | Continuous Slider Line | 3 节点横 1D 透镜:`(中点−左端)/(右端−左端)` = 标量;中点在左端 = 0,在右端 = 1(`opacity`、标量参数) |
+| 有向连线 | Directed Wire | 一条关系实例在 0D 端口间的双向透镜:源→目标;拖端点换绑,删线即删关系 |
+| 样本线 / 原型图元 | Sample Line / Prototype Visual | 把样式模板渲染在自身之上的短线段 / 注册表项经端口节点与默认值透镜投影的图元 |
+| 手势泳道 | Gesture Lane | 只读步进(im=3)时间轴泳道 `gesture/<target>`——可逆 1D 输入事件流形(v1:`Document.events`)**确定性派生的纯透镜视图**,不是落文档线(无双写、无保留命名空间;ECS 输入流形与纯透镜重构待做) |
 
 ## 域投影(line-model 映射)
 

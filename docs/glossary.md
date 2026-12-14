@@ -4,7 +4,7 @@ title: "Glossary (English–Chinese)"
 description: One-sentence definitions of every mo2d term — entity/component/relation first; line/node/anchor/segment/three-level attributes; unified 0D ports + dimension-matched 0D/1D/2D projections with user-controlled visibility (no session state); the predefined relation library; the gesture lane as a pure event projection; binary asset endpoints as the sole non-line boundary; GPU scope and commands.
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T14:25:53Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T03:38:56Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -51,40 +51,31 @@ sources:
 | Custom Relation | 自定义关系 | A function defined by the user/AI, with a logic payload as its body |
 | Root Relation | 根关系 | The document-level root; document parameters such as frame rate and color space hang on it |
 
-## Predefined relations
+## Orthogonal relation primitives (D15)
 
 | Term | 中文 | Definition |
 |---|---|---|
-| Layer | 层 | Organizational relation: a set of lines → an ordered renderable unit (parameters = visibility/opacity/blend mode/transform) |
-| Group | 群组 | Organizational relation: a set of lines → a named package; essentially the same as a layer |
-| Ownership | 归属/层级映射 | Parent-child nesting = relation mapping; depth/occlusion = its ordering parameters |
-| Node Sharing | 节点共享 | Multiple lines share the same node (skeleton polylines, warp/weft mesh intersections) |
-| Bind | 绑定 | Nodes move with a bone line/mesh line/control bar (skinning/texture anchoring/gradient mounting) |
-| Constraint | 约束 | Undirected Cartesian geometric relation preserving rest segment lengths and optional relative joint-angle bounds via 3-tier compliance (`Pin < Driven < Free`) — eliminates chord shrinkage and unifies bidirectional FK, IK and closed linkages without polar coordinates or parent-child trees (landed) |
-| Propagate | 传导 | One control line drives multiple target lines (a generalization of smart bones) |
-| Derive | 派生 | The output line is computed from input lines (medial axis/envelope/loft/text→outline); engine-internal relations keep a single `per-tick` schedule — AI analysis is an authoring-time toolchain that emits commands ([line-projection.md](line-projection.md) §6) |
-| Track | 轨道 | Temporal relation: a straight line + keyframe nodes, carrying the time series of one parameter |
-| Keyframe | 关键帧 | A node on the track line: time position + animation value |
-| Simulate | 模拟 | Dynamic relation: springs/damping/gravity/wind/collisions/particles, integrated frame by frame by a solver |
-| Spring | 弹簧 | A dynamic constraint acting between two lines |
-| Particle | 粒子 | A directed short line segment emitted by an emitter line (position + velocity vector) |
-| Solver | 求解器 | The program that integrates dynamic relations (a logic payload) |
-| External Asset Reference | 外部资产引用 | Reference relation: an endpoint that is an entity outside the document (a file:// path) |
+| Group | 群组 / 作用域 | Structural set & scope relation (absorbs `layer`, `group`, `ownership`): ordered entity set with optional transform box manifold, `clip`, visibility, opacity, blend, and `layerOrder` ([relations.md](relations.md) §1) |
+| RenderBind | 渲染 / 资产绑定 | Structural render & payload binding (absorbs `shape`, `external-ref`): binds oriented 1D manifold intervals (D12) or out-of-document binary asset endpoints with paint, 1D paint profiles, `clip`, and `zOrder` |
+| Map | 纯函数映射 | Stateless per-tick pure function `PureFn(inputs) → target` (absorbs `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, and C1 custom relations) |
+| Solve | 几何约束求解 | Intra-step geometric manifold projection (absorbs `bind` skinning and undirected Cartesian `constraint` with 3-tier compliance `Pin < Driven < Free`) |
+| Fold | 因果状态步进 | Inter-step causal state evolution `Fold(Σ, dt \| event) → Σ'` (absorbs `simulate`, `particles`, and guarded event `respond`) |
+| Keyframe | 关键帧 | A knot on a 1D track manifold: time position (`u = tick`) + animation value |
+| Particle | 粒子 | A directed short line segment emitted by a `Fold`/particles emitter (position + velocity vector) |
 
-## Line classes & projection primitives (2026-12-04)
+## 1D Manifolds & Bidirectional Lenses (D14)
 
 | Term | 中文 | Definition |
 |---|---|---|
-| Geometry Line | 几何线 | A stored line entity whose geometry is what gets rendered (outline/bone/particle segment); [line-projection.md](line-projection.md) §1 |
-| Control Line | 控制线 | A stored line entity that is a relation's **input** — dragging it drives targets (transform box/gradient bar/camera box/track); never a projection of member bounds |
-| Projection | 投影 | A live 0D/1D/2D visual primitive derived from an entity's components — read = component → primitive, write = drag → component write; visibility is controlled directly by the user and any visible projection renders ([line-projection.md](line-projection.md) §1–§4) |
+| 1D Manifold (`LineCore`) | 1D 流形 | The single unified stored knot-sequence component on `u: i64` (D14 — abolishes the "geometry line vs control line" split): painted via `RenderBind` or read as a relation input (`Map`/`Solve`/`Fold`); [line-projection.md](line-projection.md) §1 |
+| Bidirectional Lens | 双向透镜 | The unified human view/edit protocol deriving 0D/1D/2D mo2d primitives from any entity's components — read = component → primitive, write = drag → component write command; visibility is controlled directly by the user and any visible lens renders ([line-projection.md](line-projection.md) §1–§4) |
 | Port | 端口 | Minimal 0D topology anchor exposed by any drivable `(EntityId, Component, FieldPath?)` field; all relation wires attach to ports independently of value-lens visibility ([line-projection.md](line-projection.md) §2) |
-| Value Lens | 值透镜 | Dimension-matched mo2d editing primitive bound to a port: 0D toggle point (`strokeOn`/`fillOn`/`closed`), 1D slider/order line (`opacity`/`zOrder`), 2D shape disc (`fillColor` color disc, `gravity`/`dir` polar vector disc), or compact label capsule (`blend`); keyframing any port expands it into a 1D `track` line ([line-projection.md](line-projection.md) §2) |
-| Order Line | 序线 | Vertical 1D projection line: each node = one ordering value, the order along the line = the order (`zOrder`) |
-| Continuous Slider Line | 连续滑块线 | 3-node horizontal 1D line: `(mid−left)/(right−left)` = scalar; mid at left = 0, at right = 1 (`opacity`, scalar parameters) |
-| Directed Wire | 有向连线 | Projection of one relation instance between 0D ports: source → target; drag endpoints to rebind, delete to remove |
-| Sample Line / Prototype Line | 样本线 / 原型线 | A short segment rendering a style template / a registry entry with port nodes and default value lenses |
-| Gesture Lane | 手势泳道 | A read-only step (im=3) time-axis lane `gesture/<target>` — a **deterministic pure projection** of the reversible input event control line (v1: `Document.events`), not a stored line (no dual-write, no reserved namespace; ECS input-line + pure-projection refactor pending) |
+| Value Lens | 值透镜 | Dimension-matched Bidirectional Lens bound to a port: 0D toggle point (`strokeOn`/`fillOn`/`closed`), 1D slider/order line (`opacity`/`zOrder`), 2D shape disc (`fillColor` color disc, `gravity`/`dir` polar vector disc), or compact label capsule (`blend`); keyframing any port expands it into a stored 1D track manifold ([line-projection.md](line-projection.md) §2) |
+| Order Line | 序线 | Vertical 1D lens: each node = one ordering value, the order along the line = the order (`zOrder`) |
+| Continuous Slider Line | 连续滑块线 | 3-node horizontal 1D lens: `(mid−left)/(right−left)` = scalar; mid at left = 0, at right = 1 (`opacity`, scalar parameters) |
+| Directed Wire | 有向连线 | Bidirectional Lens of one relation instance between 0D ports: source → target; drag endpoints to rebind, delete to remove |
+| Sample Line / Prototype Visual | 样本线 / 原型图元 | A short segment rendering a style template / a registry entry projected with port nodes and default value lenses |
+| Gesture Lane | 手势泳道 | A read-only step (im=3) time-axis lane `gesture/<target>` — a **deterministic pure-lens view** of the reversible 1D input event manifold (v1: `Document.events`), not a stored line (no dual-write, no reserved namespace; ECS input-manifold + pure-lens refactor pending) |
 
 ## Domain projections (line-model mapping)
 

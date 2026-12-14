@@ -4,7 +4,7 @@ title: "万物皆线:线、节点与关系的统一模型"
 description: mo2d 核心概念文档——线=有序节点序列,三级属性(线级默认/节点级覆盖插值/段级直存);骨骼/骨架/时间轴/渐变/层/网格/模拟皆为线的投影;文档模型唯一非线边界为文档外二进制资产端点(引擎内不设会话态,显隐由用户自行控制);附 Moho 概念对照吸收表。
 tags: [line-model, node, segment, attribute, core-concepts]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T14:25:53Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T03:38:56Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -88,17 +88,19 @@ sources:
   通道覆盖 = 图形画笔的先例;`segments_on`(段可见)与插值设置"每键一份、作用于出段"
   ([moho-mapping.md](moho-mapping.zh-CN.md) §5.2)= 段级属性的工程先例。
 
-**GPU 契合(仅限渲染层)**:几何线、控制线与舞台当前展开的投影线拍平成同一种段/曲线缓冲,
+**GPU 契合(仅限渲染层)**:1D 流形与舞台所有可见的双向透镜拍平成同一种段/曲线/图形缓冲,
 走同一条 instanced 管线([line-projection.md](line-projection.zh-CN.md) §5、
 [architecture.md](architecture.zh-CN.md) §3)。存储与求值层仍按 ECS 组件分表(SoA):节点级
-`position`/`handle` 属几何,width/color 属图形画笔(D12)——真值层从不把它们拍平。
+`position`/`handle` 属统一 1D 流形组件(`LineCore`,D14),width/color 属 `RenderBind`/`Shape`
+画笔(D12)——真值层从不把它们拍平。
 
 ## 2. 关系原语
 
-**关系 = 函数**:输入若干线与参数,输出派生的结构与值。**集合 = 预定义关系**,
-关系的参数就是集合的参数(owner 规范表述)。文档 = 全部线 + 全部关系构成的关系图。
-完整的关系分类学见 [relations.md](relations.zh-CN.md),本文只保留一句话:层、群组是组织类预定义关系,
-绑定、约束、传导、派生、轨道、模拟是其余各类。
+**关系 = 函数**:输入实体、1D 流形与参数,输出派生的结构与值。**集合 = 预定义关系**,
+关系的参数就是集合的参数(owner 规范表述)。文档 = 全部实体 + 全部关系构成的关系图。
+在 D15 下([relations.md](relations.zh-CN.md) §1),标准关系库正交压缩为 **4 种计算原语**:
+**`Group`**(集合与作用域)、**`RenderBind`**(渲染与资产绑定)、**`Map`**(纯函数映射
+`PureFn(inputs) → target`,含轨道与 C1 自定义关系)、以及 **`Solve` / `Fold`**(几何约束求解与因果状态步进)。
 
 ## 3. 十大映射
 

@@ -3,6 +3,10 @@
 > 本文件是变更日志:条目按 OKF 规程以其书写语言保留,**不提供翻译**(与主流仓库惯例一致)。
 > This file is a change journal; entries stay in the language they were written in and are NOT translated.
 
+## 2026-12-14
+
+* **决议与同步**(概念架构复杂度第一性原理简化——D14 与 D15,owner 确认采纳项 1 与项 2,双语概念文档同步):①**D14 解除"线"的本体论过载——数据层退回 1D 流形,视图层统称"双向透镜(Bidirectional Lens)"**:真值层取消"几何线 / 控制线"两种实体类别划分,所有有序点列数据统一为单一 **1D 流形组件(`LineCore` / `Manifold`)**(原"控制线"只是被关系当作输入读取、且默认未挂 `RenderBind`/`Shape` 漆面的普通 1D 流形实体);视图/交互层把全部派生 2D 检视与编辑图元(0D 端口与开关、1D 滑块/序线、2D 色盘/向量盘、文字胶囊、有向连线、手势相位泳道、样本/原型图元)统一收口为**双向透镜(Lens)**,不再作为第三类"线"参与本体论分类。②**D15 关系库正交压缩——16+ 种领域关系压缩为 4 种计算原语**(词表削减 ~70%):`Group`(集合与作用域:吸收 `layer`+`group`+`ownership`)、`RenderBind`(渲染与资产绑定:吸收 `shape`+`external-ref`)、`Map`(纯函数映射 `PureFn(inputs) → target`:吸收 `track`+`oscillate`+`propagate`+`gradient`+`derive`+1D 画笔剖面+C1 自定义关系)、`Solve`/`Fold`(几何约束求解 `bind`+`constraint` 与因果状态步进 `simulate`+`particles`+`respond`);共享锚点退回结构关联事实而非独立关系类型;v1 引擎保留具体关系拼写与冻结门,随 v1 → v2/ECS 迁移统一。③**双语文档同步**(共 16 个文件,`generated.at` 按真实 UTC `2026-12-14T03:38:56Z` 更新):`decisions`(.zh-CN 新增 D14/D15)、`vision`(.zh-CN §0/§0.1/§3/§5)、`line-projection`(.zh-CN 标题与 §1–§5 重构为 1D 流形与双向透镜)、`relations`(.zh-CN 标题与 §1/§1.0.1 压缩为 4 种计算原语)、`line-model`(.zh-CN §1/§2)、`architecture`(.zh-CN §2.2)、`glossary`(.zh-CN)、`index`(.zh-CN)。**验收**:`python3 docs/check-okf.py` PASS 0 errors。
+
 ## 2026-12-13
 
 * **决议与同步**(时间轴与实时交互状态机三项收口,owner 确认采纳,双语概念文档同步):①**运行时标配增量求值游标 `EvalCursor { tick, Σ, docHash }` + 周期 `(tick, Σ)` 检查点**(派生缓存、不计入规范哈希):连续播放 `O(Δt)` 增量折叠,回退/撤销 `t_e` 处事件仅作废 `tick ≥ t_e` 快照并就近续算,结果与 `Fold(0 → t)` 逐字节一致;②**区分创作录制态(默认保存、全量可逆事件线)与长时交互播放器(`--no-save`、滚动地平线结算 Horizon Compaction)**:`--no-save` 播放器在内存中定期把已完成旧事件(`t < t_horizon`)折叠进 `Σ_base` 后裁剪旧记录(仅保留未配对 `press` 以供时长检测),在同一套 `Slice ∘ Fold` 求值器上实现 `O(1)` 内存长时运行;③**状态机局部相对时钟(`tick - entered_at`)**:`Σ` 记录各状态通道最近跃迁时刻 `entered_at`,`track`/`oscillate` 支持 `clock: global | state(channel)` 按 `t_local = tick - Σ.entered_at(channel)` 采样。同步 `architecture`(.zh-CN §3.2/§3.3)与 `relations`(.zh-CN §4)共 4 个概念文档(`generated.at` 按真实 UTC `2026-12-13T15:28:58Z` 更新),引擎实现标为待做。**验收**:`python3 docs/check-okf.py` PASS 0 errors。

@@ -1,10 +1,10 @@
 ---
 type: Design Document
-title: "Three Classes of Lines: Geometry, Control, Projection"
-description: The human-facing half of the first principle — every drivable attribute `(EntityId, Component, FieldPath?)` exposes a unified 0D topology port for relation wires and expands into a 1D track line when keyframed, while its value projection matches its data dimension using mo2d's own 0D point / 1D line / 2D shape primitives (no forced 1D-only widget dogma); visibility is controlled directly by the user so any visible projection can be rendered (no hidden session state); three classes of lines, complete entity-to-primitive mapping, render-layer GPU scope, and one per-tick evaluation schedule.
-tags: [line, entity, projection, control-line, gpu, port, query-modify]
+title: "1D Manifolds & Bidirectional Lenses (D14)"
+description: The human-facing half of the first principle (D14) — truth stores a single unified 1D manifold component (`LineCore` / `Manifold`, abolishing the geometry-line vs control-line split), while all derived 2D inspection/editing visuals unify under Bidirectional Lenses (0D ports/toggles, 1D sliders/order lines, 2D color/vector discs, label capsules, wires, gesture lanes); user-controlled visibility (no session state), complete entity-to-lens mapping, render-layer GPU scope, and one per-tick schedule.
+tags: [line, manifold, lens, entity, projection, gpu, port, query-modify]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T14:25:53Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T03:38:56Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -25,16 +25,17 @@ sources:
 
 **English** | [简体中文](line-projection.zh-CN.md)
 
-# Three Classes of Lines
+# 1D Manifolds & Bidirectional Lenses (D14)
 
 > **Canonical position** — mo2d is a 2D engine built for both humans and AI as first-class
 > users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for
 > humans (everything is an entity, every entity is visualizable, hence everything is lines).
 > Full statement: [vision.md](vision.md) §0.
 
-> **This document's scope**: how every entity becomes a human-friendly 2D projection — the three
-> line classes, unified 0D ports + dimension-matched 0D/1D/2D primitives, user-controlled
-> visibility (no hidden session state), the complete entity mapping, and the render-layer GPU scope.
+> **This document's scope**: relieving "line" of ontological overload (D14) — one unified **1D
+> manifold** component in truth, **Bidirectional Lenses (Lens)** in the human view/edit layer,
+> user-controlled visibility (no hidden session state), the complete entity mapping, and the
+> render-layer GPU scope.
 
 ## 0. Normative Statements (owner-given, verbatim)
 
@@ -75,105 +76,106 @@ The owner's follow-up questions of the 2026-12-03/04 sessions and the agent-draf
 adopted with "落" — including superseded experiments — are archived in [log.md](log.md); this
 body carries only the current truth.
 
-## 1. Three classes of lines
+## 1. Two clean layers: 1D Manifold (truth) vs. Bidirectional Lens (view) (D14)
 
-| Class | Stored in the document? | Data flow | Examples |
+D14 relieves "line" of ontological overload by separating **data storage** from **view/edit
+projection** into exactly two concepts (retiring the earlier three-class "geometry / control /
+projection line" split):
+
+| Layer | Stored in the document? | Data flow | Examples |
 |---|---|---|---|
-| **Geometry line** | **Yes** — truth entity | Its own geometry is what gets rendered | Outlines, bones/skeletons, particle segments, mesh warp/weft lines |
-| **Control line** | **Yes** — truth entity, and a relation's **input** | Drag → its own node positions change → relation evaluation → drives the targets | Group transform box, gradient control bar, camera box, track line, time-remap track |
-| **Projection** | **Derived from components** (visibility controlled by the user) | Read: entity component → project as 0D/1D/2D primitive; write: drag → write back into the component → re-project; rendered whenever visible | 0D ports & toggles, zOrder order line, opacity slider line, 2D color/vector discs (shapes), relation wires, event phase lane, sample/prototype lines |
+| **1D Manifold (`LineCore` / `Manifold`)** | **Yes** — truth entity | Ordered knot sequence on `u: i64`. Carrying a `RenderBind`/`Shape` renders its geometry; being read as a relation input (with no paint by default) lets dragging it drive targets — **no separate "geometry line" vs. "control line" entity class** | Outlines, bones/skeletons, particle segments, mesh warp/weft, group transform boxes, gradient bars, camera boxes, tracks, time-remap tracks, input event streams |
+| **Bidirectional Lens (Lens)** | **Derived from components** (visibility controlled by the user) | Read: entity component → render as mo2d 0D/1D/2D primitive; write: drag → dispatch component write command → re-project; rendered whenever visible | 0D ports & toggles, zOrder order line, opacity slider line, 2D color/vector discs, label capsules, directed relation wires, gesture phase lanes, sample/prototype visuals |
 
-Two consequences:
+Two consequences (preserving the 2026-12-04 non-cyclic invariant):
 
-- **The group transform box is a control line, not a projection of the member bounds.** If it were
-  derived from the bounds, dragging the box → members move → bounds change → box changes would be a
-  cycle. `architecture.md` §2.2's "a group's bounds = a derived line over members" is a *projection*
-  (read-only derived view), not the box[^arch-doc].
-- **Node-level `width`/`color` on a control line are that line's own data.** The decision that
-  node-level width/color are shape paint applies to the boundary nodes of a **geometry** line; a
-  gradient stop color is a node color, and a track keyframe value is a node attribute
-  ([relations.md](relations.md) §1.0.1, §1.1).
+- **A group transform box is a stored 1D manifold input to `Group`, not a lens over member bounds.**
+  If it were a lens derived from member bounds, dragging the box → members move → bounds change →
+  box changes would be a cycle. `architecture.md` §2.2's "a group's bounds = a derived line over
+  members" is a read-only **lens**, never the transform box[^arch-doc].
+- **Node-level data on an unpainted input manifold belongs to that manifold itself.** D12's rule
+  that stroke width/color live on `RenderBind`/`Shape` paint applies to painted boundaries; on an
+  unpainted input manifold (gradient bar color stops, track keyframe values, 1D paint profiles),
+  node attributes are that manifold's own data ([relations.md](relations.md) §1.0.1).
 
-Everything-is-entities is the substrate; "everything is visualizable as 2D primitives" is the
-**query-modify interface**. Geometry and control lines are entities that *are* lines; every other
-entity *has* a 2D projection whose visibility the user controls directly.
+Everything-is-entities is the substrate; **Bidirectional Lenses** are the human **query-modify
+protocol**. Stored point sequences are unified 1D manifolds; every derived visual on the stage is a
+lens whose visibility the user controls directly.
 
-## 2. Unified ports + dimension-matched projections (no 1D dogma)
+## 2. Unified 0D ports + dimension-matched Bidirectional Lenses (no 1D dogma)
 
 Connectability and editing geometry are **two orthogonal concerns**[^line-model-doc][^relations-doc]:
 
 1. **Unified 0D topology ports (Port)**: every drivable field addressed by the pure 3-tuple
    `(EntityId, Component, FieldPath?)` exposes a minimal **0D port** on the stage. Relation wires
-   (`track` / `oscillate` / `respond` / `propagate`) always attach to ports — independently of
-   whether an editing primitive is currently visible.
-2. **Dimension-matched value lenses using mo2d's own primitives**: instead of forcing every data
-   type into a 1D line segment, each field projects onto the native mo2d primitive matching its
-   intrinsic 2D/1D/0D dimension (staying strictly 2D per D11 — no 3D authoring widgets):
+   (`Map` / `Solve` / `Fold`) always attach to ports — independently of whether a value lens is
+   currently visible.
+2. **Dimension-matched Bidirectional Lenses using mo2d's own primitives**: instead of forcing every
+   data type into a 1D line segment, each field projects onto the native mo2d primitive matching
+   its intrinsic 2D/1D/0D dimension (staying strictly 2D per D11 — no 3D authoring widgets):
 
-   | Data dimension | Native mo2d projection primitive | Examples |
+   | Data dimension | Native mo2d lens primitive | Examples |
    |---|---|---|
    | **0D boolean / port** | **Point (Node / Port / Toggle chip)** | Port anchor; 1-bit switches (`strokeOn`, `fillOn`, `closed`) |
    | **1D scalar / total order** | **Line (1D slider line / vertical order line)** | `opacity` 3-node slider line, `zOrder` vertical order line, `width`, `z` depth |
    | **2D coupled quantity** | **Shape (closed boundary + fill + cursor node)** | `fillColor` 2D color disc/square (gradient-filled shape + cursor, with sub-ports like `fillColor.h`), `gravity` / `dir` 2D polar vector disc (circle shape + centre-to-cursor segment), transform box |
    | **Discrete enum / label** | **Compact anchored label capsule** | `blend`, `cap`, `fillRule`, `tags` (readable labels without sprawling detent lines) |
-   | **Time evolution (any dimension)** | **1D `track` control line** | Keyframing any port seamlessly expands it into a stored 1D track line; deleting all keys collapses it back |
+   | **Time evolution (any dimension)** | **1D `track` manifold** | Keyframing any port expands it into a stored 1D manifold fed into a `Map` relation; deleting all keys collapses it back |
 
    The owner's two verbatim forms in §0 (`zOrder` vertical order line, `opacity` 3-node horizontal
    slider line) are exact instances of the 1D row. Because 0D points, 1D lines and 2D shapes are
-   all mo2d's own primitives, every projection still flattens into the single 2D render pipeline
-   (§5) without inventing an alien widget toolkit.
+   all mo2d's own primitives, every Bidirectional Lens still flattens into the single 2D render
+   pipeline (§5) without inventing an alien widget toolkit.
 3. **Visibility belongs to the user**: whether a port, value lens, or relation wire is visible is
    controlled directly by the user (and can be driven by commands/relations just like any other
    visibility flag). If the user keeps a slider line, color disc, or wire visible, it **renders**
    as part of the output; if they hide it, it disappears — no global panel forest and no hidden
    "session state" deciding behind the user's back (§4).
 
-## 3. Complete entity → primitive mapping
+## 3. Complete entity → 2D primitive mapping
 
-| Entity | 2D visual primitive | Class |
+| Entity | 2D visual primitive | Layer |
 |---|---|---|
-| Geometry curve / outline | The curve itself | Geometry |
-| Bone / skeleton | 2-node segment / polyline (shared promoted `Anchor` for branching) | Geometry |
-| Collider | Its boundary segments | Geometry |
-| Particle | Short directed segment | Geometry |
-| Group transform box, gradient control bar, camera box | Box / bar line | Control |
-| Track line (keyframes), time-remap track, 1D paint profiles | Straight line with keyframe/stop nodes on 1D `u` | Control |
-| Shape (D12: oriented curve intervals + paint + zOrder) | Boundary = referenced geometry intervals; paint exposes 0D ports and projects by dimension: `zOrder` vertical order line / `opacity` 3-node slider line / `fillColor` 2D color-disc shape (with sub-ports) or gradient bar / `blend` compact label capsule / `fillOn`/`strokeOn` 0D toggle points | Projection |
-| Relation instance | Directed wire between 0D ports (source → target); multi-input converges at a centre node | Projection |
-| Parameter (static bool / scalar / enum / 2D vec / color) | 0D port + dimension-matched value lens (0D toggle / 1D slider line / 2D disc shape / label capsule); keyframed → 1D track line | Projection → Control |
-| Input / event stream (v2: input control line; v1: `Document.events`) | Input event line: horizontal time line, each node = one reversible event occurrence (position = tick, payload = event type/target/coords; undoable, deletable, clearable); a wire to a target = a `respond` relation; its step (im=3) phase lane `gesture/<target>` is a pure read-only projection | Control (input truth) + Projection (phase lane) |
-| Style template | Sample line | Projection |
-| Tag | Tag anchor + membership directed wires | Projection |
-| Name / ID | Text label on the entity's line/node; bulk view = an order line of names | Projection |
-| Registry entry (D13) | Prototype line + namespace order line — **engine built-ins are generated by the bootstrap replay and are not persisted into the user's `.mo2d`; user/AI extensions persist with the document** ([architecture.md](architecture.md) §2.2.1) | Projection |
-| Media payload | External byte stream (no geometry of its own); its frame box is a control line | — |
+| Curve / outline / bone / skeleton / collider / particle | The curve, segment, or polyline itself (shared promoted `Anchor` for branching) | 1D Manifold (truth) |
+| Group transform box, gradient bar, camera box | Unpainted 4-node box / 2-node bar read as relation input | 1D Manifold (truth) |
+| Track (keyframes), time-remap track, 1D paint profiles | Unpainted straight manifold with knot stops on 1D `u` | 1D Manifold (truth) |
+| Shape (`RenderBind`, D12/D15: oriented curve intervals + paint + zOrder) | Boundary = referenced manifold intervals; paint exposes 0D ports + lenses: `zOrder` vertical order line / `opacity` 3-node slider line / `fillColor` 2D color-disc shape (with sub-ports) or gradient bar / `blend` label capsule / `fillOn`/`strokeOn` 0D toggle points | Bidirectional Lens (view) |
+| Relation instance (`Group` / `RenderBind` / `Map` / `Solve` / `Fold`) | Directed wire between 0D ports (source → target); multi-input converges at a centre node | Bidirectional Lens (view) |
+| Parameter (static bool / scalar / enum / 2D vec / color) | 0D port + dimension-matched value lens; keyframed → stored 1D track manifold | Lens → 1D Manifold |
+| Input / event stream (v2: input manifold; v1: `Document.events`) | Input event manifold: horizontal time line, each knot = one reversible event occurrence (position = tick, payload = event type/target/coords; undoable, deletable, clearable); wire to target = `Fold`/`respond`; step (im=3) phase lane `gesture/<target>` is a pure read-only lens | 1D Manifold (truth) + Lens (phase lane) |
+| Style template | Sample line | Bidirectional Lens (view) |
+| Tag | Tag anchor + membership directed wires | Bidirectional Lens (view) |
+| Name / ID | Text label on the entity; bulk view = an order line of names | Bidirectional Lens (view) |
+| Registry entry (D13) | Prototype visual + namespace order line — **engine built-ins are generated by the bootstrap replay and are not persisted into the user's `.mo2d`; user/AI extensions persist with the document** ([architecture.md](architecture.md) §2.2.1) | Bidirectional Lens (view) |
+| Media payload | External byte stream (no geometry of its own); its frame box is a 1D manifold bound via `RenderBind` | — |
 
 **Multi-source composition on the stage**: the "multi-input converges at a centre node" wire is
 the 2D form of the explicit composition node in [relations.md](relations.md) §1: several
 evaluation relations driving one target port meet at that centre node, which applies a
 deterministic operator (`add` / `mul` / `blend` / `override`) and remains the **single writer**
-of the target. The centre node is projected from the relation wiring — not a redundant
+of the target. The centre node is projected as a lens from the relation wiring — not a redundant
 intermediate entity the user must create; dragging a new wire into it changes the composition,
 and the validator still rejects a second independent writer on the same target.
 
-**Input event lines vs. pure-projection gesture phase lanes**: the event stream itself reduces to an
-ordinary reversible input control line (v1: `Document.events`, editable via `event.fire` undo,
-`event.delete`, and `event.clear` — deleting/clearing the line resets interaction history with no
-modal reset button), whereas the step-interpolated phase lane `gesture/<target>` is **derived from
-it at view time** and never stored (no dual-write, no reserved-namespace patch; collapsing v1's
-`Document.events` + materialized `gesture/*` into ECS input control-line entities + pure projection
-is tracked under the v1 → v2/ECS & D10 refactor, [relations.md](relations.md) §1.2).
+**Input event manifolds vs. pure-lens gesture phase lanes**: the event stream itself reduces to an
+ordinary reversible 1D input manifold (v1: `Document.events`, editable via `event.fire` undo,
+`event.delete`, and `event.clear` — deleting/clearing the manifold resets interaction history with
+no modal reset button), whereas the step-interpolated phase lane `gesture/<target>` is **derived
+from it at view time** as a read-only lens and never stored (no dual-write, no reserved-namespace
+patch; collapsing v1's `Document.events` + materialized `gesture/*` into ECS input manifold entities
++ pure-lens projection is tracked under the v1 → v2/ECS & D10 refactor, [relations.md](relations.md)
+§1.2).
 
 ## 4. Single truth & user-controlled visibility (no session state)
 
 mo2d does **not** split the world into "renderable document truth" vs. an engine-internal
 "session state" (owner, 2026-12-13, §0):
 
-- **What you show is what renders**: geometry lines, control lines, 0D ports, 1D sliders/order
-  lines, 2D color/vector disc shapes, and relation wires all share one visibility model controlled
-  by the user. If a user wants a control bar, slider line, or wire rendered into the final image or
-  interactive app, leaving it visible renders it directly; hiding it removes it from both stage and
-  render.
+- **What you show is what renders**: 1D manifolds and Bidirectional Lenses (0D ports, 1D
+  sliders/order lines, 2D color/vector disc shapes, label capsules, relation wires) all share one
+  visibility model controlled by the user. If a user wants a control bar, slider line, or wire
+  rendered into the final image or interactive app, leaving it visible renders it directly; hiding
+  it removes it from both stage and render.
 - **Determinism stays 100% pure**: rendering is a pure function `Frame = Render(doc, tick, camera)`
   where `tick` and `camera` are explicit evaluation arguments — there is no hidden view state
   affecting pixels behind the scenes, and both the human stage and AI `Query ECS` observe the exact
@@ -188,16 +190,16 @@ mo2d does **not** split the world into "renderable document truth" vs. an engine
 The owner's original claim (lines and line relations maximize GPU utilization; the concepts fit)
 holds, but only in one layer[^vision-doc]:
 
-- **Holds — the render layer**: geometry lines, control lines, and all visible 0D/1D/2D projection
-  primitives flatten into one segment/curve/shape buffer and go through one instanced pipeline.
-  The "one data shape ⇒ few draw calls ⇒ zero state switching" dividend is real here.
+- **Holds — the render layer**: 1D manifolds and all visible 0D/1D/2D Bidirectional Lenses flatten
+  into one segment/curve/shape buffer and go through one instanced pipeline. The "one data shape ⇒
+  few draw calls ⇒ zero state switching" dividend is real here.
 - **Does not hold — the storage/evaluation layer**: under "everything is an entity" the document
-  splits into component tables (archetype / SoA). A shape has `BoundaryRef + Paint + zOrder`, an
-  event is a timestamped fact, a style template is an attribute pack, a registry entry is metadata.
-  They do **not** have one shape of data, they do not enter the geometry buffer, and they must not
-  be forced into a single `LineCore` struct. `architecture.md` §2.2 states the current truth:
-  `LineCore` belongs to geometry-bearing entities only, and every other entity reaches the stage
-  through the component projector; `architecture.md` §3 and `vision.md` §3/§4 carry the same
+  splits into component tables (archetype / SoA). A shape (`RenderBind`) has `BoundaryRef + Paint +
+  zOrder`, an event is a timestamped fact, a style template is an attribute pack, a registry entry
+  is metadata. They do **not** have one shape of data, they do not enter the geometry buffer, and
+  they must not be forced into a single `LineCore` struct. `architecture.md` §2.2 states the
+  current truth: `LineCore` belongs to 1D-manifold entities only, and every other entity reaches
+  the stage through Bidirectional Lenses; `architecture.md` §3 and `vision.md` §3/§4 carry the same
   scope note[^arch-doc].
 
 In short: **the unified data shape is a property of renderable geometry, not a property of all
