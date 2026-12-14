@@ -115,32 +115,85 @@ fn validate_lines(doc: &Document, p: &mut Vec<Problem>) {
         if kinds.len() > 1 {
             p.push(Problem::new(&base, "mixed node kinds: a line is either geometric (Vec3) or a track (Tick), never both"));
         }
-        // Track lines: ticks strictly ascending; values same arity; interp sane.
+        // Track lines: value tracks require strictly ascending ticks and uniform
+        // scalar/array arity; D28 `input`-tagged `Manifold<Time, Event>` tracks
+        // allow non-decreasing ticks (`seq` disambiguates same-tick events) and
+        // validate structured event payloads `{ name, seq?, target?, pos? }`.
         if l.is_track() {
+            let is_input = l.tags.iter().any(|t| t == "input");
             for w in l.nodes.windows(2) {
                 let (t0, t1) = (w[0].pos.tick().unwrap(), w[1].pos.tick().unwrap());
-                if t1 <= t0 {
+                if is_input {
+                    if t1 < t0 {
+                        p.push(Problem::new(&base, format!("input manifold ticks must be non-decreasing ({} then {})", t0, t1)));
+                        break;
+                    }
+                } else if t1 <= t0 {
                     p.push(Problem::new(&base, format!("track ticks must be strictly ascending ({} then {})", t0, t1)));
                     break;
                 }
             }
-            let arity = |v: &Value| -> Option<usize> {
-                match v {
-                    Value::Num(_) | Value::Int(_) => Some(1),
-                    Value::Arr(a) => Some(a.len()),
-                    _ => None,
-                }
-            };
-            let first = l.nodes.first().and_then(|n| n.value.as_ref()).and_then(arity);
-            for (ni, n) in l.nodes.iter().enumerate() {
-                if n.value.is_none() {
-                    p.push(Problem::new(&format!("{}.nodes[{}]", base, ni), "track node missing keyframe value 'v'"));
-                } else if let (Some(want), Some(got)) = (first, n.value.as_ref().and_then(arity)) {
-                    if want != got {
-                        p.push(Problem::new(&format!("{}.nodes[{}].v", base, ni), format!("keyframe arity mismatch: {} vs {}", got, want)));
+            let mut first: Option<usize> = None;
+            if is_input {
+                for (ni, n) in l.nodes.iter().enumerate() {
+                    let vbase = format!("{}.nodes[{}].v", base, ni);
+                    let Some(val) = n.value.as_ref() else {
+                        p.push(Problem::new(&format!("{}.nodes[{}]", base, ni), "input manifold knot missing event payload 'v'"));
+                        continue;
+                    };
+                    if val.as_obj().is_none() {
+                        p.push(Problem::new(&vbase, "input manifold payload 'v' must be an object"));
+                        continue;
                     }
-                } else if n.value.as_ref().and_then(arity).is_none() {
-                    p.push(Problem::new(&format!("{}.nodes[{}].v", base, ni), "keyframe value must be number or array"));
+                    let valid_name = val
+                        .get("name")
+                        .and_then(|x| x.as_str())
+                        .map(|s| !s.is_empty())
+                        .unwrap_or(false);
+                    if !valid_name {
+                        p.push(Problem::new(&vbase, "input manifold payload missing non-empty 'name'"));
+                    }
+                    if let Some(seq_v) = val.get("seq") {
+                        if !matches!(seq_v, Value::Null) && seq_v.as_i64().is_none() {
+                            p.push(Problem::new(&vbase, "input manifold payload 'seq' must be an integer"));
+                        }
+                    }
+                    if let Some(tgt_v) = val.get("target") {
+                        if !matches!(tgt_v, Value::Null | Value::Str(_)) {
+                            p.push(Problem::new(&vbase, "input manifold payload 'target' must be a string"));
+                        }
+                    }
+                    if let Some(pos_v) = val.get("pos") {
+                        if !matches!(pos_v, Value::Null) {
+                            let ok = match pos_v.as_arr() {
+                                Some(a) if a.len() == 2 => a[0].as_f64().is_some() && a[1].as_f64().is_some(),
+                                _ => false,
+                            };
+                            if !ok {
+                                p.push(Problem::new(&vbase, "input manifold payload 'pos' must be [x, y]"));
+                            }
+                        }
+                    }
+                }
+            } else {
+                let arity = |v: &Value| -> Option<usize> {
+                    match v {
+                        Value::Num(_) | Value::Int(_) => Some(1),
+                        Value::Arr(a) => Some(a.len()),
+                        _ => None,
+                    }
+                };
+                first = l.nodes.first().and_then(|n| n.value.as_ref()).and_then(arity);
+                for (ni, n) in l.nodes.iter().enumerate() {
+                    if n.value.is_none() {
+                        p.push(Problem::new(&format!("{}.nodes[{}]", base, ni), "track node missing keyframe value 'v'"));
+                    } else if let (Some(want), Some(got)) = (first, n.value.as_ref().and_then(arity)) {
+                        if want != got {
+                            p.push(Problem::new(&format!("{}.nodes[{}].v", base, ni), format!("keyframe arity mismatch: {} vs {}", got, want)));
+                        }
+                    } else if n.value.as_ref().and_then(arity).is_none() {
+                        p.push(Problem::new(&format!("{}.nodes[{}].v", base, ni), "keyframe value must be number or array"));
+                    }
                 }
             }
             for (si, s) in l.segs.iter().enumerate() {
@@ -162,6 +215,9 @@ fn validate_lines(doc: &Document, p: &mut Vec<Problem>) {
                 }
             }
         } else {
+            if !l.nodes.is_empty() && l.tags.iter().any(|t| t == "input") {
+                p.push(Problem::new(&base, "input-tagged line must use tick knots, not geometric nodes"));
+            }
             // Geometric lines: no keyframe values; 1D manifold coordinates `u`
             // strictly ascending within ±TICK_LIMIT; unique non-empty Anchor bindings.
             let mut seen_anchors = std::collections::BTreeSet::new();
@@ -326,6 +382,14 @@ fn validate_lines(doc: &Document, p: &mut Vec<Problem>) {
                     Ok(_) => p.push(Problem::new(&format!("{}.{}", base, field), format!("'{}' must be a 1D track line", pid))),
                     Err(_) => p.push(Problem::new(&format!("{}.{}", base, field), format!("missing profile line '{}'", pid))),
                 }
+            }
+        }
+        if let Some(pr) = &sh.paint_ref {
+            if doc.style(pr).is_err() {
+                p.push(Problem::new(
+                    &format!("{}.paintRef", base),
+                    format!("missing style/paint entity '{}'", pr),
+                ));
             }
         }
     }

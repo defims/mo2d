@@ -2,9 +2,9 @@
 type: Design Document
 title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format Principles"
 description: The truth layer's engineering — ECS as the single truth layer with static-schema virtual `mo2d/*` Query ECS metadata views (D13/D19, zero runtime bootstrap script replay), L0–L4 layering, the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu), and storage-format principles.
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25]
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T08:07:55Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:02:16Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -35,7 +35,7 @@ sources:
 
 ## 1. Document model
 
-**A flat entity/component store (incl. `LineCore`, `Group`, `RenderBind`) + computational operator graph (`Map`/`Solve`/`Fold`) + payload library + external-asset reference table.**
+**A flat entity/component store (incl. `LineCore`, `Group`, pure-visual `RenderBind { intervals, paint: Paint | EntityRef<Paint>, order }`, and shared `Paint` entities) + computational operator graph (`Map`/`Solve`/`Fold`) + global read-only `AssetRef { uri, kind }` boundary (D27).**
 
 - No vectorcraft-style rigid Node tree: layers/groups are **structural binding components (`Group`)**,
   and nesting is composition of `Group` scopes ([relations.md](relations.md));
@@ -55,7 +55,7 @@ Key differences from the existing projects:
 | Layer | Responsibility | Notes |
 |---|---|---|
 | L0 geometry | line/node evaluation, Bézier flattening, hit testing | pure functions, no document concepts |
-| L1 document | entity/component tables (`LineCore`, `Group`, `RenderBind`, D16 orthogonal components), operator graph (`Map`/`Solve`/`Fold`), payload library, external references | the document model proper |
+| L1 document | entity/component tables (`LineCore`, `Group`, pure-visual `RenderBind { intervals, paint: Paint \| EntityRef<Paint>, order }`, shared `Paint` entities, D16/D27), operator graph (`Map`/`Solve`/`Fold`), global read-only `AssetRef { uri, kind }` boundary (routed to `Paint`, `Map.derive`, `Fold`) | the document model proper |
 | L2 evaluation engine | topological-order evaluation of the computational operator DAG, time sampling, dynamics integration | deterministic core; layered parallelism |
 | L3 rendering and compute | CPU oracle reference renderer + GPU (wgpu/WebGPU), `Frame = Render(doc, tick, camera, lens_mask)` (D17) | variable-width-line triangle strips, closed-line fill tessellation, binding vertex blending, compute simulation / parallel evaluation |
 | L4 interaction | command registry, JSON command stream, MCP server, AI host | every operation is a command ([ai-interaction.md](ai-interaction.md)) |
@@ -109,14 +109,13 @@ moves to **compile time (AOT)** rather than shipping a generic runtime + sandbox
    `Fold` upgrades to:
 
    ```text
-   Fold: (Σ_t, dt, InputEvent) → (Σ_{t+1}, Effects[])
+   Fold: (Σ_t, dt, InputManifold(u)) → (Σ_{t+1}, Effects[])
    ```
 
    Operators never perform IO directly; they only emit structured pure-data intents (e.g.,
    `Effect { kind: "http.post" | "audio.play" | "gpio.write", ... }`). External **Host Effect
    Handlers** (browser JS, native host, or a Mock/Log Handler during authoring & frozen-gate tests)
-   execute whitelisted real-world effects and feed async responses back as `InputEvent` knots on
-   the input manifold. Both rendered pixels and the emitted `Effects[]` sequence remain 100%
+   execute whitelisted real-world effects and feed async responses back as knots on the document's `Manifold<Time, Event>` input manifold. Both rendered pixels and the emitted `Effects[]` sequence remain 100%
    byte-deterministic, undoable, and sandbox-free.
 
 The optional s-expr writing sugar (KiCad-style tagged nodes, version+generator header, per-key
@@ -151,16 +150,16 @@ documents stay readable forever through the MIGRATIONS chain.
 - **Rollout (each step passes 47+ tests and the frozen gate)**: ①scalar columns first (zOrder/width/opacity);
   ②bind/track rewritten as query+function templates; ③inval.rs re-implemented as change detection; ④fat Node retired.
 
-**`LineCore` (`Manifold<Domain, T>`) is the single unified typed 1D manifold component (D14 / D22 / D25)** (owner 2026-11-23 + 2026-12-04 GPU
-scope + 2026-12-14 D14/D22/D25): there is no ontological split between "geometry lines" and "control lines",
+**`LineCore` (`Manifold<Domain, T>`) is the single unified typed 1D manifold component (D14 / D22 / D25 / D26)** (owner 2026-11-23 + 2026-12-04 GPU
+scope + 2026-12-14 D14/D22/D25/D26): there is no ontological split between "geometry lines" and "control lines",
 and no conflation of independent coordinate `u: i64` with dependent knot payload, nor any wire byte-saving
 leak into the truth model. Every ordered knot
-sequence (outlines/bones/transform boxes as `Manifold<Space, Vec3>`, tracks as `Manifold<Time, T>`,
-gradient bars as `Manifold<Space, Color>`, 1D paint profiles as `Manifold<Space, Scalar|Color>`,
+sequence (outlines/bones/transform boxes as `Manifold<Space(Open|Loop), Vec3>`, tracks as `Manifold<Time, T>`,
+gradient bars as `Manifold<Space(Open), Color>`, 1D paint profiles as `Manifold<Space(Open), Scalar|Color>`,
 input event streams as `Manifold<Time, Event>`) is an entity carrying the same typed `LineCore` /
-`Manifold<Domain, T>` component `{domain, knots(concrete u: i64 ↦ payload: T), segs}` (retiring
-`NodePos::Tick` and `Node.value`; `u: i64` is always concrete in memory under D25); whether it renders
-as painted geometry (`RenderBind`) or acts as a relation input (`Map`/`Solve`/`Fold`) is determined
+`Manifold<Domain, T>` component `{domain ∈ {Space(Open), Space(Loop), Time}, knots(concrete u: i64 ↦ payload: T), kernels(Step | Linear | CubicBezier)}` (retiring
+`NodePos::Tick`, `Node.value`, per-knot handles, render-only `segs.visible`, and `closed` on `Time` under D22/D26; `u: i64` is always concrete in memory under D25); whether it renders
+as painted geometry (`RenderBind` oriented intervals, absorbing per-segment stroke visibility & compound contour closure) or acts as a relation input (`Map`/`Solve`/`Fold`) is determined
 purely by attached components and relations, never by entity subclasses. Consequences:
 
 - **Universal manifold functions apply to all `LineCore` entities**: hit test, bounds, spatial
@@ -173,9 +172,12 @@ purely by attached components and relations, never by entity subclasses. Consequ
   which is a stored 1D manifold feeding a transform `Map` operator (D24; v1: `group` relation;
   dragging the box drives members, whereas deriving the box from member bounds would be a cycle;
   `Group` itself stays a pure Render Scope outside the DAG) — [line-projection.md](line-projection.md) §1;
-- **Every other entity reaches the stage through Bidirectional Lenses**: shapes (`RenderBind`, D12/D24
-  pure Drawable Leaf: boundary reference + paint + local `order`, v1 alias `zOrder`, no `clip`), events (timestamped facts), style templates (attribute
-  packs) and bootstrapped registry entries (metadata) have their own component shapes; the
+- **Every other entity reaches the stage through Bidirectional Lenses**: shapes (`RenderBind`, D12/D24/D27
+  pure-visual Drawable Leaf: `{ intervals, paint: Paint | EntityRef<Paint>, order }`, v1 alias
+  `zOrder` + `paintRef`, no `clip`, no non-visual assets), events (timestamped facts), shared `Paint`
+  entities (reusable visual packs referenced live by `RenderBind`; replacing copy-on-apply style
+  templates in v2/ECS) and bootstrapped registry entries (metadata, incl. virtual `mo2d/boundary/AssetRef`
+  & `query_doc(kind="assets")` for out-of-document payloads) have their own shapes; the
   **Bidirectional Lens** protocol maps any component shape to a 2D mo2d primitive
   ([line-projection.md](line-projection.md) §2–3). The stage therefore never "reads LineCore only":
   it reads the component world through lenses. The unified-geometry dividend belongs to the
@@ -209,9 +211,9 @@ virtual read-only `mo2d/*` view**:
 
 | Layer | What it covers | Lifecycle & mutability |
 |---|---|---|
-| **Engine built-in static schema (`mo2d/*` virtual view)** | component schemas, operator signatures (`Map`/`Solve`/`Fold`), core validator rules, built-in fill kinds, core namespaces | **compile-time static Rust registry exposed on demand as a virtual read-only `mo2d/*` view via `Query ECS` (D19)** — zero startup script replay, zero runtime ECS memory, impossible to mutate or leak into `.mo2d` or the default stage, and 100% immune to metadata-vs-execution drift |
-| **User/AI extension entities** | custom `Map` operators (C1), styles, scene content, parametric intent controllers, user-defined fill kinds | **mutable & persisted with the document** as ordinary ECS entities; composite multi-step edits group under a generic atomic transaction envelope `tx { intent, cmds }` (single undo boundary, retiring ad-hoc `@undo` hacks) |
-| **Native seed (never self-hosts)** | Tick clock, SoA storage, DAG scheduler, command dispatch, JSON parse, tessellation/rasterizer, skinning math, GPU backend | pure native Rust; media payloads (blobs/external refs) and platform transports stay referenced outside the ECS |
+| **Engine built-in static schema (`mo2d/*` virtual view)** | component schemas (`LineCore`, `Group`, pure-visual `RenderBind`), asset boundary (`mo2d/boundary/AssetRef`), operator signatures (`Map`/`Solve`/`Fold`), core validator rules, built-in fill kinds, core namespaces | **compile-time static Rust registry exposed on demand as a virtual read-only `mo2d/*` view via `Query ECS` (D19/D27)** — zero startup script replay, zero runtime ECS memory, impossible to mutate or leak into `.mo2d` or the default stage, and 100% immune to metadata-vs-execution drift |
+| **User/AI extension entities** | custom `Map` operators (C1), shared `Paint` entities (v1 `styles` + `style.set`, D27), scene content, parametric intent controllers, user-defined fill kinds | **mutable & persisted with the document** as ordinary ECS entities; composite multi-step edits group under a generic atomic transaction envelope `tx { intent, cmds }` (single undo boundary, retiring ad-hoc `@undo` hacks) |
+| **Native seed (never self-hosts)** | Tick clock, SoA storage, DAG scheduler, command dispatch, JSON parse, tessellation/rasterizer, skinning math, GPU backend | pure native Rust; external media, fonts, and audio stay outside ECS behind the global read-only `AssetRef { uri, kind }` boundary (`query_doc(kind="assets")`) |
 
 **The structural guarantee behind 查改一体**: the stage view is a **Bidirectional Lens projection,
 not shadow state** — every frame projects document entities through lenses gated by `lens_mask`

@@ -2,9 +2,9 @@
 type: Design Document
 title: "1D 流形与双向透镜(D14 / D17)"
 description: 第一性原理的"人"这一半(D14/D17)——真值层统一为单一 1D 流形组件(`LineCore` / `Manifold`,取消"几何线/控制线"本体划分),所有派生 2D 检视与编辑图元统一收口为由显式纯渲染参数 `lens_mask` 控制的双向透镜(`Frame = Render(doc, tick, camera, lens_mask)`,区分文档内显式控件与按需检视透镜,零隐藏会话态);全实体原语映射、渲染层 GPU 范围与单一 per-tick 调度。
-tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17]
+tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17, d26, d27]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:43:56Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T09:35:36Z }
 sources:
   - id: line-model-doc
     resource: /line-model.zh-CN.md
@@ -60,13 +60,13 @@ sources:
 2026-12-03/04 会话中 owner 的逐字追问清单,以及以"落"采纳的 agent 起草决议(含已被取代的试验),
 一并归档于 [log.md](log.md);本正文只保留当前生效的真值。
 
-## 1. 两层清晰边界:1D 流形(真值) vs. 双向透镜(视图)(D14 / D22)
+## 1. 两层清晰边界:1D 流形(真值) vs. 双向透镜(视图)(D14 / D22 / D26)
 
 D14 通过把**数据存储**与**看/改投影**严格切分为两层来解除"线"的本体论过载(取代原先"几何线 / 控制线 / 投影线"的三类线划分):
 
 | 层级 | 是否落文档 | 数据流 | 例子 |
 |---|---|---|---|
-| **类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`)** | **是**——真值实体 | 分段函数 `u: i64 ↦ payload: T`(`Domain ∈ {Space, Time}`,`T ∈ {Vec3, Scalar, Color, Event}`,D22)。挂 `RenderBind`/`Shape` 即渲染自身几何;被算子当作输入读取即可拖动驱动目标——**不再区分"几何线"与"控制线"两种实体类别** | 轮廓线/骨骼/群组变换框(`Manifold<Space, Vec3>`)、渐变棒(`Manifold<Space, Color>`)、轨道线(`Manifold<Time, T>`)、1D 画笔剖面(`Manifold<Space, Scalar\|Color>`)、输入事件流(`Manifold<Time, Event>`) |
+| **类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`)** | **是**——真值实体 | 分段函数 `u: i64 ↦ payload: T`(`Domain ∈ {Space(Open), Space(Loop), Time}`,`T ∈ {Vec3, Scalar, Color, Event}`,统一段插值核 `SegmentKernel<T>: Step \| Linear \| CubicBezier`,D22/D26)。挂 `RenderBind`/`Shape` 按有向区间渲染(吸收逐段可见性);被算子当作输入读取即可拖动驱动目标——**不再区分"几何线"与"控制线"两种实体类别** | 轮廓线/骨骼/群组变换框(`Manifold<Space, Vec3>`)、渐变棒(`Manifold<Space, Color>`)、轨道线(`Manifold<Time, T>`)、1D 画笔剖面(`Manifold<Space, Scalar\|Color>`)、输入事件流(`Manifold<Time, Event>`) |
 | **双向透镜(Bidirectional Lens)** | **由组件派生**(受显式 `lens_mask` 控制,D17) | 读:实体组件 → 渲染为 mo2d 0D/1D/2D 原语;写:拖 → 派发组件写命令 → 重新投影;经 `lens_mask = Inspect(...)` 按需临时投影 | 0D 端口与开关点、zOrder 序线、opacity 滑块线、2D 色盘/向量盘图形、文字胶囊、算子有向连线、手势相位泳道、样本/原型图元 |
 
 两条推论(保留 2026-12-04 无环不变量):
@@ -115,11 +115,11 @@ D14 通过把**数据存储**与**看/改投影**严格切分为两层来解除"
 | 结构绑定 / 计算算子实例(`Group` / `RenderBind` / `Map` / `Solve` / `Fold`) | 0D 端口间的有向连线(源 → 目标);多输入 `Map` 汇入同一算子透镜 | 双向透镜(视图) |
 | 参数(静态布尔/标量/枚举/2D 向量/颜色) | 0D 端口 + 按维度适配的值透镜;打关键帧后 → 落盘 1D 轨道流形 | 透镜 → 1D 流形 |
 | 输入/事件流(v2:输入流形;v1:`Document.events`) | 输入事件流形:水平时间直线,每节点 = 一次可逆事件发生(位置 = tick,载荷 = 事件类型/目标/坐标;可撤销、可删节点、可清空);连向目标的有向连线 = `Fold`/`respond`;步进(im=3)相位泳道 `gesture/<target>` 为纯只读透镜 | 1D 流形(真值)+ 透镜(相位泳道) |
-| 样式模板 | 样本线 | 双向透镜(视图) |
+| 共享 `Paint` 实体（v1 `Style`） | 样本线 / 共享画笔预览 | 双向透镜(视图) |
 | 标签 | 标签锚点 + 归属有向连线 | 双向透镜(视图) |
 | 命名 / ID | 挂在实体上的文本标牌;总览 = 名字序线 | 双向透镜(视图) |
 | 注册表项(D13 / D19) | 原型图元 + 命名空间序线——**引擎内置项由 Rust 编译期静态 Schema 映射为虚拟只读 `mo2d/*` 视图(D19,零运行期物化、绝不落盘进 `.mo2d`);用户与 AI 的扩展项随文档持久化**([architecture.md](architecture.zh-CN.md) §2.2.1) | 双向透镜(视图) |
-| 媒体载荷 | 外部字节流(自身无几何);其帧框是经 `RenderBind` 绑定的 1D 流形 | — |
+| 全局 `AssetRef` 媒体载荷 *(D27)* | 实体世界之外的外部字节流(`Bitmap`/`Video` 经 `FillSource::Media` 进 `Paint`;`Font` 进 `Map.derive`;`Audio` 进 `Fold`/`Map`),其帧框由 `RenderBind` 绑定 1D 流形 | — |
 
 **舞台上的多源合成(D23)**:不再设特殊的隐式"合成节点"透镜。多条来源驱动同一目标端口时,
 直接连入一个显式的多输入 **`Map`** 算子(如 `a + b` 或 `lerp(a, b, w)`),经标准算子透镜投影并
@@ -153,7 +153,7 @@ owner 原主张(线和线关系可最大化利用 GPU,概念契合、提高性�
 - **成立——渲染层**:1D 流形以及所有可见的 0D/1D/2D 双向透镜,拍平成同一种段/曲线/图形
   缓冲,走同一条 instanced 管线。"一种数据形状 ⇒ 极少 draw call ⇒ 零状态切换"的红利在这里是真实的。
 - **不成立——存储/求值层**:在"一切皆实体"之下,文档按组件分表(archetype / SoA)。图形(`RenderBind`)是
-  `BoundaryRef + Paint + zOrder`,事件是时间戳事实,样式模板是属性包,注册表项是元数据。
+  `intervals + (Paint | EntityRef<Paint>) + order`,事件是时间戳事实,共享 `Paint` 实体是可复用画笔包,注册表项是元数据。
   它们**不是**同一种数据形状,不进几何缓冲,也不该被强塞进同一个 `LineCore` 结构体。
   `architecture.zh-CN.md` §2.2 已写明当前真值:`LineCore` 只属于 1D 流形实体,其余实体一律经
   双向透镜上舞台;`architecture.zh-CN.md` §3 与 `vision.zh-CN.md` §3/§4 持同样的范围注[^arch-doc]。
@@ -183,7 +183,7 @@ owner 原主张(线和线关系可最大化利用 GPU,概念契合、提高性�
   `strokeOn` 0D 开关点);②层与归属(有向连线 + 序线);③对齐/变换(控制框线 + 约束连线);
   ④时间与历史(轨道线、事件/手势泳道、命令流撤销)。一切投影的显隐归用户自行控制
   ([vector-tools.md](vector-tools.zh-CN.md) §4、本文 §2 与 §4)。
-- [x] **非线边界(2026-12-05 定案;2026-12-13 细化)**:命名/标签/样式模板是带投影的文档实体,引擎内
-  不设会话态(§4);文档模型唯一的非线边界是**文档外二进制资产端点**([line-model.md](line-model.zh-CN.md) §4)。
+- [x] **非线边界(2026-12-05 定案;2026-12-14 D27 细化)**:命名/标签/共享 `Paint` 实体(v1 兼容 `Style`)是带投影的文档实体,引擎内
+  不设会话态(§4);文档模型唯一的非线边界是**全局只读 `AssetRef { uri, kind }` 边界**(按种类分流至 `Paint` / `Map.derive` / `Fold`,不再挂在 `RenderBind` 上;[line-model.md](line-model.zh-CN.md) §4)。
 - [ ] 2026-12-03 逻辑审计列出的计数/状态/记号机械清扫(单写者句、格式信封补 `events`;
   3d-extension 头正文一致已于 2026-12-05 收口)——另起一批。

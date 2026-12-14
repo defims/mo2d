@@ -1,10 +1,10 @@
 ---
 type: Reference
-title: "架构决策注册表(D1–D25)"
-description: mo2d 全项目唯一冻结架构决策索引——D1–D25 按语义分组并逐项标注落地状态,含 D14(1D 流形真值 + 双向透镜视图)、D15(2 种结构绑定组件 + 3 种计算算子)、D16(废除三级属性回退模型、改用正交 ECS 组件)、D17(显式 lens_mask 渲染参数)、D18(废除 Anchor 实体提升,统一 `(LineId, u)` 寻址与显式 `Map`/`Solve` 共享)、D19(将 D13 命令式运行时自举降维为静态 Schema 虚拟 Query ECS 视图)、D20(AOT 多目标编译与无沙箱 Pure Expr AST)、D21(现实副作用的 Effect-as-Data 纯核+宿主处理器模型)、D22(类型化 1D 流形 `Manifold<Domain, T>`)、D23(纯化 `Map`/`Solve` 边界——闭式蒙皮 `bind` 与多源合成归入 `Map`,取消隐式合成节点)、D24(解耦渲染作用域 `Group` 与叶子图元 `RenderBind`、变换框求值归入 `Map`、统一局部 `order` 与 `Group` 唯一持有 `clip`)与 D25(严格分离内存真值模型与线编解码层——实参 `Node.u: i64` 与零省字节泄漏)。
-tags: [decisions, architecture, registry, d1-d25, ecs, lens, aot, effects, manifold]
+title: "架构决策注册表(D1–D28)"
+description: mo2d 全项目唯一冻结架构决策索引——D1–D28 按语义分组并逐项标注落地状态,含 D14(1D 流形真值 + 双向透镜视图)、D15(2 种结构绑定组件 + 3 种计算算子)、D16(废除三级属性回退模型、改用正交 ECS 组件)、D17(显式 lens_mask 渲染参数)、D18(废除 Anchor 实体提升,统一 `(LineId, u)` 寻址与显式 `Map`/`Solve` 共享)、D19(将 D13 命令式运行时自举降维为静态 Schema 虚拟 Query ECS 视图)、D20(AOT 多目标编译与无沙箱 Pure Expr AST)、D21(现实副作用的 Effect-as-Data 纯核+宿主处理器模型)、D22(类型化 1D 流形 `Manifold<Domain, T>`)、D23(纯化 `Map`/`Solve` 边界——闭式蒙皮 `bind` 与多源合成归入 `Map`,取消隐式合成节点)、D24(解耦渲染作用域 `Group` 与叶子图元 `RenderBind`、变换框求值归入 `Map`、统一局部 `order` 与 `Group` 唯一持有 `clip`)、D25(严格分离内存真值模型与线编解码层——实参 `Node.u: i64` 与零省字节泄漏)、D26(统一流形段插值核 `SegmentKernel<T>` 并剥离仅渲染段可见性与跨区 `closed`)与 D27(分离全局非视觉 `AssetRef` 边界并将 `RenderBind` 纯化为 `{ intervals, paint: Paint | EntityRef<Paint>, order }`、在 v2/ECS 退役独立写时拷贝 `Style` 模板)。
+tags: [decisions, architecture, registry, d1-d28, ecs, lens, aot, effects, manifold]
 status: stable
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T08:07:55Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:02:16Z" }
 sources:
   - id: mvp-doc
     resource: /mvp.zh-CN.md
@@ -28,7 +28,7 @@ sources:
 
 [English](decisions.md) | **简体中文**
 
-# 架构决策注册表(D1–D25)
+# 架构决策注册表(D1–D28)
 
 本文档是 mo2d 冻结架构决策的**全项目唯一索引**。D1–D13 清单于 2026-12-05 从
 [mvp.md](mvp.zh-CN.md) 原先的冻结决策节逐字迁出[^log-doc]:`mvp.md` 现为 Phase A 已完成里程碑归档,不再承载任何
@@ -68,7 +68,7 @@ as-built 引擎仍是旧形态;📋 **设计已定**——决议生效,实现尚
 | D8 | 最小舞台提前为 A6,**五操作**——画 / 拖 / 连 / scrub / **tap**(暂停点按 = 选中检视;播放点按 = 可逆 `event.fire`;`--no-save` = 纯观众播放器宿主;仍零按钮、零面板) | ✅ 已落地(`a6_stage_five_operations_all_commands`、`a6_stage_undo_and_player_no_save_policy`) | owner 决定 B1 提前;第五操作随 C7 与走停分流统一落地(路线图)[^roadmap-doc] |
 | D9 | 演示物含闭合吸盘(填充验收物)+ z≠0 静态场景(3D 验收物) | ✅ 已落地(tentacle + scene3d 冻结演示物) | P0-3 / D6 |
 
-## 3. 架构演进(D10–D25)
+## 3. 架构演进(D10–D28)
 
 | # | 决策 | 状态 | 出处 |
 |---|---|---|---|
@@ -88,10 +88,13 @@ as-built 引擎仍是旧形态;📋 **设计已定**——决议生效,实现尚
 | D23 | **纯化 `Map`/`Solve` 边界并取消隐式"合成节点"**(细化 D15):①**闭式蒙皮 `bind` 归入 `Map`**——顶点混合 `P' = f(P_rest, Skeleton)` 是无迭代、闭式的每帧纯函数,而非不动点迭代投影;`Solve` 严格仅保留需要迭代收敛的帧内几何不动点投影 `x_{k+1} = Proj(x_k)`(`constraint` 与双向重合共享),使 AOT 后端(D20 `--target wgsl`)的 `Map` 全部可无分支并行内联、仅 `Solve` 需要迭代核;②**取消隐式"合成节点"特殊概念**——多源驱动同一目标不再引入由连线自动生成的第四算子特例,而是直接表达为一个普通 `Map` 算子(如 `Pure Expr AST` 的 `a + b` 或 `lerp(a, b, w)`),使单写者规则成为零例外的绝对不变量([relations.md](relations.zh-CN.md) §1、[line-projection.md](line-projection.zh-CN.md) §3) | ✅ 分类与虚拟 Schema 已落地(`RelationKind::Bind.d15_role() == OperatorMap`、`query.rs` 静态 Schema 已同步;完整 v2 算子统一随 v1 → v2/ECS 迁移) | owner 于 2026-12-14 采纳第一性原理简化方案(log)[^log-doc] |
 | D24 | **解耦渲染作用域(`Group`)与叶子图元(`RenderBind`)、并将变换框求值归入 `Map`**(细化 D15):严格切分数据流图(DAG)与渲染树(Render Pass):①**变换框坐标映射归入 `Map`**——把 4 节点变换框的静止→当前相似/仿射变换作用于成员坐标是无状态闭式每帧纯函数(`Map`),消除"不进 DAG 的 `Group` 却在做数值几何求值"的职责矛盾;②**`Group` = 纯渲染作用域**(渲染树内部节点,严格不进 DAG):持有 `members`(子 `Group`/`RenderBind`)、局部 `order`、唯一归属的 `clip: Option<ShapeRef>`(消除 `RenderBind` 上重复的 `clip`,与 SVG `<g clip-path>` 同构)、`visibility`、`opacity`、`blend`;③**`RenderBind` = 纯叶子图元**(渲染树叶子节点,严格不进 DAG):持有有向流形区间或二进制载荷引用、画笔、1D 画笔剖面与局部 `order`(不再持 `clip`);④**统一单维局部 `order`**——`Group` 与 `RenderBind` 共用同一局部 `order` 字段,废除双字段二元组 `(layerOrder, zOrder)`(全局绘制序 = 渲染树在各 `Group` 作用域内按局部 `order` 排序的确定性前序遍历;v1/Slice 2 的 `zOrder` 仅作为兼容别名保留) | 📋 设计已定(虚拟静态 Schema 已在 `query.rs` 同步;v1 引擎暂保留 B4 `group` 关系与 `RenderBind.z_order` 别名,随 v1 → v2/ECS 迁移统一) | owner 于 2026-12-14 采纳第一性原理简化方案(log)[^log-doc] |
 | D25 | **严格分离内存真值模型与线编解码层**(消除序列化省字节逻辑向真值层的泄漏):①**真值层只存规范、显式、无哨兵的类型化数据**——`model.rs` / 目标 ECS 永不为了节省 JSON 字节/token 而携带 `Option` 哨兵、惰性物化标志或规范化遍;内存中 `Node.u` 恒为实参 `i64`(几何曲线显式初始化为 `idx * KNOT_U_STEP`,时间轨道恒为 `u == tick`),废除 `Option<i64>` 及 `Line::has_custom_knot_u()`、`Line::materialize_knot_u()`、`Line::normalize_uniform_knot_u()`;②**线编解码层(`format.rs`)独占一切紧凑编码与历史字节兼容职责**——等距网格省略 JSON `"u"`(并在加载时立即水化为 `idx * KNOT_U_STEP`)、空可选顶层数组(`shapes`/`styles`/`events`)省略、默认值字段(`dir=1`/`zOrder=0`/`visible=true`/`iterations=16`/`angleStiffness=1.0`)省略、v1 短键名与尾部 `--BLOBS--` 封包全部隔离在 `format.rs`,保持 100% `.mo2d` 字节等价与零冻结哈希漂移;③**未知键透传([file-format.md](file-format.zh-CN.md) 细则 5)在 v2/ECS 下剥离热组件**——将外来 `unknown` 键值袋从热 SoA 真值组件迁出至按地址索引的稀疏编解码旁表(v1 结构体过渡期暂保留 `unknown` 字段)([file-format.md](file-format.zh-CN.md) §2、[architecture.md](architecture.zh-CN.md) §2.2、§4) | ✅ `Node.u: i64` 与 `format.rs` 编解码隔离已落地(v2/ECS 稀疏未知键旁表待随 v1 → v2 迁移) | owner 于 2026-12-14 采纳第一性原理简化方案(log)[^log-doc] |
+| D26 | **统一 `Manifold<Domain, T>` 的段插值核(`SegmentKernel<T>`),并从 `LineCore` 剥离仅渲染段可见性与跨区 `closed`**(细化 D16/D22):①**统一后的 `LineCore`(`Manifold<Domain, T>`)仅含 3 个字段**:`{ domain ∈ {Space(Open), Space(Loop), Time}, knots: [(u: i64, payload: T)], kernels: [SegmentKernel<T>] }`;②**统一 `SegmentKernel<T>`** 把空间曲线节点上的 `handleIn`/`handleOut` + `segType` 与时间轨道段上的 `interp { im = 0\|3\|9, b }` 收口为同一套段归属插值核(`Step \| Linear \| CubicBezier(out, in)`),节点仅保留 `(u: i64, payload: T)`(平滑切线编辑经命令原子同步相邻段句柄);③**剥离仅渲染 `visible` 与跨区 `closed`**:逐段可见性 `visible` 迁入 **`RenderBind`** 的有向流形区间 `[(curve, from: u, to: u, dir: ±1)]`(隐藏某段描边只需从描边 `RenderBind` 略去 `[u_k, u_{k+1}]`,填充 `RenderBind` 仍覆盖整圈轮廓),`closed` 从时间流形彻底废除并收口为空间域拓扑 `Domain ∈ {Space(Open), Space(Loop), Time}`(`Time` 恒为开区间、含 `n - 1` 个核;`Space(Loop)` 为周期 S¹ 含 `n` 个核,完整保留 D5 三角形面、闭合贝塞尔环、4 节点变换框与闭合四连杆 `Solve`;多线复合轮廓闭合归 `RenderBind`),`format.rs` 线编解码层负责与 v1 `.mo2d` 字段透明映射([line-model.md](line-model.zh-CN.md) §1、[kernel-spec.md](kernel-spec.zh-CN.md) §2) | ✅ 域与插值核投影及虚拟 Schema 已落地(`model.rs` 中 `ManifoldDomain` / `SegmentKernel` 与 `query.rs`);完整 v2 字段退役随 v1 → v2/ECS 迁移 | owner 于 2026-12-14 采纳第一性原理简化方案(log)[^log-doc] |
+| D27 | **分离全局非视觉 `AssetRef` 边界并将 `RenderBind` 纯化为纯视觉 `{ intervals, paint: Paint \| EntityRef<Paint>, order }`（在 v2/ECS 中退役独立写时拷贝 `Style` 模板）**(细化 D15/D16/D24):① **第一刀——从 `RenderBind` 剥离全局只读 `AssetRef { uri, kind }`（`AssetKind ∈ {Bitmap, Video, Audio, Font}`）边界**:文档外 / `--BLOBS--` 载荷移出 `RenderBind`,严格按数学种类分流——`Bitmap`/`Video` 经 `FillSource::Media(AssetRef)` 进 `Paint`,`Font` 作 `Map.derive` 输入生成轮廓曲线,`Audio` 进 `Fold`（`Effect-as-Data` `audio.play`）或 `Map`,永不进入 `RenderBind` 或渲染树;② **第二刀（方案 A）——纯视觉 `RenderBind` + 共享 `Paint` 实体（`EntityRef<Paint>`）**:保留 3 组件内核（`LineCore`、`Group`、`RenderBind`）,把 `RenderBind` 收敛为 `{ intervals, paint: Paint \| EntityRef<Paint>, order }`;独立 `Style` 属性模板与写时拷贝 `style.apply` 在 v2/ECS 退役,统一以共享 `Paint` 实体实时引用（v1 引擎复用 `Document.styles` 作共享 `Paint` 载体,新增 `RenderBind.paint_ref` / `paintRef` 实时绑定、`style.set` 实时改色与 `DepIndex` 依赖传播,并以 `query_doc(kind="assets")` 与 `mo2d/boundary/AssetRef` 暴露资产边界）([kernel-spec.md](kernel-spec.zh-CN.md) §2、[line-model.md](line-model.zh-CN.md) §4、[file-format.md](file-format.zh-CN.md) §2) | ✅ `AssetRef` / `PaintBinding` / `paintRef` / `style.set` 与 `query(kind="assets")` 已在 v1 引擎落地;完整 `Style` 模板退役随 v1 → v2/ECS 迁移 | owner 于 2026-12-14 采纳第一刀 + 方案 A 第一性原理简化(log)[^log-doc] |
+| D28 | **消灭内核层最后两个隐式特例**(细化 D12/D21/D22/D24):①**L1–L3 零裸线隐式图形**:未绑定的 `LineCore` 内核绝不自动物化/描边——无 `RenderBind` 引用即不画(`RenderPolicy::StrictRenderBindOnly`;v1 `LegacyV1` 为冻结门兼容保留)。"画一条线立即可见"上移至 L4 命令层的原子 `tx` 命令(`line.create` + `shape.create` 同事务、全成全败、一次撤销)。②**`InputEvent` 即文档 `Manifold<Time, Event>` 的 knot**:`Fold(Σ_t, dt, InputManifold(u))` 只消费稀疏混合时钟上文档输入流形的离散事件 knot;外部/异步宿主事件先经命令写入该流形,再由纯 `Fold` 消费,无旁路输入。 | ✅ 已在 v1 引擎落地(`RenderPolicy::StrictRenderBindOnly`、`evaluate_doc_frame_strict`、`render_doc_frame_strict`、L4 `tx`、`input` 标签 `Manifold<Time, Event>` 校验) | owner 于 2026-12-14 采纳第一性原理简化方案(log)[^log-doc] |
 
 ## 4. 阅读指针
 
-- 决策编号为 D1–D25,永不重编号;补充=新增决策,不改旧决策(D2)。本注册表是唯一列示决策之处;
+- 决策编号为 D1–D28,永不重编号;补充=新增决策,不改旧决策(D2)。本注册表是唯一列示决策之处;
   [mvp.md](mvp.zh-CN.md)(Phase A 归档)、[roadmap.md](roadmap.zh-CN.md)(阶段排期)与
   [architecture.md](architecture.zh-CN.md)(设计细则)一律指向此处、不再复述[^mvp-doc]。
 - Query ECS 两步落地与 C1 前置件排期:[architecture.md](architecture.zh-CN.md) §2.3、

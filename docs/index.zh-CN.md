@@ -4,7 +4,7 @@ title: "mo2d 知识库(中文目录)"
 description: mo2d 文档库中文版目录——英语为主语言,本页为 docs/index.md 的中文孪生。
 tags: [index, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T08:07:55Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T09:35:36Z }
 ---
 
 [English](index.md) | **简体中文**
@@ -25,20 +25,20 @@ mo2d 的正式文档库。
 
 # 内核规范与设计文档(建议阅读顺序)
 
-* [kernel-spec.md](kernel-spec.zh-CN.md) - **推荐入口(一页纸内核规范,D1–D25)**:AI 编译器的最小目标与人类贡献者速查——3 种组件(含类型化 1D 流形 `Manifold<Domain, T>`,D22/D25;解耦渲染作用域 `Group` 与叶子图元 `RenderBind`,D24)、3 种算子(`Map`/`Solve`/`Fold`,D23/D24 纯化边界)、统一寻址、真值模型与线编解码严格分离(D25)、带 `lens_mask` 的双向透镜、AOT 多目标降维与 Effect-as-Data
+* [kernel-spec.md](kernel-spec.zh-CN.md) - **推荐入口(一页纸内核规范,D1–D28)**:AI 编译器的最小目标与人类贡献者速查——3 种组件(含类型化 1D 流形 `Manifold<Domain, T>` 与统一 `SegmentKernel<T>`,D22/D25/D26;解耦渲染作用域 `Group` 与纯视觉叶子图元 `RenderBind { intervals, paint: Paint | EntityRef<Paint>, order }`,D24/D26/D27)、3 种算子(`Map`/`Solve`/`Fold`,D23/D24 纯化边界)、全局只读 `AssetRef` 边界(D27)、统一寻址、真值模型与线编解码严格分离(D25)、带 `lens_mask` 的双向透镜、AOT 多目标降维与 Effect-as-Data
 * [vision.md](vision.zh-CN.md) - 愿景:人和 AI 同为一等用户的 2D 引擎（自举 ECS 真值，2D 线可视化）——第一性原理、AI 时代引擎六部件、分工原则
 * [landscape.md](landscape.zh-CN.md) - 全景调研:传统与 AI 动画软件——概念清单、本质 vs 偶然、学习成本证据、AI 工具可控性判定(F1–F13)
 * [ai-era.md](ai-era.zh-CN.md) - AI 时代替代审计:动画软件全部概念与环节按 SVML 模式逐项判定(词锚定源、时间轴投影化);替换/半替/保持判定+提案 P1-P5(待 owner)
 * [vector-tools.md](vector-tools.zh-CN.md) - 主流矢量编辑器工具清单对比与最小工具集(六工具+四面板+撤销;mo2d 中四面板即四组按需展开投影线;mo2d 映射含落地状态)
-* [line-model.md](line-model.zh-CN.md) - **万物皆线**(核心):类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`,D22)、正交 ECS 组件取代三级属性回退(D16)、十大映射与唯一非线边界(文档外二进制资产端点)
+* [line-model.md](line-model.zh-CN.md) - **万物皆线**(核心):类型化 1D 流形(`LineCore` / `Manifold<Domain, T>` 与统一 `SegmentKernel<T>`,D22/D26)、正交 ECS 组件取代三级属性回退(D16)、共享 `Paint` 实体(`EntityRef<Paint>`,D27)、十大映射与唯一非线边界(全局只读 `AssetRef` 边界,D27)
 * [line-projection.md](line-projection.zh-CN.md) - 1D 流形与双向透镜(D14/D17):真值层统一为单一 1D 流形,视图层统一为由显式 `lens_mask` 控制的双向透镜(`Frame = Render(doc, tick, camera, lens_mask)`,区分文档内显式控件与临时检视透镜,零隐藏会话态)、GPU 论证缩范围、单一 per-tick 调度
 * [moho-mapping.md](moho-mapping.zh-CN.md) - Moho 概念逐项映射:点线属性关系全表(完整属性值/关系参数词表)
 * [relations.md](relations.zh-CN.md) - 结构绑定与计算算子(D15):2 种结构绑定组件(`Group` / `RenderBind`) + 3 种纯计算算子(`Map` / `Solve` / `Fold`)与自定义 `Map` 算子
 * [ai-interaction.md](ai-interaction.zh-CN.md) - AI 原生交互:舞台即界面,控件即线,一切操作皆命令;MCP apply/list/screenshot + 一等 Query ECS 只读
 * [vernacular.md](vernacular.zh-CN.md) - 生活概念层:小白零术语创作——生活词字典、六步交互循环、十条设计规则、验收门 N1–N5
-* [architecture.md](architecture.zh-CN.md) - 架构草案:分层、文档模型、GPU 策略、格式原则(status: draft)
-* [decisions.md](decisions.zh-CN.md) - 架构决策注册表(D1–D25):全项目唯一冻结决策索引,按语义分组并逐项标注落地状态(含 D14 1D 流形+双向透镜、D15 2 结构组件+3 计算算子、D16 正交 ECS 组件、D17 显式 `lens_mask`、D18 `(LineId, u)` 寻址废除 `Anchor` 提升、D19 静态 Schema 虚拟 `Query ECS` 视图、D20 AOT 多目标编译与 Pure Expr AST、D21 现实副作用 Effect-as-Data、D22 类型化 1D 流形 `Manifold<Domain, T>`、D23 纯化 `Map`/`Solve` 边界、D24 渲染作用域 `Group` 与叶子图元 `RenderBind` 解耦、D25 内存真值模型与线编解码严格分离)
-* [file-format.md](file-format.zh-CN.md) - 文件格式:设计建议与参照(信封草案/Tick 时间/真值与线编解码分离 D25/双形态/glTF·vectorcraft·maop 参照表)
+* [architecture.md](architecture.zh-CN.md) - 架构草案:分层、文档模型、全局 `AssetRef` 边界(`mo2d/boundary/AssetRef`,D27)、GPU 策略、格式原则(status: draft)
+* [decisions.md](decisions.zh-CN.md) - 架构决策注册表(D1–D28):全项目唯一冻结决策索引,按语义分组并逐项标注落地状态(含 D14 1D 流形+双向透镜、D15 2 结构组件+3 计算算子、D16 正交 ECS 组件、D17 显式 `lens_mask`、D18 `(LineId, u)` 寻址废除 `Anchor` 提升、D19 静态 Schema 虚拟 `Query ECS` 视图、D20 AOT 多目标编译与 Pure Expr AST、D21 现实副作用 Effect-as-Data、D22 类型化 1D 流形 `Manifold<Domain, T>`、D23 纯化 `Map`/`Solve` 边界、D24 渲染作用域 `Group` 与叶子图元 `RenderBind` 解耦、D25 内存真值模型与线编解码严格分离、D26 统一 `SegmentKernel<T>` 与剥离仅渲染段可见性与跨区 `closed`、D27 全局 `AssetRef` 边界与纯视觉 `RenderBind` 的 `Paint | EntityRef<Paint>`)
+* [file-format.md](file-format.zh-CN.md) - 文件格式:设计建议与参照(信封草案/Tick 时间/真值与线编解码分离 D25/`paintRef`·`style.set` 与 `--BLOBS--` `AssetRef` 边界 D27/双形态/glTF·vectorcraft·maop 参照表)
 * [mvp.md](mvp.zh-CN.md) - Phase A(MVP)已完成里程碑归档:A1–A6 交付物与八条已达成完成定义;冻结决策 D1–D13 已迁至 [decisions.md](decisions.zh-CN.md)
 * [roadmap.md](roadmap.zh-CN.md) - 路线图 v4:六部件→阶段映射;A MVP(含舞台)/B 性能与词表/C AI 生态
 * [3d-extension.md](3d-extension.zh-CN.md) - 3D 扩展路径:四条语义规则+六项预防决策(Vec3 从第一天);D11:渲染器保留 3D,永不做 3D 创作交互界面与 Phase D,mo2d 名实俱为 2D

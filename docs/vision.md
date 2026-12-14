@@ -4,7 +4,7 @@ title: "Vision: A 2D engine for humans and AI as first-class users (bootstrapped
 description: mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an entity, every entity is visualizable, hence everything is lines). The AI-era engine's six components; four core ideas with the GPU argument scoped to the render layer; division of labor; success criteria; open decision items.
 tags: [vision, positioning, ai-native, engine-definition, novice-gates]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:26:10Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T09:35:36Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -67,7 +67,7 @@ ideas (§3), its hardware fit (§4), its kernel (§5) and the AI/engine division
 
 | Pillar | mo2d's answer | Where it lives |
 |---|---|---|
-| **Few primitives** — comprehension cost | Truth layer = **Entity + orthogonal Components + Computational Operators** (plus out-of-document binary asset payloads): one pure-geometry **1D manifold** component (`LineCore`, D14/D16), **2 structural binding components** (`Group` / `RenderBind`), and **3 computational operators** (`Map` / `Solve` / `Fold`, D15); **Bidirectional Lens** is the human-facing 2D view/edit protocol controlled by explicit `lens_mask` (D17), not a truth primitive; extensions compose existing primitives or add custom `Map` functions | §0 (this document), [architecture.md](architecture.md) §2.2, [line-projection.md](line-projection.md) §1–§4, [relations.md](relations.md) §1; the novice concept budget (N5) |
+| **Few primitives** — comprehension cost | Truth layer = **Entity + orthogonal Components + Computational Operators** (plus the global read-only `AssetRef { uri, kind }` boundary for out-of-document payloads, D27): one pure-geometry **1D manifold** component (`LineCore`, D14/D16), **2 structural binding components** (`Group` / pure-visual `RenderBind`), and **3 computational operators** (`Map` / `Solve` / `Fold`, D15); **Bidirectional Lens** is the human-facing 2D view/edit protocol controlled by explicit `lens_mask` (D17), not a truth primitive; extensions compose existing primitives or add custom `Map` functions | §0 (this document), [architecture.md](architecture.md) §2.2, [line-projection.md](line-projection.md) §1–§4, [relations.md](relations.md) §1; the novice concept budget (N5) |
 | **Flexible extensibility** | Features are AI's output: custom `Map` operators (restricted IR + determinism gate), every new capability compiled into data | §6; roadmap C1 |
 | **Human-friendly 2D manipulation** | The stage is the interface: five operations (draw / drag / connect / scrub / tap), perform-record, everything is a command | [ai-interaction.md](ai-interaction.md); A6 / D8 |
 | **Integrated inspect-and-edit** | Display = edit: multiple clients of one rendering core, no edit-mode/playback-mode pair, overlays are Bidirectional Lenses controlled by `lens_mask` | [ai-interaction.md](ai-interaction.md) §1.5 |
@@ -152,15 +152,15 @@ geometry, not of all entities ([line-projection.md](line-projection.md) §5).
 ## 5. Minimal Kernel
 
 **Minimal truth primitives: Entity + orthogonal Components + Computational Operators** (plus
-out-of-document binary asset payloads bound by `RenderBind`). All ordered point-sequence data
+the global read-only `AssetRef { uri, kind }` boundary for out-of-document payloads under D27 — no longer bound directly by `RenderBind`). All ordered point-sequence data
 reduces to a single pure-geometry **1D manifold component (`LineCore` / `Manifold`)** (D14/D16);
-organization and rendering live in **2 structural binding components** (`Group`, `RenderBind`), and
+organization and rendering live in **2 structural binding components** (`Group`, and pure-visual `RenderBind { intervals, paint: Paint | EntityRef<Paint>, order }`), and
 all per-tick / causal behavior compresses to **3 pure computational operators** (`Map`, `Solve`,
 `Fold`, D15). On the human side a **Bidirectional Lens** protocol turns *any* entity component into
 a 2D visual primitive, gated by the explicit pure render argument `lens_mask` (D17) — lenses are
 the view/edit protocol, never a truth primitive ([line-projection.md](line-projection.md) §1–§4).
 Parameters are drivable component fields. Whatever is not an entity honestly stays outside the
-boundary: out-of-document binary asset endpoints (no hidden engine-internal session state;
+global `AssetRef { uri, kind }` boundary, routed by kind to `Paint` / `Map.derive` / `Fold` (no hidden engine-internal session state;
 [line-model.md](line-model.md) §4, [line-projection.md](line-projection.md) §4).
 
 ## 6. Division of Labor Between AI and the Engine

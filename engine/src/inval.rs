@@ -54,6 +54,11 @@ impl DepIndex {
                 }
             }
         }
+        for sh in &doc.shapes {
+            if let Some(pr) = sh.paint_ref.as_deref() {
+                line_followers.entry(pr.to_string()).or_default().push(sh.id.clone());
+            }
+        }
         DepIndex { readers, line_followers }
     }
 

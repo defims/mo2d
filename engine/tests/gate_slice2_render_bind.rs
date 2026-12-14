@@ -122,3 +122,197 @@ fn slice2_v1_migration_preserves_pixels_and_strips_line_paint() {
     let after_img = render_doc_frame(&doc, 0, &opts, &LensMask::None, &mut assets).unwrap();
     assert_eq!(before_img.px, after_img.px, "v1 -> D12/D16 migration must be pixel-identical");
 }
+
+#[test]
+fn slice2_d27_shared_paint_ref_live_update_and_asset_ref_routing() {
+    use mo2d::inval::DepIndex;
+    use mo2d::model::{AssetKind, AssetRef, FillSource, PaintBinding, Relation, RelationKind, RespondAction};
+    use std::collections::BTreeSet;
+
+    let mut doc = Document::default();
+    doc.root.width = 200;
+    doc.root.height = 100;
+
+    let init_cmds = command::parse_stream(
+        r#"{
+            "v": 1,
+            "cmds": [
+                {"op": "line.create", "id": "c1", "closed": true, "strokeOn": false, "fillOn": false,
+                  "nodes": [{"p": [20, 20, 0]}, {"p": [90, 20, 0]}, {"p": [90, 80, 0]}, {"p": [20, 80, 0]}]},
+                {"op": "line.create", "id": "c2", "closed": true, "strokeOn": false, "fillOn": false,
+                  "nodes": [{"p": [110, 20, 0]}, {"p": [180, 20, 0]}, {"p": [180, 80, 0]}, {"p": [110, 80, 0]}]},
+                {"op": "style.create", "id": "p_brand", "fillOn": true, "strokeOn": false,
+                  "fillColor": [200, 40, 40, 255]},
+                {"op": "shape.create", "id": "sh_a", "curve": "c1", "paintRef": "p_brand", "zOrder": 10},
+                {"op": "shape.create", "id": "sh_b", "curve": "c2", "paintRef": "p_brand", "zOrder": 10},
+                {"op": "shape.create", "id": "sh_inline", "curve": "c1", "strokeOn": false, "fillOn": true,
+                  "fillColor": [10, 10, 10, 255], "zOrder": 1}
+            ]
+        }"#,
+    )
+    .unwrap();
+    command::apply_stream(&mut doc, &init_cmds).unwrap();
+    assert!(validate::validate(&doc).is_empty());
+
+    // Zero v1 wire drift: shape without paintRef omits "paintRef" from serialized JSON.
+    let q_inline = query::query_doc(&doc, &json::parse(r#"{"kind":"shapes","id":"sh_inline"}"#).unwrap()).unwrap();
+    let inline_val = &q_inline.get("shapes").and_then(|v| v.as_arr()).unwrap()[0];
+    assert!(inline_val.get("paintRef").is_none(), "omits paintRef when None");
+    assert_eq!(
+        doc.shape("sh_a").unwrap().paint_binding(),
+        PaintBinding::EntityRef("p_brand".into())
+    );
+    assert!(matches!(
+        doc.shape("sh_inline").unwrap().paint_binding(),
+        PaintBinding::Inline(_)
+    ));
+
+    // Validator rejects dangling paintRef
+    let mut bad_doc = doc.clone();
+    bad_doc.shape_mut("sh_a").unwrap().paint_ref = Some("missing_paint".into());
+    assert!(!validate::validate(&bad_doc).is_empty(), "dangling paintRef must fail validate");
+
+    // DepIndex propagates p_brand edits to both bound RenderBind leaves
+    let dep = DepIndex::build(&doc);
+    let dirty = dep.affected(&doc, &["p_brand".to_string()]);
+    assert_eq!(
+        dirty,
+        BTreeSet::from([
+            "p_brand".to_string(),
+            "sh_a".to_string(),
+            "sh_b".to_string(),
+        ])
+    );
+
+    let opts = RenderOpts { width: 200, height: 100, camera: Camera::Ortho2d, samples: 1 };
+    let mut assets = AssetStore::new();
+    let img_before = render_doc_frame(&doc, 0, &opts, &LensMask::None, &mut assets).unwrap();
+    let px_a = ((50 * 200 + 55) * 4) as usize;
+    let px_b = ((50 * 200 + 145) * 4) as usize;
+    assert_eq!(&img_before.px[px_a..px_a + 4], &[200, 40, 40, 255]);
+    assert_eq!(&img_before.px[px_b..px_b + 4], &[200, 40, 40, 255]);
+
+    // Live shared Paint update via style.set without touching sh_a/sh_b or calling style.apply
+    let before_set_bytes = format::doc_to_bytes(&doc).unwrap();
+    let set_cmds = command::parse_stream(
+        r#"{"v": 1, "cmds": [{"op": "style.set", "id": "p_brand", "fillColor": [30, 180, 90, 255]}]}"#,
+    )
+    .unwrap();
+    let set_eff = command::apply_stream(&mut doc, &set_cmds).unwrap();
+    let img_after = render_doc_frame(&doc, 0, &opts, &LensMask::None, &mut assets).unwrap();
+    assert_eq!(&img_after.px[px_a..px_a + 4], &[30, 180, 90, 255]);
+    assert_eq!(&img_after.px[px_b..px_b + 4], &[30, 180, 90, 255]);
+
+    // .mo2d serialization roundtrip preserves paintRef losslessly
+    let rt_text = String::from_utf8(format::doc_to_bytes(&doc).unwrap()).unwrap();
+    let rt_doc = format::parse_doc(&rt_text).unwrap();
+    assert_eq!(rt_doc.shape("sh_a").unwrap().paint_ref.as_deref(), Some("p_brand"));
+    assert_eq!(format::doc_to_bytes(&doc).unwrap(), format::doc_to_bytes(&rt_doc).unwrap());
+
+    // Undo style.set restores exact bytes and original pixels
+    command::apply(&mut doc, &set_eff[0].inverse).unwrap();
+    assert_eq!(before_set_bytes, format::doc_to_bytes(&doc).unwrap());
+    let img_restored = render_doc_frame(&doc, 0, &opts, &LensMask::None, &mut assets).unwrap();
+    assert_eq!(img_before.px, img_restored.px);
+
+    // Cut 1: AssetRef boundary & mathematical kind routing
+    let tex_cmds = command::parse_stream(
+        r#"{"v": 1, "cmds": [{"op": "shape.create", "id": "sh_tex", "curve": "c1", "strokeOn": false, "fillOn": true, "texture": "assets/tex.png", "zOrder": 0}]}"#,
+    )
+    .unwrap();
+    command::apply_stream(&mut doc, &tex_cmds).unwrap();
+    assert_eq!(
+        doc.shape("sh_tex").unwrap().inline_paint().fill,
+        Some(FillSource::Media(AssetRef::new("assets/tex.png", AssetKind::Bitmap)))
+    );
+    assert_eq!(AssetKind::from_uri_hint("fonts/NotoSans.ttf"), AssetKind::Font);
+    assert_eq!(AssetKind::from_uri_hint("clips/intro.mp4"), AssetKind::Video);
+
+    let mut audio_rel = Relation::new_bind("r_sfx", "c1", "c1");
+    audio_rel.kind = RelationKind::Respond;
+    audio_rel.resp_trigger = "c1".to_string();
+    let mut fx_payload = json::Value::obj();
+    fx_payload.set("clip", json::Value::Str("audio/click.wav".into()));
+    audio_rel.resp_actions.push(RespondAction::EmitEffect {
+        kind: "audio.play".into(),
+        payload: fx_payload,
+    });
+    doc.relations.push(audio_rel);
+
+    let q_assets = query::query_doc(&doc, &json::parse(r#"{"kind":"assets"}"#).unwrap()).unwrap();
+    let assets_arr = q_assets.get("assets").and_then(|v| v.as_arr()).unwrap();
+    assert!(assets_arr.iter().any(|item| {
+        item.get("uri").and_then(|v| v.as_str()) == Some("assets/tex.png")
+            && item.get("kind").and_then(|v| v.as_str()) == Some("bitmap")
+    }));
+    assert!(assets_arr.iter().any(|item| {
+        item.get("uri").and_then(|v| v.as_str()) == Some("audio/click.wav")
+            && item.get("kind").and_then(|v| v.as_str()) == Some("audio")
+    }));
+    let evaluated = eval::evaluate(&doc, 0).unwrap();
+    assert!(
+        evaluated.iter().all(|l| l.texture.as_deref() != Some("audio/click.wav")),
+        "Audio AssetRef must stay outside RenderBind / Render Tree"
+    );
+
+    let q_schema = query::query_doc(&doc, &json::parse(r#"{"namespace":"mo2d","kind":"schema"}"#).unwrap()).unwrap();
+    let schema = q_schema.get("schema").and_then(|v| v.as_arr()).unwrap();
+    assert!(schema.iter().any(|e| {
+        e.get("id").and_then(|v| v.as_str()) == Some("mo2d/boundary/AssetRef")
+    }));
+    let rb = schema
+        .iter()
+        .find(|e| e.get("id").and_then(|v| v.as_str()) == Some("mo2d/component/RenderBind"))
+        .unwrap();
+    assert!(rb
+        .get("doc")
+        .and_then(|v| v.as_str())
+        .unwrap()
+        .contains("EntityRef<Paint>"));
+}
+
+
+#[test]
+fn slice2_d28_zero_bare_line_implicit_shape_and_l4_tx() {
+    let mut doc = Document::default();
+    doc.root.width = 100;
+    doc.root.height = 100;
+    let bare = r#"{"v":1,"cmds":[{"op":"line.create","id":"b","nodes":[{"p":[10,50,0]},{"p":[90,50,0]}]}]}"#;
+    command::apply_stream(&mut doc, &command::parse_stream(bare).unwrap()).unwrap();
+    // Strict kernel: bare LineCore paints nothing.
+    let strict = eval::evaluate_doc_frame_strict(&doc, 0).unwrap();
+    assert!(strict.lines.iter().all(|l| !l.stroke_on && !l.fill_on));
+    let opts = RenderOpts { width: 100, height: 100, camera: Camera::Ortho2d, samples: 1 };
+    let mut assets = AssetStore::new();
+    let blank = render_doc_frame(&Document { root: doc.root.clone(), ..Document::default() }, 0, &opts, &LensMask::None, &mut assets).unwrap();
+    let strict_img = mo2d::render::render_doc_frame_strict(&doc, 0, &opts, &LensMask::None, &mut assets).unwrap();
+    assert_eq!(strict_img.px, blank.px, "strict: bare line paints nothing");
+    let legacy_img = render_doc_frame(&doc, 0, &opts, &LensMask::None, &mut assets).unwrap();
+    assert_ne!(legacy_img.px, blank.px);
+    // Legacy v1 still auto-strokes.
+    let legacy = eval::evaluate_doc_frame(&doc, 0).unwrap();
+    assert!(legacy.lines.iter().any(|l| l.stroke_on));
+
+    // L4 atomic tx: line + RenderBind, visible under strict policy, one undo.
+    let before = format::doc_to_bytes(&doc).unwrap();
+    let tx = r#"{"v":1,"cmds":[{"op":"tx","intent":"draw","cmds":[
+        {"op":"line.create","id":"c","strokeOn":false,"fillOn":false,"nodes":[{"p":[10,10,0]},{"p":[90,10,0]}]},
+        {"op":"shape.create","id":"s","curve":"c","strokeOn":true,"width":4.0}]}]}"#;
+    let effects = command::apply_stream(&mut doc, &command::parse_stream(tx).unwrap()).unwrap();
+    let strict = eval::evaluate_doc_frame_strict(&doc, 0).unwrap();
+    assert!(strict.lines.iter().any(|l| l.id == "s" && l.stroke_on));
+    let tx_img = mo2d::render::render_doc_frame_strict(&doc, 0, &opts, &LensMask::None, &mut assets).unwrap();
+    assert_ne!(tx_img.px, blank.px);
+    // Single-step undo of the whole tx.
+    let mut undone = doc.clone();
+    command::apply(&mut undone, &effects[0].inverse).unwrap();
+    assert_eq!(format::doc_to_bytes(&undone).unwrap(), before);
+    assert!(undone.shapes.is_empty());
+    // Atomic rollback on failure.
+    let bad = r#"{"v":1,"cmds":[{"op":"tx","cmds":[
+        {"op":"line.create","id":"z","nodes":[{"p":[0,0,0]},{"p":[1,1,0]}]},
+        {"op":"shape.create","id":"s2","curve":"missing"}]}]}"#;
+    let snap = format::doc_to_bytes(&doc).unwrap();
+    assert!(command::apply_stream(&mut doc, &command::parse_stream(bad).unwrap()).is_err());
+    assert_eq!(format::doc_to_bytes(&doc).unwrap(), snap);
+}

@@ -171,3 +171,145 @@ fn slice1_explicit_lens_mask_purity_and_parity() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn slice1_d26_unified_manifold_domain_and_segment_kernels() {
+    use mo2d::command;
+    use mo2d::math::Vec3;
+    use mo2d::model::{Document, ManifoldDomain, SegmentKernel, TICKS_PER_SECOND};
+    use mo2d::query;
+
+    let mut doc = Document::default();
+    let t1 = TICKS_PER_SECOND;
+    let t2 = 2 * TICKS_PER_SECOND;
+    let t3 = 3 * TICKS_PER_SECOND;
+
+    let cmds = command::parse_stream(&format!(
+        r#"{{
+            "v": 1,
+            "cmds": [
+                {{"op": "line.create", "id": "open_curve", "closed": false,
+                  "nodes": [
+                    {{"p": [0, 0, 0], "ho": [10, 20, 0]}},
+                    {{"p": [100, 0, 0], "hi": [-10, 20, 0]}},
+                    {{"p": [200, 0, 0]}}
+                  ]}},
+                {{"op": "seg.set", "line": "open_curve", "index": 0, "type": "curve"}},
+                {{"op": "line.create", "id": "loop_curve", "closed": true,
+                  "nodes": [
+                    {{"p": [0, 0, 0], "hi": [-5, 15, 0]}},
+                    {{"p": [60, 0, 0]}},
+                    {{"p": [30, 50, 0], "ho": [12, -8, 0]}}
+                  ]}},
+                {{"op": "seg.set", "line": "loop_curve", "index": 2, "type": "curve"}},
+                {{"op": "line.create", "id": "trk_mix", "tags": ["track"],
+                  "nodes": [
+                    {{"p": [0], "v": 0.0}},
+                    {{"p": [{t1}], "v": 10.0}},
+                    {{"p": [{t2}], "v": 20.0}},
+                    {{"p": [{t3}], "v": 30.0}}
+                  ]}},
+                {{"op": "seg.set", "line": "trk_mix", "index": 1, "interp": {{"im": 3}}}},
+                {{"op": "seg.set", "line": "trk_mix", "index": 2, "interp": {{"im": 9, "b": [{{"ao": 0.1, "ai": 0.2, "po": 0.3, "pi": 0.4}}]}}}},
+                {{"op": "event.fire", "name": "tap", "tick": {t1}, "x": 10, "y": 10}},
+                {{"op": "event.fire", "name": "tap", "tick": {t2}, "x": 20, "y": 20}}
+            ]
+        }}"#
+    ))
+    .unwrap();
+    command::apply_stream(&mut doc, &cmds).unwrap();
+
+    // 1. SpaceOpen: mixed CubicBezierSpace (seg 0) + Linear (seg 1), segment_count == n - 1
+    let open = doc.line("open_curve").unwrap();
+    assert_eq!(open.manifold_domain(), ManifoldDomain::SpaceOpen);
+    assert_eq!(open.segment_count(), 2);
+    assert_eq!(
+        open.segment_kernels(),
+        vec![
+            SegmentKernel::CubicBezierSpace {
+                out_ctrl: Vec3::new(10.0, 20.0, 0.0),
+                in_ctrl: Vec3::new(-10.0, 20.0, 0.0),
+            },
+            SegmentKernel::Linear,
+        ]
+    );
+
+    // 2. SpaceLoop: n segments including wrap-around segment 2 -> 0 reading knot 0's handle_in
+    let loop_l = doc.line("loop_curve").unwrap();
+    assert_eq!(loop_l.manifold_domain(), ManifoldDomain::SpaceLoop);
+    assert_eq!(loop_l.segment_count(), 3);
+    assert_eq!(
+        loop_l.segment_kernels(),
+        vec![
+            SegmentKernel::Linear,
+            SegmentKernel::Linear,
+            SegmentKernel::CubicBezierSpace {
+                out_ctrl: Vec3::new(12.0, -8.0, 0.0),
+                in_ctrl: Vec3::new(-5.0, 15.0, 0.0),
+            },
+        ]
+    );
+
+    // 3. Time track: n - 1 kernels (Linear, Step, CubicBezierTime)
+    let trk = doc.line("trk_mix").unwrap();
+    assert_eq!(trk.manifold_domain(), ManifoldDomain::Time);
+    assert_eq!(trk.segment_count(), 3);
+    let trk_kernels = trk.segment_kernels();
+    assert_eq!(trk_kernels[0], SegmentKernel::Linear);
+    assert_eq!(trk_kernels[1], SegmentKernel::Step);
+    match &trk_kernels[2] {
+        SegmentKernel::CubicBezierTime { handles: Some(hs) } => {
+            assert_eq!(hs.len(), 1);
+            assert!((hs[0].po - 0.3).abs() < 1e-9);
+        }
+        other => panic!("expected CubicBezierTime, got {:?}", other),
+    }
+
+    // 4. Input event manifold (empty and non-empty) reports Time + Step kernels
+    let empty_doc = Document::default();
+    let empty_in = empty_doc.events_as_input_manifold();
+    assert_eq!(empty_in.manifold_domain(), ManifoldDomain::Time);
+    assert_eq!(empty_in.segment_count(), 0);
+    assert!(empty_in.segment_kernels().is_empty());
+
+    let input_l = doc.events_as_input_manifold();
+    assert_eq!(input_l.manifold_domain(), ManifoldDomain::Time);
+    assert_eq!(input_l.segment_kernels(), vec![SegmentKernel::Step]);
+
+    // 5. Query ECS projects domain & kernels read-only without mutating document bytes
+    let before = format::doc_to_bytes(&doc).unwrap();
+    let q_open = query::query_doc(&doc, &json::parse(r#"{"kind":"lines","id":"open_curve"}"#).unwrap()).unwrap();
+    let open_view = &q_open.get("lines").and_then(|v| v.as_arr()).unwrap()[0];
+    assert_eq!(open_view.get("domain").and_then(|v| v.as_str()), Some("space:open"));
+    let open_k = open_view.get("kernels").and_then(|v| v.as_arr()).unwrap();
+    assert_eq!(open_k.len(), 2);
+    assert_eq!(open_k[0].get("kind").and_then(|v| v.as_str()), Some("cubicBezier"));
+    assert_eq!(open_k[1].get("kind").and_then(|v| v.as_str()), Some("linear"));
+
+    let q_loop = query::query_doc(&doc, &json::parse(r#"{"kind":"lines","id":"loop_curve"}"#).unwrap()).unwrap();
+    let loop_view = &q_loop.get("lines").and_then(|v| v.as_arr()).unwrap()[0];
+    assert_eq!(loop_view.get("domain").and_then(|v| v.as_str()), Some("space:loop"));
+    assert_eq!(loop_view.get("kernels").and_then(|v| v.as_arr()).unwrap().len(), 3);
+
+    let q_trk = query::query_doc(&doc, &json::parse(r#"{"kind":"lines","id":"trk_mix"}"#).unwrap()).unwrap();
+    let trk_view = &q_trk.get("lines").and_then(|v| v.as_arr()).unwrap()[0];
+    assert_eq!(trk_view.get("domain").and_then(|v| v.as_str()), Some("time"));
+    let trk_k = trk_view.get("kernels").and_then(|v| v.as_arr()).unwrap();
+    assert_eq!(trk_k[0].get("kind").and_then(|v| v.as_str()), Some("linear"));
+    assert_eq!(trk_k[1].get("kind").and_then(|v| v.as_str()), Some("step"));
+    assert_eq!(trk_k[2].get("kind").and_then(|v| v.as_str()), Some("cubicBezier"));
+    assert!(trk_k[2].get("handles").is_some());
+
+    let q_schema = query::query_doc(&doc, &json::parse(r#"{"namespace":"mo2d"}"#).unwrap()).unwrap();
+    let schema = q_schema.get("schema").and_then(|v| v.as_arr()).unwrap();
+    let line_doc = schema
+        .iter()
+        .find(|e| e.get("id").and_then(|v| v.as_str()) == Some("mo2d/component/LineCore"))
+        .and_then(|e| e.get("doc"))
+        .and_then(|v| v.as_str())
+        .unwrap();
+    assert!(line_doc.contains("D22/D25/D26"));
+    assert!(line_doc.contains("kernels(Step|Linear|CubicBezier)"));
+
+    assert_eq!(before, format::doc_to_bytes(&doc).unwrap());
+}

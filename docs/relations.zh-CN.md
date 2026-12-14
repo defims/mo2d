@@ -2,9 +2,9 @@
 type: Design Document
 title: "结构绑定与计算算子:两种结构组件与三种计算算子(D15)"
 description: mo2d 的组织与行为模型(D15)——将 16+ 种旧关系拆分为 2 种结构绑定组件(`Group`、`RenderBind`,不进入 DAG 数值求值)与 3 种纯计算算子(`Map`、`Solve`、`Fold`,进入统一 DAG 调度);共享锚点退回结构关联事实;统一三元组属性寻址 `(EntityId, Component, FieldPath?)` 与按需晋升 `Anchor` 实体、1D 流形坐标 `u`(§0.1);自定义 `Map` 算子、DAG 求值、事件前缀折叠与冲突处理。
-tags: [relation, operator, function, linkage, evaluation, interaction, events, d15, d18, d24, d25]
+tags: [relation, operator, function, linkage, evaluation, interaction, events, d15, d18, d24, d25, d26, d27]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T08:07:55Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:02:16Z" }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -73,7 +73,7 @@ sources:
 | # | 组件 | 吸收(v1 / 领域拼写) | 结构角色与字段 |
 |---|---|---|---|
 | **S1** | **`Group`** *(渲染作用域,D15/D24)* | `layer`、`group`、`ownership` | **纯渲染作用域**(渲染树内部节点,严格不进 DAG 数值求解):将有序子实体集(`Group`/`RenderBind`)组织为统一局部 `order`、唯一归属 `clip: ShapeRef`(与 SVG `<g clip-path>` 同构)、可见性、不透明度与混合模式的作用域;变换框坐标映射归 `Map` 算子,不再由 `Group` 承担 |
-| **S2** | **`RenderBind`** *(叶子图元,D12/D15/D24)* | `shape`、`external-ref` | **纯叶子图元**(渲染树叶子节点,严格不进 DAG 数值求解):把有向 1D 流形区间 `[(curve, from: u, to: u, dir: ±1), …]`(复合路径与镂空,D12)或文档外二进制资产端点(`file://` / `--BLOBS--`)绑定为可渲染叶子图元,承载画笔(`fillOn`/`strokeOn`、填充规则 `even-odd`/`non-zero`、样式、1D 画笔剖面 `widthProfile`/`colorProfile`)与可动画局部 `order`(v1 别名 `zOrder`;不持 `clip`) |
+| **S2** | **`RenderBind`** *(纯视觉叶子图元,D12/D15/D24/D26/D27)* | `shape` | **纯视觉叶子图元**（`{ intervals, paint: Paint \| EntityRef<Paint>, order }`，渲染树叶子节点，严格不进 DAG 数值求解）：把有向 1D 流形区间 `[(curve, from: u, to: u, dir: ±1), …]`（吸收逐段描边可见性与复合路径镂空/闭合，D12/D26）绑定至内联 `Paint`（含 `StrokeSpec` 与 `FillSource::Solid \| Media(AssetRef)`，位图/视频经此进入 `Paint`）或实时共享 `EntityRef<Paint>`（v1 为 `paintRef` / `style.set`，在 v2/ECS 退役独立写时拷贝 `Style` 模板）、填充规则（`even-odd`/`non-zero`）、1D 画笔剖面（`widthProfile`/`colorProfile`）与可动画局部 `order`（v1 别名 `zOrder`；不持 `clip`，不直接携带非视觉资产——`Font` 进 `Map.derive`，`Audio` 进 `Fold` `audio.play` / `Map`） |
 
 ### 1B. 计算算子(3 种——纯求值,进入统一 DAG 调度)
 
@@ -81,7 +81,7 @@ sources:
 |---|---|---|---|
 | **C1** | **`Map`** *(无状态闭式纯映射)* | `bind`、`transformBox`、`track`、`oscillate`、`propagate`、`gradient`、`derive`、1D 画笔剖面、多源混合、**C1 自定义算子** | **无状态闭式每帧纯函数 `f(inputs) → target`**(无分支、可并行内联进 AOT `--target wgsl`,D20/D23/D24):声明读写地址集并按 DAG 拓扑序确定性求值。内置热路径核涵盖闭式蒙皮(`bind`:权重/衰减顶点混合)、变换框坐标映射(`transformBox`:将 4 节点变换框流形的静止→当前相似/仿射变换作用于目标坐标;对应 v1 `group` 框变换)、分段轨道采样(`tick → value`,Moho 插值码 `0` 线性 / `3` 阶跃 / `9` 贝塞尔,D1)、周期振荡(`base + amp × wave(tick − phase)`)、参数传导、渐变色标采样、多源混合(`a + b`/`lerp(a, b, w)`)、以及确定性几何派生(参数化图形、2D 布尔运算 `union`/`subtract`/`intersect`/`xor`、文本→轮廓、描边展开、放样)。**C1 自定义算子即用户/AI 编写的 `Map` 算子,其函数体为无权限 `Pure Expr AST`,由 AOT 编译器降维内联(D20)** |
 | **C2** | **`Solve`** *(帧内迭代几何投影)* | `constraint` | **帧内迭代几何不动点投影 `x_{k+1} = Proj(x_k)`**(D23):无向笛卡尔静止段长/相对转角限位投影(`constraint`:纯 `Vec3`、零父子树、三档节点柔度 `Pin (0) < Driven (ε) < Free (1)`、`pins[]`、`angleStiffness`、`minAngle`/`maxAngle`、`iterations`)与双向重合共享——统一防弦缩、双向 FK、IK 与闭合连杆 |
-| **C3** | **`Fold`** *(跨帧因果步进)* | `simulate`、`particles`、`respond` | **跨帧/事件因果状态演化 `(Σ_{t+1}, Effects[]) = Step(Σ_t, dt, event)`(D21)**:一切跨帧与交互状态演化共用统一因果态 `Σ = {channels, overlapping, simStates, aliveParticles}` 与单写者纪律——Verlet/弹簧/碰撞 `simulate`(240Hz 子步)、显式种子 `particles`(逐字节重放)、以及带守卫事件 `respond`(`event × guard → write \| fire \| emit Effect`,事件 ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`,`minHold`/`maxHold` 时长回看;状态机 = 步进通道 + 带守卫的 `Fold`/`respond`,§1.2)。现实副作用仅以纯数据 **`Effects[]`** 意图发射,由外部 Host Effect Handler 按白名单执行(D21) |
+| **C3** | **`Fold`** *(跨帧因果步进)* | `simulate`、`particles`、`respond` | **跨帧/事件因果状态演化 `(Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u))`(D21)**:一切跨帧与交互状态演化共用统一因果态 `Σ = {channels, overlapping, simStates, aliveParticles}` 与单写者纪律——Verlet/弹簧/碰撞 `simulate`(240Hz 子步)、显式种子 `particles`(逐字节重放)、以及带守卫事件 `respond`(`event × guard → write \| fire \| emit Effect`,事件 ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`,`minHold`/`maxHold` 时长回看;状态机 = 步进通道 + 带守卫的 `Fold`/`respond`,§1.2)。现实副作用仅以纯数据 **`Effects[]`** 意图发射,由外部 Host Effect Handler 按白名单执行(D21) |
 
 *引擎现状(v1 → v2/ECS)*:已落地 v1 引擎保留具体关系类型拼写(`group`、`bind`、`constraint`、`track`、
 `gradient`、`oscillate`、`sim`、`particles`、`respond`)并维持全部冻结门绿灯;v2/ECS 将存储与调度统一到
@@ -93,8 +93,8 @@ sources:
 
 **一个曲线多个图形的本质:一条 1D 流形 + 一个 `RenderBind` 图形群组,与层完全同构——将线和图形拆开来。**
 
-- **线 = 类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`,D22)**:分段函数 `u: i64 ↦ payload: T`
-  (`Domain ∈ {Space, Time}`,`T ∈ {Vec3, Scalar, Color, Event}`),**不再携带 fill/stroke 语义**;
+- **线 = 类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`,D22/D26)**:分段函数 `u: i64 ↦ payload: T`
+  (`Domain ∈ {Space(Open), Space(Loop), Time}`,`T ∈ {Vec3, Scalar, Color, Event}`,统一段插值核 `SegmentKernel<T>: Step | Linear | CubicBezier`),**不再携带 fill/stroke 语义、逐节点手柄或仅渲染段 `visible`**,且时间域无 `closed`;
 - **可变描边粗细/颜色 = 1D 画笔剖面流形**(`widthProfile: Manifold<Space, Scalar>`、
   `colorProfile: Manifold<Space, Color>`):可变描边画笔不再按节点下标绑定,而是经 `Map` 在曲线 `u` 域采样的
   普通 1D 流形——因此同一条曲线上的两个图形可独立持有不同粗细与色彩,增删几何控制点永不扰动画笔外观
@@ -104,12 +104,13 @@ sources:
   关键帧值(`T`)与画笔剖面宽度(`Scalar`)统统是对应流形上的 `payload: T`
   ([line-projection.md](line-projection.zh-CN.md) §1);
 - **图形(`RenderBind`)= 独立叶子图元实体**:边界引用为有向 1D 曲线区间 `(curve, from: u, to: u, dir: ±1)`
-  (整条曲线 / De Casteljau 裁剪子区间 / 多线复合带洞——Moho `edges {curve, segment, flag}`
-  [^mohoproj-format] 的拓扑不变升级)+ **画笔(填充+描边+1D 剖面)+ 局部 `order`**(v1 别名 `zOrder`;不持 `clip`,`clip` 唯一归属 `Group`,D24);
+  (整条曲线 / De Casteljau 裁剪子区间 / 吸收逐段描边可见性 / 多线复合闭合与镂空——Moho `edges {curve, segment, flag}`
+  [^mohoproj-format] 的拓扑不变升级,D12/D26)+ **画笔(填充+描边+1D 剖面)+ 局部 `order`**(v1 别名 `zOrder`;不持 `clip`,`clip` 唯一归属 `Group`,D24);
 - **一曲线 N 图形** = 该曲线被 N 个 shape 实体引用(改曲线一处,N 个形状同变,且在共享接缝上插入节点
   对所有 N 个图形保持零缝隙);曲线不再有 fillOn/strokeOn——描边也走图形(Moho 的"一曲线双角色"以更彻底的形态回归);
-- **裸线便捷糖**:开放线的描边由引擎自动生成**隐式图形**(显式化后即可编辑)——
-  线是纯几何,画笔统一住在图形上;
+- **无裸线隐式图形(D28)**:内核(L1–L3)绝不自动物化/描边未绑定的 `LineCore`——无
+  `RenderBind` 引用即不画;"画一条线立即可见"的便利性上移至 L4 命令层:原子 `tx`
+  命令显式创建一条 `LineCore` 加一个默认 `RenderBind`;
 - 同构原则:**几何(线/节点)与语义组织(层/图形/骨架)正交**——层(`Group`)组织渲染作用域,
   图形(`RenderBind`)组织"边界+画笔",骨架组织节点。
 

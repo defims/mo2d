@@ -65,7 +65,56 @@ impl BezierHandle {
     }
 }
 
-/// Segment-level interpolation attribute (only meaningful on track lines).
+/// D26 typed 1D manifold domain: spatial lines carry open vs. periodic-loop
+/// topology (`SpaceOpen` | `SpaceLoop`), while `Time` manifolds (tracks,
+/// event streams) are strictly open intervals with zero `closed` topology.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ManifoldDomain {
+    SpaceOpen,
+    SpaceLoop,
+    Time,
+}
+
+impl ManifoldDomain {
+    pub fn name(&self) -> &'static str {
+        match self {
+            ManifoldDomain::SpaceOpen => "space:open",
+            ManifoldDomain::SpaceLoop => "space:loop",
+            ManifoldDomain::Time => "time",
+        }
+    }
+}
+
+/// D26 unified segment interpolation kernel `SegmentKernel<T>` across both
+/// `Space` and `Time` manifolds — collapsing knot-stored `handle_in`/`handle_out`
+/// + `SegType` (Space) and `Interp { im = 0 | 3 | 9, b }` (Time) into one
+/// segment-owned representation.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SegmentKernel {
+    /// Constant hold on `[u_i, u_{i+1})` (discrete tracks `im = 3`, event streams).
+    Step,
+    /// Affine interpolation (straight curves, linear tracks `im = 0`, linear ramps/profiles).
+    Linear,
+    /// Cubic Bézier in `Space` domain with segment-owned outgoing/incoming tangent offsets.
+    CubicBezierSpace { out_ctrl: Vec3, in_ctrl: Vec3 },
+    /// Per-component cubic Bézier easing in `Time` domain (`im = 9`).
+    CubicBezierTime { handles: Option<Vec<BezierHandle>> },
+}
+
+impl SegmentKernel {
+    pub fn kind_name(&self) -> &'static str {
+        match self {
+            SegmentKernel::Step => "step",
+            SegmentKernel::Linear => "linear",
+            SegmentKernel::CubicBezierSpace { .. } | SegmentKernel::CubicBezierTime { .. } => {
+                "cubicBezier"
+            }
+        }
+    }
+}
+
+/// Segment-level interpolation attribute (v1 representation; unified into
+/// `SegmentKernel` under D26).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Interp {
     /// Moho interpolation codes (moho-mapping.md §5.2 / maohou interp-modes):
@@ -84,6 +133,11 @@ pub enum SegType {
 }
 
 /// Segment attrs: the segment's own direct state (never interpolated between segments).
+///
+/// Under D26 target convergence, `seg_type` and `interp` unify into
+/// `SegmentKernel`, and render-only `visible` moves onto `RenderBind` oriented
+/// intervals `(curve, from_u, to_u, dir)`. Retained here during v1 → v2/ECS
+/// transition for byte-compatible `.mo2d` codec mapping (`format.rs`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SegAttrs {
     pub seg_type: SegType,
@@ -116,7 +170,9 @@ pub struct Node {
     pub pressure: Option<f64>,
     /// Node-level color override [r,g,b,a], falls back to line color.
     pub color: Option<[u8; 4]>,
-    /// Handle offsets stored on the node, acting on the adjacent segments.
+    /// v1 knot-stored handle offsets acting on adjacent segments (unified onto
+    /// segment-owned `SegmentKernel::CubicBezier` under D26; retained for v1
+    /// wire-codec compatibility in `format.rs`).
     pub handle_in: Option<Vec3>,
     pub handle_out: Option<Vec3>,
     /// Texture anchor (B5 bitmap mesh, line-model mapping 5): UV within the
@@ -225,9 +281,122 @@ impl Brush {
     }
 }
 
-/// Named line-attribute template (B2: "styles = attribute template library").
-/// `style.apply` copies the *defined* fields onto a line; undefined fields
-/// leave the line untouched (templates merge, never blank).
+/// D27 global non-visual asset boundary classification (`AssetKind`).
+///
+/// External / `--BLOBS--` payloads are routed strictly by mathematical kind and
+/// never enter the pure-visual `RenderBind` / Render Tree directly:
+/// - `Bitmap` / `Video` -> `FillSource::Media(AssetRef)` inside `Paint`
+/// - `Font` -> `Map.derive` input (converting glyph contours into curves)
+/// - `Audio` -> `Fold` (`Effect-as-Data` `audio.play`) or `Map`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AssetKind {
+    Bitmap,
+    Video,
+    Audio,
+    Font,
+}
+
+impl AssetKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AssetKind::Bitmap => "bitmap",
+            AssetKind::Video => "video",
+            AssetKind::Audio => "audio",
+            AssetKind::Font => "font",
+        }
+    }
+
+    pub fn from_uri_hint(uri: &str) -> AssetKind {
+        let lower = uri.to_ascii_lowercase();
+        let path = lower.split(['?', '#']).next().unwrap_or(&lower);
+        if path.ends_with(".mp4")
+            || path.ends_with(".webm")
+            || path.ends_with(".mov")
+            || path.ends_with(".mkv")
+        {
+            AssetKind::Video
+        } else if path.ends_with(".wav")
+            || path.ends_with(".mp3")
+            || path.ends_with(".ogg")
+            || path.ends_with(".flac")
+            || path.ends_with(".aac")
+        {
+            AssetKind::Audio
+        } else if path.ends_with(".ttf")
+            || path.ends_with(".otf")
+            || path.ends_with(".woff")
+            || path.ends_with(".woff2")
+        {
+            AssetKind::Font
+        } else {
+            AssetKind::Bitmap
+        }
+    }
+}
+
+/// Read-only external / `--BLOBS--` media handle separated from `RenderBind` (D27).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AssetRef {
+    pub uri: String,
+    pub kind: AssetKind,
+}
+
+impl AssetRef {
+    pub fn new(uri: impl Into<String>, kind: AssetKind) -> AssetRef {
+        AssetRef {
+            uri: uri.into(),
+            kind,
+        }
+    }
+
+    pub fn media(uri: impl Into<String>) -> AssetRef {
+        let u = uri.into();
+        let kind = match AssetKind::from_uri_hint(&u) {
+            AssetKind::Video => AssetKind::Video,
+            _ => AssetKind::Bitmap,
+        };
+        AssetRef { uri: u, kind }
+    }
+}
+
+/// D27 visual fill source inside `Paint`:
+/// - `Solid([u8; 4])` — procedural uniform RGBA fill
+/// - `Media(AssetRef)` — external / `--BLOBS--` `Bitmap` or `Video` frame source
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FillSource {
+    Solid([u8; 4]),
+    Media(AssetRef),
+}
+
+/// D27 stroke styling descriptor inside `Paint`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StrokeSpec {
+    pub width: f64,
+    pub color: [u8; 4],
+    pub width_profile: Option<String>,
+    pub color_profile: Option<String>,
+}
+
+/// D27 pure-visual `Paint` specification attached to `RenderBind`
+/// inline or resolved live from a shared `Paint` entity (`paint_ref`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Paint {
+    pub stroke: Option<StrokeSpec>,
+    pub fill: Option<FillSource>,
+}
+
+/// D27 `RenderBind.paint` sum type (`Paint | EntityRef<Paint>`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum PaintBinding {
+    Inline(Paint),
+    EntityRef(String),
+}
+
+/// Shared `Paint` entity carrier (D27 Option A) and v1 line-attribute template (B2).
+///
+/// In v1/B2, `style.apply` copies *defined* fields onto a `Line` (copy-on-apply).
+/// In D27, `RenderBind.paint_ref` binds by reference to a `Style` (`Paint` entity)
+/// so `style.set` updates all bound `RenderBind` leaves live without copying.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Style {
     pub id: String,
@@ -255,10 +424,18 @@ impl Style {
     }
 }
 
+/// v1 flat line carrier (projected onto D26 `Manifold<Domain, T>` via
+/// `manifold_domain()`, `knot_u()`, and `segment_kernels()`).
+///
+/// Under D12/D16/D26 target ECS convergence, `LineCore` retains only
+/// `domain ∈ {Space(Open|Loop), Time}`, `knots(u, payload)`, and `kernels`;
+/// paint, profiles, texture, and per-segment visibility move to `RenderBind`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Line {
     pub id: String,
     pub tags: Vec<String>,
+    /// v1 spatial loop flag (expressed as `ManifoldDomain::SpaceLoop` in D26;
+    /// `Time` manifolds never use `closed`).
     pub closed: bool,
     /// Line-level default width (world units).
     pub width: f64,
@@ -282,7 +459,8 @@ pub struct Line {
     /// decoupling variable stroke color from curve topology edits.
     pub color_profile: Option<String>,
     pub nodes: Vec<Node>,
-    /// Segment attrs: open line → nodes.len()-1 entries, closed → nodes.len().
+    /// v1 segment attrs: open line → nodes.len()-1 entries, closed → nodes.len()
+    /// (unified into `SegmentKernel` + `RenderBind` visibility under D26).
     pub segs: Vec<SegAttrs>,
     pub unknown: Vec<(String, Value)>,
 }
@@ -376,6 +554,70 @@ impl Line {
         !self.nodes.is_empty() && matches!(self.nodes[0].pos, NodePos::Tick(_))
     }
 
+    /// D26 typed 1D manifold domain projection (`Space(Open|Loop)` vs. `Time`).
+    /// Time manifolds never carry `closed` topology; empty tagged track/input
+    /// lines also resolve to `ManifoldDomain::Time`.
+    pub fn manifold_domain(&self) -> ManifoldDomain {
+        if self.is_track()
+            || (self.nodes.is_empty() && self.tags.iter().any(|t| t == "track" || t == "input"))
+        {
+            ManifoldDomain::Time
+        } else if self.closed {
+            ManifoldDomain::SpaceLoop
+        } else {
+            ManifoldDomain::SpaceOpen
+        }
+    }
+
+    /// Number of segments on this 1D manifold (`n` for `SpaceLoop`, `n.saturating_sub(1)`
+    /// for `SpaceOpen` and `Time`).
+    pub fn segment_count(&self) -> usize {
+        match self.manifold_domain() {
+            ManifoldDomain::SpaceLoop => self.nodes.len(),
+            ManifoldDomain::SpaceOpen | ManifoldDomain::Time => self.nodes.len().saturating_sub(1),
+        }
+    }
+
+    /// D26 unified segment interpolation kernel for segment `seg_idx`.
+    /// Maps legacy v1 knot `handle_out`/`handle_in` + `seg_type` (Space) and
+    /// `segs[i].interp` (Time) onto one uniform `SegmentKernel`.
+    pub fn segment_kernel(&self, seg_idx: usize) -> Option<SegmentKernel> {
+        let count = self.segment_count();
+        if seg_idx >= count {
+            return None;
+        }
+        let domain = self.manifold_domain();
+        let sa = self.seg(seg_idx);
+        Some(match domain {
+            ManifoldDomain::Time => match &sa.interp {
+                Some(Interp { im: 3, .. }) => SegmentKernel::Step,
+                Some(Interp { im: 9, b }) => SegmentKernel::CubicBezierTime { handles: b.clone() },
+                _ => SegmentKernel::Linear,
+            },
+            ManifoldDomain::SpaceOpen | ManifoldDomain::SpaceLoop => {
+                if sa.seg_type == SegType::Curve {
+                    let j = if matches!(domain, ManifoldDomain::SpaceLoop) {
+                        (seg_idx + 1) % self.nodes.len()
+                    } else {
+                        seg_idx + 1
+                    };
+                    let out_ctrl = self.nodes[seg_idx].handle_out.unwrap_or(Vec3::ZERO);
+                    let in_ctrl = self.nodes[j].handle_in.unwrap_or(Vec3::ZERO);
+                    SegmentKernel::CubicBezierSpace { out_ctrl, in_ctrl }
+                } else {
+                    SegmentKernel::Linear
+                }
+            }
+        })
+    }
+
+    /// Collect all D26 unified segment kernels in order `[0..segment_count())`.
+    pub fn segment_kernels(&self) -> Vec<SegmentKernel> {
+        (0..self.segment_count())
+            .filter_map(|i| self.segment_kernel(i))
+            .collect()
+    }
+
     /// Ensure `segs` has the right length for the node count, filling defaults.
     pub fn sync_segs(&mut self) {
         let want = if self.closed { self.nodes.len() } else { self.nodes.len().saturating_sub(1) };
@@ -387,6 +629,98 @@ impl Line {
 
     pub fn seg(&self, i: usize) -> &SegAttrs {
         self.segs.get(i).unwrap_or(&FALLBACK_SEG)
+    }
+
+    /// D28: true when this line is tagged as an `input` time manifold (`Manifold<Time, Event>`).
+    pub fn is_input_manifold(&self) -> bool {
+        self.tags.iter().any(|t| t == "input")
+            && (self.nodes.is_empty() || self.is_track())
+    }
+
+    /// D28: decode discrete `MoEvent` knots from an `input`-tagged `Manifold<Time, Event>`
+    /// track line (`u = tick`, payload `Value::Obj { name, seq?, target?, pos? }`).
+    pub fn as_input_events(&self) -> Result<Vec<MoEvent>, String> {
+        if !self.tags.iter().any(|t| t == "input") {
+            return Ok(Vec::new());
+        }
+        let mut events = Vec::with_capacity(self.nodes.len());
+        for (idx, n) in self.nodes.iter().enumerate() {
+            let tick = n.pos.tick().map_err(|_| {
+                format!(
+                    "input manifold '{}' knot[{}] must have tick coordinate",
+                    self.id, idx
+                )
+            })?;
+            let val = n.value.as_ref().ok_or_else(|| {
+                format!(
+                    "input manifold '{}' knot[{}] missing event payload 'v'",
+                    self.id, idx
+                )
+            })?;
+            if val.as_obj().is_none() {
+                return Err(format!(
+                    "input manifold '{}' knot[{}] payload 'v' must be an object",
+                    self.id, idx
+                ));
+            }
+            let name = val
+                .get("name")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| {
+                    format!(
+                        "input manifold '{}' knot[{}] payload missing non-empty 'name'",
+                        self.id, idx
+                    )
+                })?
+                .to_string();
+            let seq = match val.get("seq") {
+                None | Some(Value::Null) => idx as i64,
+                Some(v) => v.as_i64().ok_or_else(|| {
+                    format!(
+                        "input manifold '{}' knot[{}] 'seq' must be an integer",
+                        self.id, idx
+                    )
+                })?,
+            };
+            let target = match val.get("target") {
+                None | Some(Value::Null) => None,
+                Some(Value::Str(s)) => Some(s.clone()),
+                Some(_) => {
+                    return Err(format!(
+                        "input manifold '{}' knot[{}] 'target' must be a string",
+                        self.id, idx
+                    ))
+                }
+            };
+            let (x, y) = match val.get("pos") {
+                None | Some(Value::Null) => (None, None),
+                Some(Value::Arr(arr)) if arr.len() == 2 => {
+                    let px = arr[0].as_f64().ok_or_else(|| {
+                        format!(
+                            "input manifold '{}' knot[{}] 'pos[0]' must be a number",
+                            self.id, idx
+                        )
+                    })?;
+                    let py = arr[1].as_f64().ok_or_else(|| {
+                        format!(
+                            "input manifold '{}' knot[{}] 'pos[1]' must be a number",
+                            self.id, idx
+                        )
+                    })?;
+                    (Some(px), Some(py))
+                }
+                Some(_) => {
+                    return Err(format!(
+                        "input manifold '{}' knot[{}] 'pos' must be [x, y]",
+                        self.id, idx
+                    ))
+                }
+            };
+            events.push(MoEvent { name, tick, seq, target, x, y });
+        }
+        events.sort_by_key(|e| (e.tick, e.seq));
+        Ok(events)
     }
 }
 
@@ -1112,14 +1446,15 @@ impl Default for Root {
     }
 }
 
-/// D12/D15/D16/D24 orthogonal render & paint binding (`RenderBind` Drawable Leaf).
+/// D12/D15/D16/D24/D26/D27 pure-visual `RenderBind` Drawable Leaf (`{ intervals, paint: Paint | EntityRef<Paint>, order }`).
 ///
 /// Decouples paint (fill/stroke, 1D paint profiles, texture, local `order`) from
 /// pure 1D manifold geometry (`LineCore`). Under D24, `RenderBind` is a pure
 /// Drawable Leaf outside the DAG with no `clip` (`clip` lives exclusively on
 /// `Group` Render Scopes). One curve may be referenced by N `RenderBind` shapes
 /// with independent paint, optional `(from_u, to_u, dir)` De Casteljau-trimmed
-/// intervals, and independent `z_order` (v1/Slice-2 compatibility alias for
+/// intervals (absorbing per-segment stroke visibility & compound contour closure
+/// under D26), and independent `z_order` (v1/Slice-2 compatibility alias for
 /// unified local `order`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct RenderBind {
@@ -1137,6 +1472,10 @@ pub struct RenderBind {
     pub texture: Option<String>,
     pub width_profile: Option<String>,
     pub color_profile: Option<String>,
+    /// D27 Option A: live entity reference to a shared `Paint` (`Document.styles[*].id`).
+    /// When `Some`, resolves live against the shared `Paint` entity (`style.set`),
+    /// instead of copying attributes on apply.
+    pub paint_ref: Option<String>,
     /// v1/Slice-2 compatibility alias for unified local `order` (D24).
     pub z_order: i64,
     pub visible: bool,
@@ -1159,9 +1498,97 @@ impl RenderBind {
             texture: None,
             width_profile: None,
             color_profile: None,
+            paint_ref: None,
             z_order: 0,
             visible: true,
             unknown: Vec::new(),
+        }
+    }
+
+    /// Project the inline paint fields on this `RenderBind` into a D27 `Paint`.
+    pub fn inline_paint(&self) -> Paint {
+        Paint {
+            stroke: if self.stroke_on {
+                Some(StrokeSpec {
+                    width: self.width,
+                    color: self.stroke_color,
+                    width_profile: self.width_profile.clone(),
+                    color_profile: self.color_profile.clone(),
+                })
+            } else {
+                None
+            },
+            fill: if self.fill_on {
+                Some(match &self.texture {
+                    Some(uri) => FillSource::Media(AssetRef::media(uri.clone())),
+                    None => FillSource::Solid(self.fill_color),
+                })
+            } else {
+                None
+            },
+        }
+    }
+
+    /// Return the D27 sum type `Paint | EntityRef<Paint>` for this `RenderBind`.
+    pub fn paint_binding(&self) -> PaintBinding {
+        match &self.paint_ref {
+            Some(id) => PaintBinding::EntityRef(id.clone()),
+            None => PaintBinding::Inline(self.inline_paint()),
+        }
+    }
+
+    /// Resolve effective visual `Paint` against `doc.styles` (live shared `Paint`
+    /// entity via `paint_ref`, overlaid onto inline defaults and brush modifiers).
+    pub fn resolve_paint(&self, doc: &Document) -> Paint {
+        let mut stroke_on = self.stroke_on;
+        let mut fill_on = self.fill_on;
+        let mut width = self.width;
+        let mut stroke_color = self.stroke_color;
+        let mut fill_color = self.fill_color;
+
+        if let Some(pid) = &self.paint_ref {
+            if let Ok(st) = doc.style(pid) {
+                if let Some(s_on) = st.stroke_on {
+                    stroke_on = s_on;
+                }
+                if let Some(f_on) = st.fill_on {
+                    fill_on = f_on;
+                }
+                if let Some(w) = st.width {
+                    width = w;
+                }
+                if let Some(c) = st.color {
+                    stroke_color = c;
+                }
+                if let Some(fc) = st.fill_color {
+                    fill_color = fc;
+                }
+                if let Some(ref b) = st.brush {
+                    width = (width * b.size_scale()).max(0.0);
+                    stroke_color = b.tint_color(stroke_color);
+                }
+            }
+        }
+
+        Paint {
+            stroke: if stroke_on {
+                Some(StrokeSpec {
+                    width,
+                    color: stroke_color,
+                    width_profile: self.width_profile.clone(),
+                    color_profile: self.color_profile.clone(),
+                })
+            } else {
+                None
+            },
+            fill: if fill_on {
+                Some(match &self.texture {
+                    Some(uri) => FillSource::Media(AssetRef::media(uri.clone())),
+                    None => FillSource::Solid(fill_color),
+                })
+            } else {
+                None
+            },
         }
     }
 }
@@ -1217,6 +1644,10 @@ impl Document {
         self.styles.iter().find(|s| s.id == id).ok_or_else(|| format!("style '{}' not found", id))
     }
 
+    pub fn style_mut(&mut self, id: &str) -> Result<&mut Style, String> {
+        self.styles.iter_mut().find(|s| s.id == id).ok_or_else(|| format!("style '{}' not found", id))
+    }
+
     /// Frame index n (at root fps) → tick. Exact integer math by design.
     pub fn frame_tick(&self, frame: i64) -> i64 {
         let tps = self.root.ticks_per_second.max(1);
@@ -1230,9 +1661,9 @@ impl Document {
         ((tick as f64) * self.root.fps / (tps as f64)).round() as i64
     }
 
-    /// D10: project the document's recorded interaction events as a standard 1D
+    /// D10/D28: project the document's recorded interaction events as a standard 1D
     /// `LineCore` input track manifold (`u = tick`, step `im = 3`, tags
-    /// `["input", "track"]`), unifying event streams with 1D time manifolds.
+    /// `["input", "track"]`), unifying event streams into `Manifold<Time, Event>`.
     pub fn events_as_input_manifold(&self) -> Line {
         let mut l = Line::new("input/events");
         l.tags = vec!["input".into(), "track".into()];
@@ -1262,5 +1693,74 @@ impl Document {
             l.segs = vec![step; l.nodes.len() - 1];
         }
         l
+    }
+
+    /// D28: decode `MoEvent` knots from an `input`-tagged `Manifold<Time, Event>` line.
+    pub fn events_from_input_manifold(line: &Line) -> Result<Vec<MoEvent>, String> {
+        line.as_input_events()
+    }
+
+    /// D28: true when any document line carries the `"input"` tag (`Manifold<Time, Event>`).
+    pub fn has_input_manifolds(&self) -> bool {
+        self.lines
+            .iter()
+            .any(|l| l.tags.iter().any(|t| t == "input"))
+    }
+
+    /// D28: collect the unified input event stream fed to `Fold` by merging
+    /// `doc.events` (v1 event storage / command staging) and all `"input"`-tagged
+    /// `Manifold<Time, Event>` track lines in `doc.lines`, stably sorted by `(tick, seq)`.
+    pub fn collect_input_manifold_events(&self) -> Result<Vec<MoEvent>, String> {
+        if self.events.is_empty() && !self.has_input_manifolds() {
+            return Ok(Vec::new());
+        }
+        let mut out = self.events.clone();
+        for l in &self.lines {
+            if l.tags.iter().any(|t| t == "input") {
+                out.extend(l.as_input_events()?);
+            }
+        }
+        out.sort_by_key(|e| (e.tick, e.seq));
+        Ok(out)
+    }
+
+    /// Collect every read-only external / `--BLOBS--` `AssetRef` referenced anywhere
+    /// in the document (D27 Cut 1 global boundary):
+    /// - visual media (`Bitmap` / `Video`) on `lines[*].texture` and `shapes[*].texture`
+    /// - non-visual `Audio` effects in `RespondAction::EmitEffect { kind: "audio.play", .. }`
+    pub fn collect_asset_refs(&self) -> Vec<AssetRef> {
+        let mut set = std::collections::BTreeSet::new();
+        for l in &self.lines {
+            if let Some(tex) = &l.texture {
+                if !tex.is_empty() {
+                    set.insert(AssetRef::media(tex.clone()));
+                }
+            }
+        }
+        for sh in &self.shapes {
+            if let Some(tex) = &sh.texture {
+                if !tex.is_empty() {
+                    set.insert(AssetRef::media(tex.clone()));
+                }
+            }
+        }
+        for rel in &self.relations {
+            for act in &rel.resp_actions {
+                if let RespondAction::EmitEffect { kind, payload } = act {
+                    if kind == "audio.play" {
+                        if let Some(uri) = payload
+                            .get("clip")
+                            .and_then(|v| v.as_str())
+                            .or_else(|| payload.get("uri").and_then(|v| v.as_str()))
+                        {
+                            if !uri.is_empty() {
+                                set.insert(AssetRef::new(uri, AssetKind::Audio));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        set.into_iter().collect()
     }
 }

@@ -2,9 +2,9 @@
 type: Design Document
 title: "1D Manifolds & Bidirectional Lenses (D14 / D17)"
 description: The human-facing half of the first principle (D14/D17) — truth stores a single unified 1D manifold component (`LineCore` / `Manifold`, abolishing the geometry-line vs control-line split), while all derived 2D inspection/editing visuals unify under Bidirectional Lenses gated by the explicit pure render parameter `lens_mask` (`Frame = Render(doc, tick, camera, lens_mask)`, separating explicit document controls from transient inspection lenses with zero hidden session state); complete entity-to-lens mapping, render-layer GPU scope, and one per-tick schedule.
-tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17]
+tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17, d26, d27]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:43:56Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T09:35:36Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -76,7 +76,7 @@ The owner's follow-up questions of the 2026-12-03/04 sessions and the agent-draf
 adopted with "落" — including superseded experiments — are archived in [log.md](log.md); this
 body carries only the current truth.
 
-## 1. Two clean layers: 1D Manifold (truth) vs. Bidirectional Lens (view) (D14 / D22)
+## 1. Two clean layers: 1D Manifold (truth) vs. Bidirectional Lens (view) (D14 / D22 / D26)
 
 D14 relieves "line" of ontological overload by separating **data storage** from **view/edit
 projection** into exactly two concepts (retiring the earlier three-class "geometry / control /
@@ -84,7 +84,7 @@ projection line" split):
 
 | Layer | Stored in the document? | Data flow | Examples |
 |---|---|---|---|
-| **Typed 1D Manifold (`LineCore` / `Manifold<Domain, T>`)** | **Yes** — truth entity | Piecewise function `u: i64 ↦ payload: T` (`Domain ∈ {Space, Time}`, `T ∈ {Vec3, Scalar, Color, Event}`, D22). Carrying a `RenderBind`/`Shape` renders its geometry; being read as an operator input lets dragging it drive targets — **no separate "geometry line" vs. "control line" entity class** | Outlines/bones/transform boxes (`Manifold<Space, Vec3>`), gradient bars (`Manifold<Space, Color>`), tracks (`Manifold<Time, T>`), 1D paint profiles (`Manifold<Space, Scalar\|Color>`), input event streams (`Manifold<Time, Event>`) |
+| **Typed 1D Manifold (`LineCore` / `Manifold<Domain, T>`)** | **Yes** — truth entity | Piecewise function `u: i64 ↦ payload: T` (`Domain ∈ {Space(Open), Space(Loop), Time}`, `T ∈ {Vec3, Scalar, Color, Event}`, unified `SegmentKernel<T>: Step \| Linear \| CubicBezier`, D22/D26). Carrying a `RenderBind`/`Shape` renders oriented intervals (absorbing segment visibility); being read as an operator input lets dragging it drive targets — **no separate "geometry line" vs. "control line" entity class** | Outlines/bones/transform boxes (`Manifold<Space, Vec3>`), gradient bars (`Manifold<Space, Color>`), tracks (`Manifold<Time, T>`), 1D paint profiles (`Manifold<Space, Scalar\|Color>`), input event streams (`Manifold<Time, Event>`) |
 | **Bidirectional Lens (Lens)** | **Derived from components** (gated by explicit `lens_mask`, D17) | Read: entity component → render as mo2d 0D/1D/2D primitive; write: drag → dispatch component write command → re-project; transient when projected via `lens_mask = Inspect(...)` | 0D ports & toggles, zOrder order line, opacity slider line, 2D color/vector discs, label capsules, directed operator wires, gesture phase lanes, sample/prototype visuals |
 
 Two consequences (preserving the 2026-12-04 non-cyclic invariant):
@@ -144,11 +144,11 @@ Connectability and editing geometry are **two orthogonal concerns**[^line-model-
 | Structural binding / operator instance (`Group` / `RenderBind` / `Map` / `Solve` / `Fold`) | Directed wire between 0D ports (source → target); multi-input `Map` fans in to one operator lens | Bidirectional Lens (view) |
 | Parameter (static bool / scalar / enum / 2D vec / color) | 0D port + dimension-matched value lens; keyframed → stored 1D track manifold | Lens → 1D Manifold |
 | Input / event stream (v2: input manifold; v1: `Document.events`) | Input event manifold: horizontal time line, each knot = one reversible event occurrence (position = tick, payload = event type/target/coords; undoable, deletable, clearable); wire to target = `Fold`/`respond`; step (im=3) phase lane `gesture/<target>` is a pure read-only lens | 1D Manifold (truth) + Lens (phase lane) |
-| Style template | Sample line | Bidirectional Lens (view) |
+| Shared `Paint` entity (v1 `Style`) | Sample line / shared paint preview | Bidirectional Lens (view) |
 | Tag | Tag anchor + membership directed wires | Bidirectional Lens (view) |
 | Name / ID | Text label on the entity; bulk view = an order line of names | Bidirectional Lens (view) |
 | Registry entry (D13 / D19) | Prototype visual + namespace order line — **engine built-ins are exposed as a virtual read-only `mo2d/*` view over Rust's static schema registry (D19, zero runtime materialization, never persisted into `.mo2d`); user/AI extensions persist with the document** ([architecture.md](architecture.md) §2.2.1) | Bidirectional Lens (view) |
-| Media payload | External byte stream (no geometry of its own); its frame box is a 1D manifold bound via `RenderBind` | — |
+| Global `AssetRef` media payload *(D27)* | External byte stream outside the entity world (`Bitmap`/`Video` enters `Paint` via `FillSource::Media`; `Font` → `Map.derive`; `Audio` → `Fold`/`Map`); its frame box is a 1D manifold bound via `RenderBind` | — |
 
 **Multi-source composition on the stage (D23)**: there is no special implicit "composition node"
 lens. When several sources drive one target port, they simply wire into one explicit multi-input
@@ -201,9 +201,9 @@ holds, but only in one layer[^vision-doc]:
   into one segment/curve/shape buffer and go through one instanced pipeline. The "one data shape ⇒
   few draw calls ⇒ zero state switching" dividend is real here.
 - **Does not hold — the storage/evaluation layer**: under "everything is an entity" the document
-  splits into component tables (archetype / SoA). A shape (`RenderBind`) has `BoundaryRef + Paint +
-  zOrder`, an event is a timestamped fact, a style template is an attribute pack, a registry entry
-  is metadata. They do **not** have one shape of data, they do not enter the geometry buffer, and
+  splits into component tables (archetype / SoA). A shape (`RenderBind`) has `intervals + Paint |
+  EntityRef<Paint> + order`, an event is a timestamped fact, a shared `Paint` entity is a
+  reusable visual pack, a registry entry is metadata. They do **not** have one shape of data, they do not enter the geometry buffer, and
   they must not be forced into a single `LineCore` struct. `architecture.md` §2.2 states the
   current truth: `LineCore` belongs to 1D-manifold entities only, and every other entity reaches
   the stage through Bidirectional Lenses; `architecture.md` §3 and `vision.md` §3/§4 carry the same
@@ -242,10 +242,11 @@ relation class: an earlier two-schedule experiment is superseded ([log.md](log.m
   align/transform (control boxes + constraint wires); ④ time & history (track lines, event/gesture
   lanes, command-stream undo). Visibility of every projection is controlled directly by the user
   ([vector-tools.md](vector-tools.md) §4, §2 & §4 above).
-- [x] **Non-line boundary (settled 2026-12-05; refined 2026-12-13)**: names/tags/style templates
-  are document entities with their own projections, and there is no engine-internal session state
-  (§4); the sole non-line boundary in the document model is **external binary asset endpoints**
-  ([line-model.md](line-model.md) §4).
+- [x] **Non-line boundary (settled 2026-12-05; refined 2026-12-14 D27)**: names/tags/shared `Paint`
+  entities (`Paint` / v1 `styles`) are document entities with their own projections, and there is no
+  engine-internal session state (§4); the sole non-line boundary in the document model is the
+  **global read-only `AssetRef { uri, kind }` boundary** (routed by kind to `Paint` / `Map.derive` /
+  `Fold`, no longer attached directly to `RenderBind`; [line-model.md](line-model.md) §4).
 - [ ] The mechanical sweep of counts/statuses/notation flagged by the 2026-12-03 logic audit
   (single-writer sentence, `events` in the format envelope; the 3d-extension header/body mismatch
   is settled 2026-12-05) — a separate batch.

@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "万物皆线:线、节点与关系的统一模型"
-description: mo2d 核心概念文档——类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`:自变量坐标 `u: i64` ↦ 类型化载荷 `T`,D16/D22 废除 `NodePos::Tick`、`Node.value` 与旧三级属性回退模型);骨骼/骨架/时间轴/渐变/层/网格/模拟皆为线的投影;2 种结构绑定组件 + 3 种计算算子(D15);文档模型唯一非线边界为文档外二进制资产端点;附 Moho 概念对照吸收表。
-tags: [line-model, node, segment, attribute, core-concepts, d16, d22, d25]
+description: mo2d 核心概念文档——类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`:`Domain ∈ {Space(Open), Space(Loop), Time}`,自变量坐标 `u: i64` ↦ 类型化载荷 `T`,统一段插值核 `SegmentKernel<T>`,D16/D22/D26 废除 `NodePos::Tick`、`Node.value`、逐节点手柄、仅渲染段 `visible` 与旧三级属性回退模型);骨骼/骨架/时间轴/渐变/层/网格/模拟皆为线的投影;2 种纯正交结构组件(`Group` 与纯视觉 `RenderBind { intervals, paint: Paint | EntityRef<Paint>, order }`,D15/D27) + 3 种计算算子;全局只读 `AssetRef { uri, kind }` 边界(D27);附 Moho 概念对照吸收表。
+tags: [line-model, node, segment, attribute, core-concepts, d16, d22, d25, d26, d27]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T08:07:55Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:02:16Z" }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -54,29 +54,28 @@ sources:
 >
 > **位图像素、音频样本、视频帧和填充类似。**(2026-11-17 边界修订:采样载荷是关系绑定的——线锚定/变形/驱动,关系渲染,与填充完全同类;不再是边界类别。)
 
-## 1. 类型化 1D 流形原语与正交 ECS 组件(D14 / D16 / D22)
+## 1. 类型化 1D 流形原语与正交 ECS 组件(D14 / D16 / D22 / D26)
 
-**类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`) = 分段函数 `f: u ↦ Payload`,由单调整数自变量坐标 `u: i64`(`Domain ∈ {Space, Time}`)与类型化因变量载荷 `T ∈ {Vec3, Scalar, Color, Event}` 构成,外加段与 `closed`(D22)。**
+> **D28**:`LineCore` 在内核(L1–L3)零隐式画笔——仅经 `RenderBind` 引用才绘制;带 `input` 标签的 `Time` 轨存储 `Manifold<Time, Event>`(载荷 `{name, seq?, target?, pos?}`,tick 非递减)。
+
+**类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`) = 分段函数 `f: u ↦ Payload`,由域(`Domain ∈ {Space(Open), Space(Loop), Time}`)、单调整数自变量坐标 `u: i64`、类型化因变量载荷 `T ∈ {Vec3, Scalar, Color, Event}`,以及统一段插值核(`SegmentKernel<T>: Step | Linear | CubicBezier`)构成(D22 / D26)。**
 
 - **自变量 `u` 与因变量 `payload: T` 彻底解耦(D22 / D25)**:`u: i64` 永远是唯一自变量坐标(`Time` 域取 `u = tick`,`Space` 域取单调 `i64`),且**在内存中恒为实参物化**(`Node.u: i64`,绝不因 JSON 省字节而退回 `Option<i64>`,D25),`payload: T` 永远是因变量值——正式废除 `NodePos::Tick` 与 `Node.value: Option<Value>`。矢量图形控制点与骨骼关节(`Manifold<Space, Vec3>`)、时间轴关键帧(`Manifold<Time, T>`)、1D 画笔剖面(`Manifold<Space, Scalar|Color>`)、渐变色标(`Manifold<Space, Color>`)与输入事件流(`Manifold<Time, Event>`)全部共用同一套零例外 Schema。
-- 相邻节点之间的**段(Segment)**持有每段的直接拓扑/插值状态(`segType: straight | curve`、`visible`、轨道上的 `interp?`);
-  弯曲度由两端节点的可选 `handleIn`/`handleOut` 决定。
-- `Manifold<Space, Vec3>` 可**开放**可**闭合**;闭合流形可由 `RenderBind` 图形实体绑定为**填充域**(填充规则是 `RenderBind` 参数,
-  见 [relations.md](relations.zh-CN.md) §1.0.1);**推广注记**:3 节点闭合线=三角形面——3D 曲面表示的天然入口
-  ([3d-extension.md](3d-extension.zh-CN.md) §2)。
+- **统一段插值核(`SegmentKernel<T>`,D26)**:相邻节点之间的每段唯一持有一个 `SegmentKernel<T>`(`Step` 阶跃保持、`Linear` 仿射直插或 `CubicBezier(out, in)` 三次贝塞尔),把空间曲线节点上的 `handleIn`/`handleOut` + `segType` 与时间轨道段上的 `segs.interp { im = 0 | 3 | 9, b }` 收口为同一抽象。节点仅保留 `(u: i64, payload: T)`(平滑切线编辑经命令原子同步相邻段句柄),逐段仅渲染可见性(`visible`)迁入 `RenderBind` 的有向流形区间。
+- **域内建拓扑(`Space(Open)` / `Space(Loop)` / `Time`,D26)**:废除跨区 `closed` 布尔开关。`Time` 流形恒为开区间(含 `n - 1` 个核,零 `closed`/`visible` 字段);`Space(Loop)` 流形为周期 S¹(含 `n` 个核,覆盖 `n - 1 → 0` 回环段),完整保留 D5 3 节点三角形面、闭合贝塞尔环(无需重复末点)、4 节点变换框与闭合四连杆 `Solve`。闭合空间流形可由 `RenderBind` 图形实体绑定为**填充域**(填充规则与多线复合轮廓闭合归 `RenderBind`,见 [relations.md](relations.zh-CN.md) §1.0.1);**推广注记**:3 节点 `Space(Loop)` 线=三角形面——3D 曲面表示的天然入口([3d-extension.md](3d-extension.zh-CN.md) §2)。
 
 **正交 ECS 组件取代旧三级属性回退模型(D16)**:在 D12 与 D14 之下,画笔不再住在几何线上,历史上的
 "线级默认 → 节点级插值覆盖 → 段级直接状态"三层回退规则在目标 ECS 架构中**正式废除**。生命周期与插值语义不同的数据拆分为独立正交组件:
 
 | 组件 | 单一职责 | 字段内容 |
 |---|---|---|
-| **`LineCore` (`Manifold<Domain, T>`)** *(D14/D16/D22/D25)* | 类型化 1D 分段函数 `u: i64 ↦ T`——内存中 `u: i64` 恒实参物化、无画笔默认值、无三层回退、无 `NodePos::Tick`/`Node.value` 分裂 | `domain ∈ {Space, Time}`、`closed`、`knots(u, payload: T, handleIn?, handleOut?)`、`segs(segType, visible, interp?)` |
-| **`RenderBind`** *(叶子图元与资产绑定,D12/D24)* | 绑定曲线区间或外部载荷的常量画笔与渲染状态（不持 `clip`；`clip` 唯一归属 `Group`） | `fillOn`/`strokeOn`、`fillColor`/`strokeColor`、`width`、`brush`、`fillRule`、`order`（v1 别名 `zOrder`） |
+| **`LineCore` (`Manifold<Domain, T>`)** *(D14/D16/D22/D25/D26)* | 类型化 1D 分段函数 `u: i64 ↦ T`——内存中 `u: i64` 恒实参物化、无画笔默认值、无三层回退、无 `NodePos::Tick`/`Node.value` 分裂、零逐节点手柄与仅渲染 `visible`、时间域无 `closed` | `domain ∈ {Space(Open\|Loop), Time}`、`knots(u, payload: T)`、`kernels(Step \| Linear \| CubicBezier)` |
+| **`RenderBind`** *(纯视觉叶子图元,D12/D24/D26/D27)* | 绑定有向曲线区间的纯视觉渲染状态（`{ intervals, paint: Paint \| EntityRef<Paint>, order }`；吸收逐段描边可见性与复合闭合轮廓；不含非视觉资产；不持 `clip`，`clip` 唯一归属 `Group`） | `intervals[(curve, from: u, to: u, dir: ±1)]`、`paint`（`StrokeSpec` + `FillSource::Solid \| Media(AssetRef)`，或经 `paintRef` 实时引用共享 `EntityRef<Paint>`）、`fillRule`、`order`（v1 别名 `zOrder`） |
 | **1D `Map` 画笔剖面** *(拓扑不变变化)* | 沿曲线 `u` 域采样的可变描边粗细与色彩 | `widthProfile: Manifold<Space, Scalar>`、`colorProfile: Manifold<Space, Color>`(增删几何节点永不扰动画笔外观) |
 
 - *零例外载荷规则(D22)*:由于每条流形的节点都直接持有各自的类型化 `payload: T`,不再需要区分"有漆面边界流形"与"无漆面输入流形"的规则补丁——曲线坐标、轨道关键帧值、渐变色标与画笔剖面宽度统统是对应 `Manifold<Domain, T>` 上的 `payload: T`。
-- *引擎现状(as-built v1)*:当前 v1 `model.rs` 已率先落地 D25 实参 `Node.u: i64`(等距网格 `"u"` 省略严格隔离在 `format.rs`),在 v1 → v2/ECS 迁移前暂保留线级 `fill_on`/`stroke_on`/`brush`、逐节点 `width`/`color`/`pressure` 回退,以及 `NodePos::Geom|Tick` + `Node.value: Option<Value>`;移除这些字段归入 D12/D16/D22 ECS 重构。
-- 具名**样式模板**(`style.apply`)作为可复用的 `RenderBind` 画笔包,用于在笔触之间无损切换。
+- *引擎现状(as-built v1)*:当前 v1 `model.rs` 已率先落地 D25 实参 `Node.u: i64`(等距网格 `"u"` 省略严格隔离在 `format.rs`)、D26 `ManifoldDomain` / `SegmentKernel` 查询投影(`query.rs`)与 D27 `AssetRef` / `PaintBinding` / `paint_ref` / `style.set` 共享画笔实时引用,在 v1 → v2/ECS 迁移前暂保留 v1 `line.closed`、`fill_on`/`stroke_on`/`brush`、逐节点 `width`/`color`/`pressure`/`handle_in`/`handle_out`、`segs(seg_type, visible, interp)` 与 `NodePos::Geom|Tick` + `Node.value: Option<Value>`;移除这些字段归入 D12/D16/D22/D26 ECS 重构(由 `format.rs` 透明维持 v1 `.mo2d` 线格式兼容)。
+- 在 v2/ECS 中,具名共享 **`Paint` 实体（`EntityRef<Paint>`,D27 方案 A）**取代写时拷贝的独立**样式模板**（`style.apply`,B2）:多个 `RenderBind` 叶子直接实时引用同一个 `Paint` 实体（v1 借由 `paintRef` + `style.set` 落地）,无需按应用拷贝属性包。
 
 **GPU 契合(仅限渲染层)**:1D 流形与舞台所有可见的双向透镜拍平成同一种段/曲线/图形缓冲,
 走同一条 instanced 管线([line-projection.md](line-projection.zh-CN.md) §5、
@@ -123,14 +122,14 @@ sources:
 
 文档世界是实体 + 组件 + 关系,**每个实体都有 2D 投影**
 ([line-projection.md](line-projection.zh-CN.md) §2–§3),其显隐由用户自行控制——引擎内**没有所谓会话态**
-([line-projection.md](line-projection.zh-CN.md) §4)。命名/ID、标签、样式模板**不是**边界类别:
+([line-projection.md](line-projection.zh-CN.md) §4)。命名/ID、标签与共享 **`Paint` 实体**(含 v1 `styles` + `paintRef`)**不是**边界类别:
 它们是文档实体(或组件字段),各有自己的投影——命名是实体线上的文本标牌,标签是锚点 +
-归属有向连线,样式模板是样本线。代码、求解器、填充规则是关系的函数体或参数(第 11 条);
-采样载荷与填充同类、由关系绑定(第 12 条),也不算边界项。真正不在文档实体世界内的只有**一类**:
+归属有向连线,共享 `Paint` 是由 `RenderBind` 实时引用的可复用视觉实体(`EntityRef<Paint>`,D27 方案 A)。代码、求解器、填充规则归属 `Map`/`Solve`/`Fold` 算子函数体或参数(第 11 条);
+采样视觉媒体(`Bitmap`/`Video`)经 `FillSource::Media(AssetRef)` 规范进入 `Paint`(D27 第一刀),不再把非视觉二进制载荷直接挂在 `RenderBind` 上。真正不在文档实体世界内的只有**一类**:
 
-| # | 类别 | 内容 | 收不进来的原因 |
+| # | 类别 | 内容 | 边界理由与按种类分流规则(D27 第一刀) |
 |---|---|---|---|
-| 1 | **文档外二进制资产端点** | 文档引用的外部位图/音频/视频/字体字节流(`--BLOBS--` 区或外部 refs) | 字节流不是实体;文档只持有锚点/引用端点,由关系绑定并按填充方式渲染载荷([file-format.md](file-format.zh-CN.md) §2) |
+| 1 | **全局只读 `AssetRef { uri, kind }` 边界** | 外部或尾部 `--BLOBS--` 载荷,按 `AssetKind ∈ {Bitmap, Video, Audio, Font}` 分类 | 字节流不是实体;只读边界将其诚实留在 ECS 之外(`query_doc(kind="assets")`、`mo2d/boundary/AssetRef`),并严格按数学种类分流:`Bitmap`/`Video` → `Paint`(`FillSource::Media(AssetRef)`),`Font` → `Map.derive` 字形轮廓输入,`Audio` → `Fold`(`Effect-as-Data` `audio.play`) / `Map`([file-format.md](file-format.zh-CN.md) §2) |
 
 外部宿主进程的工具机制(系统剪贴板、撤销/重做历史栈、解码/求值缓存、AI 对话上下文,以及纯观众宿主经
 `--no-save` 关闭写盘)位于引擎之外,不是文档模型内的第二套状态层。文档级参数(帧率、色彩空间)是根实体/

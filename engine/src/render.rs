@@ -225,14 +225,16 @@ pub fn parse_lens_mask(v: Option<&crate::json::Value>) -> Result<LensMask, Strin
 ///   (clean export & frozen gates).
 /// - `LensMask::Inspect(...)`: appends transient Bidirectional Lens primitives
 ///   into the exact same 2D rasterizer pipeline with zero document mutation.
-pub fn render_doc_frame(
+/// D28 policy-aware document render entry point.
+pub fn render_doc_frame_with_policy(
     doc: &crate::model::Document,
     tick: i64,
     opts: &RenderOpts,
     lens_mask: &LensMask,
     assets: &mut AssetStore,
+    policy: crate::eval::RenderPolicy,
 ) -> Result<Image, String> {
-    let mut lines = crate::eval::evaluate(doc, tick)?;
+    let mut lines = crate::eval::evaluate_doc_frame_with_policy(doc, tick, &[], policy)?.lines;
     if let LensMask::Inspect(mask) = *lens_mask {
         let overlays = build_lens_overlays(doc, &lines, mask);
         lines.extend(overlays);
@@ -244,6 +246,42 @@ pub fn render_doc_frame(
         opts,
         assets,
     ))
+}
+
+pub fn render_doc_frame(
+    doc: &crate::model::Document,
+    tick: i64,
+    opts: &RenderOpts,
+    lens_mask: &LensMask,
+    assets: &mut AssetStore,
+) -> Result<Image, String> {
+    render_doc_frame_with_policy(
+        doc,
+        tick,
+        opts,
+        lens_mask,
+        assets,
+        crate::eval::RenderPolicy::LegacyV1,
+    )
+}
+
+/// D28 strict kernel render: zero implicit bare-line shapes in L1–L3;
+/// only explicit `RenderBind` drawables (plus optional `InspectLenses` overlays) paint.
+pub fn render_doc_frame_strict(
+    doc: &crate::model::Document,
+    tick: i64,
+    opts: &RenderOpts,
+    lens_mask: &LensMask,
+    assets: &mut AssetStore,
+) -> Result<Image, String> {
+    render_doc_frame_with_policy(
+        doc,
+        tick,
+        opts,
+        lens_mask,
+        assets,
+        crate::eval::RenderPolicy::StrictRenderBindOnly,
+    )
 }
 
 fn build_lens_overlays(

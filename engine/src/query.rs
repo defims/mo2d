@@ -4,19 +4,19 @@
 //!
 //! Closes the AI read–modify–view loop without mutating the document or
 //! materializing runtime bootstrap entities (docs/architecture.md §2.2.1, §2.3;
-//! docs/decisions.md D13, D18, D19).
+//! docs/decisions.md D13, D18, D19, D26).
 
 use crate::eval::{self, EvalLine};
 use crate::json::Value;
-use crate::model::{Document, Line, NodePos, Relation, RelationKind};
+use crate::model::{Document, Line, NodePos, Relation, RelationKind, SegmentKernel};
 
 /// Query the live document and/or the virtual read-only `mo2d/*` static schema
 /// view (D19). Pure read-only: never mutates `doc`.
 ///
 /// Supported query args (all optional):
 /// - `namespace`: `"doc"` (default) | `"mo2d"` | `"all"`
-/// - `kind`: `"all"` (default) | `"lines"` | `"relations"` | `"events"` | `"styles"` | `"schema"`
-/// - `id`: exact entity/line/relation/style/schema ID filter
+/// - `kind`: `"all"` (default) | `"lines"` | `"relations"` | `"shapes"` | `"events"` | `"input"` | `"styles"` | `"assets"` | `"schema"`
+/// - `id`: exact entity/line/relation/style/asset/schema ID filter
 /// - `tag`: semantic tag filter on lines (e.g. `"bone"`, `"track"`, `"gesture"`)
 /// - `tick`: integer tick; when provided, evaluates the document at `tick` and
 ///   attaches live evaluated knot positions/widths/colors (read-only)
@@ -32,10 +32,10 @@ pub fn query_doc(doc: &Document, args: &Value) -> Result<Value, String> {
         other => return Err(format!("query: unknown namespace '{}' (expected doc|mo2d|all)", other)),
     }
     match kind {
-        "all" | "lines" | "relations" | "shapes" | "events" | "input" | "styles" | "schema" => {}
+        "all" | "lines" | "relations" | "shapes" | "events" | "input" | "styles" | "assets" | "schema" => {}
         other => {
             return Err(format!(
-                "query: unknown kind '{}' (expected all|lines|relations|shapes|events|input|styles|schema)",
+                "query: unknown kind '{}' (expected all|lines|relations|shapes|events|input|styles|assets|schema)",
                 other
             ))
         }
@@ -164,6 +164,22 @@ pub fn query_doc(doc: &Document, args: &Value) -> Result<Value, String> {
             let input_line = doc.events_as_input_manifold();
             out.set("inputManifold", serialize_line_view(&input_line, None));
         }
+
+        if kind == "assets" {
+            let mut assets_arr = Vec::new();
+            for asset in doc.collect_asset_refs() {
+                if let Some(fid) = id_filter {
+                    if asset.uri != fid {
+                        continue;
+                    }
+                }
+                let mut o = Value::obj();
+                o.set("uri", Value::Str(asset.uri));
+                o.set("kind", Value::Str(asset.kind.as_str().into()));
+                assets_arr.push(o);
+            }
+            out.set("assets", Value::Arr(assets_arr));
+        }
     }
 
     if include_schema {
@@ -180,6 +196,7 @@ pub fn query_doc(doc: &Document, args: &Value) -> Result<Value, String> {
 fn serialize_line_view(line: &Line, eval_line: Option<&EvalLine>) -> Value {
     let mut o = Value::obj();
     o.set("id", Value::Str(line.id.clone()));
+    o.set("domain", Value::Str(line.manifold_domain().name().into()));
     o.set("isTrack", Value::Bool(line.is_track()));
     o.set("closed", Value::Bool(line.closed));
     o.set("strokeOn", Value::Bool(line.stroke_on));
@@ -220,6 +237,40 @@ fn serialize_line_view(line: &Line, eval_line: Option<&EvalLine>) -> Value {
         knots.push(ko);
     }
     o.set("knots", Value::Arr(knots));
+
+    let kernels = line
+        .segment_kernels()
+        .into_iter()
+        .map(|k| {
+            let mut ko = Value::obj();
+            ko.set("kind", Value::Str(k.kind_name().into()));
+            match k {
+                SegmentKernel::Step | SegmentKernel::Linear => {}
+                SegmentKernel::CubicBezierSpace { out_ctrl, in_ctrl } => {
+                    ko.set("outCtrl", vec3_val(out_ctrl.x, out_ctrl.y, out_ctrl.z));
+                    ko.set("inCtrl", vec3_val(in_ctrl.x, in_ctrl.y, in_ctrl.z));
+                }
+                SegmentKernel::CubicBezierTime { handles } => {
+                    if let Some(hs) = handles {
+                        let hs_arr = hs
+                            .into_iter()
+                            .map(|h| {
+                                let mut ho = Value::obj();
+                                ho.set("ao", Value::Num(h.ao));
+                                ho.set("ai", Value::Num(h.ai));
+                                ho.set("po", Value::Num(h.po));
+                                ho.set("pi", Value::Num(h.pi));
+                                ho
+                            })
+                            .collect();
+                        ko.set("handles", Value::Arr(hs_arr));
+                    }
+                }
+            }
+            ko
+        })
+        .collect();
+    o.set("kernels", Value::Arr(kernels));
     o
 }
 
@@ -285,15 +336,16 @@ fn serialize_relation_view(rel: &Relation) -> Value {
 /// persisted document metadata.
 pub fn static_schema_view() -> Vec<Value> {
     let entries: &[(&str, &str, &str)] = &[
-        ("mo2d/component/LineCore", "component", "Typed 1D manifold Manifold<Domain, T> (concrete u: i64 -> payload: T, D22/D25): closed, knots(u, payload, handleIn?, handleOut?), segs(segType, visible, interp?)"),
+        ("mo2d/component/LineCore", "component", "Typed 1D manifold Manifold<Domain, T> (concrete u: i64 -> payload: T, D22/D25/D26/D28): domain in {Space(Open|Loop), Time}, knots(u, payload), kernels(Step|Linear|CubicBezier); zero per-knot handles or render-only seg visibility; bare LineCore carries zero implicit paint in L1–L3 (use RenderBind or L4 tx), and input-tagged Time tracks store Manifold<Time, Event>"),
         ("mo2d/component/Group", "component", "Render Scope (interior node of render tree, outside DAG; D24): members, local order, clip (sole owner), visibility, opacity, blend"),
-        ("mo2d/component/RenderBind", "component", "Drawable Leaf (leaf node of render tree, outside DAG; D24): oriented manifold intervals or binary payload ref, paint, 1D profiles, local order (v1 alias zOrder; no clip)"),
+        ("mo2d/component/RenderBind", "component", "Pure-visual Drawable Leaf (leaf node of render tree, outside DAG; D24/D26/D27/D28): { intervals, paint: Paint | EntityRef<Paint>, order } — oriented manifold intervals (absorbing per-segment visibility & contour closure), inline Paint (StrokeSpec + FillSource::Solid|Media(AssetRef)) or live EntityRef<Paint> (`paintRef`, shared Paint entity; zero non-visual assets), 1D profiles, local order (v1 alias zOrder; no clip); sole rendering authority under D28 strict kernel policy (zero bare-line implicit shapes)"),
+        ("mo2d/boundary/AssetRef", "boundary", "Global read-only external / --BLOBS-- asset boundary { uri, kind: bitmap|video|audio|font } (D27 Cut 1): decoupled from RenderBind and routed strictly by mathematical kind — bitmap/video -> FillSource::Media(AssetRef) inside Paint; font -> Map.derive glyph contour input; audio -> Fold Effect-as-Data (`audio.play`) or Map (never enters Render Tree)"),
         ("mo2d/operator/Map", "operator", "Stateless closed-form per-tick pure function f(inputs) -> target (bind skinning, transform-box, track, oscillate, propagate, gradient, derive, 1D paint profiles, multi-source blending, C1 Pure Expr AST; D23/D24)"),
         ("mo2d/operator/Solve", "operator", "Iterative intra-step geometric fixed-point projection x_{k+1} = Proj(x_k) (Cartesian constraint, bidirectional coincident sharing; D23)"),
-        ("mo2d/operator/Fold", "operator", "Inter-step causal state stepping (Σ_{t+1}, Effects[]) = Step(Σ_t, dt, event) (simulate, particles, respond + Effect-as-Data outbox)"),
+        ("mo2d/operator/Fold", "operator", "Inter-step causal state stepping (Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u)) — consumes discrete knots exclusively from the document's Manifold<Time, Event> along the sparse hybrid clock (simulate, particles, respond + Effect-as-Data outbox; D21/D22/D28)"),
         ("mo2d/validator/single-writer", "validator", "Every addressable target (EntityId, Component, FieldPath?, u?) has at most one writer"),
         ("mo2d/validator/dag-acyclic", "validator", "Computational operator dependency graph must be acyclic"),
-        ("mo2d/validator/ref-integrity", "validator", "All line/style/payload references must resolve to existing entities"),
+        ("mo2d/validator/ref-integrity", "validator", "All line/style/paintRef/AssetRef references must resolve to existing entities"),
     ];
 
     entries

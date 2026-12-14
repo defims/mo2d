@@ -129,3 +129,28 @@ fn slice3_d10_input_manifold_and_d21_effect_as_data_outbox() {
     let after_rt = eval::evaluate_frame(&reparsed, t1, &[]).unwrap();
     assert_eq!(after_a.effects, after_rt.effects);
 }
+
+#[test]
+fn slice3_d28_fold_consumes_document_input_manifold_without_side_channel() {
+    use mo2d::model::{Document, MoEvent};
+    let mut doc = Document::default();
+    doc.events.push(MoEvent { name: "tap".into(), tick: 10, seq: 0, target: None, x: Some(1.0), y: Some(2.0) });
+    doc.events.push(MoEvent { name: "tap".into(), tick: 10, seq: 1, target: Some("a".into()), x: None, y: None });
+    let line = doc.events_as_input_manifold();
+    let back = Document::events_from_input_manifold(&line).unwrap();
+    assert_eq!(back, doc.events);
+    // Same events stored as an input line (no doc.events) are consumed identically.
+    let mut d2 = Document::default();
+    d2.lines.push(line);
+    assert!(mo2d::validate::validate(&d2).is_empty());
+    assert_eq!(d2.collect_input_manifold_events().unwrap(), doc.events);
+    assert!(mo2d::eval::evaluate_doc_frame(&d2, 20).is_ok());
+    // Validation rejects malformed input manifolds.
+    let mut bad = d2.clone();
+    bad.lines[0].nodes[1].pos = mo2d::model::NodePos::Tick(5);
+    bad.lines[0].nodes[1].u = 5;
+    assert!(!mo2d::validate::validate(&bad).is_empty(), "decreasing ticks");
+    let mut bad = d2.clone();
+    bad.lines[0].nodes[0].value = Some(mo2d::json::Value::obj());
+    assert!(!mo2d::validate::validate(&bad).is_empty(), "missing name");
+}

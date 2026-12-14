@@ -80,6 +80,7 @@ pub struct CmdSpec {
 
 pub fn registry() -> Vec<CmdSpec> {
     vec![
+        CmdSpec { name: "tx", args: "{intent?, cmds: [Command, ...]}", doc: "D28 L4 atomic transaction: run sub-commands all-or-nothing with single-tx reversed undo inverse (e.g., line.create + shape.create)." },
         CmdSpec { name: "doc.setRoot", args: "{width?, height?, fps?, ticksPerSecond?}", doc: "Set root parameters (canvas size, fps is display-only)." },
         CmdSpec { name: "line.create", args: "{id?, actor?, tags?, closed?, width?, color?, fillColor?, strokeOn?, fillOn?, brush?, texture?, widthProfile?, colorProfile?, nodes: [{p, u?, anchor?, w?, pr?, uv?, c?, hi?, ho?, v?}], segs?: [{type?, visible?, interp?}]}", doc: "Create a line. 'p' = [x,y,z] geometric or [tick] for track lines; 'u' = 1D manifold coordinate (optional wire shorthand defaulting to idx * KNOT_U_STEP; always materialized as i64 in memory, D25); 'anchor' = promoted Anchor entity id; 'pr' = node pressure (B2); 'uv' = node texture anchor (B5); 'brush' = line-level brush object (B2); 'texture' = external image path (B5 textured fill); 'widthProfile'/'colorProfile' = 1D paint profile track line ids. Auto id l<N> (or <actor>/l<N> with actor) when omitted." },
         CmdSpec { name: "line.setAttrs", args: "{id, closed?, width?, color?, fillColor?, strokeOn?, fillOn?, brush?, texture?, widthProfile?, colorProfile?}", doc: "Merge line-level attributes. brush/texture/widthProfile/colorProfile: null clears." },
@@ -97,11 +98,12 @@ pub fn registry() -> Vec<CmdSpec> {
         CmdSpec { name: "event.clear", args: "{target?}", doc: "Clear all recorded interaction events (or only those targeting `target`, resetting interaction history without a special reset mode); reversible." },
         CmdSpec { name: "relation.delete", args: "{id}", doc: "Delete a relation." },
         CmdSpec { name: "track.create", args: "{line, node, attr?: position|width|color, tick?, value?, actor?}", doc: "Create a track line (auto id trk_<line>_<node>_<attr>) + its track relation + the first keyframe (defaults: tick 0, value = the node's current value). 'node' accepts slot index or anchor name." },
-        CmdSpec { name: "style.create", args: "{id?, actor?, width?, color?, fillColor?, strokeOn?, fillOn?, brush?}", doc: "Define a named line-attribute template (B2 styles). Auto id st<N> (or <actor>/st<N>)." },
-        CmdSpec { name: "style.delete", args: "{id}", doc: "Delete a style template." },
+        CmdSpec { name: "style.create", args: "{id?, actor?, width?, color?, fillColor?, strokeOn?, fillOn?, brush?}", doc: "Define a shared Paint entity / v1 line-attribute template (D27/B2). Auto id st<N> (or <actor>/st<N>)." },
+        CmdSpec { name: "style.set", args: "{id, width?, color?, fillColor?, strokeOn?, fillOn?, brush?}", doc: "Update fields on an existing shared Paint entity live — all RenderBinds referencing paintRef update without copy-on-apply (D27 Option A, reversible)." },
+        CmdSpec { name: "style.delete", args: "{id}", doc: "Delete a style template / Paint entity." },
         CmdSpec { name: "style.apply", args: "{id, line}", doc: "Copy the style's defined attributes onto a line (undefined fields leave the line untouched). Switching a line between brush strokes = applying different styles." },
-        CmdSpec { name: "shape.create", args: "{id?, actor?, curve, fromU?, toU?, dir?, strokeOn?, fillOn?, width?, strokeColor?, fillColor?, texture?, widthProfile?, colorProfile?, zOrder?, visible?}", doc: "Create an orthogonal RenderBind shape entity bound to a pure-geometry curve (D12/D16). Auto id sh<N>." },
-        CmdSpec { name: "shape.set", args: "{id, strokeOn?, fillOn?, width?, strokeColor?, fillColor?, widthProfile?, colorProfile?, zOrder?, visible?}", doc: "Update paint/visibility/zOrder fields on an existing RenderBind shape (reversible)." },
+        CmdSpec { name: "shape.create", args: "{id?, actor?, curve, fromU?, toU?, dir?, strokeOn?, fillOn?, width?, strokeColor?, fillColor?, texture?, widthProfile?, colorProfile?, paintRef?, zOrder?, visible?}", doc: "Create an orthogonal RenderBind shape entity bound to a pure-geometry curve (D12/D16/D27). Auto id sh<N>." },
+        CmdSpec { name: "shape.set", args: "{id, strokeOn?, fillOn?, width?, strokeColor?, fillColor?, widthProfile?, colorProfile?, paintRef?, zOrder?, visible?}", doc: "Update paint/paintRef/visibility/zOrder fields on an existing RenderBind shape (reversible)." },
         CmdSpec { name: "shape.delete", args: "{id}", doc: "Delete a RenderBind shape entity (reversible)." },
     ]
 }
@@ -2085,6 +2087,141 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
             Ok(Effect { inverse: inv, summary: format!("delete style {}", id) })
         }
 
+        "style.set" => {
+            let id = need_str(cmd, "id")?.to_string();
+            let prev = style_restore_value(doc.style(&id)?);
+            let clear_width = cmd
+                .arg("width")
+                .map(|v| matches!(v, Value::Null))
+                .unwrap_or(false);
+            let width = if clear_width {
+                None
+            } else if let Some(v) = cmd.arg("width") {
+                Some(
+                    v.as_f64()
+                        .ok_or_else(|| "style.set: 'width' must be a number or null".to_string())?
+                        .max(0.0),
+                )
+            } else {
+                None
+            };
+            let clear_color = cmd
+                .arg("color")
+                .map(|v| matches!(v, Value::Null))
+                .unwrap_or(false);
+            let color = if clear_color {
+                None
+            } else if let Some(v) = cmd.arg("color") {
+                Some(parse_json_color(v, "style.set: color")?)
+            } else {
+                None
+            };
+            let clear_fill = cmd
+                .arg("fillColor")
+                .map(|v| matches!(v, Value::Null))
+                .unwrap_or(false);
+            let fill_color = if clear_fill {
+                None
+            } else if let Some(v) = cmd.arg("fillColor") {
+                Some(parse_json_color(v, "style.set: fillColor")?)
+            } else {
+                None
+            };
+            let clear_stroke_on = cmd
+                .arg("strokeOn")
+                .map(|v| matches!(v, Value::Null))
+                .unwrap_or(false);
+            let stroke_on = if clear_stroke_on {
+                None
+            } else if let Some(v) = cmd.arg("strokeOn") {
+                Some(
+                    v.as_bool()
+                        .ok_or_else(|| "style.set: 'strokeOn' must be bool or null".to_string())?,
+                )
+            } else {
+                None
+            };
+            let clear_fill_on = cmd
+                .arg("fillOn")
+                .map(|v| matches!(v, Value::Null))
+                .unwrap_or(false);
+            let fill_on = if clear_fill_on {
+                None
+            } else if let Some(v) = cmd.arg("fillOn") {
+                Some(
+                    v.as_bool()
+                        .ok_or_else(|| "style.set: 'fillOn' must be bool or null".to_string())?,
+                )
+            } else {
+                None
+            };
+            let clear_brush = cmd
+                .arg("brush")
+                .map(|v| matches!(v, Value::Null))
+                .unwrap_or(false);
+            let brush_update = if clear_brush {
+                Some(None)
+            } else if let Some(bv) = cmd.arg("brush") {
+                let mut tmp = Value::obj();
+                tmp.set("id", Value::Str(id.clone()));
+                tmp.set("brush", bv.clone());
+                Some(format::style_from_value(&tmp)?.brush)
+            } else {
+                None
+            };
+
+            let st = doc.style_mut(&id)?;
+            if clear_width {
+                st.width = None;
+            } else if let Some(w) = width {
+                st.width = Some(w);
+            }
+            if clear_color {
+                st.color = None;
+            } else if let Some(c) = color {
+                st.color = Some(c);
+            }
+            if clear_fill {
+                st.fill_color = None;
+            } else if let Some(fc) = fill_color {
+                st.fill_color = Some(fc);
+            }
+            if clear_stroke_on {
+                st.stroke_on = None;
+            } else if let Some(so) = stroke_on {
+                st.stroke_on = Some(so);
+            }
+            if clear_fill_on {
+                st.fill_on = None;
+            } else if let Some(fo) = fill_on {
+                st.fill_on = Some(fo);
+            }
+            if let Some(b) = brush_update {
+                st.brush = b;
+            }
+            let inv = obj_command("style.set@restore", &[("restore", prev)]);
+            Ok(Effect {
+                inverse: inv,
+                summary: format!("set style {}", id),
+            })
+        }
+
+        "style.set@restore" => {
+            let raw = cmd
+                .arg("restore")
+                .ok_or_else(|| "style.set@restore: missing 'restore'".to_string())?;
+            let restored = format::style_from_value(raw)?;
+            let id = restored.id.clone();
+            let prev = style_restore_value(doc.style(&id)?);
+            let slot = doc.style_mut(&id)?;
+            *slot = restored;
+            let inv = obj_command("style.set@restore", &[("restore", prev)]);
+            Ok(Effect {
+                inverse: inv,
+                summary: format!("restore style {}", id),
+            })
+        }
+
         "style.apply" => {
             let sid = need_str(cmd, "id")?.to_string();
             let line_id = need_str(cmd, "line")?.to_string();
@@ -2220,6 +2357,15 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
             if let Some(z) = cmd.arg("zOrder").and_then(|v| v.as_i64()) {
                 sh.z_order = z;
             }
+            if let Some(v) = cmd.arg("paintRef") {
+                if !matches!(v, Value::Null) {
+                    let pr = v
+                        .as_str()
+                        .ok_or_else(|| "shape.create: 'paintRef' must be string or null".to_string())?;
+                    doc.style(pr)?;
+                    sh.paint_ref = Some(pr.to_string());
+                }
+            }
             if let Some(vis) = cmd.arg("visible").and_then(|v| v.as_bool()) {
                 sh.visible = vis;
             }
@@ -2230,8 +2376,22 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
 
         "shape.set" => {
             let id = need_str(cmd, "id")?.to_string();
+            let paint_ref_update = match cmd.arg("paintRef") {
+                Some(Value::Null) => Some(None),
+                Some(v) => {
+                    let pr = v
+                        .as_str()
+                        .ok_or_else(|| "shape.set: 'paintRef' must be string or null".to_string())?;
+                    doc.style(pr)?;
+                    Some(Some(pr.to_string()))
+                }
+                None => None,
+            };
             let sh = doc.shape_mut(&id)?;
             let prev = format::shape_to_value(sh);
+            if let Some(next_pr) = paint_ref_update {
+                sh.paint_ref = next_pr;
+            }
             if let Some(b) = cmd.arg("strokeOn").and_then(|v| v.as_bool()) {
                 sh.stroke_on = b;
             }
@@ -2300,6 +2460,53 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
             let idx = cmd.arg("index").and_then(|v| v.as_i64()).map(|i| i as usize).unwrap_or(doc.shapes.len()).min(doc.shapes.len());
             doc.shapes.insert(idx, sh);
             Ok(Effect { inverse: obj_command("shape.delete", &[("id", Value::Str(id.clone()))]), summary: format!("restore shape {}", id) })
+        }
+
+        "tx" => {
+            let intent = match cmd.arg("intent") {
+                None | Some(Value::Null) => None,
+                Some(Value::Str(s)) => Some(s.clone()),
+                Some(_) => return Err("tx: 'intent' must be a string".to_string()),
+            };
+            let cmds_val = cmd
+                .arg("cmds")
+                .and_then(|v| v.as_arr())
+                .ok_or_else(|| "tx requires a 'cmds' array".to_string())?;
+            let snapshot = doc.clone();
+            let mut inverses = Vec::with_capacity(cmds_val.len());
+            for (idx, cv) in cmds_val.iter().enumerate() {
+                let sub = match value_to_command(cv) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        *doc = snapshot;
+                        return Err(format!("tx.cmds[{}]: {}", idx, e));
+                    }
+                };
+                match apply(doc, &sub) {
+                    Ok(eff) => inverses.push(eff.inverse),
+                    Err(e) => {
+                        *doc = snapshot;
+                        return Err(format!("tx.cmds[{}] ('{}') rolled back: {}", idx, sub.op, e));
+                    }
+                }
+            }
+            inverses.reverse();
+            let inv_arr = Value::Arr(inverses.into_iter().map(|c| c.to_value()).collect());
+            let inverse = match &intent {
+                Some(tag) => obj_command(
+                    "tx",
+                    &[
+                        ("intent", Value::Str(format!("undo:{}", tag))),
+                        ("cmds", inv_arr),
+                    ],
+                ),
+                None => obj_command("tx", &[("cmds", inv_arr)]),
+            };
+            let summary = match &intent {
+                Some(tag) => format!("tx '{}' ({} cmds)", tag, cmds_val.len()),
+                None => format!("tx ({} cmds)", cmds_val.len()),
+            };
+            Ok(Effect { inverse, summary })
         }
 
         other => Err(format!("unknown command '{}' (protocol v{}; see registry)", other, PROTOCOL_VERSION)),

@@ -356,13 +356,38 @@ pub fn evaluate_with_events(doc: &Document, tick: i64, extra: &[MoEvent]) -> Res
 
 /// Canonical D21 evaluation entry point returning both evaluated lines and the
 /// deterministic pure-data `Effects[]` outbox for external Host Effect Handlers.
-pub fn evaluate_frame(doc: &Document, tick: i64, extra: &[MoEvent]) -> Result<EvalFrame, String> {
-    let combined: Vec<MoEvent>;
-    let events: &[MoEvent] = if extra.is_empty() {
-        &doc.events
+/// D28 rendering policy controlling L1–L3 implicit bare-line painting.
+/// `LegacyV1` preserves v1 bare-line auto-stroke/fill for backward compatibility
+/// on frozen/legacy gates; `StrictRenderBindOnly` enforces zero bare-line implicit
+/// shapes in L1–L3 so only explicit `RenderBind` (`"shape"`-tagged) drawables paint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenderPolicy {
+    LegacyV1,
+    StrictRenderBindOnly,
+}
+
+fn evaluate_frame_inner(
+    doc: &Document,
+    tick: i64,
+    extra: &[MoEvent],
+    policy: RenderPolicy,
+) -> Result<EvalFrame, String> {
+    let owned: Vec<MoEvent>;
+    let events: &[MoEvent] = if !doc.has_input_manifolds() {
+        if extra.is_empty() {
+            &doc.events
+        } else {
+            owned = doc.events.iter().cloned().chain(extra.iter().cloned()).collect();
+            &owned
+        }
     } else {
-        combined = doc.events.iter().cloned().chain(extra.iter().cloned()).collect();
-        &combined
+        let mut merged = doc.collect_input_manifold_events()?;
+        if !extra.is_empty() {
+            merged.extend(extra.iter().cloned());
+            merged.sort_by_key(|e| (e.tick, e.seq));
+        }
+        owned = merged;
+        &owned
     };
     let order = topo_order(doc)?;
     let doc_index = doc_line_index(doc);
@@ -372,7 +397,41 @@ pub fn evaluate_frame(doc: &Document, tick: i64, extra: &[MoEvent]) -> Result<Ev
     let mut lines = slice_world(doc, &doc_index, &order, &sa, &state, tick, None, &sim_cones)?;
     apply_paint_profiles(doc, &doc_index, &mut lines)?;
     materialize_render_binds(doc, &doc_index, &mut lines)?;
+    if policy == RenderPolicy::StrictRenderBindOnly {
+        for l in &mut lines {
+            if !l.tags.iter().any(|t| t == "shape") {
+                l.stroke_on = false;
+                l.fill_on = false;
+            }
+        }
+    }
     Ok(EvalFrame { lines, effects: state.fold.effects })
+}
+
+pub fn evaluate_frame(doc: &Document, tick: i64, extra: &[MoEvent]) -> Result<EvalFrame, String> {
+    evaluate_frame_inner(doc, tick, extra, RenderPolicy::LegacyV1)
+}
+
+/// Pure document-only frame evaluation (D28): consumes all input events directly from
+/// the document's `Manifold<Time, Event>` (`doc.events` / `"input"`-tagged track lines)
+/// with the supplied `RenderPolicy`.
+pub fn evaluate_doc_frame_with_policy(
+    doc: &Document,
+    tick: i64,
+    extra: &[MoEvent],
+    policy: RenderPolicy,
+) -> Result<EvalFrame, String> {
+    evaluate_frame_inner(doc, tick, extra, policy)
+}
+
+pub fn evaluate_doc_frame(doc: &Document, tick: i64) -> Result<EvalFrame, String> {
+    evaluate_frame_inner(doc, tick, &[], RenderPolicy::LegacyV1)
+}
+
+/// D28 strict kernel evaluation: consumes document `Manifold<Time, Event>` exclusively
+/// and suppresses all un-bound bare-line implicit shapes in L1–L3.
+pub fn evaluate_doc_frame_strict(doc: &Document, tick: i64) -> Result<EvalFrame, String> {
+    evaluate_frame_inner(doc, tick, &[], RenderPolicy::StrictRenderBindOnly)
 }
 
 /// Deterministic surface hit test against `target_id` evaluated at `(tick, events)`
@@ -3264,9 +3323,33 @@ fn materialize_render_binds(
     let mut materialized = Vec::with_capacity(order.len());
     for (_, si) in order {
         let sh = &doc.shapes[si];
-        if !sh.visible || (!sh.stroke_on && !sh.fill_on) {
+        let paint = sh.resolve_paint(doc);
+        let stroke_on = paint.stroke.is_some();
+        let fill_on = paint.fill.is_some();
+        if !sh.visible || (!stroke_on && !fill_on) {
             continue;
         }
+        let (eff_width, eff_stroke_color, eff_wp, eff_cp) = match &paint.stroke {
+            Some(st) => (
+                st.width,
+                st.color,
+                st.width_profile.as_deref(),
+                st.color_profile.as_deref(),
+            ),
+            None => (
+                sh.width,
+                sh.stroke_color,
+                sh.width_profile.as_deref(),
+                sh.color_profile.as_deref(),
+            ),
+        };
+        let (eff_fill_color, eff_texture) = match &paint.fill {
+            Some(crate::model::FillSource::Solid(c)) => (*c, None),
+            Some(crate::model::FillSource::Media(asset)) => {
+                (sh.fill_color, Some(asset.uri.clone()))
+            }
+            None => (sh.fill_color, sh.texture.clone()),
+        };
         let Some(&dli) = doc_index.get(sh.curve.as_str()) else {
             continue;
         };
@@ -3308,15 +3391,11 @@ fn materialize_render_binds(
             _ => geom,
         };
 
-        let wp = sh
-            .width_profile
-            .as_deref()
+        let wp = eff_wp
             .and_then(|id| doc_index.get(id))
             .map(|&i| &doc.lines[i])
             .filter(|l| l.is_track() && !l.nodes.is_empty());
-        let cp = sh
-            .color_profile
-            .as_deref()
+        let cp = eff_cp
             .and_then(|id| doc_index.get(id))
             .map(|&i| &doc.lines[i])
             .filter(|l| l.is_track() && !l.nodes.is_empty());
@@ -3330,20 +3409,20 @@ fn materialize_render_binds(
             };
             let width = match wp {
                 Some(wpl) => sample_track(wpl, u)?[0].max(0.0),
-                None => sh.width,
+                None => eff_width,
             };
             let color = match cp {
                 Some(cpl) => {
                     let vals = sample_track(cpl, u)?;
-                    color_from_track_values(&vals, sh.stroke_color[3]).unwrap_or(sh.stroke_color)
+                    color_from_track_values(&vals, eff_stroke_color[3]).unwrap_or(eff_stroke_color)
                 }
-                None => sh.stroke_color,
+                None => eff_stroke_color,
             };
             nodes.push(EvalNode {
                 p,
                 width,
                 color,
-                fill: sh.fill_color,
+                fill: eff_fill_color,
                 uv: n.uv.map(|[u, v]| (u, v)),
                 handle_in: n.handle_in,
                 handle_out: n.handle_out,
@@ -3354,11 +3433,11 @@ fn materialize_render_binds(
             id: sh.id.clone(),
             tags: vec!["shape".into()],
             closed: trimmed.closed,
-            stroke_on: sh.stroke_on,
-            fill_on: sh.fill_on,
-            fill_color: sh.fill_color,
-            texture: sh.texture.clone(),
-            width: sh.width,
+            stroke_on,
+            fill_on,
+            fill_color: eff_fill_color,
+            texture: eff_texture,
+            width: eff_width,
             visible: true,
             nodes,
             segs: trimmed.segs,

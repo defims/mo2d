@@ -2,9 +2,9 @@
 type: Design Document
 title: "架构草案:分层、文档模型、GPU 策略与格式原则"
 description: 真值层的工程化——ECS 单一真值层与静态 Schema 虚拟 `mo2d/*` Query ECS 元数据视图(D13/D19,废除启动命令脚本回放)、L0–L4 分层、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25]
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T08:07:55Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:02:16Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -32,7 +32,7 @@ sources:
 
 ## 1. 文档模型
 
-**扁平实体/组件存储(含 `LineCore`、`Group`、`RenderBind`) + 计算算子图(`Map`/`Solve`/`Fold`) + 载荷库 + 外部资产引用表。**
+**扁平实体/组件存储(含 `LineCore`、`Group`、纯视觉 `RenderBind { intervals, paint: Paint | EntityRef<Paint>, order }` 与共享 `Paint` 实体) + 计算算子图(`Map`/`Solve`/`Fold`) + 全局只读 `AssetRef { uri, kind }` 边界(D27)。**
 
 - 没有 vectorcraft 式的刚性 Node 树:层/群组是**结构绑定组件(`Group`)**,
   嵌套即 `Group` 作用域的组合([relations.md](relations.zh-CN.md));
@@ -52,7 +52,7 @@ sources:
 | 层 | 职责 | 说明 |
 |---|---|---|
 | L0 几何 | 线/节点求值、贝塞尔展平、命中测试 | 纯函数,无文档概念 |
-| L1 文档 | 实体/组件表(`LineCore`、`Group`、`RenderBind`,D16 正交组件)、计算算子图(`Map`/`Solve`/`Fold`)、载荷库、外部引用 | 文档模型本体 |
+| L1 文档 | 实体/组件表(`LineCore`、`Group`、纯视觉 `RenderBind` 与共享 `Paint` 实体,D16/D27 正交组件)、计算算子图(`Map`/`Solve`/`Fold`)、全局只读 `AssetRef { uri, kind }` 边界 | 文档模型本体 |
 | L2 求值引擎 | 计算算子 DAG 拓扑序求值、时间采样、动态积分 | 确定性核心;分层并行 |
 | L3 渲染与计算 | CPU oracle 参考渲染器 + GPU(wgpu/WebGPU),`Frame = Render(doc, tick, camera, lens_mask)`(D17) | 变宽线三角带、闭合线填充细分、绑定顶点混合、compute 模拟/并行求值 |
 | L4 交互 | 命令注册表、JSON 命令流、MCP server、AI 宿主 | 一切操作皆命令([ai-interaction.md](ai-interaction.zh-CN.md)) |
@@ -91,12 +91,12 @@ sources:
    纯数据是 100% 纯的**。`Fold` 签名升级为:
 
    ```text
-   Fold: (Σ_t, dt, InputEvent) → (Σ_{t+1}, Effects[])
+   Fold: (Σ_t, dt, InputManifold(u)) → (Σ_{t+1}, Effects[])
    ```
 
    算子内部永不直接碰 IO,仅发射结构化纯数据意图(如 `Effect { kind: "http.post" | "audio.play" | "gpio.write", ... }`)。
    外部 **Host Effect Handler**(浏览器 JS、原生宿主,或创作期/冻结门回放时挂载的 Mock/Log Handler)按白名单执行真实副作用,
-   并将异步返回封装为下一帧 `InputEvent` 流回输入流形。画面像素与发射的 `Effects[]` 序列双双保持 100% 字节级确定、安全可撤销且无需沙箱。
+   并将异步返回封装为下一帧 knot 写回文档 `Manifold<Time, Event>` 输入流形。画面像素与发射的 `Effects[]` 序列双双保持 100% 字节级确定、安全可撤销且无需沙箱。
 
 可选的 s-expr 书写糖(KiCad 式带名节点、version+generator 头、逐 key 容忍解析;注释只进糖层不进真值)编译到同一份 `.mo2d` JSON 真值。
 
@@ -122,8 +122,8 @@ v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移�
 - **落地四步(每步过 47+ 测试与冻结门)**:①标量列先行(zOrder/width/opacity);②bind/track 改写为
   查询+函数模板;③inval.rs 重实现为变更检测;④胖 Node 退役。
 
-**`LineCore` (`Manifold<Domain, T>`) 是统一的单一类型化 1D 流形组件(D14 / D22 / D25)**(owner 2026-11-23 + 2026-12-04 GPU 论证缩范围 +
-2026-12-14 D14/D22/D25):真值层既不再划分"几何线 / 控制线"两种实体类别,也不再把自变量坐标 `u: i64` 与因变量载荷混为一谈,更不让序列化省字节逻辑泄漏进内存真值。所有有序节点序列(轮廓/骨骼/变换框为 `Manifold<Space, Vec3>`、轨道为 `Manifold<Time, T>`、渐变棒为 `Manifold<Space, Color>`、1D 画笔剖面为 `Manifold<Space, Scalar|Color>`、输入事件流为 `Manifold<Time, Event>`)都是携带同一类型化 `LineCore` / `Manifold<Domain, T>` 组件 `{domain, knots(实参 u: i64 ↦ payload: T), segs}` 的实体(废除 `NodePos::Tick` 与 `Node.value`;按 D25 在内存中 `u: i64` 恒实参物化);它作为带漆面几何渲染(`RenderBind`)还是作为关系输入(`Map`/`Solve`/`Fold`),完全由挂载的组件与关系决定,而非实体子类。推论:
+**`LineCore` (`Manifold<Domain, T>`) 是统一的单一类型化 1D 流形组件(D14 / D22 / D25 / D26)**(owner 2026-11-23 + 2026-12-04 GPU 论证缩范围 +
+2026-12-14 D14/D22/D25/D26):真值层既不再划分"几何线 / 控制线"两种实体类别,也不再把自变量坐标 `u: i64` 与因变量载荷混为一谈,更不让序列化省字节逻辑泄漏进内存真值。所有有序节点序列(轮廓/骨骼/变换框为 `Manifold<Space(Open|Loop), Vec3>`、轨道为 `Manifold<Time, T>`、渐变棒为 `Manifold<Space(Open), Color>`、1D 画笔剖面为 `Manifold<Space(Open), Scalar|Color>`、输入事件流为 `Manifold<Time, Event>`)都是携带同一类型化 `LineCore` / `Manifold<Domain, T>` 组件 `{domain ∈ {Space(Open), Space(Loop), Time}, knots(实参 u: i64 ↦ payload: T), kernels(Step | Linear | CubicBezier)}` 的实体(按 D22/D26 废除 `NodePos::Tick`、`Node.value`、逐节点手柄、仅渲染 `segs.visible` 与时间域 `closed`;按 D25 在内存中 `u: i64` 恒实参物化);它作为带漆面几何渲染(`RenderBind` 有向流形区间,吸收逐段描边可见性与复合轮廓闭合)还是作为关系输入(`Map`/`Solve`/`Fold`),完全由挂载的组件与关系决定,而非实体子类。推论:
 
 - **流形函数对所有 `LineCore` 实体普适**:命中测试、包围盒、空间索引、细分、导出、上传——只查
   `LineCore` 的系统、零类型分派;
@@ -132,8 +132,8 @@ v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移�
 - **集合几何是派生的**:`Group` 包围 = 成员之上的只读**双向透镜**(惰性/缓存、不落存储、
   不计规范哈希)——它不是变换方框;方框是作为变换 `Map` 算子输入的落盘 1D 流形(D24;
   v1:`group` 关系;拖方框驱动成员,由成员包围反推方框会成环;`Group` 自身保持为不进 DAG 的纯渲染作用域)——[line-projection.zh-CN.md](line-projection.zh-CN.md) §1;
-- **其余实体一律经双向透镜上舞台**:图形(`RenderBind`,D12/D24 纯叶子图元:边界引用 + 画笔 + 局部 `order`,v1 别名 `zOrder`,不持 `clip`)、事件(时间戳事实)、
-  样式模板(属性包)、自举注册表实体(元数据)各有自己的组件形状;**双向透镜(Lens)**协议把任意
+- **其余实体一律经双向透镜上舞台**:图形(`RenderBind`,D12/D24/D27 纯视觉叶子图元:`{ intervals, paint: Paint | EntityRef<Paint>, order }`,v1 别名 `zOrder` 与 `paintRef`,不持 `clip`,不含非视觉资产)、事件(时间戳事实)、
+  共享 `Paint` 实体(替代写时拷贝样式模板的可复用视觉实体,v1 `styles` + `style.set`)与自举注册表实体(元数据,含暴露外部资产边界的 `mo2d/boundary/AssetRef` 与 `query_doc(kind="assets")`)各有自己的组件形状;**双向透镜(Lens)**协议把任意
   组件形状映射为 mo2d 原生 2D 图元([line-projection.zh-CN.md](line-projection.zh-CN.md) §2–3)。因此舞台
   从不"只读 LineCore":它经透镜读整个组件世界。统一几何红利属于**渲染层**(§3):1D 流形与
   舞台上可见的双向透镜在那里拍平成同一种段/曲线/图形缓冲;`LineCore` 绝不强加到非流形实体上。
@@ -152,9 +152,9 @@ v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移�
 
 | 层 | 覆盖什么 | 生命周期与可变性 |
 |---|---|---|
-| **引擎内置静态 Schema(`mo2d/*` 虚拟视图)** | 组件 Schema、算子签名(`Map`/`Solve`/`Fold`)、核心校验规则、内置填充类型、核心命名空间 | **编译期静态 Rust 注册表经 `Query ECS` 按需投影为虚拟只读 `mo2d/*` 视图(D19)**——零启动脚本回放、零运行期 ECS 内存开销、天然不可能被误写或泄漏进 `.mo2d` 与默认舞台,且元数据与 Rust 执行逻辑 100% 永不漂移 |
-| **用户/AI 扩展实体** | 自定义 `Map` 算子(C1)、样式、场景内容、参数化意图控制实体、用户自定义填充类型 | **可写且随文档持久化**,即普通 ECS 实体;多步复合构建统一走通用原子事务信封 `tx { intent, cmds }`(单一撤销边界,淘汰逐命令手写 `@undo` 特例) |
-| **原生种子(永不自举)** | Tick 时钟、SoA 存储、DAG 调度、命令分发、JSON 解析、细分/光栅化、蒙皮数学、GPU 后端 | 纯原生 Rust;媒体载荷(blob/外部引用)与平台传输留在 ECS 外部以引用挂载 |
+| **引擎内置静态 Schema(`mo2d/*` 虚拟视图)** | 组件 Schema（含 `LineCore` / `Group` / 纯视觉 `RenderBind`）、资产边界（`mo2d/boundary/AssetRef`）、算子签名(`Map`/`Solve`/`Fold`)、核心校验规则、内置填充类型、核心命名空间 | **编译期静态 Rust 注册表经 `Query ECS` 按需投影为虚拟只读 `mo2d/*` 视图(D19/D27)**——零启动脚本回放、零运行期 ECS 内存开销、天然不可能被误写或泄漏进 `.mo2d` 与默认舞台,且元数据与 Rust 执行逻辑 100% 永不漂移 |
+| **用户/AI 扩展实体** | 自定义 `Map` 算子(C1)、共享 `Paint` 实体(v1 `styles` + `style.set`,D27)、场景内容、参数化意图控制实体、用户自定义填充类型 | **可写且随文档持久化**,即普通 ECS 实体;多步复合构建统一走通用原子事务信封 `tx { intent, cmds }`(单一撤销边界,淘汰逐命令手写 `@undo` 特例) |
+| **原生种子(永不自举)** | Tick 时钟、SoA 存储、DAG 调度、命令分发、JSON 解析、细分/光栅化、蒙皮数学、GPU 后端 | 纯原生 Rust;文档外媒体与字体/音频经全局只读 `AssetRef { uri, kind }` 边界(`query_doc(kind="assets")`)留在 ECS 外部并按种类分流 |
 
 **查改一体的结构保证**:舞台视图是**双向透镜投影,不是影子状态**——每帧经 `lens_mask`(D17)按需把文档实体投影为 2D 图元;编辑走命令(组件写);视图 = 读数据,编辑 = 写数据,因此不存在同步分歧的可能。
 

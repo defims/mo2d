@@ -229,6 +229,9 @@ pub(crate) fn shape_to_value(s: &RenderBind) -> Value {
     if let Some(cp) = &s.color_profile {
         o.set("colorProfile", Value::Str(cp.clone()));
     }
+    if let Some(pr) = &s.paint_ref {
+        o.set("paintRef", Value::Str(pr.clone()));
+    }
     if s.z_order != 0 {
         o.set("zOrder", Value::Int(s.z_order));
     }
@@ -279,6 +282,10 @@ pub(crate) fn shape_from_value(v: &Value) -> Result<RenderBind, String> {
     if let Some(z) = v.get("zOrder").and_then(|x| x.as_i64()) {
         s.z_order = z;
     }
+    s.paint_ref = v
+        .get("paintRef")
+        .and_then(|x| x.as_str())
+        .map(str::to_string);
     if let Some(vis) = v.get("visible").and_then(|x| x.as_bool()) {
         s.visible = vis;
     }
@@ -287,7 +294,7 @@ pub(crate) fn shape_from_value(v: &Value) -> Result<RenderBind, String> {
         &[
             "id", "curve", "fromU", "toU", "dir", "strokeOn", "fillOn", "width",
             "strokeColor", "fillColor", "texture", "widthProfile", "colorProfile",
-            "zOrder", "visible",
+            "paintRef", "zOrder", "visible",
         ],
     );
     Ok(s)
