@@ -1,10 +1,10 @@
 ---
 type: Design Document
-title: "关系即函数:四种正交计算原语与自定义关系(D15)"
-description: mo2d 的行为模型(D15)——关系 = 实体与组件之上的纯函数,正交压缩为 4 种计算原语(`Group`、`RenderBind`、`Map`、`Solve`/`Fold`);共享锚点退回结构关联事实而非独立关系类型;统一三元组属性寻址 `(EntityId, Component, FieldPath?)` 与按需晋升 `Anchor` 实体、1D 流形坐标 `u`(§0.1);自定义 `Map` 关系、DAG 求值、事件前缀折叠与冲突处理。
-tags: [relation, function, linkage, evaluation, interaction, events, d15]
+title: "结构绑定与计算算子:两种结构组件与三种计算算子(D15)"
+description: mo2d 的组织与行为模型(D15)——将 16+ 种旧关系拆分为 2 种结构绑定组件(`Group`、`RenderBind`,不进入 DAG 数值求值)与 3 种纯计算算子(`Map`、`Solve`、`Fold`,进入统一 DAG 调度);共享锚点退回结构关联事实;统一三元组属性寻址 `(EntityId, Component, FieldPath?)` 与按需晋升 `Anchor` 实体、1D 流形坐标 `u`(§0.1);自定义 `Map` 算子、DAG 求值、事件前缀折叠与冲突处理。
+tags: [relation, operator, function, linkage, evaluation, interaction, events, d15]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T03:38:56Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -19,17 +19,18 @@ sources:
 
 [English](relations.md) | **简体中文**
 
-# 关系即函数
+# 结构绑定与计算算子
 
 > **统一定位**——mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。
 > 完整陈述见 [vision.md](vision.zh-CN.md) §0。
 
-> **本文职责**:真值层的行为一半——正交压缩为 4 种计算原语的关系模型(D15)、自定义 `Map` 关系、
-> DAG 求值与事件前缀折叠。每条关系实例本身也是实体,经双向透镜投影到舞台
-> ([line-projection.md](line-projection.zh-CN.md) §3)。
+> **本文职责**:真值层的组织与行为一半——**2 种结构绑定组件**(`Group`、`RenderBind`)与 **3 种纯计算算子**
+> (`Map`、`Solve`、`Fold`,D15)、自定义 `Map` 算子、DAG 求值与事件前缀折叠。每条结构绑定或算子实例本身也是实体,
+> 经双向透镜投影到舞台([line-projection.md](line-projection.zh-CN.md) §3)。
 
-**关系 = 函数**:输入实体、流形与参数,输出派生的结构与值。文档是全部实体之上的关系图;
-动画是关系图随时间的逐帧求值。
+**数据组织 vs 计算求值**:结构绑定组件(`Group`、`RenderBind`)声明*实体如何归组与如何渲染*,不参与每帧数值求解;
+计算算子(`Map`、`Solve`、`Fold`)是输入实体、流形与参数并输出派生结构与值的纯函数。文档是全部实体与算子构成的图;
+动画是该图随时间的逐帧求值。
 
 ## 0. 规范表述(owner 给定,逐字收录)
 
@@ -52,53 +53,61 @@ sources:
 >
 > **GPU 论证缩范围。** (owner,2026-12-04;见 [line-projection.zh-CN.md](line-projection.zh-CN.md) §5。)
 
-由此:层/群组不是容器类型,而是**组织类关系(`Group`)**;"层的不透明度/混合模式"
-是该关系的参数;"帧率/色彩空间"等文档级参数是**根关系**的参数。
+由此:层/群组不是刚性容器类型,而是**结构绑定组件(`Group`)**;"层的不透明度/混合模式"
+是 `Group` 的组件字段;"帧率/色彩空间"等文档级参数挂在**根实体**上。
 
 ## 0.1 统一属性寻址
 
 **一次读写,一套三元组地址**:目标 ECS 架构下,`Map`、`Solve`、`Fold`、
 命令协议与 `Query ECS` 一律用纯三元组 **`(EntityId, Component, FieldPath?)`** 寻址
 ——例如 `(shape_a, Paint, opacity)`、`(shape_a, Paint, fillColor.h)`、`(elbow, Point, pos)`。
-任何协议与关系地址中**不再存在数组下标槽**:
+任何协议与算子地址中**不再存在数组下标槽**:
 
 - **按需晋升 `Anchor` 实体(Promote-on-Address)**:曲线上的普通内部控制点密集存储在
-  `LineCore` 的 SoA 数组中,零逐点实体开销;一旦某节点被关系引用或被 ≥ 2 条流形共享,即按需晋升为
+  `LineCore` 的 SoA 数组中,零逐点实体开销;一旦某节点被算子引用或被 ≥ 2 条流形共享,即按需晋升为
   一等 **`Anchor` 实体**(`anchor: "<name>"`),以 `(elbow, Point, pos)` 寻址。拓扑编辑
-  (`knot.upsert` / `knot.delete`)移动底层数组槽位时,关系地址永不失效;
+  (`knot.upsert` / `knot.delete`)移动底层数组槽位时,地址永不失效;
 - **时空同构的 1D 单调整数流形坐标 `u: i64`**:每条线都是一维有序流形——时间轨道取 `u = tick`,
   几何曲线取严格递增的整数坐标 `u`(默认等距网格 `k * 2^32`,插入时取整数中点细分;
   存活节点的 `u` 永不改变;处于等距网格时 JSON 省略 `u`)。曲线与轨道共用完全相同的
   `knot.upsert {line, at: u, ...}` 与 `knot.delete {line, at: u}` 操作。
 
-每条关系把读写集声明为三元组列表,于是**任一组件字段(含非空间属性)**都能作联动端点、
-被轨道流形打关键帧、或被查询读取,无需为每类关系另造字段
+每条计算算子把读写集声明为三元组列表,于是**任一组件字段(含非空间属性)**都能作联动端点、
+被轨道流形打关键帧、或被查询读取,无需为每类算子另造字段
 ([architecture.md](architecture.zh-CN.md) §2.3、[line-projection.md](line-projection.zh-CN.md) §2)。
 v1 引擎的 `target{line, node?, attr}` / `write{line, attr}` / `trigger` 字段是历史 MVP 形态
 (§1.1);过渡期同时接受晋升后的锚点名与遗留整数槽位,旧 v1 文档经 MIGRATIONS 链永久可读
 ([file-format.md](file-format.zh-CN.md) §2)。
 
-## 1. 四种正交计算关系原语(D15)
+## 1. 两种结构绑定组件 + 三种计算算子(D15)
 
-不再按传统动画软件名词罗列 16+ 种领域关系——D15 按**计算本质**把整个标准关系库正交压缩为
-**4 种计算原语**(词表削减 ~70%)。多条流形引用同一晋升 `Anchor` 实体属于结构关联事实,不再作为独立关系类型。
+不再把静态组织与动态求值混为一谈、也不再罗列 16+ 种领域"关系"——D15 按第一性原理将词表拆分为
+**2 种结构绑定组件**(纯数据/绑定,不进入 DAG 数值调度)与 **3 种纯计算算子**(带声明式三元组读写集,进入统一 DAG 调度)。
+多条流形引用同一晋升 `Anchor` 实体属于结构关联事实,不再作为独立算子。
 
-| # | 原语 | 吸收(v1 / 领域拼写) | 计算本质与参数 |
+### 1A. 结构绑定组件(2 种——数据与渲染,不进入 DAG 数值求解)
+
+| # | 组件 | 吸收(v1 / 领域拼写) | 结构角色与字段 |
 |---|---|---|---|
-| **1** | **`Group`** *(集合与作用域)* | `layer`、`group`、`ownership` | **结构集合与作用域**:把有序实体集(可嵌套子 `Group`)组织为带可选变换框流形、`clip: ShapeRef`、可见性、不透明度、混合模式与层序(`layerOrder`)的作用域;无每帧数值求解 |
-| **2** | **`RenderBind`** *(渲染与资产绑定)* | `shape`、`external-ref` | **结构渲染/载荷绑定**:把有向 1D 流形区间 `[(curve, from: u, to: u, dir: ±1), …]`(复合路径与镂空,D12)或文档外二进制资产端点(`file://` / `--BLOBS--`)绑定为可渲染单元,承载画笔(`fillOn`/`strokeOn`、填充规则 `even-odd`/`non-zero`、样式、1D 画笔剖面 `widthProfile`/`colorProfile`)、可选 `clip: ShapeRef` 与可动画 `zOrder` |
-| **3** | **`Map`** *(纯函数映射)* | `track`、`oscillate`、`propagate`、`gradient`、`derive`、1D 画笔剖面、**C1 自定义关系** | **无状态每帧纯函数 `PureFn(inputs) → target`**:声明读写三元组集并按 DAG 拓扑序确定性求值。内置热路径核涵盖分段轨道采样(`tick → value`,Moho 插值码 `0` 线性 / `3` 阶跃 / `9` 贝塞尔,D1)、周期振荡(`base + amp × wave(tick − phase)`)、参数传导、渐变色标采样、以及确定性几何派生(参数化图形、2D 布尔运算 `union`/`subtract`/`intersect`/`xor`、文本→轮廓、描边展开、放样)。**C1 自定义关系不再是新物种,而是开放给用户/AI 编写的通用 `Map`** |
-| **4a** | **`Solve`** *(几何约束求解)* | `bind`、`constraint` | **帧内几何流形投影求解**:蒙皮(`bind`:权重/衰减顶点混合)与无向笛卡尔静止段长/相对转角限位投影(`constraint`:纯 `Vec3`、零父子树、三档节点柔度 `Pin (0) < Driven (ε) < Free (1)`、`pins[]`、`angleStiffness`、`minAngle`/`maxAngle`、`iterations`)——统一防弦缩、双向 FK、IK 与闭合连杆 |
-| **4b** | **`Fold`** *(因果状态步进)* | `simulate`、`particles`、`respond` | **跨帧/事件因果状态演化 `Fold(Σ, dt \| event) → Σ'`**:一切跨帧与交互状态演化共用统一因果态 `Σ = {channels, overlapping, simStates, aliveParticles}` 与单写者纪律——Verlet/弹簧/碰撞 `simulate`(240Hz 子步)、显式种子 `particles`(逐字节重放)、以及带守卫事件 `respond`(`event × guard → write \| fire`,事件 ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`,`minHold`/`maxHold` 时长回看;状态机 = 步进通道 + 带守卫的 `Fold`/`respond`,§1.2) |
+| **S1** | **`Group`** *(集合与作用域)* | `layer`、`group`、`ownership` | **结构集合与作用域**:把有序实体集(可嵌套子 `Group`)组织为带可选变换框流形引用、`clip: ShapeRef`、可见性、不透明度、混合模式与层序(`layerOrder`)的作用域;纯结构组织,无每帧数值求解 |
+| **S2** | **`RenderBind`** *(渲染与资产绑定)* | `shape`、`external-ref` | **结构渲染/载荷绑定**:把有向 1D 流形区间 `[(curve, from: u, to: u, dir: ±1), …]`(复合路径与镂空,D12)或文档外二进制资产端点(`file://` / `--BLOBS--`)绑定为可渲染单元,承载画笔(`fillOn`/`strokeOn`、填充规则 `even-odd`/`non-zero`、样式、1D 画笔剖面 `widthProfile`/`colorProfile`)、可选 `clip: ShapeRef` 与可动画 `zOrder` |
+
+### 1B. 计算算子(3 种——纯求值,进入统一 DAG 调度)
+
+| # | 算子 | 吸收(v1 / 领域拼写) | 数学本质与参数 |
+|---|---|---|---|
+| **C1** | **`Map`** *(无状态纯映射)* | `track`、`oscillate`、`propagate`、`gradient`、`derive`、1D 画笔剖面、**C1 自定义算子** | **无状态每帧纯函数 `f(inputs) → target`**:声明读写三元组集并按 DAG 拓扑序确定性求值。内置热路径核涵盖分段轨道采样(`tick → value`,Moho 插值码 `0` 线性 / `3` 阶跃 / `9` 贝塞尔,D1)、周期振荡(`base + amp × wave(tick − phase)`)、参数传导、渐变色标采样、以及确定性几何派生(参数化图形、2D 布尔运算 `union`/`subtract`/`intersect`/`xor`、文本→轮廓、描边展开、放样)。**C1 自定义关系不再是新物种,而是开放给用户/AI 编写的通用 `Map` 算子** |
+| **C2** | **`Solve`** *(帧内几何投影)* | `bind`、`constraint` | **帧内几何不动点投影 `x_{k+1} = Proj(x_k)`**:蒙皮(`bind`:权重/衰减顶点混合)与无向笛卡尔静止段长/相对转角限位投影(`constraint`:纯 `Vec3`、零父子树、三档节点柔度 `Pin (0) < Driven (ε) < Free (1)`、`pins[]`、`angleStiffness`、`minAngle`/`maxAngle`、`iterations`)——统一防弦缩、双向 FK、IK 与闭合连杆 |
+| **C3** | **`Fold`** *(跨帧因果步进)* | `simulate`、`particles`、`respond` | **跨帧/事件因果状态演化 `Σ_{t+1} = Step(Σ_t, dt, event)`**:一切跨帧与交互状态演化共用统一因果态 `Σ = {channels, overlapping, simStates, aliveParticles}` 与单写者纪律——Verlet/弹簧/碰撞 `simulate`(240Hz 子步)、显式种子 `particles`(逐字节重放)、以及带守卫事件 `respond`(`event × guard → write \| fire`,事件 ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`,`minHold`/`maxHold` 时长回看;状态机 = 步进通道 + 带守卫的 `Fold`/`respond`,§1.2) |
 
 *引擎现状(v1 → v2/ECS)*:已落地 v1 引擎保留具体关系类型拼写(`group`、`bind`、`constraint`、`track`、
 `gradient`、`oscillate`、`sim`、`particles`、`respond`)并维持全部冻结门绿灯;v2/ECS 将存储与调度统一到
-上述 4 原语,并通过确定性 v1 → v2 迁移保证旧文档永久可读([file-format.md](file-format.zh-CN.md) §2)。
+上述 **2 种结构组件 + 3 种计算算子**,并通过确定性 v1 → v2 迁移保证旧文档永久可读([file-format.md](file-format.zh-CN.md) §2)。
 
-**单写者下的多源合成**:多条求值关系(`Map`/`Solve`/`Fold`)指向同一目标属性时,**不各自写入**。它们的有向连线
+**单写者下的多源合成**:多条计算算子(`Map`/`Solve`/`Fold`)指向同一目标属性时,**不各自写入**。它们的有向连线
 汇流到一个**显式合成节点**,节点携带确定性算子(`add` / `mul` / `blend` / `override`,按固定
 文档序求值),由该节点**单写入**目标地址(§0.1);校验器仍拒绝同一目标上的第二个独立写者,
-确定性与冻结哈希不受影响。该节点由关系接线自身生成——在 2D 舞台上作为双向透镜投影为
+确定性与冻结哈希不受影响。该节点由接线自身生成——在 2D 舞台上作为双向透镜投影为
 [line-projection.md](line-projection.zh-CN.md) §3 的"多输入汇于中心节点"形态,用户无需
 手动创建冗余中间实体。
 

@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "Glossary (English–Chinese)"
-description: One-sentence definitions of every mo2d term — entity/component/relation first; line/node/anchor/segment/three-level attributes; unified 0D ports + dimension-matched 0D/1D/2D projections with user-controlled visibility (no session state); the predefined relation library; the gesture lane as a pure event projection; binary asset endpoints as the sole non-line boundary; GPU scope and commands.
+description: One-sentence definitions of every mo2d term — entity/component/operator first; pure-geometry 1D manifold `LineCore` + orthogonal ECS components (D16); 2 structural binding components (`Group`/`RenderBind`) + 3 computational operators (`Map`/`Solve`/`Fold`, D15); Bidirectional Lenses gated by explicit `lens_mask` (D14/D17, zero hidden session state); binary asset endpoints as the sole non-line boundary; GPU scope and commands.
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T03:38:56Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -22,58 +22,46 @@ sources:
 
 | Term | 中文 | Definition |
 |---|---|---|
-| Entity | 实体 | The single truth primitive: every document thing (geometry/control lines, shapes, events, styles, relation instances, registry entries) is an entity with an EntityId; component definitions and validator rules are entities too ([vision.md](vision.md) §0) |
-| Component | 组件 | A typed data table attached to an entity (LineCore/Paint/Shape/events/…); its fields are the addressable, drivable values that relations read and write |
-| Line | 线 | A geometry/control entity carrying a geometry component (几何线/控制线), and the unified human-facing 2D visualization/projection layer over every entity's components — the view/edit face of the one truth, never a storage primitive ([vision.md](vision.md) §0, [line-projection.md](line-projection.md) §1) |
-| Node | 节点 | A knot on a 1D line manifold (ordered by integer coordinate `u`; `u = tick` on tracks): position + node-level attributes + optional promoted `anchor` entity id; the unified abstraction of joints/keyframes/anchors/color stops |
-| Anchor | 锚点实体 | A knot promoted on demand to a first-class entity (`anchor: "<name>"`) when addressed by a relation or shared across ≥ 2 lines; addressed by pure 3-tuple `(anchor, Point, pos)` with zero array-index fragility ([relations.md](relations.md) §0.1) |
-| Segment | 段 | The portion between adjacent nodes, straight or curved; holds its own segment-level attributes |
-| Line Attribute | 线级属性 | Under D12 a geometry line holds only geometry state (`closed`); all paint (fill/stroke/width/color/opacity and 1D paint profiles `widthProfile`/`colorProfile`) is a field of a shape entity's Paint component, addressed by pure 3-tuple `(EntityId, Component, FieldPath?)` ([relations.md](relations.md) §1.0.1) |
-| Node Attribute | 节点级属性 | Per-knot component fields on a 1D `u` manifold (or promoted `(anchor, Point, pos)` via pure 3-tuple `(EntityId, Component, FieldPath?)`): a geometry line carries `position`/`handle`; variable stroke width/color live in 1D paint profile control lines on the shape's Paint (D12); on control lines they are that line's own data ([relations.md](relations.md) §1.0.1) |
-| Segment Attribute | 段级属性 | The direct state value held by each segment (segment type/visibility/interpolation/fill participation); not interpolated across segments |
-| Brush Stroke | 笔触 | Line-level style + node-level pressure/width variation |
-| Pressure | 压力 | Node-level width parameter (stylus input): width = line width × pressure; an explicit node width wins (landed in B2) |
-| Style Template | 样式模板 | A named line-attribute template; `style.apply` copies its defined fields onto a line — switching brush strokes = applying another template (B2) |
-| Fallback | 回落 | The rule that a missing node attribute takes the line-level default value |
-| Parameter (Channel) | 参数（通道） | A drivable component field addressed by the pure 3-tuple `(EntityId, Component, FieldPath?)` (e.g. `(shape_a, Paint, opacity)`, `(elbow, Point, pos)`). Three roles stay distinct: the tuple is its **address**; the field value is the **quantity** being driven; the **mapping** that writes it is a relation (track/respond/oscillate/sim — D1: the track is data, the relation is the wire). "Channel" (the Moho/AE term) survives only as the legacy alias |
+| Entity | 实体 | The single truth primitive: every document thing (geometry/control lines, shapes, events, styles, operator instances, registry entries) is an entity with an EntityId; component definitions and validator rules are entities too ([vision.md](vision.md) §0) |
+| Component | 组件 | A typed data table attached to an entity (`LineCore`/`Group`/`RenderBind`/events/…); its fields are the addressable, drivable values that operators read and write |
+| Line | 线 | A 1D manifold entity (`LineCore`), and the unified human-facing 2D visualization/projection layer over every entity's components — the view/edit face of the one truth, never a storage primitive ([vision.md](vision.md) §0, [line-projection.md](line-projection.md) §1) |
+| Node | 节点 | A knot on a 1D line manifold (ordered by integer coordinate `u`; `u = tick` on tracks): position + optional handles + optional promoted `anchor` entity id; the unified abstraction of joints/keyframes/anchors/color stops |
+| Anchor | 锚点实体 | A knot promoted on demand to a first-class entity (`anchor: "<name>"`) when addressed by an operator or shared across ≥ 2 lines; addressed by pure 3-tuple `(anchor, Point, pos)` with zero array-index fragility ([relations.md](relations.md) §0.1) |
+| Segment | 段 | The portion between adjacent nodes, straight or curved; holds direct per-segment topology/interpolation state (`segType`, `visible`, `interp?`) |
+| Brush Stroke | 笔触 | `RenderBind` paint style + 1D `Map` paint profiles (`widthProfile`/`colorProfile`, D12/D16) |
+| Pressure | 压力 | Legacy v1 per-node width multiplier (`width = line width × pressure`, B2); replaced in v2/ECS by topology-invariant `widthProfile: u ↦ width` (D16) |
+| Style Template | 样式模板 | A named `RenderBind` paint pack; `style.apply` copies its defined fields onto a shape — switching brush strokes = applying another template (B2) |
+| Fallback *(retired in D16)* | 回落（D16 废除） | Legacy v1 three-level rule where missing node attributes fell back to line defaults; retired in v2/ECS in favor of orthogonal components (`LineCore` pure geometry + `RenderBind` paint + 1D `Map` profiles, [line-model.md](line-model.md) §1) |
+| Parameter (Channel) | 参数（通道） | A drivable component field addressed by the pure 3-tuple `(EntityId, Component, FieldPath?)` (e.g. `(shape_a, Paint, opacity)`, `(elbow, Point, pos)`). Three roles stay distinct: the tuple is its **address**; the field value is the **quantity** being driven; the **mapping** that writes it is a computational operator (`Map`/`Solve`/`Fold` — D1: the track is data, the operator is the wire). "Channel" (the Moho/AE term) survives only as the legacy alias |
 | Semantic Tag | 语义标签 | A role annotation attached to a line (bone/skeleton/track/mesh-warp…) |
 
-> **D12 status**: the rows above are the target vocabulary; the landed engine still writes line-level fill/stroke roles — one refactor ([relations.md](relations.md) §1.0.1).
+> **D12/D16 status**: the rows above are the target ECS vocabulary; the landed v1 engine still carries line-level fill/stroke and per-node width/color fallback during v1 → v2/ECS migration ([line-model.md](line-model.md) §1, [relations.md](relations.md) §1.0.1).
 
-## Relation primitives
-
-| Term | 中文 | Definition |
-|---|---|---|
-| Relation | 关系 | A directed function between lines (nodes included): input lines and parameters → output derived structure and values |
-| Function | 函数 | The essence of a relation (owner: a relation is just a function) |
-| Predefined Relation | 预定义关系 | A relation from the standard function library (layer/group/bind/constraint/…); a set is itself a predefined relation |
-| Standard Relation Library | 标准关系库 | The full set of predefined relations |
-| Custom Relation | 自定义关系 | A function defined by the user/AI, with a logic payload as its body |
-| Root Relation | 根关系 | The document-level root; document parameters such as frame rate and color space hang on it |
-
-## Orthogonal relation primitives (D15)
+## Structural binding components & computational operators (D15)
 
 | Term | 中文 | Definition |
 |---|---|---|
-| Group | 群组 / 作用域 | Structural set & scope relation (absorbs `layer`, `group`, `ownership`): ordered entity set with optional transform box manifold, `clip`, visibility, opacity, blend, and `layerOrder` ([relations.md](relations.md) §1) |
-| RenderBind | 渲染 / 资产绑定 | Structural render & payload binding (absorbs `shape`, `external-ref`): binds oriented 1D manifold intervals (D12) or out-of-document binary asset endpoints with paint, 1D paint profiles, `clip`, and `zOrder` |
-| Map | 纯函数映射 | Stateless per-tick pure function `PureFn(inputs) → target` (absorbs `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, and C1 custom relations) |
-| Solve | 几何约束求解 | Intra-step geometric manifold projection (absorbs `bind` skinning and undirected Cartesian `constraint` with 3-tier compliance `Pin < Driven < Free`) |
-| Fold | 因果状态步进 | Inter-step causal state evolution `Fold(Σ, dt \| event) → Σ'` (absorbs `simulate`, `particles`, and guarded event `respond`) |
+| Group *(structural)* | 群组 / 作用域 | Structural binding component (outside DAG numeric solving; absorbs `layer`, `group`, `ownership`): ordered entity set with optional transform box manifold reference, `clip`, visibility, opacity, blend, and `layerOrder` ([relations.md](relations.md) §1) |
+| RenderBind *(structural)* | 渲染 / 资产绑定 | Structural binding component (outside DAG numeric solving; absorbs `shape`, `external-ref`): binds oriented 1D manifold intervals (D12) or out-of-document binary asset endpoints with paint, 1D paint profiles, `clip`, and `zOrder` |
+| Map *(operator)* | 纯函数映射 | Stateless per-tick computational operator `f(inputs) → target` scheduled in the DAG (absorbs `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, and C1 custom operators) |
+| Solve *(operator)* | 几何约束求解 | Intra-step fixed-point geometric projection `x_{k+1} = Proj(x_k)` scheduled in the DAG (absorbs `bind` skinning and undirected Cartesian `constraint` with 3-tier compliance `Pin < Driven < Free`) |
+| Fold *(operator)* | 因果状态步进 | Inter-step causal state evolution `Σ_{t+1} = Step(Σ_t, dt, event)` scheduled in the DAG (absorbs `simulate`, `particles`, and guarded event `respond`) |
+| Custom Operator | 自定义算子 | A user/AI-authored `Map` operator whose body is a deterministic logic payload (roadmap C1) |
 | Keyframe | 关键帧 | A knot on a 1D track manifold: time position (`u = tick`) + animation value |
 | Particle | 粒子 | A directed short line segment emitted by a `Fold`/particles emitter (position + velocity vector) |
 
-## 1D Manifolds & Bidirectional Lenses (D14)
+## 1D Manifolds & Bidirectional Lenses (D14 / D17)
 
 | Term | 中文 | Definition |
 |---|---|---|
-| 1D Manifold (`LineCore`) | 1D 流形 | The single unified stored knot-sequence component on `u: i64` (D14 — abolishes the "geometry line vs control line" split): painted via `RenderBind` or read as a relation input (`Map`/`Solve`/`Fold`); [line-projection.md](line-projection.md) §1 |
-| Bidirectional Lens | 双向透镜 | The unified human view/edit protocol deriving 0D/1D/2D mo2d primitives from any entity's components — read = component → primitive, write = drag → component write command; visibility is controlled directly by the user and any visible lens renders ([line-projection.md](line-projection.md) §1–§4) |
-| Port | 端口 | Minimal 0D topology anchor exposed by any drivable `(EntityId, Component, FieldPath?)` field; all relation wires attach to ports independently of value-lens visibility ([line-projection.md](line-projection.md) §2) |
+| 1D Manifold (`LineCore`) | 1D 流形 | The single unified stored pure-geometry knot-sequence component on `u: i64` (D14/D16 — abolishes "geometry line vs control line" and three-level fallback): painted via `RenderBind` or read as an operator input (`Map`/`Solve`/`Fold`); [line-projection.md](line-projection.md) §1 |
+| Bidirectional Lens | 双向透镜 | The unified human view/edit protocol deriving 0D/1D/2D mo2d primitives from any entity's components — read = component → primitive, write = drag → component write command; gated by explicit `lens_mask` ([line-projection.md](line-projection.md) §1–§4) |
+| Lens Mask (`lens_mask`) | 视图掩码参数 | Explicit pure render argument in `Frame = Render(doc, tick, camera, lens_mask)` (D17): `None` renders document geometry + explicit document controls cleanly for export/playback; `Inspect(...)` projects transient inspection lenses without mutating the document or undo stack ([line-projection.md](line-projection.md) §4) |
+| Port | 端口 | Minimal 0D topology anchor exposed by any drivable `(EntityId, Component, FieldPath?)` field; all operator wires attach to ports independently of value-lens visibility ([line-projection.md](line-projection.md) §2) |
 | Value Lens | 值透镜 | Dimension-matched Bidirectional Lens bound to a port: 0D toggle point (`strokeOn`/`fillOn`/`closed`), 1D slider/order line (`opacity`/`zOrder`), 2D shape disc (`fillColor` color disc, `gravity`/`dir` polar vector disc), or compact label capsule (`blend`); keyframing any port expands it into a stored 1D track manifold ([line-projection.md](line-projection.md) §2) |
 | Order Line | 序线 | Vertical 1D lens: each node = one ordering value, the order along the line = the order (`zOrder`) |
 | Continuous Slider Line | 连续滑块线 | 3-node horizontal 1D lens: `(mid−left)/(right−left)` = scalar; mid at left = 0, at right = 1 (`opacity`, scalar parameters) |
-| Directed Wire | 有向连线 | Bidirectional Lens of one relation instance between 0D ports: source → target; drag endpoints to rebind, delete to remove |
+| Directed Wire | 有向连线 | Bidirectional Lens of one structural binding or computational operator between 0D ports: source → target; drag endpoints to rebind, delete to remove |
 | Sample Line / Prototype Visual | 样本线 / 原型图元 | A short segment rendering a style template / a registry entry projected with port nodes and default value lenses |
 | Gesture Lane | 手势泳道 | A read-only step (im=3) time-axis lane `gesture/<target>` — a **deterministic pure-lens view** of the reversible 1D input event manifold (v1: `Document.events`), not a stored line (no dual-write, no reserved namespace; ECS input-manifold + pure-lens refactor pending) |
 
@@ -95,10 +83,12 @@ sources:
 ## Non-line boundary
 
 Only **external binary asset endpoints** lie outside the document entity world. There is **no
-engine-internal session state**: projection visibility is controlled directly by the user so
-visible state renders directly (owner, 2026-12-13; [line-projection.md](line-projection.md) §4).
-Names/tags/style templates are document entities with projections; payloads, media fields and logic
-are relation-bound or relation bodies ([line-model.md](line-model.md) §4).
+hidden engine-internal session state**: rendering is a pure function
+`Frame = Render(doc, tick, camera, lens_mask)` where `lens_mask = None` renders document truth and
+explicit document controls cleanly while `lens_mask = Inspect(...)` projects transient lenses on
+demand (D17; [line-projection.md](line-projection.md) §4). Names/tags/style templates are document
+entities with lenses; payloads, media fields and logic are bound by `RenderBind` or live as `Map`
+operator bodies ([line-model.md](line-model.md) §4).
 
 | Term | 中文 | Definition |
 |---|---|---|

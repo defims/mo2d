@@ -4,7 +4,7 @@ title: "Vision: A 2D engine for humans and AI as first-class users (bootstrapped
 description: mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an entity, every entity is visualizable, hence everything is lines). The AI-era engine's six components; four core ideas with the GPU argument scoped to the render layer; division of labor; success criteria; open decision items.
 tags: [vision, positioning, ai-native, engine-definition, novice-gates]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T03:38:56Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -33,8 +33,8 @@ There is exactly **one truth**, with two isomorphic faces:
 
 | Face | For whom | Substrate | Guarantee |
 |---|---|---|---|
-| **Truth layer** | AI + runtime | flecs-style bootstrapped ECS: everything is an entity (Entity + Component + System/Relation); ordered point-sequence data is a single **1D manifold component (`LineCore` / `Manifold`)** (D14), and all behavior compresses to **4 orthogonal relation primitives** (`Group` / `RenderBind` / `Map` / `Solve & Fold`, D15); component definitions, relation types, validator rules and registries are entities too. Only a minimal native seed never self-hosts: the Tick clock, SoA storage, DAG scheduling, command dispatch, parsing and rasterization | structured, queryable, statically analyzable, byte-level deterministic |
-| **View / interaction layer** | Human | **Bidirectional Lenses (Lens)** rendered with mo2d's own 0D/1D/2D primitives (D14): every entity projects to a human-friendly 2D visualization — query-modify unified and bidirectionally bound | dragging a 2D lens writes a component; AI reads/writes of code or data are reflected on the stage in real time |
+| **Truth layer** | AI + runtime | flecs-style bootstrapped ECS: everything is an entity (Entity + Component + Operator); ordered point-sequence data is a single pure-geometry **1D manifold component (`LineCore` / `Manifold`)** (D14/D16); organization & rendering live in **2 structural binding components** (`Group` / `RenderBind`) and all evaluation compresses to **3 pure computational operators** (`Map` / `Solve` / `Fold`, D15); component definitions, operator types, validator rules and registries are entities too. Only a minimal native seed never self-hosts: the Tick clock, SoA storage, DAG scheduling, command dispatch, parsing and rasterization | structured, queryable, statically analyzable, byte-level deterministic |
+| **View / interaction layer** | Human | **Bidirectional Lenses (Lens)** rendered with mo2d's own 0D/1D/2D primitives (D14) via explicit render argument `lens_mask` (D17): every entity projects to a human-friendly 2D visualization — query-modify unified and bidirectionally bound | dragging a 2D lens writes a component; AI reads/writes of code or data are reflected on the stage in real time |
 
 Because everything is an entity, and every entity can be visualized, **everything is lines** — a
 claim about the human-facing view/edit layer, not about storage (D14 relieves "line" of ontological
@@ -48,8 +48,8 @@ That covers **non-spatial attributes** too: color, opacity, blend mode and enums
 ports and dimension-matched **Bidirectional Lenses**, never alien widget exceptions. Any port can
 be a relation-wire endpoint and expand into a 1D track manifold — which is what keeps linked
 attributes (bone angle → opacity, event → blend, curve length → hue) directly connectable. A quiet
-stage comes from user-controlled visibility, not from falling back to conventional controls
-([line-projection.md](line-projection.md) §2).
+stage and clean exports come from explicit `lens_mask` control (D17), not from falling back to
+conventional controls ([line-projection.md](line-projection.md) §2, §4).
 
 **GPU scope**: "isomorphic data ⇒ maximal GPU throughput" holds at the **render layer** — 1D
 manifolds and all visible Bidirectional Lenses flatten into one segment/curve/shape buffer and one
@@ -67,10 +67,10 @@ ideas (§3), its hardware fit (§4), its kernel (§5) and the AI/engine division
 
 | Pillar | mo2d's answer | Where it lives |
 |---|---|---|
-| **Few primitives** — comprehension cost | Truth layer = three structural primitives (**Entity + Component + Relation**, plus out-of-document binary asset payloads), with one unified **1D manifold** component (D14) and **4 orthogonal relation primitives** (`Group` / `RenderBind` / `Map` / `Solve & Fold`, D15); **Bidirectional Lens** is the human-facing 2D view/edit protocol, not a truth primitive; extensions compose existing primitives or add custom `Map` functions | §0 (this document), [architecture.md](architecture.md) §2.2, [line-projection.md](line-projection.md) §1–§2, [relations.md](relations.md) §1; the novice concept budget (N5) |
-| **Flexible extensibility** | Features are AI's output: custom `Map` relations (restricted IR + determinism gate), every new capability compiled into data | §6; roadmap C1 |
+| **Few primitives** — comprehension cost | Truth layer = **Entity + orthogonal Components + Computational Operators** (plus out-of-document binary asset payloads): one pure-geometry **1D manifold** component (`LineCore`, D14/D16), **2 structural binding components** (`Group` / `RenderBind`), and **3 computational operators** (`Map` / `Solve` / `Fold`, D15); **Bidirectional Lens** is the human-facing 2D view/edit protocol controlled by explicit `lens_mask` (D17), not a truth primitive; extensions compose existing primitives or add custom `Map` functions | §0 (this document), [architecture.md](architecture.md) §2.2, [line-projection.md](line-projection.md) §1–§4, [relations.md](relations.md) §1; the novice concept budget (N5) |
+| **Flexible extensibility** | Features are AI's output: custom `Map` operators (restricted IR + determinism gate), every new capability compiled into data | §6; roadmap C1 |
 | **Human-friendly 2D manipulation** | The stage is the interface: five operations (draw / drag / connect / scrub / tap), perform-record, everything is a command | [ai-interaction.md](ai-interaction.md); A6 / D8 |
-| **Integrated inspect-and-edit** | Display = edit: multiple clients of one rendering core, no edit-mode/playback-mode pair, overlays are Bidirectional Lenses | [ai-interaction.md](ai-interaction.md) §1.5 |
+| **Integrated inspect-and-edit** | Display = edit: multiple clients of one rendering core, no edit-mode/playback-mode pair, overlays are Bidirectional Lenses controlled by `lens_mask` | [ai-interaction.md](ai-interaction.md) §1.5 |
 | **An AI that understands people** | The everyday-word dictionary (≤25 roots) + dual-channel equivalence + propose-confirm checkpoints; AI does the terminology work, people speak life | [vernacular.md](vernacular.md); novice gates N1–N5 |
 
 The five pillars are the positioning in testable form: each row names its mechanism and its gate —
@@ -94,7 +94,7 @@ Two structural dilemmas of traditional 2D animation tools (Flash/Animate, Moho, 
 **An AI-era engine is not a feature set, but a minimal semantic language + a deterministic runtime.
 Features are AI's output, not the engine's building blocks.** Six components, none dispensable — and no seventh needed:
 
-1. **Semantic language** (the kernel is the language): minimal, orthogonal, composable primitives (mo2d: lines / nodes / three-level attributes / relations / parameters).
+1. **Semantic language** (the kernel is the language): minimal, orthogonal, composable primitives (mo2d: entities / orthogonal components incl. `LineCore` + `Group` + `RenderBind` / computational operators `Map` · `Solve` · `Fold` / parameters).
    AI capability = **coverage of composition**, not the enumeration surface of an API — the smaller and more stable the language, the stronger the AI
    (thousands of APIs are an AI's graveyard; six primitives are an AI's LEGO);
 2. **Deterministic runtime**: AI compiles, the engine executes; the runtime never calls AI; same input, same output (byte-identical).
@@ -129,8 +129,7 @@ the storage/evaluation layer stays an ECS component-table world (§0, §4).
 
 1. **Everything is Lines** — bones, timelines, vector graphics, bitmap meshes, gradients, layers are, in essence, all
    representation and control of lines ([line-model.md](line-model.md));
-2. **Relations are Functions** — sets/layers/groups are predefined relations, simulation is dynamic relations, all behavior logic
-   is relations between lines ([relations.md](relations.md));
+2. **Relations are Functions** — sets/layers/groups are structural bindings (`Group`/`RenderBind`), while all dynamic behavior and derivation are pure computational operators (`Map`/`Solve`/`Fold`, [relations.md](relations.md));
 3. **The Stage is the Interface** — no standard toolbars/menus; users define lines and linkages directly on the stage,
    and AI performs every operation through the command protocol ([ai-interaction.md](ai-interaction.md));
 4. **Concepts fit the GPU (at the render layer)** — 1D manifolds and visible Bidirectional Lenses
@@ -152,14 +151,16 @@ geometry, not of all entities ([line-projection.md](line-projection.md) §5).
 
 ## 5. Minimal Kernel
 
-**Minimal truth primitives: Entity + Component + Relation** (plus out-of-document binary asset
-payloads bound by `RenderBind`). All ordered point-sequence data reduces to a single **1D manifold
-component (`LineCore` / `Manifold`)** (D14), and all behavior compresses to **4 orthogonal
-computational relation primitives** (`Group`, `RenderBind`, `Map`, `Solve`/`Fold`, D15). On the
-human side a **Bidirectional Lens** protocol turns *any* entity component into a 2D visual primitive
-— lenses are the view/edit protocol, never a truth primitive ([line-projection.md](line-projection.md)
-§1–§2). Parameters are drivable component fields. Whatever is not an entity honestly stays outside
-the boundary: out-of-document binary asset endpoints (no engine-internal session state;
+**Minimal truth primitives: Entity + orthogonal Components + Computational Operators** (plus
+out-of-document binary asset payloads bound by `RenderBind`). All ordered point-sequence data
+reduces to a single pure-geometry **1D manifold component (`LineCore` / `Manifold`)** (D14/D16);
+organization and rendering live in **2 structural binding components** (`Group`, `RenderBind`), and
+all per-tick / causal behavior compresses to **3 pure computational operators** (`Map`, `Solve`,
+`Fold`, D15). On the human side a **Bidirectional Lens** protocol turns *any* entity component into
+a 2D visual primitive, gated by the explicit pure render argument `lens_mask` (D17) — lenses are
+the view/edit protocol, never a truth primitive ([line-projection.md](line-projection.md) §1–§4).
+Parameters are drivable component fields. Whatever is not an entity honestly stays outside the
+boundary: out-of-document binary asset endpoints (no hidden engine-internal session state;
 [line-model.md](line-model.md) §4, [line-projection.md](line-projection.md) §4).
 
 ## 6. Division of Labor Between AI and the Engine

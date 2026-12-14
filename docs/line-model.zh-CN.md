@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "万物皆线:线、节点与关系的统一模型"
-description: mo2d 核心概念文档——线=有序节点序列,三级属性(线级默认/节点级覆盖插值/段级直存);骨骼/骨架/时间轴/渐变/层/网格/模拟皆为线的投影;文档模型唯一非线边界为文档外二进制资产端点(引擎内不设会话态,显隐由用户自行控制);附 Moho 概念对照吸收表。
-tags: [line-model, node, segment, attribute, core-concepts]
+description: mo2d 核心概念文档——纯几何 1D 流形(`LineCore`:有序节点 + 段,D16 废除旧三级属性回退模型、改用正交 ECS 组件);骨骼/骨架/时间轴/渐变/层/网格/模拟皆为线的投影;2 种结构绑定组件 + 3 种计算算子(D15);文档模型唯一非线边界为文档外二进制资产端点;附 Moho 概念对照吸收表。
+tags: [line-model, node, segment, attribute, core-concepts, d16]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T03:38:56Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -24,9 +24,9 @@ sources:
 > **统一定位**——mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。
 > 完整陈述见 [vision.md](vision.zh-CN.md) §0。
 
-> **本文职责**:2D 线作为实体的、面向人的投影——线是什么(有序节点 + 段)、三级属性、
+> **本文职责**:2D 线作为实体的、面向人的投影——1D 流形是什么(`LineCore`:有序节点 + 段,D16 正交 ECS 组件)、
 > 十大映射、非线边界。其背后的真值层是 [architecture.md](architecture.zh-CN.md) 的 ECS,
-> 行为是 [relations.md](relations.zh-CN.md) 的关系。
+> 结构绑定与计算算子见 [relations.md](relations.zh-CN.md)。
 
 ## 0. 规范表述(owner 给定,逐字收录)
 
@@ -54,53 +54,42 @@ sources:
 >
 > **位图像素、音频样本、视频帧和填充类似。**(2026-11-17 边界修订:采样载荷是关系绑定的——线锚定/变形/驱动,关系渲染,与填充完全同类;不再是边界类别。)
 
-## 1. 线原语与三级属性
+## 1. 1D 流形原语与正交 ECS 组件(D14 / D16)
 
-**线 = 有序节点序列 + 线级属性。**
+**1D 流形(`LineCore`)= 纯几何:`u: i64` 上的有序节点序列 + 段 + `closed`。**
 
-- **节点(Node)是一等公民**:矢量图形的控制点、骨骼的关节、时间轴的关键帧、
-  位图网格的纹理锚点、渐变的色标——统一为"线上的节点"。
-- **节点 = 位置 + 节点级属性 + 语义标签**。
-- 相邻节点之间的**段(Segment)**也是一等属性载体:**每条线段有自己的属性值**;
-  段可直可曲,其弯曲由两端节点的手柄决定(手柄存于节点、作用于段)。
-- 线可**开放**可**闭合**;闭合线围合出**填充域**(填充规则是图形实体的参数,见 [relations.md](relations.zh-CN.md) §1.0.1);
-  **推广注记**:3 节点闭合线=三角形面——3D 曲面表示的天然入口([3d-extension.md](3d-extension.zh-CN.md) §2)。
+- **节点(Node)是一等载体**:矢量图形的控制点、骨骼的关节、时间轴的关键帧、
+  位图网格的纹理锚点、渐变的色标——统一为 1D 流形上的有序节点(时间轨道 `u = tick`;曲线取单调 `u: i64`)。
+- 相邻节点之间的**段(Segment)**持有每段的直接拓扑/插值状态(`segType: straight | curve`、`visible`、轨道上的 `interp?`);
+  弯曲度由两端节点的 `handleIn`/`handleOut` 决定。
+- 流形可**开放**可**闭合**;闭合流形可由 `RenderBind` 图形实体绑定为**填充域**(填充规则是 `RenderBind` 参数,
+  见 [relations.md](relations.zh-CN.md) §1.0.1);**推广注记**:3 节点闭合线=三角形面——3D 曲面表示的天然入口
+  ([3d-extension.md](3d-extension.zh-CN.md) §2)。
 
-**三级属性模型**(owner:"线有属性,比如笔触;节点也有相应的属性"+"一条线,每个节点有属性,每条线段也有属性值"):
+**正交 ECS 组件取代旧三级属性回退模型(D16)**:在 D12 与 D14 之下,画笔不再住在几何线上,历史上的
+"线级默认 → 节点级插值覆盖 → 段级直接状态"三层回退规则在目标 ECS 架构中**正式废除**。生命周期与插值语义不同的数据拆分为独立正交组件:
 
-| 层级 | 角色 | 例子 |
+| 组件 | 单一职责 | 字段内容 |
 |---|---|---|
-| 线级属性 | 整条线的默认值 | `closed`(D12 之下线是纯几何——见下) |
-| 节点级属性 | 同名属性的逐点覆盖,在段之间**插值**;缺省回落线级值 | `position`、`handle{type, offsetIn, offsetOut}` |
-| 段级属性 | 每条线段的**直接状态值**,不在段间插值(它就是段自身的值) | 段类型(直/曲)、段可见、段插值模式(轨道) |
+| **`LineCore`** *(纯 1D 几何)* | 有序节点与段几何——无画笔默认值、无三层回退 | `closed`、`knots(u, pos, handleIn, handleOut, anchor?)`、`segs(segType, visible, interp?)` |
+| **`RenderBind`** *(图形画笔与资产绑定,D12)* | 绑定曲线区间或外部载荷的常量画笔与渲染状态 | `fillOn`/`strokeOn`、`fillColor`/`strokeColor`、`width`、`brush`、`fillRule`、`clip`、`zOrder` |
+| **1D `Map` 画笔剖面** *(拓扑不变变化)* | 沿曲线 `u` 域采样的可变描边粗细与色彩 | `widthProfile: u ↦ width`、`colorProfile: u ↦ rgb(a)`(普通 1D 流形;增删几何节点永不扰动画笔外观) |
 
-**画笔不住在线上(D12)**:线/图形拆分之下,线是**纯几何**——填充/描边画笔(笔触样式、
-基准宽度/颜色、节点级宽度/颜色/压力)住在**图形实体**上:图形 = 边界引用 + 画笔 + zOrder
-([relations.zh-CN.md](relations.zh-CN.md) §1.0.1)。*引擎现状*:已落地引擎仍在线上保存线级
-`fill_on`/`stroke_on` 与笔刷族(`model.rs`);把它们迁往图形画笔是待做重构——届时同一条
-曲线上的两个图形可以带不同的描边。
-
-- 解析顺序:**段级 → 节点级(两端插值)→ 线级**;下级缺省向上回落。
-- 属性本身就是**可驱动的参数**:可采样、可随时间动画(见 [relations.md](relations.zh-CN.md) §轨道)。
-- 笔触 = 图形的画笔样式 + 边界上的节点级压力/宽度变化——笔触均匀的图形在边界节点处
-  压出粗细节奏。具名**样式模板**(`style.apply`)在图形的笔触之间切换。
-- 佐证:Moho 的 Shape 级 Style(fill_color/line_color)与 Point 级 color/width/color_strength
-  通道覆盖 = 图形画笔的先例;`segments_on`(段可见)与插值设置"每键一份、作用于出段"
-  ([moho-mapping.md](moho-mapping.zh-CN.md) §5.2)= 段级属性的工程先例。
+- *无漆面输入流形*:在轨道流形、渐变控制棒或 1D 画笔剖面上,节点载荷(`value` / 色标颜色 / 宽度)是该流形自己的数据,不存在"回落线级默认"。
+- *引擎现状(as-built v1)*:当前 v1 `model.rs` 在 v1 → v2/ECS 迁移前暂保留线级 `fill_on`/`stroke_on`/`brush` 与逐节点 `width`/`color`/`pressure` 回退;从 `Node`/`Line` 移除这些字段归入 D12/D16 ECS 重构。
+- 具名**样式模板**(`style.apply`)作为可复用的 `RenderBind` 画笔包,用于在笔触之间无损切换。
 
 **GPU 契合(仅限渲染层)**:1D 流形与舞台所有可见的双向透镜拍平成同一种段/曲线/图形缓冲,
 走同一条 instanced 管线([line-projection.md](line-projection.zh-CN.md) §5、
-[architecture.md](architecture.zh-CN.md) §3)。存储与求值层仍按 ECS 组件分表(SoA):节点级
-`position`/`handle` 属统一 1D 流形组件(`LineCore`,D14),width/color 属 `RenderBind`/`Shape`
-画笔(D12)——真值层从不把它们拍平。
+[architecture.md](architecture.zh-CN.md) §3)。存储与求值层仍按正交 ECS 组件分表(SoA):
+`LineCore` 只存纯几何,画笔与剖面归 `RenderBind` / 1D `Map`——真值层从不把它们拍平。
 
-## 2. 关系原语
+## 2. 结构绑定与计算算子(D15)
 
-**关系 = 函数**:输入实体、1D 流形与参数,输出派生的结构与值。**集合 = 预定义关系**,
-关系的参数就是集合的参数(owner 规范表述)。文档 = 全部实体 + 全部关系构成的关系图。
-在 D15 下([relations.md](relations.zh-CN.md) §1),标准关系库正交压缩为 **4 种计算原语**:
-**`Group`**(集合与作用域)、**`RenderBind`**(渲染与资产绑定)、**`Map`**(纯函数映射
-`PureFn(inputs) → target`,含轨道与 C1 自定义关系)、以及 **`Solve` / `Fold`**(几何约束求解与因果状态步进)。
+在 D15 下([relations.md](relations.zh-CN.md) §1),16+ 种旧领域关系按第一性原理拆分为 **2 种结构绑定组件**
+(数据与渲染,不进入 DAG 数值调度:**`Group`** 集合/作用域与 **`RenderBind`** 图形/资产绑定)以及
+**3 种纯计算算子**(进入 DAG 求值调度:**`Map`** 无状态纯映射含轨道与 C1 自定义算子、**`Solve`** 帧内几何约束投影、
+**`Fold`** 跨帧因果状态步进)。
 
 ## 3. 十大映射
 

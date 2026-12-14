@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Everything is Lines: The Unified Model of Lines, Nodes, and Relations"
-description: mo2d core concept document — a line = an ordered sequence of nodes, with three-level attributes (line-level defaults / node-level overrides with interpolation / segment-level direct storage); bones/skeletons/timelines/gradients/layers/meshes/simulation are all projections of lines; the sole non-line boundary is external binary asset endpoints (no engine-internal session state; visibility is controlled directly by the user); plus a Moho concept mapping and absorption table.
-tags: [line-model, node, segment, attribute, core-concepts]
+description: mo2d core concept document — pure-geometry 1D manifolds (`LineCore`: ordered knots + segments, retiring the legacy three-level attribute fallback model in favor of orthogonal ECS components under D16); bones/skeletons/timelines/gradients/layers/meshes/simulation as projections of lines; 2 structural binding components + 3 computational operators (D15); binary asset endpoints as the sole non-line boundary; plus a Moho concept mapping and absorption table.
+tags: [line-model, node, segment, attribute, core-concepts, d16]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T03:38:56Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -26,10 +26,11 @@ sources:
 > humans (everything is an entity, every entity is visualizable, hence everything is lines).
 > Full statement: [vision.md](vision.md) §0.
 
-> **This document's scope**: the 2D line as the human-facing projection of an entity — what a line
-> is (ordered nodes + segments), its three-level attributes, the ten domain mappings and the
-> non-line boundary. The truth layer behind it is the ECS in
-> [architecture.md](architecture.md); behavior is relations in [relations.md](relations.md).
+> **This document's scope**: the 2D line as the human-facing projection of an entity — what a 1D
+> manifold is (`LineCore`: ordered knots + segments, orthogonal ECS components under D16), the ten
+> domain mappings and the non-line boundary. The truth layer behind it is the ECS in
+> [architecture.md](architecture.md); structural bindings and computational operators are in
+> [relations.md](relations.md).
 
 ## 0. Normative Statements (owner-given, verbatim)
 
@@ -69,59 +70,56 @@ sources:
 > **位图像素、音频样本、视频帧和填充类似。**
 > *Bitmap pixels, audio samples and video frames are like fill. (2026-11-17 boundary revision: sampling payloads are relation-bound — lines anchor/deform/drive them and the relation renders them, exactly like fill; not a non-line boundary category.)*
 
-## 1. The Line Primitive and Three-Level Attributes
+## 1. The 1D Manifold Primitive & Orthogonal ECS Components (D14 / D16)
 
-**Line = an ordered sequence of nodes + line-level attributes.**
+**1D Manifold (`LineCore`) = pure geometry: an ordered knot sequence on `u: i64` + segments + `closed`.**
 
-- **The node (Node) is a first-class citizen**: control points of vector graphics, joints of bones, keyframes of timelines,
-  texture anchors of bitmap meshes, color stops of gradients — all unified as "nodes on a line".
-- **Node = position + node-level attributes + semantic tag**.
-- The **segment (Segment)** between adjacent nodes is also a first-class attribute carrier: **each segment has its own attribute values**;
-  a segment can be straight or curved, its curvature determined by the handles of the nodes at its two ends (handles are stored on nodes and act on segments).
-- A line can be **open** or **closed**; a closed line encloses a **fill region** (the fill rule is a parameter of the shape entity, see [relations.md](relations.md) §1.0.1);
-  **Generalization note**: a 3-node closed line = a triangular face — the natural entry into 3D surface representation ([3d-extension.md](3d-extension.md) §2).
+- **The knot (Node) is a first-class carrier**: control points of vector graphics, joints of bones,
+  keyframes of timelines, texture anchors of bitmap meshes, color stops of gradients — all unified
+  as ordered knots on a 1D manifold (`u = tick` on time tracks; monotone `u: i64` on curves).
+- **The segment (Segment)** between adjacent knots holds direct per-segment topology/interpolation
+  state (`segType: straight | curve`, `visible`, `interp?` on tracks); curvature is determined by
+  the adjacent knots' `handleIn`/`handleOut`.
+- A manifold can be **open** or **closed**; a closed manifold can enclose a **fill region** bound
+  by a `RenderBind` shape entity (fill rule is a `RenderBind` parameter, [relations.md](relations.md)
+  §1.0.1); **Generalization note**: a 3-node closed line = a triangular face — the natural entry
+  into 3D surface representation ([3d-extension.md](3d-extension.md) §2).
 
-**Three-level attribute model** (owner: "Lines have attributes, e.g. brush; nodes also have corresponding attributes" + "One line: every node has attributes, and every segment also has attribute values"):
+**Orthogonal ECS components retire the legacy three-level attribute fallback (D16)**: under D12 and
+D14, paint no longer lives on geometry lines, so the historical "line-level default → node-level
+interpolated override → segment-level direct state" fallback cascade is **retired** in the target
+ECS architecture. Data with distinct lifecycles and interpolation semantics live in separate
+orthogonal components:
 
-| Level | Role | Examples |
+| Component | Pure responsibility | Contents |
 |---|---|---|
-| Line-level attributes | Default values for the whole line | `closed` (under D12 the line is pure geometry — see below) |
-| Node-level attributes | Per-point overrides of same-named attributes, **interpolated** between segments; fall back to the line-level value when absent | `position`, `handle{type, offsetIn, offsetOut}` |
-| Segment-level attributes | **Direct state values** for each segment, not interpolated between segments (they are the segment's own values) | Segment type (straight/curved), segment visibility, segment interpolation mode (track) |
+| **`LineCore`** *(pure 1D geometry)* | Ordered knot & segment geometry — zero paint defaults, zero fallback cascade | `closed`, `knots(u, pos, handleIn, handleOut, anchor?)`, `segs(segType, visible, interp?)` |
+| **`RenderBind`** *(shape paint & asset binding, D12)* | Constant paint & rendering state for bound curve intervals or payloads | `fillOn`/`strokeOn`, `fillColor`/`strokeColor`, `width`, `brush`, `fillRule`, `clip`, `zOrder` |
+| **1D `Map` Paint Profiles** *(topology-invariant variation)* | Variable stroke width / color sampled over curve parameter `u` | `widthProfile: u ↦ width`, `colorProfile: u ↦ rgb(a)` (ordinary 1D manifolds; adding/deleting curve knots never distorts paint) |
 
-**Paint is not on the line (D12)**: under the line/shape split, the line is **pure geometry** —
-fill/stroke paint (brush style, base width/color, node-level width/color/pressure) lives on
-**shape entities**: a shape = boundary reference + paint + zOrder
-([relations.md](relations.md) §1.0.1). *Engine status*: the as-built engine still keeps line-level
-`fill_on`/`stroke_on` and the brush family on lines (`model.rs`); migrating them to shape paint is
-a pending refactor — two shapes on one curve will then carry different strokes.
-
-- Resolution order: **segment-level → node-level (interpolated between both ends) → line-level**; lower levels fall back upward when absent.
-- Attributes are themselves **drivable parameters**: samplable, animatable over time (see [relations.md](relations.md) § Track).
-- Brush stroke = the shape's paint style + node-level pressure/width variation on its boundary —
-  a shape of uniform brush is pressed into a thick-thin rhythm at its boundary nodes. Named
-  **style templates** (`style.apply`) switch a shape between brush strokes.
-- Corroboration: Moho's Shape-level Style (fill_color/line_color) and Point-level color/width/color_strength
-  channel overrides = precedent for the line/node two levels; `segments_on` (segment visibility) and interpolation settings "one per key, acting on the outgoing segment"
-  ([moho-mapping.md](moho-mapping.md) §5.2) = engineering precedent for segment-level attributes.
+- *Unpainted input manifolds*: on a track manifold, gradient bar, or 1D paint profile, knot payloads
+  (`value` / stop color / width) are that manifold's own data — never a fallback from a line default.
+- *Engine status (as-built v1)*: the current v1 `model.rs` still retains line-level
+  `fill_on`/`stroke_on`/`brush` and per-node `width`/`color`/`pressure` fallback during the
+  v1 → v2/ECS transition; retiring those fields from `Node` and `Line` is part of the D12/D16
+  ECS refactor.
+- Named **style templates** (`style.apply`) remain reusable `RenderBind` paint packs for switching
+  brush strokes cleanly.
 
 **GPU fit (render layer only)**: 1D manifolds and all visible Bidirectional Lenses flatten into one
 segment/curve/shape buffer and go through one instanced pipeline ([line-projection.md](line-projection.md)
-§5, [architecture.md](architecture.md) §3). Storage and evaluation stay split into ECS component
-tables (SoA): node-level `position`/`handle` belong to the unified 1D manifold component (`LineCore`,
-D14), while width/color live on `RenderBind`/`Shape` paint (D12) — none of them is flattened in the
-truth layer.
+§5, [architecture.md](architecture.md) §3). Storage and evaluation stay split into orthogonal ECS
+component tables (SoA): `LineCore` holds pure geometry, while paint and profiles live on
+`RenderBind` / 1D `Map` — none of them is flattened in the truth layer.
 
-## 2. The Relation Primitive
+## 2. Structural Bindings & Computational Operators (D15)
 
-**Relation = function**: takes entities, 1D manifolds and parameters as input, and outputs derived
-structure and values. **Set = predefined relation**, and a relation's parameters are the set's
-parameters (owner normative statement). Document = the relation graph formed by all entities + all
-relations. Under D15 ([relations.md](relations.md) §1), the standard relation library compresses
-into **4 orthogonal computational primitives**: **`Group`** (sets & scopes), **`RenderBind`**
-(render & asset binding), **`Map`** (pure function `PureFn(inputs) → target`, including tracks and
-C1 custom relations), and **`Solve` / `Fold`** (geometric constraint projection & causal state
-evolution).
+Under D15 ([relations.md](relations.md) §1), the 16+ legacy domain relations separate along their
+first-principles axis into **2 structural binding components** (data & rendering, outside the DAG
+numeric scheduler: **`Group`** for sets/scopes and **`RenderBind`** for shape/asset binding) and
+**3 pure computational operators** (entering the DAG evaluation scheduler: **`Map`** for stateless
+pure functions including tracks and C1 custom operators, **`Solve`** for intra-step geometric
+constraint projection, and **`Fold`** for inter-step causal state stepping).
 
 ## 3. The Ten Mappings
 

@@ -4,7 +4,7 @@ title: "AI 原生交互:舞台即界面"
 description: mo2d 交互模型——两个一等用户(人的舞台、AI 的协议);展示编辑一体(同一渲染核心的多个客户端);双通道(直接操纵+自然语言);控件即线(临时控件由 AI 按需生成);一切操作皆命令(JSON 命令流 + MCP:apply/list/screenshot + 一等 Query ECS 只读查询);撤销/历史统一。
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:17:19Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -41,8 +41,10 @@ owner 的出发点:**有了 AI,不仅 GUI 控件等几乎就不怎么需要了,�
 - 舞台、无头导出、AI 会话、将来的网页,全是**同一渲染核心的客户端**,
   渲染的是同一份文档;
 - 编辑 = 命令改文档;展示 = 同一管线渲染同一文档——不存在"编辑态模型/播放态模型"两套表示(纯观众播放器仅在宿主层关闭写盘 `--no-save`,内部保持同一份真值与求值管线);
-- **叠加物**(节点手柄、选中高亮、连线指示)**同样是线/投影**(§3 控件即线的同族);引擎内**不设
-  会话层**——显隐由用户自行控制,留在舞台上可见的状态即可直接渲染(§5,[line-projection.md](line-projection.zh-CN.md) §4);
+- **叠加物**(节点手柄、选中高亮、连线指示、值透镜)**同样是双向透镜**(与 §3 控件即线同属 0D/1D/2D
+  原生图元),由显式纯渲染参数 `lens_mask` 控制(`Frame = Render(doc, tick, camera, lens_mask)`,D17):
+  `lens_mask = None` 纯净渲染文档几何与文档内显式控件(导出/播放),`lens_mask = Inspect(...)` 按需投影
+  临时检视透镜、不改文档不入撤销栈(§5,[line-projection.md](line-projection.zh-CN.md) §4);
 - 由此推论:**任一帧的视图都是忠实的**——SVG 可作帧级视图/交换格式
   (工程真值仍是 .mo2d,见 [file-format.md](file-format.zh-CN.md) §4 三层格式架构)。
 
@@ -99,11 +101,12 @@ AI 生成控件 = AI 绘制原生 2D 图元。每个可驱动属性暴露统一�
 ([architecture.md](architecture.zh-CN.md) §2.3)。只读通道**排在 C1 之前,分两步**:近期在
 v1 模型上补 MCP 只读文档查询,随后随 ECS 与自举注册表升级为完整 Query ECS,作为 C1 前置件。
 
-## 5. 单一真值与宿主进程工具(无引擎内会话态)
+## 5. 单一真值、显式 `lens_mask` 与宿主进程工具(无隐藏会话态)
 
-依据 [line-projection.md](line-projection.zh-CN.md) §4 与 [line-model.md](line-model.zh-CN.md) §4,引擎内**没有所谓会话态**:
+依据 [line-projection.md](line-projection.zh-CN.md) §4 与 [line-model.md](line-model.zh-CN.md) §4,引擎内**没有隐藏会话态**:
 
-- **文档真值**(入库且可渲染):实体、组件、关系、参数、载荷以及由用户掌控的投影显隐——舞台上用户保持可见的状态即可直接渲染;
+- **文档真值**(入库且在 `lens_mask = None` 时直接渲染):实体、正交组件、计算算子、参数、载荷以及用户在舞台上显式保留可见的文档内控件;
+- **显式纯渲染参数**(无副作用、不改文档):`tick`、`camera` 与 `lens_mask`(`Inspect(...)` 按需投影临时双向透镜,不修改文档真值、不进撤销栈,D17);
 - **宿主进程工具**(引擎之外):系统剪贴板、撤销/重做栈、解码/求值缓存、AI 对话上下文以及 `--no-save` 落盘策略由外部宿主进程自行管理,不是引擎内部的第二套状态层。
 
 ## 6. 安全与权限

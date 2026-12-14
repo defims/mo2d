@@ -4,7 +4,7 @@ title: "AI-Native Interaction: The Stage Is the Interface"
 description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + MCP with apply/list/screenshot + first-class Query ECS read); unified undo/history.
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:17:19Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -44,10 +44,12 @@ The technical implication of "GUI no longer matters": **there is no editor/playe
 - Editing = commands change the document; display = the same pipeline renders the same document — there is no pair of
   representations, "edit-mode model" vs "playback-mode model" (a viewer-only player host simply runs with disk
   persistence disabled, `--no-save`, keeping one truth and one evaluation pipeline);
-- **Overlays** (node handles, selection highlights, connection indicators) **are lines/projections too**
-  (the same family as the §3 controls-are-lines); there is **no engine-internal session layer** —
-  visibility is controlled directly by the user, and whatever stays visible renders directly (§5,
-  [line-projection.md](line-projection.md) §4);
+- **Overlays** (node handles, selection highlights, connection indicators, value lenses) **are
+  Bidirectional Lenses too** (the same 0D/1D/2D primitives as §3 controls-are-lines), gated by
+  the explicit pure render argument `lens_mask` (`Frame = Render(doc, tick, camera, lens_mask)`,
+  D17): `lens_mask = None` renders document geometry plus explicit document controls cleanly for
+  export/playback, while `lens_mask = Inspect(...)` projects transient inspection lenses without
+  mutating the document or undo stack (§5, [line-projection.md](line-projection.md) §4);
 - Corollary: **the view of any frame is faithful** — SVG can serve as a per-frame view/exchange format
   (the engineering source of truth remains .mo2d; see [file-format.md](file-format.md) §4 Three-layer format architecture).
 
@@ -112,11 +114,12 @@ read the truth the render pipeline reads ([architecture.md](architecture.md) §2
 channel lands **before C1 in two steps**: near-term read-only MCP document queries on the v1
 model, then full Query ECS with ECS + the bootstrapped registry as C1's prerequisite.
 
-## 5. Single truth & host-process tooling (no engine session state)
+## 5. Single truth, explicit `lens_mask` & host-process tooling (no hidden session state)
 
-Per [line-projection.md](line-projection.md) §4 and [line-model.md](line-model.md) §4, there is **no engine-internal session state**:
+Per [line-projection.md](line-projection.md) §4 and [line-model.md](line-model.md) §4, there is **no hidden engine-internal session state**:
 
-- **Document truth** (persisted & rendered): entities, components, relations, parameters, payloads, and user-controlled projection visibility — what the user keeps visible on stage renders directly;
+- **Document truth** (persisted & rendered when `lens_mask = None`): entities, orthogonal components, computational operators, parameters, payloads, and any explicit document controls the user keeps visible on stage;
+- **Explicit render arguments** (pure, non-mutating): `tick`, `camera`, and `lens_mask` (`Inspect(...)` projects transient Bidirectional Lenses on demand without touching document truth or undo history, D17);
 - **Host-process tooling** (outside the engine): OS clipboard, undo/redo stack, decode/eval caches, AI conversation context, and `--no-save` disk-persistence policy are managed by the host process and are not a second state layer inside the engine.
 
 ## 6. Security and permissions

@@ -1,10 +1,10 @@
 ---
 type: Design Document
-title: "Relations are Functions: Four Orthogonal Primitives and Custom Relations (D15)"
-description: mo2d's behavior model (D15) — relation = a pure function over entities/components compressed into 4 orthogonal computational primitives (`Group`, `RenderBind`, `Map`, `Solve`/`Fold`); shared anchors are structural incidence rather than a relation type; unified 3-tuple attribute addressing `(EntityId, Component, FieldPath?)` with Promote-on-Address `Anchor` entities and 1D manifold `u` (§0.1); custom `Map` relations, DAG evaluation, event-prefix folding and conflict handling.
-tags: [relation, function, linkage, evaluation, interaction, events, d15]
+title: "Relations & Operators: Two Structural Binding Components and Three Computational Operators (D15)"
+description: mo2d's organization and behavior model (D15) — splits 16+ legacy relations into 2 structural binding components (`Group`, `RenderBind`, outside DAG evaluation) and 3 pure computational operators (`Map`, `Solve`, `Fold`, scheduled in the DAG); shared anchors are structural incidence; unified 3-tuple addressing `(EntityId, Component, FieldPath?)` with Promote-on-Address `Anchor` entities and 1D manifold `u` (§0.1); custom `Map` operators, DAG evaluation, event-prefix folding and conflict handling.
+tags: [relation, operator, function, linkage, evaluation, interaction, events, d15]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T03:38:56Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -19,21 +19,24 @@ sources:
 
 **English** | [简体中文](relations.zh-CN.md)
 
-# Relations are Functions
+# Relations & Operators
 
 > **Canonical position** — mo2d is a 2D engine built for both humans and AI as first-class
 > users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for
 > humans (everything is an entity, every entity is visualizable, hence everything is lines).
 > Full statement: [vision.md](vision.md) §0.
 
-> **This document's scope**: the behavior half of the truth layer — relations compressed into 4
-> orthogonal computational primitives (D15), custom `Map` relations, DAG evaluation and
-> event-prefix folding. Every relation instance is itself an entity projected onto the stage via a
-> Bidirectional Lens ([line-projection.md](line-projection.md) §3).
+> **This document's scope**: the organization & behavior half of the truth layer — **2 structural
+> binding components** (`Group`, `RenderBind`) and **3 pure computational operators** (`Map`,
+> `Solve`, `Fold`, D15), custom `Map` operators, DAG evaluation and event-prefix folding. Every
+> structural binding or operator instance is an entity projected onto the stage via a Bidirectional
+> Lens ([line-projection.md](line-projection.md) §3).
 
-**Relation = function**: takes entities, manifolds and parameters as input, and outputs derived
-structure and values. The document is the relation graph over all entities; animation is its
-frame-by-frame evaluation over time.
+**Data organization vs. computation**: structural bindings (`Group`, `RenderBind`) declare *what
+belongs together and how it renders* without running per-tick numeric solving; computational
+operators (`Map`, `Solve`, `Fold`) are pure functions taking entities, manifolds and parameters as
+input and outputting derived structure and values. The document is the entity/operator graph;
+animation is its frame-by-frame evaluation over time.
 
 ## 0. Normative Statements (owner-given, verbatim)
 
@@ -62,8 +65,9 @@ frame-by-frame evaluation over time.
 > **GPU 论证缩范围。**
 > *Narrow the scope of the GPU argument.* (Owner, 2026-12-04; [line-projection.md](line-projection.md) §5.)
 
-Hence: layers/groups are not container types but **organizational relations (`Group`)**; "a layer's opacity/blend mode"
-is a parameter of that relation; document-level parameters such as "frame rate/color space" are parameters of the **root relation**.
+Hence: layers/groups are not rigid container classes but **structural binding components (`Group`)**;
+"a layer's opacity/blend mode" is a component field on `Group`; document-level parameters such as
+"frame rate/color space" live on the **root entity**.
 
 ## 0.1 Unified attribute addressing
 
@@ -71,53 +75,63 @@ is a parameter of that relation; document-level parameters such as "frame rate/c
 `Solve`, `Fold`, the command protocol and Query ECS all address a value with the pure
 3-tuple **`(EntityId, Component, FieldPath?)`** — e.g. `(shape_a, Paint, opacity)`,
 `(shape_a, Paint, fillColor.h)`, `(elbow, Point, pos)`. There is **no array-index slot** in any
-protocol or relation address:
+protocol or operator address:
 
 - **Promote-on-Address (`Anchor` entities)**: ordinary interior knots of a curve live densely in
-  `LineCore` SoA arrays with zero per-knot entity overhead. The moment a knot is addressed by a
-  relation or shared across ≥ 2 manifolds, it is promoted to a first-class **`Anchor` entity**
+  `LineCore` SoA arrays with zero per-knot entity overhead. The moment a knot is addressed by an
+  operator or shared across ≥ 2 manifolds, it is promoted to a first-class **`Anchor` entity**
   (`anchor: "<name>"`), addressed as `(elbow, Point, pos)`. Topology edits (`knot.upsert` /
-  `knot.delete`) shift array slots underneath without ever breaking a relation address;
+  `knot.delete`) shift array slots underneath without ever breaking an address;
 - **Space-time isomorphic 1D manifold coordinate `u: i64`**: every line is a 1D ordered manifold
   — time tracks use `u = tick`, geometric curves use a strictly ascending integer coordinate
   `u` (default uniform grid `k * 2^32`, integer midpoint subdivision on insert; surviving knots'
   `u` never change; omitted in JSON when uniform). Curves and tracks share the exact same
   `knot.upsert {line, at: u, ...}` and `knot.delete {line, at: u}` operations.
 
-A relation declares its read and write sets as lists of 3-tuples, so any component field —
-including non-spatial attributes — can be a linkage endpoint, keyframed by a track manifold, or
-queried, without per-relation field inventions ([architecture.md](architecture.md) §2.3,
-[line-projection.md](line-projection.md) §2). The v1 engine's `target{line, node?, attr}` /
+Every computational operator declares its read and write sets as lists of 3-tuples, so any
+component field — including non-spatial attributes — can be a linkage endpoint, keyframed by a
+track manifold, or queried, without per-operator field inventions ([architecture.md](architecture.md)
+§2.3, [line-projection.md](line-projection.md) §2). The v1 engine's `target{line, node?, attr}` /
 `write{line, attr}` / `trigger` fields are the historical MVP form (§1.1); they accept promoted
 anchor names as well as legacy integer slots during the v1 → v2/ECS transition, and old v1
 documents stay readable through the MIGRATIONS chain ([file-format.md](file-format.md) §2).
 
-## 1. Four Orthogonal Relation Primitives (D15)
+## 1. Two Structural Binding Components + Three Computational Operators (D15)
 
-Rather than enumerating 16+ domain-named relations inherited from traditional animation tools, D15
-compresses the entire standard relation library by **computational essence** into **4 orthogonal
-primitives** (~70% vocabulary reduction). Structural incidence (multiple manifolds referencing the
-same promoted `Anchor` entity) is a structural fact, not a separate relation type.
+Rather than lumping static organization and dynamic evaluation together under 16+ domain-named
+"relations", D15 separates the vocabulary along its true first-principles axis into **2 structural
+binding components** (pure data/binding, outside the DAG numeric scheduler) and **3 pure
+computational operators** (scheduled in the DAG with declared 3-tuple read/write sets). Structural
+incidence (multiple manifolds referencing the same promoted `Anchor` entity) is a structural fact,
+not a separate operator.
 
-| # | Primitive | Absorbs (v1 / domain spellings) | Computational essence & parameters |
+### 1A. Structural binding components (2 — data & rendering, outside DAG numeric solving)
+
+| # | Component | Absorbs (v1 / domain spellings) | Structural role & fields |
 |---|---|---|---|
-| **1** | **`Group`** *(sets & scopes)* | `layer`, `group`, `ownership` | **Structural set & scope**: groups an ordered set of entities (including nested `Group`s) with optional transform box manifold, `clip: ShapeRef`, visibility, opacity, blend mode, and layer ordering (`layerOrder`). No per-tick numeric solving |
-| **2** | **`RenderBind`** *(render & asset binding)* | `shape`, `external-ref` | **Structural render/payload binding**: binds oriented 1D manifold intervals `[(curve, from: u, to: u, dir: ±1), …]` (compound paths & holes, D12) or out-of-document binary asset endpoints (`file://` / `--BLOBS--`) into a renderable unit with paint (`fillOn`/`strokeOn`, fill rule `even-odd`/`non-zero`, style, 1D paint profiles `widthProfile`/`colorProfile`), optional `clip: ShapeRef`, and animatable `zOrder` |
-| **3** | **`Map`** *(pure function)* | `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, **C1 custom relations** | **Stateless per-tick pure function `PureFn(inputs) → target`**: declares read/write 3-tuple sets and evaluates deterministically in DAG order. Built-in hot-path kernels include piecewise track sampling (`tick → value`, Moho codes `0` linear / `3` step / `9` Bézier, D1), periodic oscillation (`base + amp × wave(tick − phase)`), parameter propagation, gradient stop sampling, and deterministic geometric derivation (parametric shapes, 2D booleans `union`/`subtract`/`intersect`/`xor`, text→outline, stroke expand, loft). **C1 custom relations are not a new species — they are user/AI-authored `Map` functions** |
-| **4a** | **`Solve`** *(geometric constraint projection)* | `bind`, `constraint` | **Intra-step geometric manifold projection**: skinning (`bind`: weights/falloff vertex blending) and undirected Cartesian rest-length / relative joint-angle projection (`constraint`: pure `Vec3`, zero parent-child tree, 3-tier node compliance `Pin (0) < Driven (ε) < Free (1)`, `pins[]`, `angleStiffness`, `minAngle`/`maxAngle`, `iterations`) — unifying anti-chord-shrinkage, bidirectional FK, IK, and closed linkages |
-| **4b** | **`Fold`** *(causal state evolution)* | `simulate`, `particles`, `respond` | **Inter-step causal state stepping `Fold(Σ, dt | event) → Σ'`**: all cross-frame and event-driven state evolution shares one causal state `Σ = {channels, overlapping, simStates, aliveParticles}` and single-writer discipline — Verlet/spring/collision `simulate` (240 Hz substeps), explicit-seed `particles` (byte-identical replay), and guarded event `respond` (`event × guard → write | fire`, events ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`, `minHold`/`maxHold` hold lookback; state machine = step channel + guarded `Fold`/`respond`, §1.2) |
+| **S1** | **`Group`** *(sets & scopes)* | `layer`, `group`, `ownership` | **Structural set & scope**: groups an ordered set of entities (including nested `Group`s) with optional transform box manifold reference, `clip: ShapeRef`, visibility, opacity, blend mode, and layer ordering (`layerOrder`). Pure structural organization — no per-tick numeric solving |
+| **S2** | **`RenderBind`** *(render & asset binding)* | `shape`, `external-ref` | **Structural render/payload binding**: binds oriented 1D manifold intervals `[(curve, from: u, to: u, dir: ±1), …]` (compound paths & holes, D12) or out-of-document binary asset endpoints (`file://` / `--BLOBS--`) into a renderable unit with paint (`fillOn`/`strokeOn`, fill rule `even-odd`/`non-zero`, style, 1D paint profiles `widthProfile`/`colorProfile`), optional `clip: ShapeRef`, and animatable `zOrder` |
+
+### 1B. Computational operators (3 — pure evaluation, scheduled in the DAG)
+
+| # | Operator | Absorbs (v1 / domain spellings) | Mathematical essence & parameters |
+|---|---|---|---|
+| **C1** | **`Map`** *(stateless pure mapping)* | `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, **C1 custom operators** | **Stateless per-tick pure function `f(inputs) → target`**: declares read/write 3-tuple sets and evaluates deterministically in DAG order. Built-in hot-path kernels include piecewise track sampling (`tick → value`, Moho codes `0` linear / `3` step / `9` Bézier, D1), periodic oscillation (`base + amp × wave(tick − phase)`), parameter propagation, gradient stop sampling, and deterministic geometric derivation (parametric shapes, 2D booleans `union`/`subtract`/`intersect`/`xor`, text→outline, stroke expand, loft). **C1 custom relations are not a new species — they are user/AI-authored `Map` operators** |
+| **C2** | **`Solve`** *(intra-step geometric projection)* | `bind`, `constraint` | **Intra-step fixed-point projection `x_{k+1} = Proj(x_k)`**: skinning (`bind`: weights/falloff vertex blending) and undirected Cartesian rest-length / relative joint-angle projection (`constraint`: pure `Vec3`, zero parent-child tree, 3-tier node compliance `Pin (0) < Driven (ε) < Free (1)`, `pins[]`, `angleStiffness`, `minAngle`/`maxAngle`, `iterations`) — unifying anti-chord-shrinkage, bidirectional FK, IK, and closed linkages |
+| **C3** | **`Fold`** *(inter-step causal stepping)* | `simulate`, `particles`, `respond` | **Inter-step causal state evolution `Σ_{t+1} = Step(Σ_t, dt, event)`**: all cross-frame and event-driven state evolution shares one causal state `Σ = {channels, overlapping, simStates, aliveParticles}` and single-writer discipline — Verlet/spring/collision `simulate` (240 Hz substeps), explicit-seed `particles` (byte-identical replay), and guarded event `respond` (`event × guard → write | fire`, events ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`, `minHold`/`maxHold` hold lookback; state machine = step channel + guarded `Fold`/`respond`, §1.2) |
 
 *Engine status (v1 → v2/ECS)*: the as-built v1 engine preserves the concrete relation-type spellings
 (`group`, `bind`, `constraint`, `track`, `gradient`, `oscillate`, `sim`, `particles`, `respond`)
-and passes all frozen gates; v2/ECS unifies storage and scheduling onto these 4 primitives with a
-deterministic v1 → v2 migration ([file-format.md](file-format.md) §2).
+and passes all frozen gates; v2/ECS unifies storage and scheduling onto these **2 structural
+components + 3 computational operators** with a deterministic v1 → v2 migration
+([file-format.md](file-format.md) §2).
 
-**Multi-source composition under single-writer**: when several evaluation relations (`Map`/`Solve`/`Fold`)
-drive the same target attribute, they do **not** each write it. Their wires converge at one explicit
-**composition node** carrying a deterministic operator (`add` / `mul` / `blend` / `override`,
-applied in a fixed document order), and that node is the **single writer** of the target address
-(§0.1); the validator still rejects a second independent writer on the same target, so
-determinism and the frozen hashes hold. The node is generated by the relation wiring itself — on
+**Multi-source composition under single-writer**: when several computational operators
+(`Map`/`Solve`/`Fold`) drive the same target attribute, they do **not** each write it. Their wires
+converge at one explicit **composition node** carrying a deterministic operator (`add` / `mul` /
+`blend` / `override`, applied in a fixed document order), and that node is the **single writer** of
+the target address (§0.1); the validator still rejects a second independent writer on the same
+target, so determinism and the frozen hashes hold. The node is generated by the wiring itself — on
 the 2D stage it projects as a Bidirectional Lens ("multi-input converges at a centre node",
 [line-projection.md](line-projection.md) §3), so the user never creates a redundant intermediate
 entity.

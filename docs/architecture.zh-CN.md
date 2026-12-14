@@ -4,7 +4,7 @@ title: "架构草案:分层、文档模型、GPU 策略与格式原则"
 description: 真值层的工程化——flecs 式自举 ECS(一切皆实体,注册表与校验规则也是实体;极小原生种子)、L0–L4 分层、D13 持久化边界(内置项回放生成、不落盘)、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
 tags: [architecture, gpu, damage-rendering, storage-format, layering, events]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T03:38:56Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -32,29 +32,29 @@ sources:
 
 ## 1. 文档模型
 
-**扁平线集合 + 关系图 + 参数表 + 载荷库 + 外部资产引用表。**
+**扁平实体/组件存储(含 `LineCore`、`Group`、`RenderBind`) + 计算算子图(`Map`/`Solve`/`Fold`) + 载荷库 + 外部资产引用表。**
 
-- 没有 vectorcraft 式的刚性 Node 树:层/群组只是**组织类预定义关系**,
-  嵌套是关系的映射([relations.md](relations.zh-CN.md));
-- 文档级参数(帧率、色彩空间、舞台尺寸)= **根关系**的参数;
+- 没有 vectorcraft 式的刚性 Node 树:层/群组是**结构绑定组件(`Group`)**,
+  嵌套即 `Group` 作用域的组合([relations.md](relations.zh-CN.md));
+- 文档级参数(帧率、色彩空间、舞台尺寸)= **根实体**的组件字段;
 - 数据骨架见 [line-model.md](line-model.zh-CN.md) §5。
 
 与既有工程的关键差异:
 
 | | vectorcraft / AniCraft | mo2d |
 |---|---|---|
-| 组织 | 刚性 Node 树(Layer/Group 容器类型) | 扁平线集合 + 关系图 |
-| 领域概念 | 各自数据类型(Path/Bone/Text/…) | 全部投影为线 + 语义标签 + 关系 |
-| 行为 | 特性代码各写各的 | 一切行为 = 关系(函数) |
+| 组织 | 刚性 Node 树(Layer/Group 容器类型) | 扁平 ECS + 结构绑定(`Group`/`RenderBind`) + 算子图 |
+| 领域概念 | 各自数据类型(Path/Bone/Text/…) | 正交 ECS 组件 + 2D 双向透镜 |
+| 行为 | 特性代码各写各的 | 3 种纯计算算子(`Map`/`Solve`/`Fold`) |
 
 ## 2. 分层(L0–L4)
 
 | 层 | 职责 | 说明 |
 |---|---|---|
 | L0 几何 | 线/节点求值、贝塞尔展平、命中测试 | 纯函数,无文档概念 |
-| L1 文档 | 线集合、关系图、参数表(三级属性)、载荷库、外部引用 | 文档模型本体 |
-| L2 求值引擎 | 关系 DAG 拓扑序求值、时间采样、动态积分 | 确定性核心;分层并行 |
-| L3 渲染与计算 | CPU oracle 参考渲染器 + GPU(wgpu/WebGPU) | 变宽线三角带、闭合线填充细分、绑定顶点混合、compute 模拟/并行求值 |
+| L1 文档 | 实体/组件表(`LineCore`、`Group`、`RenderBind`,D16 正交组件)、计算算子图(`Map`/`Solve`/`Fold`)、载荷库、外部引用 | 文档模型本体 |
+| L2 求值引擎 | 计算算子 DAG 拓扑序求值、时间采样、动态积分 | 确定性核心;分层并行 |
+| L3 渲染与计算 | CPU oracle 参考渲染器 + GPU(wgpu/WebGPU),`Frame = Render(doc, tick, camera, lens_mask)`(D17) | 变宽线三角带、闭合线填充细分、绑定顶点混合、compute 模拟/并行求值 |
 | L4 交互 | 命令注册表、JSON 命令流、MCP server、AI 宿主 | 一切操作皆命令([ai-interaction.md](ai-interaction.zh-CN.md)) |
 
 ### 2.1 分工落地:热路径内核 + 关系 IR(vision §5 的实现面)
