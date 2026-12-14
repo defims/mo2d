@@ -281,12 +281,12 @@ impl Brush {
     }
 }
 
-/// D27 global non-visual asset boundary classification (`AssetKind`).
+/// D27/D31 global non-visual asset boundary classification (`AssetKind`).
 ///
 /// External / `--BLOBS--` payloads are routed strictly by mathematical kind and
-/// never enter the pure-visual `RenderBind` / Render Tree directly:
+/// never enter the pure-visual `RenderNode` / Render Tree directly:
 /// - `Bitmap` / `Video` -> `FillSource::Media(AssetRef)` inside `Paint`
-/// - `Font` -> `Map.derive` input (converting glyph contours into curves)
+/// - `Font` -> `Gen` input (variable-length topology derivation converting glyph contours into curves; D31)
 /// - `Audio` -> `Fold` (`Effect-as-Data` `audio.play`) or `Map`
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum AssetKind {
@@ -303,6 +303,15 @@ impl AssetKind {
             AssetKind::Video => "video",
             AssetKind::Audio => "audio",
             AssetKind::Font => "font",
+        }
+    }
+
+    /// D27/D31 primary consumer primitive for this external asset kind.
+    pub fn primary_consumer(self) -> &'static str {
+        match self {
+            AssetKind::Bitmap | AssetKind::Video => "Paint",
+            AssetKind::Font => "Gen",
+            AssetKind::Audio => "Fold",
         }
     }
 
@@ -377,26 +386,67 @@ pub struct StrokeSpec {
     pub color_profile: Option<String>,
 }
 
-/// D27 pure-visual `Paint` specification attached to `RenderBind`
-/// inline or resolved live from a shared `Paint` entity (`paint_ref`).
+/// D27/D30 orthogonal pure-visual `Paint` component attached directly to a
+/// drawable entity (`RenderNode + Paint`) or placed on a standalone shared
+/// entity referenced by `RenderNode.paint_entity` (`paint_ref` in v1).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Paint {
     pub stroke: Option<StrokeSpec>,
     pub fill: Option<FillSource>,
 }
 
-/// D27 `RenderBind.paint` sum type (`Paint | EntityRef<Paint>`).
-#[derive(Debug, Clone, PartialEq)]
-pub enum PaintBinding {
-    Inline(Paint),
-    EntityRef(String),
+/// D12/D26/D30 oriented curve interval referenced by a `RenderNode`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CurveInterval {
+    pub curve: String,
+    pub from_u: Option<i64>,
+    pub to_u: Option<i64>,
+    /// Interval orientation: `+1` (forward) or `-1` (reverse).
+    pub dir: i8,
 }
 
-/// Shared `Paint` entity carrier (D27 Option A) and v1 line-attribute template (B2).
+/// D30 unified recursive Render Tree component (strictly outside the DAG).
+///
+/// Collapses `Group` (Render Scope) and `RenderBind` (Drawable Leaf) into one
+/// orthogonal recursive component:
+/// - `children` non-empty ⇒ Render Scope;
+/// - `intervals` non-empty ⇒ Drawable (or clip-only mask when no `Paint` is attached);
+/// - `paint_entity: None` resolves `(self.id, Paint)` via ordinary ECS composition;
+///   `Some(eid)` resolves `(eid, Paint)` with zero `EntityRef<Paint>` special type.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RenderNode {
+    pub id: String,
+    pub children: Vec<String>,
+    pub intervals: Vec<CurveInterval>,
+    pub fill_rule: String,
+    pub paint_entity: Option<String>,
+    pub order: i64,
+    pub clip: Option<String>,
+    pub visible: bool,
+    pub opacity: f64,
+    pub blend: String,
+}
+
+impl RenderNode {
+    pub fn effective_paint_entity(&self) -> &str {
+        self.paint_entity.as_deref().unwrap_or(&self.id)
+    }
+
+    pub fn is_scope(&self) -> bool {
+        !self.children.is_empty()
+    }
+
+    pub fn is_drawable(&self) -> bool {
+        !self.intervals.is_empty()
+    }
+}
+
+/// Shared `Paint` entity carrier (D27/D30) and v1 line-attribute template (B2).
 ///
 /// In v1/B2, `style.apply` copies *defined* fields onto a `Line` (copy-on-apply).
-/// In D27, `RenderBind.paint_ref` binds by reference to a `Style` (`Paint` entity)
-/// so `style.set` updates all bound `RenderBind` leaves live without copying.
+/// In D27/D30, `RenderNode.paint_entity` (`paint_ref` in v1) binds via ordinary
+/// ECS component lookup `(eid, Paint)` so `style.set` updates all referencing
+/// `RenderNode`s live without copying.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Style {
     pub id: String,
@@ -421,6 +471,39 @@ impl Style {
             brush: None,
             unknown: Vec::new(),
         }
+    }
+
+    /// Project this standalone shared `Paint` entity into an orthogonal D30 `Paint` component.
+    pub fn to_paint(&self) -> Paint {
+        let has_stroke = self.stroke_on == Some(true)
+            || (self.stroke_on.is_none()
+                && (self.width.is_some() || self.color.is_some() || self.brush.is_some()));
+        let stroke = if has_stroke {
+            let mut width = self.width.unwrap_or(4.0);
+            let mut color = self.color.unwrap_or([30, 30, 30, 255]);
+            if let Some(ref b) = self.brush {
+                width = (width * b.size_scale()).max(0.0);
+                color = b.tint_color(color);
+            }
+            Some(StrokeSpec {
+                width,
+                color,
+                width_profile: None,
+                color_profile: None,
+            })
+        } else {
+            None
+        };
+
+        let has_fill = self.fill_on == Some(true)
+            || (self.fill_on.is_none() && self.fill_color.is_some());
+        let fill = if has_fill {
+            Some(FillSource::Solid(self.fill_color.unwrap_or([200, 200, 200, 255])))
+        } else {
+            None
+        };
+
+        Paint { stroke, fill }
     }
 }
 
@@ -877,13 +960,14 @@ impl RelationKind {
         }
     }
 
-    /// D15/D23 first-principles classification: structural binding (`Group`) vs.
-    /// the 3 pure computational operators (`Map` / `Solve` / `Fold`).
-    /// Under D23, closed-form skinning (`Bind`) belongs to `Map`; `Solve` is
-    /// strictly iterative geometric fixed-point projection (`Constraint`).
+    /// D15/D23/D30/D31 first-principles classification: structural Render Tree node
+    /// (`RenderNode`) vs. the 4 pure computational operators (`Map` / `Gen` / `Solve` / `Fold`).
+    /// Under D23/D31, topology-preserving closed-form functions (`Bind`, `Track`, `Gradient`,
+    /// `Oscillate`, `Share`) belong to compile-time inlinable `Map`; stateless variable-length
+    /// topology derivation belongs to `Gen`; `Solve` is iterative fixed-point projection.
     pub fn d15_role(&self) -> D15Role {
         match self {
-            RelationKind::Group => D15Role::StructuralGroup,
+            RelationKind::Group => D15Role::StructuralRenderNode,
             RelationKind::Bind
             | RelationKind::Track
             | RelationKind::Gradient
@@ -895,11 +979,13 @@ impl RelationKind {
     }
 }
 
-/// D15 orthogonal role separating structural bindings from computational operators.
+/// D15/D30/D31 orthogonal role separating structural Render Tree bindings (`RenderNode`)
+/// from the 4 pure computational operators (`Map` / `Gen` / `Solve` / `Fold`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum D15Role {
-    StructuralGroup,
+    StructuralRenderNode,
     OperatorMap,
+    OperatorGen,
     OperatorSolve,
     OperatorFold,
 }
@@ -907,17 +993,39 @@ pub enum D15Role {
 impl D15Role {
     pub fn category(&self) -> &'static str {
         match self {
-            D15Role::StructuralGroup => "structural",
-            D15Role::OperatorMap | D15Role::OperatorSolve | D15Role::OperatorFold => "operator",
+            D15Role::StructuralRenderNode => "structural",
+            D15Role::OperatorMap
+            | D15Role::OperatorGen
+            | D15Role::OperatorSolve
+            | D15Role::OperatorFold => "operator",
         }
     }
+
     pub fn primitive(&self) -> &'static str {
         match self {
-            D15Role::StructuralGroup => "Group",
+            D15Role::StructuralRenderNode => "RenderNode",
             D15Role::OperatorMap => "Map",
+            D15Role::OperatorGen => "Gen",
             D15Role::OperatorSolve => "Solve",
             D15Role::OperatorFold => "Fold",
         }
+    }
+
+    /// D31: true strictly for topology-preserving closed-form `Map` operators that
+    /// inline directly into `Pure Expr AST` and AOT `--target wgsl` shaders with zero
+    /// dynamic allocation.
+    pub fn is_aot_inlinable(&self) -> bool {
+        matches!(self, D15Role::OperatorMap)
+    }
+
+    /// D31: true when the role preserves knot/curve counts and SoA buffer shapes
+    /// (`RenderNode`, `Map`, `Solve`), and false for variable-length `Gen` and stateful
+    /// spawner `Fold`.
+    pub fn preserves_topology(&self) -> bool {
+        matches!(
+            self,
+            D15Role::StructuralRenderNode | D15Role::OperatorMap | D15Role::OperatorSolve
+        )
     }
 }
 
@@ -1446,16 +1554,14 @@ impl Default for Root {
     }
 }
 
-/// D12/D15/D16/D24/D26/D27 pure-visual `RenderBind` Drawable Leaf (`{ intervals, paint: Paint | EntityRef<Paint>, order }`).
+/// v1/Slice-2 drawable-leaf carrier (`RenderBind`), projected onto D30 unified
+/// recursive `RenderNode` + orthogonal `Paint` component.
 ///
 /// Decouples paint (fill/stroke, 1D paint profiles, texture, local `order`) from
-/// pure 1D manifold geometry (`LineCore`). Under D24, `RenderBind` is a pure
-/// Drawable Leaf outside the DAG with no `clip` (`clip` lives exclusively on
-/// `Group` Render Scopes). One curve may be referenced by N `RenderBind` shapes
-/// with independent paint, optional `(from_u, to_u, dir)` De Casteljau-trimmed
-/// intervals (absorbing per-segment stroke visibility & compound contour closure
-/// under D26), and independent `z_order` (v1/Slice-2 compatibility alias for
-/// unified local `order`).
+/// pure 1D manifold geometry (`LineCore`). Under D30, `RenderNode` unifies both
+/// interior scopes (`Group`) and drawable leaves (`RenderBind`), and `Paint` is
+/// a first-class orthogonal ECS component resolved via `(paint_entity_id(), Paint)`
+/// with zero `EntityRef<Paint>` sum type.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RenderBind {
     pub id: String,
@@ -1472,11 +1578,11 @@ pub struct RenderBind {
     pub texture: Option<String>,
     pub width_profile: Option<String>,
     pub color_profile: Option<String>,
-    /// D27 Option A: live entity reference to a shared `Paint` (`Document.styles[*].id`).
-    /// When `Some`, resolves live against the shared `Paint` entity (`style.set`),
-    /// instead of copying attributes on apply.
+    /// D27/D30: optional reference to a standalone entity carrying `Paint`
+    /// (`Document.styles[*].id` in v1). `None` resolves `(self.id, Paint)` on self;
+    /// `Some(eid)` resolves `(eid, Paint)` live without copying.
     pub paint_ref: Option<String>,
-    /// v1/Slice-2 compatibility alias for unified local `order` (D24).
+    /// v1/Slice-2 compatibility alias for unified local `order` (D24/D30).
     pub z_order: i64,
     pub visible: bool,
     pub unknown: Vec<(String, Value)>,
@@ -1505,7 +1611,7 @@ impl RenderBind {
         }
     }
 
-    /// Project the inline paint fields on this `RenderBind` into a D27 `Paint`.
+    /// Project the inline paint fields on this `RenderBind` into an orthogonal D30 `Paint`.
     pub fn inline_paint(&self) -> Paint {
         Paint {
             stroke: if self.stroke_on {
@@ -1529,11 +1635,29 @@ impl RenderBind {
         }
     }
 
-    /// Return the D27 sum type `Paint | EntityRef<Paint>` for this `RenderBind`.
-    pub fn paint_binding(&self) -> PaintBinding {
-        match &self.paint_ref {
-            Some(id) => PaintBinding::EntityRef(id.clone()),
-            None => PaintBinding::Inline(self.inline_paint()),
+    /// D30 ordinary ECS `Paint` entity lookup key (`paint_ref`, defaulting to `self.id`).
+    pub fn paint_entity_id(&self) -> &str {
+        self.paint_ref.as_deref().unwrap_or(&self.id)
+    }
+
+    /// Project this v1 `RenderBind` drawable leaf onto a unified D30 `RenderNode`.
+    pub fn as_render_node(&self) -> RenderNode {
+        RenderNode {
+            id: self.id.clone(),
+            children: Vec::new(),
+            intervals: vec![CurveInterval {
+                curve: self.curve.clone(),
+                from_u: self.from_u,
+                to_u: self.to_u,
+                dir: self.dir,
+            }],
+            fill_rule: "non-zero".to_string(),
+            paint_entity: self.paint_ref.clone(),
+            order: self.z_order,
+            clip: None,
+            visible: self.visible,
+            opacity: 1.0,
+            blend: "normal".to_string(),
         }
     }
 
@@ -1762,5 +1886,46 @@ impl Document {
             }
         }
         set.into_iter().collect()
+    }
+
+    /// D30 unified recursive `RenderNode` view over v1 `Group` relations (scopes)
+    /// and `RenderBind` shapes (drawable leaves).
+    pub fn render_nodes(&self) -> Vec<RenderNode> {
+        let mut out = Vec::new();
+        for rel in &self.relations {
+            if rel.kind == RelationKind::Group {
+                out.push(RenderNode {
+                    id: rel.id.clone(),
+                    children: rel.group_members.clone(),
+                    intervals: Vec::new(),
+                    fill_rule: "non-zero".to_string(),
+                    paint_entity: None,
+                    order: 0,
+                    clip: None,
+                    visible: rel.group_visible,
+                    opacity: 1.0,
+                    blend: "normal".to_string(),
+                });
+            }
+        }
+        for sh in &self.shapes {
+            out.push(sh.as_render_node());
+        }
+        out
+    }
+
+    /// D30 ordinary ECS `(entity_id, Paint)` component lookup (retiring `EntityRef<Paint>`):
+    /// resolves standalone shared `Paint` entities (`styles`) or co-located inline
+    /// `Paint` attached to a drawable `RenderNode` (`shapes` with `paint_ref == None`).
+    pub fn paint_component(&self, entity_id: &str) -> Option<Paint> {
+        if let Ok(st) = self.style(entity_id) {
+            return Some(st.to_paint());
+        }
+        if let Ok(sh) = self.shape(entity_id) {
+            if sh.paint_ref.is_none() {
+                return Some(sh.inline_paint());
+            }
+        }
+        None
     }
 }

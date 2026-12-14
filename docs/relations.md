@@ -1,10 +1,10 @@
 ---
 type: Design Document
-title: "Relations & Operators: Two Structural Binding Components and Three Computational Operators (D15)"
-description: mo2d's organization and behavior model (D15/D18) — splits 16+ legacy relations into 2 structural binding components (`Group`, `RenderBind`, outside DAG evaluation) and 3 pure computational operators (`Map`, `Solve`, `Fold`, scheduled in the DAG); cross-line sharing via explicit `Map`/`Solve` operators; unified addressing `(EntityId, Component, FieldPath?, u?)` directly over `LineCore` `u: i64` without `Anchor` entity promotion (§0.1); custom `Map` operators, DAG evaluation, event-prefix folding and conflict handling.
-tags: [relation, operator, function, linkage, evaluation, interaction, events, d15, d18, d24, d25, d26, d27]
+title: "Relations & Operators: Render Tree Components and Four Computational Operators (D15 / D30 / D31)"
+description: mo2d's organization and behavior model (D15/D18/D30/D31) — separates 1 recursive Render Tree component (`RenderNode`, unifying `Group` + `RenderBind`, outside DAG) + orthogonal `Paint` component (retiring `EntityRef<Paint>`) from 4 pure computational operators (`Map` topology-preserving & compile-time inlinable, `Gen` variable-length topology derivation, `Solve` iterative projection, `Fold` causal stepping — scheduled in the DAG); cross-line sharing via explicit `Map`/`Solve` operators; unified addressing `(EntityId, Component, FieldPath?, u?)` directly over `LineCore` `u: i64` without `Anchor` entity promotion (§0.1); custom `Map` operators, DAG evaluation, event-prefix folding and conflict handling.
+tags: [relation, operator, function, linkage, evaluation, interaction, events, d15, d18, d24, d25, d26, d27, d30, d31]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:02:16Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:20:13Z" }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -26,17 +26,18 @@ sources:
 > humans (everything is an entity, every entity is visualizable, hence everything is lines).
 > Full statement: [vision.md](vision.md) §0.
 
-> **This document's scope**: the organization & behavior half of the truth layer — **2 structural
-> binding components** (`Group`, `RenderBind`) and **3 pure computational operators** (`Map`,
-> `Solve`, `Fold`, D15), custom `Map` operators, DAG evaluation and event-prefix folding. Every
-> structural binding or operator instance is an entity projected onto the stage via a Bidirectional
-> Lens ([line-projection.md](line-projection.md) §3).
+> **This document's scope**: the organization & behavior half of the truth layer — **1 recursive
+> Render Tree component (`RenderNode`, unifying `Group` + `RenderBind`) + orthogonal `Paint`
+> component** (D15/D30) and **4 pure computational operators** (`Map`, `Gen`, `Solve`, `Fold`, D15/D31),
+> custom `Map` operators, DAG evaluation and event-prefix folding. Every structural binding or
+> operator instance is an entity projected onto the stage via a Bidirectional Lens
+> ([line-projection.md](line-projection.md) §3).
 
-**Data organization vs. computation**: structural bindings (`Group`, `RenderBind`) declare *what
-belongs together and how it renders* without running per-tick numeric solving; computational
-operators (`Map`, `Solve`, `Fold`) are pure functions taking entities, manifolds and parameters as
-input and outputting derived structure and values. The document is the entity/operator graph;
-animation is its frame-by-frame evaluation over time.
+**Data organization vs. computation**: Render Tree & appearance components (`RenderNode`, `Paint`)
+declare *what belongs together and how it renders* without running per-tick numeric solving;
+computational operators (`Map`, `Gen`, `Solve`, `Fold`) are pure functions taking entities, manifolds and
+parameters as input and outputting derived topology and values. The document is the entity/operator
+graph; animation is its frame-by-frame evaluation over time.
 
 ## 0. Normative Statements (owner-given, verbatim)
 
@@ -65,16 +66,17 @@ animation is its frame-by-frame evaluation over time.
 > **GPU 论证缩范围。**
 > *Narrow the scope of the GPU argument.* (Owner, 2026-12-04; [line-projection.md](line-projection.md) §5.)
 
-Hence: layers/groups are not rigid container classes but **structural binding components (`Group`)**;
-"a layer's opacity/blend mode" is a component field on `Group`; document-level parameters such as
-"frame rate/color space" live on the **root entity**.
+Hence: layers/groups are not rigid container classes but recursive **`RenderNode`** components
+(unifying `Group` scopes and `RenderBind` leaves under D30); "a layer's opacity/blend mode" is a
+component field on `RenderNode`; document-level parameters such as "frame rate/color space" live on
+the **root entity**.
 
 ## 0.1 Unified attribute addressing
 
 **One pure address syntax for every read and write (D18)**: in the target ECS architecture, `Map`,
-`Solve`, `Fold`, the command protocol and Query ECS all address a value with the pure tuple
-**`(EntityId, Component, FieldPath?, u?)`** — e.g. `(shape_a, RenderBind, opacity)`,
-`(shape_a, RenderBind, fillColor.h)`, `(arm_line, LineCore, pos, 4294967296)`. There is **no
+`Gen`, `Solve`, `Fold`, the command protocol and Query ECS all address a value with the pure tuple
+**`(EntityId, Component, FieldPath?, u?)`** — e.g. `(node_a, RenderNode, opacity)`,
+`(node_a, Paint, fillColor.h)`, `(arm_line, LineCore, pos, 4294967296)`. There is **no
 array-index slot** and **no dual-state `Anchor` promotion** in any protocol or operator address:
 
 - **Space-time isomorphic 1D manifold coordinate `u: i64` as the sole knot key (D18 / D25)**: every
@@ -96,35 +98,35 @@ engine's `target{line, node?, attr}` / `write{line, attr}` / `trigger` / `anchor
 historical MVP form (§1.1); old v1 documents stay readable through the MIGRATIONS chain
 ([file-format.md](file-format.md) §2).
 
-## 1. Two Structural Binding Components + Three Computational Operators (D15 / D18)
+## 1. Render Tree Components + Four Computational Operators (D15 / D18 / D30 / D31)
 
 Rather than lumping static organization and dynamic evaluation together under 16+ domain-named
-"relations", D15 separates the vocabulary along its true first-principles axis into **2 structural
-binding components** (pure data/binding, outside the DAG numeric scheduler) and **3 pure
-computational operators** (scheduled in the DAG with declared read/write sets). Cross-line knot
-sharing (skeleton branching, shared seams) is expressed explicitly via **`Map`** (master→slave
-identity) or **`Solve`** (bidirectional coincident constraint) rather than implicit `anchor` string
-matching (D18).
+"relations", D15/D30/D31 separate the vocabulary along its true first-principles axis into **Render Tree
+& Appearance components (`RenderNode`, `Paint`)** (pure data/binding, outside the DAG numeric
+scheduler) and **4 pure computational operators** (`Map`, `Gen`, `Solve`, `Fold` — scheduled in the DAG
+with declared read/write sets). Cross-line knot sharing (skeleton branching, shared seams) is
+expressed explicitly via **`Map`** (master→slave identity) or **`Solve`** (bidirectional coincident
+constraint) rather than implicit `anchor` string matching (D18).
 
-### 1A. Structural binding components (2 — Render Tree: pure Render Scope & Drawable Leaf, outside DAG)
+### 1A. Structural & visual components (Render Tree `RenderNode` + orthogonal `Paint`, outside DAG)
 
 | # | Component | Absorbs (v1 / domain spellings) | Structural role & fields |
 |---|---|---|---|
-| **S1** | **`Group`** *(Render Scope, D15/D24)* | `layer`, `group`, `ownership` | **Pure Render Scope** (interior node of the render tree, strictly outside DAG numeric solving): groups an ordered list of child `Group`/`RenderBind` entities with unified local `order`, sole-owner `clip: ShapeRef` (isomorphic to SVG `<g clip-path>`), `visibility`, `opacity`, and `blend` mode. Coordinate mapping from a transform-box manifold lives in `Map`, not in `Group` |
-| **S2** | **`RenderBind`** *(Pure-visual Drawable Leaf, D12/D15/D24/D26/D27)* | `shape` | **Pure-visual Drawable Leaf** (`{ intervals, paint: Paint \| EntityRef<Paint>, order }`, leaf node of the render tree, strictly outside DAG numeric solving): binds oriented 1D manifold intervals `[(curve, from: u, to: u, dir: ±1), …]` (absorbing per-segment stroke visibility & compound contour closure, D12/D26) with inline `Paint` (`StrokeSpec` + `FillSource::Solid \| Media(AssetRef)` for visual bitmaps/video) or live shared `EntityRef<Paint>` (`paintRef` / `style.set` in v1, retiring standalone copy-on-apply `Style` templates in v2/ECS), `fillRule` (`even-odd`/`non-zero`), 1D paint profiles (`widthProfile`/`colorProfile`), and animatable local `order` (v1 alias `zOrder`; no `clip`, no non-visual assets — `Font` routes to `Map.derive`, `Audio` to `Fold` `audio.play` / `Map`) |
+| **S1** | **`RenderNode`** *(Unified Recursive Render Tree Node, D12/D15/D24/D26/D30)* | `layer`, `group`, `ownership`, `shape` (`Group` + `RenderBind`) | **Unified recursive Render Tree node** (strictly outside DAG numeric solving): `{ children, intervals, fillRule, paint?, order, clip?, visible, opacity, blend }`. When `children` is non-empty it acts as a Render Scope (interior node); when `intervals` `[(curve, from: u, to: u, dir: ±1), …]` is non-empty it draws oriented 1D manifold intervals (absorbing per-segment stroke visibility & compound contour closure, D12/D26; or acts as a clip-only mask when no `Paint` is resolved). Any `RenderNode` can carry `clip: Option<EntityId>`, `opacity`, `blend`, `visible`, and animatable local `order` (v1 alias `zOrder`) directly with zero wrapper scope; `paint: Option<EntityId>` selects which entity's `Paint` component applies (omitted ⇒ `self`; v1 alias `paintRef`). Coordinate mapping from a transform-box manifold lives in `Map`, never in `RenderNode` |
+| **S2** | **`Paint`** *(Orthogonal Pure-Visual Appearance Component, D27/D30)* | inline shape paint, `styles` (`Style` templates) | **Orthogonal pure-visual ECS component** (retiring standalone copy-on-apply `Style` templates and any special `EntityRef<Paint>` sum type): `{ stroke?: StrokeSpec(width, color, widthProfile, colorProfile), fill?: FillSource::Solid \| Media(AssetRef) }` for visual bitmaps/video. Dedicated paint simply attaches `(self, Paint)` on the same entity as `RenderNode`; shared paint places `Paint` on a standalone entity referenced by `RenderNode.paint` (v1 `paintRef` / `style.set`). Zero non-visual assets (`Font` routes to `Gen`, `Audio` to `Fold` `audio.play` / `Map`) |
 
-### 1B. Computational operators (3 — pure evaluation, scheduled in the DAG)
+### 1B. Computational operators (4 — pure evaluation, scheduled in the DAG)
 
 | # | Operator | Absorbs (v1 / domain spellings) | Mathematical essence & parameters |
 |---|---|---|---|
-| **C1** | **`Map`** *(stateless closed-form pure mapping)* | `bind`, `transformBox`, `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, multi-source blending, **C1 custom operators** | **Stateless closed-form per-tick pure function `f(inputs) → target`** (branch-free / parallel-inlinable for AOT `--target wgsl`, D20/D23/D24): declares read/write address sets and evaluates deterministically in DAG order. Built-in hot-path kernels include closed-form skinning (`bind`: weights/falloff vertex blending), transform-box coordinate mapping (`transformBox`: rest→current similarity/affine transform from a 4-node box manifold onto target coordinates; v1 `group` box transform), piecewise track sampling (`tick → value`, Moho codes `0` linear / `3` step / `9` Bézier, D1), periodic oscillation (`base + amp × wave(tick − phase)`), parameter propagation, gradient stop sampling, multi-source blending (`a + b` / `lerp(a, b, w)`), and deterministic geometric derivation (parametric shapes, 2D booleans `union`/`subtract`/`intersect`/`xor`, text→outline, stroke expand, loft). **C1 custom operators are user/AI-authored `Map` operators whose bodies are capability-free Pure Expr ASTs lowered by the AOT compiler (D20)** |
-| **C2** | **`Solve`** *(iterative intra-step geometric projection)* | `constraint` | **Iterative intra-step fixed-point projection `x_{k+1} = Proj(x_k)`** (D23): undirected Cartesian rest-length / relative joint-angle projection (`constraint`: pure `Vec3`, zero parent-child tree, 3-tier node compliance `Pin (0) < Driven (ε) < Free (1)`, `pins[]`, `angleStiffness`, `minAngle`/`maxAngle`, `iterations`) and bidirectional coincident sharing — unifying anti-chord-shrinkage, bidirectional FK, IK, and closed linkages |
-| **C3** | **`Fold`** *(inter-step causal stepping)* | `simulate`, `particles`, `respond` | **Inter-step causal state evolution `(Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u))` (D21)**: all cross-frame and event-driven state evolution shares one causal state `Σ = {channels, overlapping, simStates, aliveParticles}` and single-writer discipline — Verlet/spring/collision `simulate` (240 Hz substeps), explicit-seed `particles` (byte-identical replay), and guarded event `respond` (`event × guard → write \| fire \| emit Effect`, events ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`, `minHold`/`maxHold` hold lookback; state machine = step channel + guarded `Fold`/`respond`, §1.2). Real-world side effects are emitted purely as **`Effects[]`** data intents and executed by external Host Effect Handlers (D21) |
+| **C1** | **`Map`** *(topology-preserving closed-form pure mapping)* | `bind`, `transformBox`, `track`, `oscillate`, `propagate`, `gradient`, `share`, 1D paint profiles, multi-source blending, **C1 custom operators** | **Topology-preserving stateless closed-form per-tick pure function `f(inputs) → target`** (fixed output knot/buffer shape, branch-free & compile-time inlinable into `Pure Expr AST` and AOT `--target wgsl` shaders with zero dynamic allocation, D20/D23/D24/D31): declares read/write address sets and evaluates deterministically in DAG order. Built-in hot-path kernels include closed-form skinning (`bind`: weights/falloff vertex blending), transform-box coordinate mapping (`transformBox`: rest→current similarity/affine transform from a 4-node box manifold onto target coordinates; v1 `group` box transform), piecewise track sampling (`tick → value`, Moho codes `0` linear / `3` step / `9` Bézier, D1), periodic oscillation (`base + amp × wave(tick − phase)`), parameter propagation, gradient stop sampling, master→slave knot sharing (`share`), 1D paint profiles, and multi-source blending (`a + b` / `lerp(a, b, w)`). **C1 custom operators are user/AI-authored `Map` operators whose bodies are capability-free `Pure Expr AST`s inlined by the AOT compiler (D20/D31)** |
+| **C2** | **`Gen`** *(stateless variable-length topology derivation, D31)* | `derive` (parametric shapes, 2D booleans, text→outline, stroke expand, loft, visual-hull derivation) | **Stateless deterministic variable-length topology derivation `Gen(inputs) → Manifold[]`** (D20/D27/D31): output knot/curve/entity count depends on runtime inputs, serving as the explicit DAG allocation & geometry-kernel boundary executed on the CPU Oracle, AOT `--target wasm` / `--target svg`, or GPU pre-pass rather than branch-free fixed-buffer WGSL shader inlining. Absorbs parametric shape generation (with snapshot/bake), non-destructive 2D booleans (`union`/`subtract`/`intersect`/`xor`), **`Font` `AssetRef` text→glyph contour derivation** (superseding `Map.derive`), stroke expansion, lofting, and visual-hull silhouette derivation (distinct from inter-step stateful `Fold`/`particles`) |
+| **C3** | **`Solve`** *(topology-preserving iterative intra-step geometric projection)* | `constraint` | **Topology-preserving iterative intra-step fixed-point projection `x_{k+1} = Proj(x_k)`** (D23): undirected Cartesian rest-length / relative joint-angle projection (`constraint`: pure `Vec3`, zero parent-child tree, 3-tier node compliance `Pin (0) < Driven (ε) < Free (1)`, `pins[]`, `angleStiffness`, `minAngle`/`maxAngle`, `iterations`) and bidirectional coincident sharing — unifying anti-chord-shrinkage, bidirectional FK, IK, and closed linkages |
+| **C4** | **`Fold`** *(inter-step causal stepping)* | `simulate`, `particles`, `respond` | **Inter-step causal state evolution `(Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u))` (D21)**: all cross-frame and event-driven state evolution shares one causal state `Σ = {channels, overlapping, simStates, aliveParticles}` and single-writer discipline — Verlet/spring/collision `simulate` (240 Hz substeps), explicit-seed `particles` (byte-identical replay), and guarded event `respond` (`event × guard → write \| fire \| emit Effect`, events ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`, `minHold`/`maxHold` hold lookback; state machine = step channel + guarded `Fold`/`respond`, §1.2). Real-world side effects are emitted purely as **`Effects[]`** data intents and executed by external Host Effect Handlers (D21) |
 
 *Engine status (v1 → v2/ECS)*: the as-built v1 engine preserves the concrete relation-type spellings
 (`group`, `bind`, `constraint`, `track`, `gradient`, `oscillate`, `sim`, `particles`, `respond`)
-and passes all frozen gates; v2/ECS unifies storage and scheduling onto these **2 structural
-components + 3 computational operators** with a deterministic v1 → v2 migration
+and passes all frozen gates while projecting onto `RenderNode` + `Paint` (`Document::{render_nodes, paint_component}`, `D15Role::StructuralRenderNode`, `query(kind="renderNodes")`) and D31's `Map`/`Gen`/`Solve`/`Fold` split (`D15Role::OperatorGen`, `D15Role::{is_aot_inlinable, preserves_topology}`, `query(kind="relations")` inlinability flags, `AssetKind::primary_consumer`); v2/ECS unifies storage and scheduling onto **3 orthogonal components (`LineCore`, `RenderNode`, `Paint`) + 4 computational operators (`Map`, `Gen`, `Solve`, `Fold`)** with a deterministic v1 → v2 migration
 ([file-format.md](file-format.md) §2).
 
 **Multi-source composition = an ordinary `Map` (zero-exception single-writer, D23)**: when several
@@ -135,10 +137,9 @@ or fourth operator class. Their outputs simply feed into one explicit **`Map`** 
 exceptions, keeping determinism and frozen hashes airtight; on the 2D stage the multi-input `Map`
 projects through the standard Bidirectional Lens ([line-projection.md](line-projection.md) §3).
 
-### 1.0.1 Line/shape split — option A: paint lives on shapes (`RenderBind`)
+### 1.0.1 Line/shape split — option A: paint lives in orthogonal `Paint` referenced by `RenderNode`
 
-**The essence of "one closed curve, multiple shapes": one 1D manifold + a group of `RenderBind`
-shape entities — structurally identical to layers. Line and shape are split apart.**
+**The essence of "one closed curve, multiple shapes": one 1D manifold + N `RenderNode`s (composed with `Paint`), structurally unified with scopes.**
 
 - **Line = typed 1D manifold (`LineCore` / `Manifold<Domain, T>`, D22 / D26)**: a piecewise function
   `u: i64 ↦ payload: T` (`Domain ∈ {Space(Open), Space(Loop), Time}`, `T ∈ {Vec3, Scalar, Color, Event}`, unified `SegmentKernel<T>: Step | Linear | CubicBezier`) carrying
@@ -154,42 +155,42 @@ shape entities — structurally identical to layers. Line and shape are split ap
   manifolds" and "unpainted input manifolds" — curve positions (`Vec3`), gradient stops (`Color`),
   keyframe values (`T`), and paint profile widths (`Scalar`) are all uniformly `payload: T`
   ([line-projection.md](line-projection.md) §1);
-- **Shape (`RenderBind`) = an independent Drawable Leaf entity**: boundary reference as oriented 1D curve intervals
+- **Drawable (`RenderNode` + `Paint`, D12/D26/D30)**: boundary reference as oriented 1D curve intervals
   `(curve, from: u, to: u, dir: ±1)` (whole curve / De Casteljau-trimmed sub-interval / absorbing
   per-segment stroke visibility / multi-curve compound closure & holes — topology-invariant upgrade of
-  Moho's `edges {curve, segment, flag}` [^mohoproj-format], D12/D26) + **paint (fill + stroke + 1D profiles) + local `order`** (v1 alias `zOrder`; no `clip`, as `clip` lives exclusively on `Group`, D24);
-- **One curve, N shapes** = the curve referenced by N shape entities (edit the curve
-  once, all N shapes change, and inserting knots on a shared seam keeps 0 gap across all N
-  shapes); the curve no longer carries fillOn/strokeOn — strokes live on shapes too (Moho's
+  Moho's `edges {curve, segment, flag}` [^mohoproj-format], D12/D26) + **`Paint` (fill + stroke + 1D profiles, attached on `self` or on a shared entity via `RenderNode.paint`) + `clip` + local `order`** (v1 alias `zOrder`);
+- **One curve, N drawables** = the curve referenced by N `RenderNode` entities (edit the curve
+  once, all N drawables change, and inserting knots on a shared seam keeps 0 gap across all N);
+  the curve no longer carries fillOn/strokeOn — strokes live in `Paint` too (Moho's
   "one curve, two roles" returns in a more thorough form);
 - **No bare-line implicit shape (D28)**: the kernel (L1–L3) never auto-materializes or
-  strokes an un-bound `LineCore` — no `RenderBind` reference means not painted. The
+  strokes an un-bound `LineCore` — no `RenderNode` reference means not painted. The
   "draw a line, see it now" convenience lives at the L4 command layer: the atomic `tx`
-  command creates a `LineCore` plus a default `RenderBind` explicitly;
-- Isomorphism principle: **geometry (lines/nodes) and semantic organization
-  (layers/shapes/skeletons) are orthogonal** — layers (`Group`) organize render scopes, shapes (`RenderBind`)
-  organize "boundary + paint", skeletons organize nodes.
+  command creates a `LineCore` plus a default `RenderNode` + `Paint` explicitly;
+- Isomorphism principle: **geometry (lines/nodes) and render/visual organization
+  (`RenderNode`/`Paint`/skeletons) are orthogonal** — `RenderNode` organizes scopes, boundaries,
+  clipping and order, `Paint` organizes visual appearance, and skeletons organize nodes.
 
-**Stacking order (unified local `order`, D24)**:
-- Both `Group` (Render Scope) and `RenderBind` (Drawable Leaf) share a single animatable **`order`** field
-  (Moho's `shape_order` is itself animatable[^mohoproj-format]; v1/Slice-2 `zOrder` is retained as a
-  compatibility alias) ⇒ **stacking can be keyframed** (card flips, occlusion reversals);
-- three layers of convenience: a component-write command addressing `(shape_a, RenderBind, order)`
-  (or `(group_a, Group, order)`, §0.1); AI natural language; direct stage manipulation (the AI generates a temporary depth
-  slider on the spot — a control bar is a line); semantic commands
+**Stacking order (unified local `order`, D24/D30)**:
+- Every **`RenderNode`** (whether acting as a scope with `children` or a drawable with `intervals`)
+  carries a single animatable **`order`** field (Moho's `shape_order` is itself animatable[^mohoproj-format];
+  v1/Slice-2 `zOrder` is retained as a compatibility alias) ⇒ **stacking can be keyframed** (card flips, occlusion reversals);
+- three layers of convenience: a component-write command addressing `(node_a, RenderNode, order)`
+  (or `(node_a, Paint, fillColor)`, §0.1); AI natural language; direct stage manipulation (the AI
+  generates a temporary depth slider on the spot — a control bar is a line); semantic commands
   bringForward/sendBackward/toFront/toBack (= deterministic `order` arithmetic);
-- **unified single-axis render-tree ordering (D24)**: global draw order is the deterministic
-  pre-order traversal of the render tree sorted by local `order` within each `Group` scope (retiring
+- **unified single-axis render-tree ordering (D24/D30)**: global draw order is the deterministic
+  pre-order traversal of the `RenderNode` tree sorted by local `order` at each parent scope (retiring
   the dual `(layerOrder, zOrder)` tuple);
 - two overlapping fill regions over the same curve both render, ordered by `order`
-  (well-defined); the fill rule is a parameter of `RenderBind`.
+  (well-defined); `fillRule` is a parameter of `RenderNode`.
 
 **Consequences for the vocabulary**: the line-level paint family
-(fillOn/strokeOn/fillColor/strokeColor/lineWidth) and node-level width/color **belong to shape
-paint** ([moho-mapping.md](moho-mapping.md) §7.1); the gradient relation's target and the track
-relation's node-level `width`/`color` targets move to shapes accordingly. *Engine status*: the
+(fillOn/strokeOn/fillColor/strokeColor/lineWidth) and node-level width/color **belong to `Paint`**
+([moho-mapping.md](moho-mapping.md) §7.1); the gradient relation's target and the track
+relation's node-level `width`/`color` targets move accordingly. *Engine status*: the
 as-built engine still targets line fill/stroke roles — one refactor. Deleting a curve leaves
-referencing shapes boundary-less → validator reports "missing boundary".
+referencing `RenderNode`s boundary-less → validator reports "missing boundary".
 
 Grounding in Moho semantics:
 - Angle constraints: Bone `fConstraints`/`fMinConstraint`/`fMaxConstraint`[^m-bone];

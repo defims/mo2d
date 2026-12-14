@@ -8,15 +8,15 @@
 
 use crate::eval::{self, EvalLine};
 use crate::json::Value;
-use crate::model::{Document, Line, NodePos, Relation, RelationKind, SegmentKernel};
+use crate::model::{Document, Line, NodePos, Relation, RelationKind, RenderNode, SegmentKernel};
 
 /// Query the live document and/or the virtual read-only `mo2d/*` static schema
 /// view (D19). Pure read-only: never mutates `doc`.
 ///
 /// Supported query args (all optional):
 /// - `namespace`: `"doc"` (default) | `"mo2d"` | `"all"`
-/// - `kind`: `"all"` (default) | `"lines"` | `"relations"` | `"shapes"` | `"events"` | `"input"` | `"styles"` | `"assets"` | `"schema"`
-/// - `id`: exact entity/line/relation/style/asset/schema ID filter
+/// - `kind`: `"all"` (default) | `"lines"` | `"relations"` | `"shapes"` | `"renderNodes"` | `"events"` | `"input"` | `"styles"` | `"assets"` | `"schema"`
+/// - `id`: exact entity/line/relation/shape/renderNode/style/asset/schema ID filter
 /// - `tag`: semantic tag filter on lines (e.g. `"bone"`, `"track"`, `"gesture"`)
 /// - `tick`: integer tick; when provided, evaluates the document at `tick` and
 ///   attaches live evaluated knot positions/widths/colors (read-only)
@@ -32,10 +32,10 @@ pub fn query_doc(doc: &Document, args: &Value) -> Result<Value, String> {
         other => return Err(format!("query: unknown namespace '{}' (expected doc|mo2d|all)", other)),
     }
     match kind {
-        "all" | "lines" | "relations" | "shapes" | "events" | "input" | "styles" | "assets" | "schema" => {}
+        "all" | "lines" | "relations" | "shapes" | "renderNodes" | "events" | "input" | "styles" | "assets" | "schema" => {}
         other => {
             return Err(format!(
-                "query: unknown kind '{}' (expected all|lines|relations|shapes|events|input|styles|assets|schema)",
+                "query: unknown kind '{}' (expected all|lines|relations|shapes|renderNodes|events|input|styles|assets|schema)",
                 other
             ))
         }
@@ -180,6 +180,19 @@ pub fn query_doc(doc: &Document, args: &Value) -> Result<Value, String> {
             }
             out.set("assets", Value::Arr(assets_arr));
         }
+
+        if kind == "renderNodes" {
+            let mut nodes_arr = Vec::new();
+            for node in doc.render_nodes() {
+                if let Some(fid) = id_filter {
+                    if node.id != fid {
+                        continue;
+                    }
+                }
+                nodes_arr.push(serialize_render_node_view(&node));
+            }
+            out.set("renderNodes", Value::Arr(nodes_arr));
+        }
     }
 
     if include_schema {
@@ -281,6 +294,8 @@ fn serialize_relation_view(rel: &Relation) -> Value {
     let role = rel.kind.d15_role();
     o.set("d15Category", Value::Str(role.category().into()));
     o.set("d15Primitive", Value::Str(role.primitive().into()));
+    o.set("aotInlinable", Value::Bool(role.is_aot_inlinable()));
+    o.set("topologyPreserving", Value::Bool(role.preserves_topology()));
 
     let mut refs = Vec::new();
     match rel.kind {
@@ -331,21 +346,61 @@ fn serialize_relation_view(rel: &Relation) -> Value {
     o
 }
 
+fn serialize_render_node_view(node: &RenderNode) -> Value {
+    let mut o = Value::obj();
+    o.set("id", Value::Str(node.id.clone()));
+    o.set(
+        "children",
+        Value::Arr(node.children.iter().map(|c| Value::Str(c.clone())).collect()),
+    );
+    let intervals = node
+        .intervals
+        .iter()
+        .map(|iv| {
+            let mut io = Value::obj();
+            io.set("curve", Value::Str(iv.curve.clone()));
+            if let Some(fu) = iv.from_u {
+                io.set("fromU", Value::Int(fu));
+            }
+            if let Some(tu) = iv.to_u {
+                io.set("toU", Value::Int(tu));
+            }
+            io.set("dir", Value::Int(iv.dir as i64));
+            io
+        })
+        .collect();
+    o.set("intervals", Value::Arr(intervals));
+    o.set("fillRule", Value::Str(node.fill_rule.clone()));
+    o.set("paintEntity", Value::Str(node.effective_paint_entity().into()));
+    if let Some(ref pref) = node.paint_entity {
+        o.set("paintRef", Value::Str(pref.clone()));
+    }
+    o.set("order", Value::Int(node.order));
+    if let Some(ref clip) = node.clip {
+        o.set("clip", Value::Str(clip.clone()));
+    }
+    o.set("visible", Value::Bool(node.visible));
+    o.set("opacity", Value::Num(node.opacity));
+    o.set("blend", Value::Str(node.blend.clone()));
+    o
+}
+
 /// D19 virtual read-only `mo2d/*` static schema view — projected directly from
 /// compile-time Rust definitions with zero runtime bootstrap replay and zero
 /// persisted document metadata.
 pub fn static_schema_view() -> Vec<Value> {
     let entries: &[(&str, &str, &str)] = &[
-        ("mo2d/component/LineCore", "component", "Typed 1D manifold Manifold<Domain, T> (concrete u: i64 -> payload: T, D22/D25/D26/D28): domain in {Space(Open|Loop), Time}, knots(u, payload), kernels(Step|Linear|CubicBezier); zero per-knot handles or render-only seg visibility; bare LineCore carries zero implicit paint in L1–L3 (use RenderBind or L4 tx), and input-tagged Time tracks store Manifold<Time, Event>"),
-        ("mo2d/component/Group", "component", "Render Scope (interior node of render tree, outside DAG; D24): members, local order, clip (sole owner), visibility, opacity, blend"),
-        ("mo2d/component/RenderBind", "component", "Pure-visual Drawable Leaf (leaf node of render tree, outside DAG; D24/D26/D27/D28): { intervals, paint: Paint | EntityRef<Paint>, order } — oriented manifold intervals (absorbing per-segment visibility & contour closure), inline Paint (StrokeSpec + FillSource::Solid|Media(AssetRef)) or live EntityRef<Paint> (`paintRef`, shared Paint entity; zero non-visual assets), 1D profiles, local order (v1 alias zOrder; no clip); sole rendering authority under D28 strict kernel policy (zero bare-line implicit shapes)"),
-        ("mo2d/boundary/AssetRef", "boundary", "Global read-only external / --BLOBS-- asset boundary { uri, kind: bitmap|video|audio|font } (D27 Cut 1): decoupled from RenderBind and routed strictly by mathematical kind — bitmap/video -> FillSource::Media(AssetRef) inside Paint; font -> Map.derive glyph contour input; audio -> Fold Effect-as-Data (`audio.play`) or Map (never enters Render Tree)"),
-        ("mo2d/operator/Map", "operator", "Stateless closed-form per-tick pure function f(inputs) -> target (bind skinning, transform-box, track, oscillate, propagate, gradient, derive, 1D paint profiles, multi-source blending, C1 Pure Expr AST; D23/D24)"),
-        ("mo2d/operator/Solve", "operator", "Iterative intra-step geometric fixed-point projection x_{k+1} = Proj(x_k) (Cartesian constraint, bidirectional coincident sharing; D23)"),
+        ("mo2d/component/LineCore", "component", "Typed 1D manifold Manifold<Domain, T> (concrete u: i64 -> payload: T, D22/D25/D26/D28/D30): domain in {Space(Open|Loop), Time}, knots(u, payload), kernels(Step|Linear|CubicBezier); zero per-knot handles or render-only seg visibility; bare LineCore carries zero implicit paint in L1–L3 (use RenderNode + Paint or L4 tx), and input-tagged Time tracks store Manifold<Time, Event>"),
+        ("mo2d/component/RenderNode", "component", "Unified recursive Render Tree node (outside DAG; unifies Group + RenderBind under D30): { children, intervals, fillRule, paint?, order, clip?, visible, opacity, blend } — pure scope when children non-empty, drawable when intervals non-empty (absorbing per-segment visibility & contour closure, D26), clip-only mask when intervals set without Paint; local order (v1 alias zOrder) defines deterministic pre-order draw order; paint: Option<EntityId> resolves ordinary ECS (paint.unwrap_or(self), Paint) with zero EntityRef<Paint> special type; sole rendering authority under D28 strict kernel policy"),
+        ("mo2d/component/Paint", "component", "Orthogonal pure-visual appearance component (D27/D30): { stroke?: StrokeSpec(width, color, widthProfile, colorProfile), fill?: FillSource::Solid | Media(AssetRef) } — attached directly to a drawable entity via ordinary ECS composition (RenderNode + Paint) or placed on a standalone entity referenced by RenderNode.paint (`paintRef` in v1); zero non-visual assets"),
+        ("mo2d/boundary/AssetRef", "boundary", "Global read-only external / --BLOBS-- asset boundary { uri, kind: bitmap|video|audio|font } (D27 Cut 1 / D31): decoupled from RenderNode and routed strictly by mathematical kind — bitmap/video -> FillSource::Media(AssetRef) inside Paint; font -> Gen variable-length glyph contour derivation (D31); audio -> Fold Effect-as-Data (`audio.play`) or Map (never enters Render Tree)"),
+        ("mo2d/operator/Map", "operator", "Topology-preserving stateless closed-form pure function f(inputs) -> target (fixed knot/buffer shape, branch-free & compile-time inlinable into Pure Expr AST and AOT --target wgsl shaders with zero dynamic allocation: bind skinning, transform-box, track, oscillate, propagate, gradient, 1D paint profiles, multi-source blending, C1 custom Pure Expr AST; D20/D23/D24/D31)"),
+        ("mo2d/operator/Gen", "operator", "Stateless deterministic variable-length topology derivation Gen(inputs) -> Manifold[] (output knot/curve count depends on runtime inputs — explicit DAG allocation & geometry-kernel boundary executed on CPU Oracle, AOT --target wasm / --target svg, or GPU pre-pass rather than branch-free shader inlining: 2D booleans, Font AssetRef text-to-glyph contours, parametric shapes, stroke expand, loft, visual-hull silhouette derivation; D20/D27/D31)"),
+        ("mo2d/operator/Solve", "operator", "Topology-preserving iterative intra-step geometric fixed-point projection x_{k+1} = Proj(x_k) (Cartesian constraint, bidirectional coincident sharing; D23)"),
         ("mo2d/operator/Fold", "operator", "Inter-step causal state stepping (Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u)) — consumes discrete knots exclusively from the document's Manifold<Time, Event> along the sparse hybrid clock (simulate, particles, respond + Effect-as-Data outbox; D21/D22/D28)"),
         ("mo2d/validator/single-writer", "validator", "Every addressable target (EntityId, Component, FieldPath?, u?) has at most one writer"),
         ("mo2d/validator/dag-acyclic", "validator", "Computational operator dependency graph must be acyclic"),
-        ("mo2d/validator/ref-integrity", "validator", "All line/style/paintRef/AssetRef references must resolve to existing entities"),
+        ("mo2d/validator/ref-integrity", "validator", "All line/RenderNode/Paint/paintRef/AssetRef references must resolve to existing entities"),
     ];
 
     entries
@@ -356,6 +411,19 @@ pub fn static_schema_view() -> Vec<Value> {
             o.set("role", Value::Str((*role).into()));
             o.set("readOnly", Value::Bool(true));
             o.set("virtual", Value::Bool(true));
+            if *role == "operator" {
+                let d15 = match *id {
+                    "mo2d/operator/Map" => Some(crate::model::D15Role::OperatorMap),
+                    "mo2d/operator/Gen" => Some(crate::model::D15Role::OperatorGen),
+                    "mo2d/operator/Solve" => Some(crate::model::D15Role::OperatorSolve),
+                    "mo2d/operator/Fold" => Some(crate::model::D15Role::OperatorFold),
+                    _ => None,
+                };
+                if let Some(d15_role) = d15 {
+                    o.set("aotInlinable", Value::Bool(d15_role.is_aot_inlinable()));
+                    o.set("topologyPreserving", Value::Bool(d15_role.preserves_topology()));
+                }
+            }
             o.set("doc", Value::Str((*doc).into()));
             o
         })

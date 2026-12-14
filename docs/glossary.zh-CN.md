@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "术语表(中英对照)"
-description: mo2d 全部术语的一句话定义——实体/正交组件/计算算子优先;纯几何 1D 流形 `LineCore` + 正交 ECS 组件(D16);2 种结构绑定组件(`Group`/纯视觉 `RenderBind { intervals, paint: Paint | EntityRef<Paint>, order }`) + 3 种计算算子(`Map`/`Solve`/`Fold`,D15/D27);由显式 `lens_mask` 控制的双向透镜(D14/D17,零隐藏会话态);全局只读 `AssetRef` 边界取代裸非视觉资产引用;GPU 范围与命令。
-tags: [glossary, terminology, d27]
+description: mo2d 全部术语的一句话定义——实体/正交组件/计算算子优先;3 种正交核心组件(纯几何 1D 流形 `LineCore`、单一递归渲染树 `RenderNode`、独立 `Paint`,D16/D27/D30) + 4 种计算算子(`Map`/`Gen`/`Solve`/`Fold`,D15/D31);由显式 `lens_mask` 控制的双向透镜(D14/D17/D29/D32,渲染单管线+L4直出命令,零隐藏会话态);全局只读 `AssetRef` 边界取代裸非视觉资产引用;GPU 范围与命令。
+tags: [glossary, terminology, d27, d29, d30, d31, d32]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:02:16Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:41:06Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -23,33 +23,34 @@ sources:
 | 术语 | 英文 | 一句话定义 |
 |---|---|---|
 | 实体 | Entity | 唯一真值原语:文档中的一切(1D 流形、图形、事件、样式、算子实例、注册表项)都是带 EntityId 的实体,连组件定义与校验规则本身也是实体([vision.md](vision.zh-CN.md) §0) |
-| 组件 | Component | 挂在实体上的带类型数据表(`LineCore`/`Group`/`RenderBind`/events/…);组件字段就是算子读写的可寻址、可驱动的值 |
+| 组件 | Component | 挂在实体上的带类型数据表(`LineCore`/`RenderNode`/`Paint`/events/…);组件字段就是算子读写的可寻址、可驱动的值 |
 | 线 | Line | 携带 `LineCore` (`Manifold<Domain, T>`) 组件的 1D 流形实体,以及对一切实体组件作面向人的统一 2D 可视化投影层——是同一份真值的看/改面,绝不是存储原语([vision.md](vision.zh-CN.md) §0、[line-projection.zh-CN.md](line-projection.zh-CN.md) §1) |
 | 节点 | Node | 类型化 1D 流形(`Manifold<Domain, T>`,D22/D25/D26)上的节点:内存中恒实参物化的自变量整数坐标 `u: i64`(`Time` 域 `u = tick`)+ 因变量 `payload: T`(零逐节点手柄);控制点/关节/关键帧/色标/事件的统一抽象 |
 | 锚点实体（D18 废除） | Anchor *(retired in D18)* | 旧版 v1 按需晋升实体(`anchor: "<name>"`);在 v2/ECS(D18)中废除,统一改由 `(LineId, u)` 直接寻址与显式 `Map`/`Solve` 跨线共享([relations.md](relations.zh-CN.md) §0.1、§1) |
-| 段 | Segment | `Manifold<Domain, T>` 上相邻节点之间的区间,在 D26 下统一持有段插值核 `SegmentKernel<T>`(`Step \| Linear \| CubicBezier(out, in)`);仅渲染描边可见性迁入 `RenderBind` 有向区间,不再挂在流形段上 |
-| 笔触 | Brush Stroke | `RenderBind` 画笔样式 + 1D `Map` 画笔剖面(`widthProfile`/`colorProfile`,D12/D16) |
+| 段 | Segment | `Manifold<Domain, T>` 上相邻节点之间的区间,在 D26 下统一持有段插值核 `SegmentKernel<T>`(`Step \| Linear \| CubicBezier(out, in)`);仅渲染描边可见性迁入 `RenderNode` 有向区间,不再挂在流形段上 |
+| 笔触 | Brush Stroke | 正交 `Paint` 组件 + 1D `Map` 画笔剖面(`widthProfile`/`colorProfile`,D12/D16/D30) |
 | 压力 | Pressure | 旧版 v1 节点级宽度倍率(`宽度 = 线宽 × 压力`,B2);在 v2/ECS 中由拓扑不变的 `widthProfile: u ↦ width` 取代(D16) |
-| 共享画笔（旧称样式模板） | Shared Paint (`Paint` / legacy `Style`) | 可复用的具名 `Paint` 实体，经 `RenderBind.paint: EntityRef<Paint>`（v1 为 `paintRef` / `style.set`）实时引用；独立写时拷贝 `Style` 模板（`style.apply`，B2）在 v2/ECS 中退役（D27 方案 A） |
-| 回落（D16 废除） | Fallback *(retired in D16)* | 旧版 v1 三级属性中节点缺省回落线级默认值的规则;在 v2/ECS 中正式废除,改用正交组件(`LineCore` 纯几何 + `RenderBind` 画笔 + 1D `Map` 剖面,[line-model.md](line-model.zh-CN.md) §1) |
-| 参数（通道） | Parameter (Channel) | 由纯三元组 `(EntityId, Component, FieldPath?)` 寻址的可驱动组件字段(如 `(shape_a, Paint, opacity)`、`(elbow, Point, pos)`)。三个角色分开:元组是它的**地址**;字段值是被驱动的**量**;写值的**映射**是计算算子(`Map`/`Solve`/`Fold`——D1:轨道是数据,算子是导线)。"通道"(Moho/AE 行话)仅作旧称别名保留 |
+| 共享画笔（旧称样式模板） | Shared Paint (`Paint` / legacy `Style`) | 可复用的具名 `Paint` 实体，经普通 `RenderNode.paint: EntityId` 引用（D30 普通 ECS 组合；v1 为 `paintRef` / `style.set`）；独立写时拷贝 `Style` 模板（`style.apply`，B2）在 v2/ECS 中退役（D27/D30） |
+| 回落（D16 废除） | Fallback *(retired in D16)* | 旧版 v1 三级属性中节点缺省回落线级默认值的规则;在 v2/ECS 中正式废除,改用正交组件(`LineCore` 纯几何 + `RenderNode` + 正交 `Paint` + 1D `Map` 剖面,[line-model.md](line-model.zh-CN.md) §1) |
+| 参数（通道） | Parameter (Channel) | 由纯三元组 `(EntityId, Component, FieldPath?)` 寻址的可驱动组件字段(如 `(shape_a, RenderNode, opacity)`、`(elbow, Point, pos)`)。三个角色分开:元组是它的**地址**;字段值是被驱动的**量**;写值的**映射**是计算算子(`Map`/`Gen`/`Solve`/`Fold`——D1:轨道是数据,算子是导线)。"通道"(Moho/AE 行话)仅作旧称别名保留 |
 | 语义标签 | Semantic Tag | 标在线上的角色标注(bone/skeleton/track/mesh-warp…) |
 
 > **D12/D16 状态**:上表为目标 ECS 词表;已落地 v1 引擎在 v1 → v2/ECS 迁移前暂保留线级 fill/stroke 与逐节点 width/color 回退([line-model.md](line-model.zh-CN.md) §1、[relations.md](relations.zh-CN.md) §1.0.1)。
 
-## 结构绑定组件与计算算子(D15 / D24)
+## 渲染树/画笔组件与计算算子(D15 / D24 / D30 / D31)
 
 | 术语 | 英文 | 一句话定义 |
 |---|---|---|
-| 群组 / 渲染作用域（结构组件） | Group *(Render Scope)* | 纯渲染作用域(渲染树内部节点,严格不进 DAG;吸收 `layer`、`group`、`ownership`;D15/D24):有序子 `Group`/`RenderBind` 集合,带统一局部 `order`、唯一归属 `clip: ShapeRef`、可见性、不透明度与混合模式([relations.md](relations.zh-CN.md) §1) |
-| 渲染绑定 / 叶子图元（结构组件） | RenderBind *(Drawable Leaf)* | 纯视觉叶子图元(渲染树叶子节点,严格不进 DAG;D12/D15/D24/D26/D27):`{ intervals, paint: Paint \| EntityRef<Paint>, order }`——把有向 1D 流形区间(吸收逐段描边可见性与复合闭合轮廓)绑定内联 `Paint`(含视觉 `FillSource::Media(AssetRef)` 位图/视频)或实时共享 `EntityRef<Paint>`、1D 画笔剖面与局部 `order`(v1 别名 `zOrder` 与 `paintRef`;不持 `clip`,不直接携带非视觉资产) |
-| 纯函数映射（算子） | Map *(operator)* | 进入 DAG 调度的无状态闭式每帧计算算子 `f(inputs) → target`(吸收闭式蒙皮 `bind`、变换框坐标映射 `transformBox`、`track`、`oscillate`、`propagate`、`gradient`、`derive`、1D 画笔剖面、多源混合与 C1 自定义算子;D23/D24) |
-| 几何约束求解（算子） | Solve *(operator)* | 进入 DAG 调度的帧内迭代几何不动点投影 `x_{k+1} = Proj(x_k)`(严格仅保留需要迭代收敛的三档柔度 `Pin < Driven < Free` 无向笛卡尔 `constraint` 与双向重合共享;D23) |
+| 渲染节点 | RenderNode | 单一递归渲染树组件（严格不进 DAG；D15/D24/D30 统一原 `Group` 与 `RenderBind` 并吸收 `layer`/`group`/`ownership`）：`{ children, intervals, fillRule, paint?: EntityId, order, clip?, visible, opacity, blend }`——可持子 `RenderNode`（作用域）、有向 1D 流形区间（可绘制图元，或兼有）、局部 `order`、可选 `clip`、可见性、不透明度与混合模式而无需包裹作用域([relations.md](relations.zh-CN.md) §1) |
+| 画笔组件 | Paint | 第 3 个核心正交 ECS 组件（D30 淘汰样式引用和类型；含视觉 `FillSource::Media(AssetRef)` 与 1D 画笔剖面）：独享画笔直接在同实体挂载 `(self, Paint)`，共享画笔则将 `Paint` 挂到独立实体并由普通 `RenderNode.paint: EntityId` 引用（缺省即 `self`；v1 别名 `paintRef` / `styles` + `style.set`） |
+| 纯函数映射（算子） | Map *(operator)* | 进入 DAG 调度的保拓扑无状态闭式每帧计算算子 `f(inputs) → target`（输出拓扑与缓冲形状固定、无分支且可编译期内联进 `Pure Expr AST` 与 `--target wgsl` 着色器；吸收闭式蒙皮 `bind`、变换框坐标映射 `transformBox`、`track`、`oscillate`、`propagate`、`gradient`、`share`、1D 画笔剖面、多源混合与 C1 自定义算子;D23/D24/D31） |
+| 变长拓扑派生（算子） | Gen *(operator, D31)* | 进入 DAG 调度的无状态确定性变长拓扑派生算子 `Gen(inputs) → Manifold[]`（输出节点/曲线数量随运行期输入变化——作为显式 DAG 动态分配与几何核边界在 CPU Oracle、`--target wasm`/`--target svg` 或 GPU pre-pass 执行，不混入固定缓冲 WGSL 着色器内联；吸收 `derive` 参数化图形、2D 布尔、`Font` `AssetRef` 文本→字形轮廓生成、描边展开、放样与视觉壳派生;D20/D27/D31） |
+| 几何约束求解（算子） | Solve *(operator)* | 进入 DAG 调度的保拓扑帧内迭代几何不动点投影 `x_{k+1} = Proj(x_k)`(严格仅保留需要迭代收敛的三档柔度 `Pin < Driven < Free` 无向笛卡尔 `constraint` 与双向重合共享;D23) |
 | 因果状态步进（算子） | Fold *(operator)* | 进入 DAG 调度的跨帧/事件因果状态演化 `(Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u))`(吸收 `simulate`、`particles` 与带守卫事件 `respond`;按 D21 以纯数据 `Effects[]` 发射现实副作用意图) |
 | 输入流形 *(D28)* | InputManifold | 文档内的 `Manifold<Time, Event>`:`InputEvent` 并非外部黑盒流,而是稀疏混合时钟上该流形的 knot;`Fold` 只消费这些 knot,宿主/异步事件先经命令写入。 |
 | 自定义算子 | Custom Operator | 用户/AI 编写的 `Map` 算子,函数体为无权限 **`Pure Expr AST`**,由 AOT 编译器在编译期降维内联、无需二级沙箱(D20;路线图 C1) |
 | 副作用意图 | Effect *(Effect-as-Data)* | 由 `Fold` 的 `Effects[]` 发件箱产出的纯数据结构体,用于描述现实 IO 意图(`http.post`/`audio.play`/`gpio.write` 等),由外部 **Host Effect Handler** 按白名单执行,确保内核纯净、可 AOT 编译且双字节级确定(D21) |
-| AOT 多目标降维编译 | AOT Lowering | 编译期对 `.mo2d` 真值完成静态校验、DAG 展开与 Expr AST 内联特化,直接输出零通用运行时产物(`--target svg`、`--target wgsl`、`--target wasm`;D20) |
+| AOT 多目标降维编译 | AOT Lowering | 编译期对 `.mo2d` 真值完成静态校验、DAG 展开、`Map` Expr AST 内联特化与 `Gen` 几何核降维,直接输出零通用运行时产物(`--target svg`、`--target wgsl`、`--target wasm`;D20/D31) |
 | 关键帧 | Keyframe | 1D 轨道流形上的节点:时间位置(`u = tick`)+ 动画值 |
 | 粒子 | Particle | `Fold`/粒子发射器发出的有向短线段(位置+速度向量) |
 
@@ -57,8 +58,8 @@ sources:
 
 | 术语 | 英文 | 一句话定义 |
 |---|---|---|
-| 1D 流形 | 1D Manifold (`LineCore` / `Manifold<Domain, T>`) | 单一统一的类型化分段函数 `u: i64 ↦ payload: T`(`Domain ∈ {Space(Open), Space(Loop), Time}`,`T ∈ {Vec3, Scalar, Color, Event}`,统一插值核 `kernels: [SegmentKernel<T>]`,D14/D16/D22/D26——取消"几何线/控制线"、三级属性回退、`NodePos::Tick`/`Node.value` 分裂、逐节点手柄、仅渲染段 `visible` 与时间域 `closed`):挂 `RenderBind` 即渲染,或作为 `Map`/`Solve`/`Fold` 的输入;[line-projection.zh-CN.md](line-projection.zh-CN.md) §1 |
-| 双向透镜 | Bidirectional Lens | 从任意实体组件派生 mo2d 0D/1D/2D 图元的统一人类看/改协议——读 = 组件→原语,写 = 拖→派发组件写命令;由显式 `lens_mask` 控制([line-projection.zh-CN.md](line-projection.zh-CN.md) §1–§4) |
+| 1D 流形 | 1D Manifold (`LineCore` / `Manifold<Domain, T>`) | 单一统一的类型化分段函数 `u: i64 ↦ payload: T`(`Domain ∈ {Space(Open), Space(Loop), Time}`,`T ∈ {Vec3, Scalar, Color, Event}`,统一插值核 `kernels: [SegmentKernel<T>]`,D14/D16/D22/D26——取消"几何线/控制线"、三级属性回退、`NodePos::Tick`/`Node.value` 分裂、逐节点手柄、仅渲染段 `visible` 与时间域 `closed`):挂 `RenderNode` 即渲染,或作为 `Map`/`Gen`/`Solve`/`Fold` 的输入;[line-projection.zh-CN.md](line-projection.zh-CN.md) §1 |
+| 双向透镜 | Bidirectional Lens | 从任意实体组件派生瞬态 `LineCore + RenderNode + Paint` 0D/1D/2D 图元并走单一渲染管线（受显式 `lens_mask` 控制，D17/D29/D32）、交互直接在 L4 向目标实体/组件派发普通 `Command` / `tx` 写命令的人类查改协议（DAG 内零写回 `Map`；[line-projection.zh-CN.md](line-projection.zh-CN.md) §1–§4） |
 | 视图掩码参数 | Lens Mask (`lens_mask`) | `Frame = Render(doc, tick, camera, lens_mask)` 中的显式纯渲染参数(D17):`None` 纯净渲染文档几何与文档内显式控件(导出/播放);`Inspect(...)` 按需投影临时检视透镜、不改文档不入撤销栈([line-projection.zh-CN.md](line-projection.zh-CN.md) §4) |
 | 端口 | Port | 任意可驱动字段 `(EntityId, Component, FieldPath?)` 暴露的极简 0D 拓扑锚点;一切算子连线都接在端口上,与值透镜显隐独立([line-projection.zh-CN.md](line-projection.zh-CN.md) §2) |
 | 值透镜 | Value Lens | 绑定在端口旁、按数据维度匹配 mo2d 自身图元的双向透镜:0D 开关点(`strokeOn`/`fillOn`/`closed`)、1D 滑块/序线(`opacity`/`zOrder`)、2D 图形盘(`fillColor` 色盘、`gravity`/`dir` 极坐标向量盘)或紧凑文字胶囊(`blend`);打关键帧时展开为落盘 1D 轨道流形([line-projection.zh-CN.md](line-projection.zh-CN.md) §2) |
@@ -87,14 +88,14 @@ sources:
 
 真正不在文档实体世界内的只有全局只读的 **`AssetRef` 边界**(文档外 / `--BLOBS--` 媒体与字体/音频文件)。引擎内**没有隐藏会话态**:渲染是纯函数
 `Frame = Render(doc, tick, camera, lens_mask)`,`lens_mask = None` 纯净渲染文档真值与文档内显式控件,
-`lens_mask = Inspect(...)` 按需投影临时检视透镜(D17;[line-projection.zh-CN.md](line-projection.zh-CN.md) §4)。命名/标签/共享 `Paint` 实体是带透镜的文档实体;载荷永不由 `RenderBind` 直接持有——`Bitmap`/`Video` 经 `FillSource::Media(AssetRef)` 进 `Paint`,`Font` 进 `Map.derive`,`Audio` 进 `Fold` (`audio.play`) 或 `Map`,逻辑则归属 `Map`/`Solve`/`Fold` 算子函数体([line-model.md](line-model.zh-CN.md) §4)。
+`lens_mask = Inspect(...)` 按需投影临时检视透镜(D17;[line-projection.zh-CN.md](line-projection.zh-CN.md) §4)。命名/标签/共享 `Paint` 实体是带透镜的文档实体;载荷永不由 `RenderNode` 直接持有——`Bitmap`/`Video` 经 `FillSource::Media(AssetRef)` 进 `Paint`,`Font` 进 `Gen`,`Audio` 进 `Fold` (`audio.play`) 或 `Map`,逻辑则归属 `Map`/`Gen`/`Solve`/`Fold` 算子函数体([line-model.md](line-model.zh-CN.md) §4)。
 
 | 术语 | 英文 | 一句话定义 |
 |---|---|---|
-| 全局资产引用 *(D27)* | AssetRef (`AssetKind`) | 实体世界之外的全局只读句柄 `{ uri, kind ∈ {Bitmap, Video, Audio, Font} }`（`--BLOBS--` 或外部 URI），严格按种类分流：`Bitmap`/`Video` → `Paint`（`FillSource::Media`）、`Font` → `Map.derive`、`Audio` → `Fold`（`audio.play`）/ `Map`；可通过 `query_doc(kind="assets")` 与 `mo2d/boundary/AssetRef` 查询([line-model.md](line-model.zh-CN.md) §4) |
-| 载荷 | Payload | 经由 `AssetRef` 只读引用的外部二进制内容（`--BLOBS--` 或文件 URI），永不直接内嵌进 ECS 组件或 `RenderBind` |
+| 全局资产引用 *(D27 / D31)* | AssetRef (`AssetKind`) | 实体世界之外的全局只读句柄 `{ uri, kind ∈ {Bitmap, Video, Audio, Font} }`（`--BLOBS--` 或外部 URI），严格按种类分流：`Bitmap`/`Video` → `Paint`（`FillSource::Media`）、`Font` → `Gen`、`Audio` → `Fold`（`audio.play`）/ `Map`；可通过 `query_doc(kind="assets")` 与 `mo2d/boundary/AssetRef` 查询([line-model.md](line-model.zh-CN.md) §4) |
+| 载荷 | Payload | 经由 `AssetRef` 只读引用的外部二进制内容（`--BLOBS--` 或文件 URI），永不直接内嵌进 ECS 组件或 `RenderNode` |
 | 媒体场 | Media Field | 在 `Paint` 内采样视觉 `AssetRef` 媒体（`Bitmap` 像素 / `Video` 帧，`FillSource::Media(AssetRef)`），由线锚定/变形/驱动 |
-| 逻辑 | Logic | 关系/算子的函数体（`Map`/`Solve`/`Fold` 内 `Pure Expr AST`），不在边界内 |
+| 逻辑 | Logic | 关系/算子的函数体（`Map` 内 `Pure Expr AST` 或 `Gen`/`Solve`/`Fold` 内核），不在边界内 |
 | 二进制资产端点 | Binary Asset Endpoint | 外部或 `--BLOBS--` 字节流的旧称，D27 起统一规范化为类型化全局只读 `AssetRef { uri, kind }` 边界([line-model.md](line-model.zh-CN.md) §4) |
 
 ## 求值与渲染

@@ -170,8 +170,9 @@ pub fn render_with_assets(
 // D17 explicit lens_mask: Frame = Render(doc, tick, camera, lens_mask)
 // ---------------------------------------------------------------------------
 
-/// Transient inspection lenses projected on demand without mutating the
-/// document or polluting clean exports (docs/decisions.md D17).
+/// Transient inspection lenses projected on demand through the single 2D primitive
+/// pipeline without mutating the document or polluting clean exports, and emitting zero
+/// write-back `Map` bindings (interaction emits L4 `Command`s directly; D17/D29/D32).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct InspectLenses {
     /// 0D port anchors projected at every knot of geometric manifolds.
@@ -219,12 +220,13 @@ pub fn parse_lens_mask(v: Option<&crate::json::Value>) -> Result<LensMask, Strin
     Err("lensMask must be 'none', 'all', or an object {ports?, wires?, gestures?}".into())
 }
 
-/// Canonical D17 render signature: `Frame = Render(doc, tick, camera, lens_mask)`.
+/// Canonical D17/D29/D32 render signature: `Frame = Render(doc, tick, camera, lens_mask)`.
 ///
 /// - `LensMask::None`: byte-identical to `eval::evaluate` + `render_with_assets`
 ///   (clean export & frozen gates).
 /// - `LensMask::Inspect(...)`: appends transient Bidirectional Lens primitives
-///   into the exact same 2D rasterizer pipeline with zero document mutation.
+///   into the exact same 2D primitive rasterizer pipeline with zero document mutation
+///   and zero write-back `Map` bindings (interaction emits L4 `Command`s directly).
 /// D28 policy-aware document render entry point.
 pub fn render_doc_frame_with_policy(
     doc: &crate::model::Document,
@@ -284,13 +286,33 @@ pub fn render_doc_frame_strict(
     )
 }
 
-fn build_lens_overlays(
+/// D32 lightweight read-only metadata pairing a transient inspection lens primitive
+/// with the addressable document target manipulated on interaction in L4.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LensTarget {
+    KnotPort { line: String, u: i64 },
+    RelationWire { relation: String },
+    RenderNodeField { shape: String, field: String },
+}
+
+/// D29/D30/D32 transient inspect-overlay primitive (`EvalLine` rendered through
+/// the single primitive pipeline) paired with its read-only [`LensTarget`].
+#[derive(Debug, Clone)]
+pub struct LensOverlay {
+    pub primitive: EvalLine,
+    pub target: LensTarget,
+}
+
+/// Build transient inspection overlays together with their read-only [`LensTarget`]
+/// metadata (`__lens/wire/*` and `__lens/port/*`) without mutating `doc` or adding
+/// any write-back `Map` relation (D29/D32).
+pub fn build_lens_overlays_with_targets(
     doc: &crate::model::Document,
     evaluated: &[EvalLine],
     mask: InspectLenses,
-) -> Vec<EvalLine> {
+) -> Vec<LensOverlay> {
     use crate::eval::EvalNode;
-    use crate::model::{RelationKind, SegAttrs};
+    use crate::model::{RelationKind, SegAttrs, KNOT_U_STEP};
     let mut out = Vec::new();
 
     if mask.wires {
@@ -320,21 +342,24 @@ fn build_lens_overlays(
             for (src, dst) in pairs {
                 if let (Some(a), Some(b)) = (centroid(src), centroid(dst)) {
                     let wire_color = [40, 140, 245, 220];
-                    out.push(EvalLine {
-                        id: format!("__lens/wire/{}", rel.id),
-                        tags: vec!["__lens".into()],
-                        closed: false,
-                        stroke_on: true,
-                        fill_on: false,
-                        fill_color: wire_color,
-                        texture: None,
-                        width: 2.0,
-                        visible: true,
-                        nodes: vec![
-                            EvalNode { p: a, width: 2.0, color: wire_color, fill: wire_color, uv: None, handle_in: None, handle_out: None },
-                            EvalNode { p: b, width: 2.0, color: wire_color, fill: wire_color, uv: None, handle_in: None, handle_out: None },
-                        ],
-                        segs: vec![SegAttrs::default()],
+                    out.push(LensOverlay {
+                        primitive: EvalLine {
+                            id: format!("__lens/wire/{}", rel.id),
+                            tags: vec!["__lens".into()],
+                            closed: false,
+                            stroke_on: true,
+                            fill_on: false,
+                            fill_color: wire_color,
+                            texture: None,
+                            width: 2.0,
+                            visible: true,
+                            nodes: vec![
+                                EvalNode { p: a, width: 2.0, color: wire_color, fill: wire_color, uv: None, handle_in: None, handle_out: None },
+                                EvalNode { p: b, width: 2.0, color: wire_color, fill: wire_color, uv: None, handle_in: None, handle_out: None },
+                            ],
+                            segs: vec![SegAttrs::default()],
+                        },
+                        target: LensTarget::RelationWire { relation: rel.id.clone() },
                     });
                 }
             }
@@ -348,43 +373,62 @@ fn build_lens_overlays(
             if !el.visible {
                 continue;
             }
+            let src_line = doc.line(&el.id).ok();
             for (idx, n) in el.nodes.iter().enumerate() {
                 let p = n.p;
+                let u = src_line
+                    .and_then(|l| l.nodes.get(idx))
+                    .map(|node| node.u)
+                    .unwrap_or((idx as i64) * KNOT_U_STEP);
                 let quad = [
                     Vec3::new(p.x - r, p.y - r, p.z),
                     Vec3::new(p.x + r, p.y - r, p.z),
                     Vec3::new(p.x + r, p.y + r, p.z),
                     Vec3::new(p.x - r, p.y + r, p.z),
                 ];
-                out.push(EvalLine {
-                    id: format!("__lens/port/{}/{}", el.id, idx),
-                    tags: vec!["__lens".into()],
-                    closed: true,
-                    stroke_on: false,
-                    fill_on: true,
-                    fill_color: port_color,
-                    texture: None,
-                    width: 1.0,
-                    visible: true,
-                    nodes: quad
-                        .iter()
-                        .map(|&q| EvalNode {
-                            p: q,
-                            width: 1.0,
-                            color: port_color,
-                            fill: port_color,
-                            uv: None,
-                            handle_in: None,
-                            handle_out: None,
-                        })
-                        .collect(),
-                    segs: vec![SegAttrs::default(); 4],
+                out.push(LensOverlay {
+                    primitive: EvalLine {
+                        id: format!("__lens/port/{}/{}", el.id, idx),
+                        tags: vec!["__lens".into()],
+                        closed: true,
+                        stroke_on: false,
+                        fill_on: true,
+                        fill_color: port_color,
+                        texture: None,
+                        width: 1.0,
+                        visible: true,
+                        nodes: quad
+                            .iter()
+                            .map(|&q| EvalNode {
+                                p: q,
+                                width: 1.0,
+                                color: port_color,
+                                fill: port_color,
+                                uv: None,
+                                handle_in: None,
+                                handle_out: None,
+                            })
+                            .collect(),
+                        segs: vec![SegAttrs::default(); 4],
+                    },
+                    target: LensTarget::KnotPort { line: el.id.clone(), u },
                 });
             }
         }
     }
 
     out
+}
+
+fn build_lens_overlays(
+    doc: &crate::model::Document,
+    evaluated: &[EvalLine],
+    mask: InspectLenses,
+) -> Vec<EvalLine> {
+    build_lens_overlays_with_targets(doc, evaluated, mask)
+        .into_iter()
+        .map(|o| o.primitive)
+        .collect()
 }
 
 // ---------------------------------------------------------------------------

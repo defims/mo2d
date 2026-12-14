@@ -2,9 +2,9 @@
 type: Design Document
 title: "AI 原生交互:舞台即界面"
 description: mo2d 交互模型——两个一等用户(人的舞台、AI 的协议);展示编辑一体(同一渲染核心的多个客户端);双通道(直接操纵+自然语言);控件即线(临时控件由 AI 按需生成);一切操作皆命令(JSON 命令流 + MCP:apply/list/screenshot + 一等 Query ECS 只读查询);撤销/历史统一。
-tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
+tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:26:10Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:41:06Z" }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -42,9 +42,9 @@ owner 的出发点:**有了 AI,不仅 GUI 控件等几乎就不怎么需要了,�
   渲染的是同一份文档;
 - 编辑 = 命令改文档;展示 = 同一管线渲染同一文档——不存在"编辑态模型/播放态模型"两套表示(纯观众播放器仅在宿主层关闭写盘 `--no-save`,内部保持同一份真值与求值管线);
 - **叠加物**(节点手柄、选中高亮、连线指示、值透镜)**同样是双向透镜**(与 §3 控件即线同属 0D/1D/2D
-  原生图元),由显式纯渲染参数 `lens_mask` 控制(`Frame = Render(doc, tick, camera, lens_mask)`,D17):
-  `lens_mask = None` 纯净渲染文档几何与文档内显式控件(导出/播放),`lens_mask = Inspect(...)` 按需投影
-  临时检视透镜、不改文档不入撤销栈(§5,[line-projection.md](line-projection.zh-CN.md) §4);
+  原生图元),由显式纯渲染参数 `lens_mask` 控制(`Frame = Render(doc, tick, camera, lens_mask)`,D17/D29/D32):
+  `lens_mask = None` 纯净渲染文档几何与文档内显式控件(导出/播放),`lens_mask = Inspect(...)` 仅经单一图元管线按需投影
+  临时检视透镜、不改文档不入撤销栈,且交互在 L4 直接派发普通 `Command`（零写回 `Map`）(§5,[line-projection.md](line-projection.zh-CN.md) §2.1、§4);
 - 由此推论:**任一帧的视图都是忠实的**——SVG 可作帧级视图/交换格式
   (工程真值仍是 .mo2d,见 [file-format.md](file-format.zh-CN.md) §4 三层格式架构)。
 

@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "Glossary (English–Chinese)"
-description: One-sentence definitions of every mo2d term — entity/component/operator first; pure-geometry 1D manifold `LineCore` + orthogonal ECS components (D16); 2 structural binding components (`Group`/pure-visual `RenderBind { intervals, paint: Paint | EntityRef<Paint>, order }`) + 3 computational operators (`Map`/`Solve`/`Fold`, D15/D27); Bidirectional Lenses gated by explicit `lens_mask` (D14/D17, zero hidden session state); global read-only `AssetRef` boundary replacing raw non-visual asset refs; GPU scope and commands.
-tags: [glossary, terminology, d27]
+description: One-sentence definitions of every mo2d term — entity/component/operator first; 3 orthogonal core components (pure-geometry 1D manifold `LineCore`, single recursive render-tree `RenderNode`, orthogonal `Paint`, D16/D27/D30) + 4 computational operators (`Map`/`Gen`/`Solve`/`Fold`, D15/D31); Bidirectional Lenses gated by explicit `lens_mask` (D14/D17/D29/D32, single render pipeline + direct L4 `Command` dispatch, zero hidden session state); global read-only `AssetRef` boundary replacing raw non-visual asset refs; GPU scope and commands.
+tags: [glossary, terminology, d27, d29, d30, d31, d32]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:02:16Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:41:06Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -23,33 +23,34 @@ sources:
 | Term | 中文 | Definition |
 |---|---|---|
 | Entity | 实体 | The single truth primitive: every document thing (geometry/control lines, shapes, events, styles, operator instances, registry entries) is an entity with an EntityId; component definitions and validator rules are entities too ([vision.md](vision.md) §0) |
-| Component | 组件 | A typed data table attached to an entity (`LineCore`/`Group`/`RenderBind`/events/…); its fields are the addressable, drivable values that operators read and write |
+| Component | 组件 | A typed data table attached to an entity (`LineCore`/`RenderNode`/`Paint`/events/…); its fields are the addressable, drivable values that operators read and write |
 | Line | 线 | A 1D manifold entity (`LineCore` / `Manifold<Domain, T>`), and the unified human-facing 2D visualization/projection layer over every entity's components — the view/edit face of the one truth, never a storage primitive ([vision.md](vision.md) §0, [line-projection.md](line-projection.md) §1) |
 | Node | 节点 | A knot on a typed 1D manifold (`Manifold<Domain, T>`, D22/D25/D26): concrete materialized independent integer coordinate `u: i64` (`u = tick` in `Time`) + dependent `payload: T` (zero per-knot handles); the unified abstraction of control points/joints/keyframes/color stops/events |
 | Anchor *(retired in D18)* | 锚点实体（D18 废除） | Legacy v1 Promote-on-Address entity (`anchor: "<name>"`); retired in v2/ECS (D18) in favor of direct `(LineId, u)` addressing and explicit `Map`/`Solve` cross-line sharing ([relations.md](relations.md) §0.1, §1) |
-| Segment | 段 | The interval between adjacent nodes on a `Manifold<Domain, T>`, carrying a unified `SegmentKernel<T>` (`Step \| Linear \| CubicBezier(out, in)`) under D26; render-only stroke visibility lives on `RenderBind` oriented intervals, not on the manifold segment |
-| Brush Stroke | 笔触 | `RenderBind` paint style + 1D `Map` paint profiles (`widthProfile`/`colorProfile`, D12/D16) |
+| Segment | 段 | The interval between adjacent nodes on a `Manifold<Domain, T>`, carrying a unified `SegmentKernel<T>` (`Step \| Linear \| CubicBezier(out, in)`) under D26; render-only stroke visibility lives on `RenderNode` oriented intervals, not on the manifold segment |
+| Brush Stroke | 笔触 | Orthogonal `Paint` component + 1D `Map` paint profiles (`widthProfile`/`colorProfile`, D12/D16/D30) |
 | Pressure | 压力 | Legacy v1 per-node width multiplier (`width = line width × pressure`, B2); replaced in v2/ECS by topology-invariant `widthProfile: u ↦ width` (D16) |
-| Shared Paint (`Paint` / legacy `Style`) | 共享画笔（旧称样式模板） | Named reusable `Paint` entity referenced live via `RenderBind.paint: EntityRef<Paint>` (`paintRef` / `style.set` in v1); standalone copy-on-apply `Style` templates (`style.apply`, B2) retire in v2/ECS (D27 Option A) |
-| Fallback *(retired in D16)* | 回落（D16 废除） | Legacy v1 three-level rule where missing node attributes fell back to line defaults; retired in v2/ECS in favor of orthogonal components (`LineCore` pure geometry + `RenderBind` paint + 1D `Map` profiles, [line-model.md](line-model.md) §1) |
-| Parameter (Channel) | 参数（通道） | A drivable component field addressed by the pure 3-tuple `(EntityId, Component, FieldPath?)` (e.g. `(shape_a, Paint, opacity)`, `(elbow, Point, pos)`). Three roles stay distinct: the tuple is its **address**; the field value is the **quantity** being driven; the **mapping** that writes it is a computational operator (`Map`/`Solve`/`Fold` — D1: the track is data, the operator is the wire). "Channel" (the Moho/AE term) survives only as the legacy alias |
+| Shared Paint (`Paint` / legacy `Style`) | 共享画笔（旧称样式模板） | Named reusable `Paint` entity referenced live via `RenderNode.paint: EntityId` (`paintRef` / `style.set` in v1; ordinary ECS composition under D30); standalone copy-on-apply `Style` templates (`style.apply`, B2) retire in v2/ECS (D27/D30) |
+| Fallback *(retired in D16)* | 回落（D16 废除） | Legacy v1 three-level rule where missing node attributes fell back to line defaults; retired in v2/ECS in favor of orthogonal components (`LineCore` pure geometry + `RenderNode` + orthogonal `Paint` + 1D `Map` profiles, [line-model.md](line-model.md) §1) |
+| Parameter (Channel) | 参数（通道） | A drivable component field addressed by the pure 3-tuple `(EntityId, Component, FieldPath?)` (e.g. `(shape_a, RenderNode, opacity)`, `(elbow, Point, pos)`). Three roles stay distinct: the tuple is its **address**; the field value is the **quantity** being driven; the **mapping** that writes it is a computational operator (`Map`/`Gen`/`Solve`/`Fold` — D1: the track is data, the operator is the wire). "Channel" (the Moho/AE term) survives only as the legacy alias |
 | Semantic Tag | 语义标签 | A role annotation attached to a line (bone/skeleton/track/mesh-warp…) |
 
 > **D12/D16 status**: the rows above are the target ECS vocabulary; the landed v1 engine still carries line-level fill/stroke and per-node width/color fallback during v1 → v2/ECS migration ([line-model.md](line-model.md) §1, [relations.md](relations.md) §1.0.1).
 
-## Structural binding components & computational operators (D15 / D24)
+## Render tree / paint components & computational operators (D15 / D24 / D30 / D31)
 
 | Term | 中文 | Definition |
 |---|---|---|
-| Group *(Render Scope)* | 群组 / 渲染作用域 | Pure Render Scope (interior node of render tree, strictly outside DAG; absorbs `layer`, `group`, `ownership`; D15/D24): ordered child `Group`/`RenderBind` set, unified local `order`, sole-owner `clip: ShapeRef`, `visibility`, `opacity`, and `blend` ([relations.md](relations.md) §1) |
-| RenderBind *(Drawable Leaf)* | 渲染绑定 / 叶子图元 | Pure-visual Drawable Leaf (leaf node of render tree, strictly outside DAG; D12/D15/D24/D26/D27): `{ intervals, paint: Paint \| EntityRef<Paint>, order }` — binds oriented 1D manifold intervals (absorbing per-segment stroke visibility & compound contour closure) with inline `Paint` (incl. visual `FillSource::Media(AssetRef)` for bitmaps/video) or live `EntityRef<Paint>`, 1D paint profiles, and local `order` (v1 alias `zOrder` + `paintRef`; no `clip`, no non-visual assets) |
-| Map *(operator)* | 纯函数映射 | Stateless closed-form per-tick computational operator `f(inputs) → target` scheduled in the DAG (absorbs closed-form `bind` skinning, `transformBox` box coordinate mapping, `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, multi-source blending, and C1 custom operators; D23/D24) |
-| Solve *(operator)* | 几何约束求解 | Iterative intra-step fixed-point geometric projection `x_{k+1} = Proj(x_k)` scheduled in the DAG (strictly iterative undirected Cartesian `constraint` with 3-tier compliance `Pin < Driven < Free` and bidirectional coincident sharing; D23) |
+| RenderNode | 渲染节点 | Single recursive Render Tree node component (strictly outside DAG; D15/D24/D30 unifying `Group` + `RenderBind` and absorbing `layer`/`group`/`ownership`): `{ children, intervals, fillRule, paint?: EntityId, order, clip?, visible, opacity, blend }` — may hold child `RenderNode`s (render scope), oriented 1D manifold intervals (drawable leaf, or both), local `order`, optional `clip`, `visible`, `opacity`, and `blend` without wrapper scopes ([relations.md](relations.md) §1) |
+| Paint | 画笔组件 | Orthogonal 3rd core ECS component (D30 retiring the paint-binding sum type; incl. visual `FillSource::Media(AssetRef)` and 1D paint profiles): attach `(self, Paint)` directly for dedicated paint, or attach `Paint` to a shared entity and reference it via `RenderNode.paint: EntityId` (`None` defaults to `self`; v1 alias `paintRef` / `styles` + `style.set`) |
+| Map *(operator)* | 纯函数映射 | Topology-preserving stateless closed-form per-tick computational operator `f(inputs) → target` scheduled in the DAG (fixed output knot/buffer shape, branch-free & compile-time inlinable into `Pure Expr AST` and `--target wgsl` shaders; absorbs closed-form `bind` skinning, `transformBox` box coordinate mapping, `track`, `oscillate`, `propagate`, `gradient`, `share`, 1D paint profiles, multi-source blending, and C1 custom operators; D23/D24/D31) |
+| Gen *(operator, D31)* | 变长拓扑派生 | Stateless deterministic variable-length topology derivation operator `Gen(inputs) → Manifold[]` scheduled in the DAG (output knot/curve count depends on runtime inputs — explicit DAG allocation & geometry-kernel boundary executed on CPU Oracle, `--target wasm`/`--target svg`, or GPU pre-pass rather than fixed-buffer WGSL shader inlining; absorbs `derive` parametric shapes, 2D booleans, `Font` `AssetRef` text→glyph contours, stroke expand, loft, and visual-hull silhouette derivation; D20/D27/D31) |
+| Solve *(operator)* | 几何约束求解 | Topology-preserving iterative intra-step fixed-point geometric projection `x_{k+1} = Proj(x_k)` scheduled in the DAG (strictly iterative undirected Cartesian `constraint` with 3-tier compliance `Pin < Driven < Free` and bidirectional coincident sharing; D23) |
 | Fold *(operator)* | 因果状态步进 | Inter-step causal state evolution `(Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u))` scheduled in the DAG (absorbs `simulate`, `particles`, and guarded event `respond`; emits pure-data `Effects[]` under D21) |
 | InputManifold *(D28)* | 输入流形 | The document's `Manifold<Time, Event>`: `InputEvent` is not an external black-box stream but knots on this manifold along the sparse hybrid clock; `Fold` consumes only these knots. Host/async events enter it via commands first. |
 | Custom Operator | 自定义算子 | A user/AI-authored `Map` operator whose body is a capability-free **Pure Expr AST** lowered at compile time by the AOT compiler with zero secondary sandbox (D20; roadmap C1) |
 | Effect *(Effect-as-Data)* | 副作用意图 | A pure-data struct emitted in `Fold`'s `Effects[]` outbox describing a real-world IO intent (`http.post`, `audio.play`, `gpio.write`, …); executed by an external **Host Effect Handler** under a host whitelist, keeping the engine pure, AOT-compilable, and byte-deterministic (D21) |
-| AOT Lowering | AOT 多目标降维编译 | Compile-time validation, DAG unrolling, and Expr AST inlining from `.mo2d` truth directly to zero-runtime deliverables (`--target svg`, `--target wgsl`, `--target wasm`; D20) |
+| AOT Lowering | AOT 多目标降维编译 | Compile-time validation, DAG unrolling, `Map` Expr AST WGSL/Wasm/SVG inlining, and `Gen` geometry-kernel lowering from `.mo2d` truth directly to zero-runtime deliverables (`--target svg`, `--target wgsl`, `--target wasm`; D20/D31) |
 | Keyframe | 关键帧 | A knot on a 1D track manifold: time position (`u = tick`) + animation value |
 | Particle | 粒子 | A directed short line segment emitted by a `Fold`/particles emitter (position + velocity vector) |
 
@@ -57,8 +58,8 @@ sources:
 
 | Term | 中文 | Definition |
 |---|---|---|
-| 1D Manifold (`LineCore` / `Manifold<Domain, T>`) | 1D 流形 | The single unified typed piecewise function `u: i64 ↦ payload: T` (`Domain ∈ {Space(Open), Space(Loop), Time}`, `T ∈ {Vec3, Scalar, Color, Event}`, unified `kernels: [SegmentKernel<T>]`, D14/D16/D22/D26 — abolishes "geometry vs control line", three-level fallback, `NodePos::Tick`/`Node.value`, per-knot handles, render-only segment `visible`, and `closed` on `Time`): painted via `RenderBind` or read as an operator input (`Map`/`Solve`/`Fold`); [line-projection.md](line-projection.md) §1 |
-| Bidirectional Lens | 双向透镜 | The unified human view/edit protocol deriving 0D/1D/2D mo2d primitives from any entity's components — read = component → primitive, write = drag → component write command; gated by explicit `lens_mask` ([line-projection.md](line-projection.md) §1–§4) |
+| 1D Manifold (`LineCore` / `Manifold<Domain, T>`) | 1D 流形 | The single unified typed piecewise function `u: i64 ↦ payload: T` (`Domain ∈ {Space(Open), Space(Loop), Time}`, `T ∈ {Vec3, Scalar, Color, Event}`, unified `kernels: [SegmentKernel<T>]`, D14/D16/D22/D26 — abolishes "geometry vs control line", three-level fallback, `NodePos::Tick`/`Node.value`, per-knot handles, render-only segment `visible`, and `closed` on `Time`): painted via `RenderNode` or read as an operator input (`Map`/`Gen`/`Solve`/`Fold`); [line-projection.md](line-projection.md) §1 |
+| Bidirectional Lens | 双向透镜 | The unified human view/edit protocol deriving transient `LineCore + RenderNode + Paint` 0D/1D/2D primitives through the single render pipeline (`lens_mask`, D17/D29/D32) while interaction directly dispatches ordinary L4 `Command` / `tx` edits onto the targeted entity/component (zero write-back `Map` in DAG; [line-projection.md](line-projection.md) §1–§4) |
 | Lens Mask (`lens_mask`) | 视图掩码参数 | Explicit pure render argument in `Frame = Render(doc, tick, camera, lens_mask)` (D17): `None` renders document geometry + explicit document controls cleanly for export/playback; `Inspect(...)` projects transient inspection lenses without mutating the document or undo stack ([line-projection.md](line-projection.md) §4) |
 | Port | 端口 | Minimal 0D topology anchor exposed by any drivable `(EntityId, Component, FieldPath?)` field; all operator wires attach to ports independently of value-lens visibility ([line-projection.md](line-projection.md) §2) |
 | Value Lens | 值透镜 | Dimension-matched Bidirectional Lens bound to a port: 0D toggle point (`strokeOn`/`fillOn`/`closed`), 1D slider/order line (`opacity`/`zOrder`), 2D shape disc (`fillColor` color disc, `gravity`/`dir` polar vector disc), or compact label capsule (`blend`); keyframing any port expands it into a stored 1D track manifold ([line-projection.md](line-projection.md) §2) |
@@ -90,14 +91,14 @@ hidden engine-internal session state**: rendering is a pure function
 `Frame = Render(doc, tick, camera, lens_mask)` where `lens_mask = None` renders document truth and
 explicit document controls cleanly while `lens_mask = Inspect(...)` projects transient lenses on
 demand (D17; [line-projection.md](line-projection.md) §4). Names/tags/shared `Paint` entities are document
-entities with lenses; payloads are never held directly by `RenderBind` — `Bitmap`/`Video` enter `Paint` via `FillSource::Media(AssetRef)`, `Font` enters `Map.derive`, and `Audio` enters `Fold` (`audio.play`) or `Map`, while logic lives inside `Map`/`Solve`/`Fold` operator bodies ([line-model.md](line-model.md) §4).
+entities with lenses; payloads are never held directly by `RenderNode` — `Bitmap`/`Video` enter `Paint` via `FillSource::Media(AssetRef)`, `Font` enters `Gen`, and `Audio` enters `Fold` (`audio.play`) or `Map`, while logic lives inside `Map`/`Gen`/`Solve`/`Fold` operator bodies ([line-model.md](line-model.md) §4).
 
 | Term | 中文 | Definition |
 |---|---|---|
-| AssetRef (`AssetKind`) *(D27)* | 全局资产引用 | Global read-only handle `{ uri, kind ∈ {Bitmap, Video, Audio, Font} }` outside the entity world (`--BLOBS--` or external URIs), routed strictly by kind: `Bitmap`/`Video` → `Paint` (`FillSource::Media`), `Font` → `Map.derive`, `Audio` → `Fold` (`audio.play`) / `Map`; queryable via `query_doc(kind="assets")` and `mo2d/boundary/AssetRef` ([line-model.md](line-model.md) §4) |
-| Payload | 载荷 | Non-geometric external binary content (`--BLOBS--` or file URI) referenced strictly through `AssetRef` rather than embedded raw inside ECS components or `RenderBind` |
+| AssetRef (`AssetKind`) *(D27 / D31)* | 全局资产引用 | Global read-only handle `{ uri, kind ∈ {Bitmap, Video, Audio, Font} }` outside the entity world (`--BLOBS--` or external URIs), routed strictly by kind: `Bitmap`/`Video` → `Paint` (`FillSource::Media`), `Font` → `Gen`, `Audio` → `Fold` (`audio.play`) / `Map`; queryable via `query_doc(kind="assets")` and `mo2d/boundary/AssetRef` ([line-model.md](line-model.md) §4) |
+| Payload | 载荷 | Non-geometric external binary content (`--BLOBS--` or file URI) referenced strictly through `AssetRef` rather than embedded raw inside ECS components or `RenderNode` |
 | Media Field | 媒体场 | Sampling visual `AssetRef` media (`Bitmap` pixels / `Video` frames) inside `Paint` (`FillSource::Media(AssetRef)`), anchored/deformed/driven by lines |
-| Logic | 逻辑 | The function body of a relation / operator (`Pure Expr AST` inside `Map`/`Solve`/`Fold`), not a boundary item |
+| Logic | 逻辑 | The function body of a relation / operator (`Pure Expr AST` inside `Map` or kernels inside `Gen`/`Solve`/`Fold`), not a boundary item |
 | Binary Asset Endpoint | 二进制资产端点 | Legacy phrase for an external / `--BLOBS--` stream normalized in D27 into the typed global read-only `AssetRef { uri, kind }` boundary ([line-model.md](line-model.md) §4) |
 
 ## Evaluation & rendering

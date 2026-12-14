@@ -57,15 +57,17 @@ fn slice1_query_read_only_and_virtual_static_schema() {
     assert_eq!(knots[1].get("u").and_then(|v| v.as_i64()), Some(KNOT_U_STEP));
     assert!(knots[0].get("evaluated").is_some(), "tick query must attach live evaluated state");
 
-    // 2. Query relations with D15/D23 primitive classification (bind is closed-form Map)
+    // 2. Query relations with D15/D23/D31 primitive classification (bind is closed-form Map)
     let q_rels = session
         .tool_query(&json::parse(r#"{"kind":"relations"}"#).unwrap())
         .unwrap();
     let rels = q_rels.get("relations").and_then(|v| v.as_arr()).unwrap();
     assert_eq!(rels.len(), 1);
     assert_eq!(rels[0].get("d15Primitive").and_then(|v| v.as_str()), Some("Map"));
+    assert_eq!(rels[0].get("aotInlinable").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(rels[0].get("topologyPreserving").and_then(|v| v.as_bool()), Some(true));
 
-    // 3. Query D19 virtual static schema view under namespace "mo2d"
+    // 3. Query D19/D31 virtual static schema view under namespace "mo2d"
     let q_schema = session
         .tool_query(&json::parse(r#"{"namespace":"mo2d"}"#).unwrap())
         .unwrap();
@@ -75,6 +77,10 @@ fn slice1_query_read_only_and_virtual_static_schema() {
             && e.get("virtual").and_then(|v| v.as_bool()) == Some(true)
             && e.get("readOnly").and_then(|v| v.as_bool()) == Some(true)),
         "D19 virtual static schema must expose read-only mo2d/component/LineCore"
+    );
+    assert!(
+        schema.iter().any(|e| e.get("id").and_then(|v| v.as_str()) == Some("mo2d/operator/Gen")),
+        "D31 virtual static schema must expose mo2d/operator/Gen"
     );
     assert!(
         schema.iter().any(|e| e.get("id").and_then(|v| v.as_str()) == Some("mo2d/operator/Fold")),
@@ -314,8 +320,9 @@ fn slice1_d26_unified_manifold_domain_and_segment_kernels() {
     assert_eq!(before, format::doc_to_bytes(&doc).unwrap());
 }
 
-/// D29 lens isomorphism: every Inspect lens is a transient (LineCore + RenderBind)-shaped
-/// view entity through the single primitive pipeline — never persisted, never mutating.
+/// D29/D30/D32 render-side lens isomorphism: every Inspect lens is a transient
+/// (LineCore + RenderNode + Paint)-shaped view entity through the single primitive pipeline —
+/// never persisted, never mutating (interaction happens in L4 via direct Command dispatch).
 #[test]
 fn slice1_d29_lens_is_transient_isomorphic_view_entities() {
     use mo2d::command;
@@ -340,4 +347,113 @@ fn slice1_d29_lens_is_transient_isomorphic_view_entities() {
     let clean2 = render_doc_frame(&doc, 0, &opts, &LensMask::None, &mut assets).unwrap();
     assert_eq!(clean.px, clean2.px);
     assert!(doc.lines.iter().all(|l| !l.id.starts_with("__lens")));
+}
+
+/// D32 interaction narrowing: rendering stays strictly single-pipeline, while lens
+/// gestures emit ordinary document Commands directly in L4 (zero write-back `Map`).
+#[test]
+fn slice1_d32_lens_interaction_emits_direct_commands_without_writeback_map() {
+    use mo2d::command::{self, command_from_lens_gesture, LensGesture};
+    use mo2d::json::Value;
+    use mo2d::math::Vec3;
+    use mo2d::model::{Document, NodePos, TICKS_PER_SECOND};
+    use mo2d::render::{build_lens_overlays_with_targets, LensTarget};
+    use mo2d::validate;
+
+    let mut doc = Document::default();
+    let setup = r#"{
+        "v": 1,
+        "cmds": [
+            {"op": "line.create", "id": "a", "nodes": [{"p": [10, 10, 0]}, {"p": [100, 10, 0]}]},
+            {"op": "line.create", "id": "b", "nodes": [{"p": [10, 60, 0]}, {"p": [100, 60, 0]}]},
+            {"op": "shape.create", "id": "sh1", "curve": "a", "zOrder": 1},
+            {"op": "relation.create", "id": "r_share", "type": "share", "driver": {"line": "a", "node": {"u": 0}}, "driven": {"line": "b", "node": {"u": 0}}},
+            {"op": "track.create", "line": "a", "node": 0, "attr": "position", "tick": 0, "value": [10, 10, 0]}
+        ]
+    }"#;
+    command::apply_stream(&mut doc, &command::parse_stream(setup).unwrap()).unwrap();
+    assert!(validate::validate(&doc).is_empty());
+    let rel_count_initial = doc.relations.len();
+
+    // 1. Inspect overlays emit transient __lens/* primitives paired with read-only LensTargets.
+    let eval0 = eval::evaluate(&doc, 0).unwrap();
+    let overlays = build_lens_overlays_with_targets(&doc, &eval0, InspectLenses::all());
+    assert!(overlays.iter().all(|o| o.primitive.id.starts_with("__lens/")));
+    assert_eq!(doc.relations.len(), rel_count_initial, "inspect overlays add zero write-back Map relations");
+
+    let port_a0 = overlays
+        .iter()
+        .find(|o| matches!(&o.target, LensTarget::KnotPort { line, u } if line == "a" && *u == 0))
+        .expect("port for a@u=0");
+    let port_a1 = overlays
+        .iter()
+        .find(|o| matches!(&o.target, LensTarget::KnotPort { line, u } if line == "a" && *u == KNOT_U_STEP))
+        .expect("port for a@u=KNOT_U_STEP");
+    let wire_r = overlays
+        .iter()
+        .find(|o| matches!(&o.target, LensTarget::RelationWire { relation } if relation == "r_share"))
+        .expect("wire for r_share");
+
+    // 2. Dragging an un-driven knot port emits direct `node.set` with `at: u` and round-trips cleanly.
+    let before_static = format::doc_to_bytes(&doc).unwrap();
+    let static_cmd = command_from_lens_gesture(
+        &port_a1.target,
+        &LensGesture::DragTo { pos: Vec3::new(110.0, 25.0, 0.0), at_tick: None },
+    )
+    .unwrap();
+    assert_eq!(static_cmd.op, "node.set");
+    assert_eq!(static_cmd.arg("at"), Some(&Value::Int(KNOT_U_STEP)));
+    let eff_static = command::apply_stream(&mut doc, &[static_cmd]).unwrap();
+    assert!(validate::validate(&doc).is_empty());
+    assert_eq!(doc.line("a").unwrap().nodes[1].pos, NodePos::Geom(Vec3::new(110.0, 25.0, 0.0)));
+    command::apply_stream(&mut doc, &[eff_static[0].inverse.clone()]).unwrap();
+    assert_eq!(before_static, format::doc_to_bytes(&doc).unwrap());
+
+    // 3. Dragging a track-driven knot with at_tick auto-keys via `node.set` with zero Single-Writer conflict.
+    let before_key = format::doc_to_bytes(&doc).unwrap();
+    let half_sec = TICKS_PER_SECOND / 2;
+    let key_cmd = command_from_lens_gesture(
+        &port_a0.target,
+        &LensGesture::DragTo { pos: Vec3::new(30.0, 40.0, 0.0), at_tick: Some(half_sec) },
+    )
+    .unwrap();
+    assert_eq!(key_cmd.op, "node.set");
+    assert_eq!(key_cmd.arg("atTick"), Some(&Value::Int(half_sec)));
+    let eff_key = command::apply_stream(&mut doc, &[key_cmd]).unwrap();
+    assert_eq!(doc.relations.len(), rel_count_initial, "zero extra write-back Map relation");
+    assert!(validate::validate(&doc).is_empty(), "auto-key avoids Single-Writer conflict");
+    let eval_half = eval::evaluate(&doc, half_sec).unwrap();
+    let p_half = eval_half.iter().find(|l| l.id == "a").unwrap().nodes[0].p;
+    assert!((p_half.x - 30.0).abs() < 1e-6 && (p_half.y - 40.0).abs() < 1e-6 && p_half.z.abs() < 1e-6);
+    command::apply_stream(&mut doc, &[eff_key[0].inverse.clone()]).unwrap();
+    assert_eq!(before_key, format::doc_to_bytes(&doc).unwrap());
+
+    // 4. Discrete RenderNode field (`order` -> `zOrder`) emits direct `shape.set` and undoes cleanly.
+    let before_shape = format::doc_to_bytes(&doc).unwrap();
+    let field_target = LensTarget::RenderNodeField { shape: "sh1".into(), field: "order".into() };
+    let field_cmd = command_from_lens_gesture(&field_target, &LensGesture::SetField { value: Value::Int(5) }).unwrap();
+    assert_eq!(field_cmd.op, "shape.set");
+    assert_eq!(field_cmd.arg("zOrder"), Some(&Value::Int(5)));
+    let eff_shape = command::apply_stream(&mut doc, &[field_cmd]).unwrap();
+    assert!(validate::validate(&doc).is_empty());
+    assert_eq!(doc.shapes.iter().find(|s| s.id == "sh1").unwrap().z_order, 5);
+    command::apply_stream(&mut doc, &[eff_shape[0].inverse.clone()]).unwrap();
+    assert_eq!(before_shape, format::doc_to_bytes(&doc).unwrap());
+
+    // 5. Deleting a relation wire emits `relation.delete` and undoes cleanly.
+    let before_del = format::doc_to_bytes(&doc).unwrap();
+    let del_cmd = command_from_lens_gesture(&wire_r.target, &LensGesture::Delete).unwrap();
+    assert_eq!(del_cmd.op, "relation.delete");
+    let eff_del = command::apply_stream(&mut doc, &[del_cmd]).unwrap();
+    assert!(validate::validate(&doc).is_empty());
+    assert!(doc.relations.iter().all(|r| r.id != "r_share"));
+    command::apply_stream(&mut doc, &[eff_del[0].inverse.clone()]).unwrap();
+    assert_eq!(before_del, format::doc_to_bytes(&doc).unwrap());
+
+    // 6. Unsupported target/gesture combination is cleanly rejected.
+    assert!(command_from_lens_gesture(
+        &wire_r.target,
+        &LensGesture::DragTo { pos: Vec3::new(0.0, 0.0, 0.0), at_tick: None }
+    )
+    .is_err());
 }

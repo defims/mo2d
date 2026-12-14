@@ -126,7 +126,7 @@ fn slice2_v1_migration_preserves_pixels_and_strips_line_paint() {
 #[test]
 fn slice2_d27_shared_paint_ref_live_update_and_asset_ref_routing() {
     use mo2d::inval::DepIndex;
-    use mo2d::model::{AssetKind, AssetRef, FillSource, PaintBinding, Relation, RelationKind, RespondAction};
+    use mo2d::model::{AssetKind, AssetRef, FillSource, Relation, RelationKind, RespondAction};
     use std::collections::BTreeSet;
 
     let mut doc = Document::default();
@@ -158,14 +158,20 @@ fn slice2_d27_shared_paint_ref_live_update_and_asset_ref_routing() {
     let q_inline = query::query_doc(&doc, &json::parse(r#"{"kind":"shapes","id":"sh_inline"}"#).unwrap()).unwrap();
     let inline_val = &q_inline.get("shapes").and_then(|v| v.as_arr()).unwrap()[0];
     assert!(inline_val.get("paintRef").is_none(), "omits paintRef when None");
+    assert_eq!(doc.shape("sh_a").unwrap().paint_entity_id(), "p_brand");
+    assert_eq!(doc.shape("sh_inline").unwrap().paint_entity_id(), "sh_inline");
     assert_eq!(
-        doc.shape("sh_a").unwrap().paint_binding(),
-        PaintBinding::EntityRef("p_brand".into())
+        doc.paint_component(doc.shape("sh_a").unwrap().paint_entity_id())
+            .unwrap()
+            .fill,
+        Some(FillSource::Solid([200, 40, 40, 255]))
     );
-    assert!(matches!(
-        doc.shape("sh_inline").unwrap().paint_binding(),
-        PaintBinding::Inline(_)
-    ));
+    assert_eq!(
+        doc.paint_component(doc.shape("sh_inline").unwrap().paint_entity_id())
+            .unwrap()
+            .fill,
+        Some(FillSource::Solid([10, 10, 10, 255]))
+    );
 
     // Validator rejects dangling paintRef
     let mut bad_doc = doc.clone();
@@ -227,6 +233,10 @@ fn slice2_d27_shared_paint_ref_live_update_and_asset_ref_routing() {
     );
     assert_eq!(AssetKind::from_uri_hint("fonts/NotoSans.ttf"), AssetKind::Font);
     assert_eq!(AssetKind::from_uri_hint("clips/intro.mp4"), AssetKind::Video);
+    assert_eq!(AssetKind::Bitmap.primary_consumer(), "Paint");
+    assert_eq!(AssetKind::Video.primary_consumer(), "Paint");
+    assert_eq!(AssetKind::Font.primary_consumer(), "Gen");
+    assert_eq!(AssetKind::Audio.primary_consumer(), "Fold");
 
     let mut audio_rel = Relation::new_bind("r_sfx", "c1", "c1");
     audio_rel.kind = RelationKind::Respond;
@@ -252,23 +262,38 @@ fn slice2_d27_shared_paint_ref_live_update_and_asset_ref_routing() {
     let evaluated = eval::evaluate(&doc, 0).unwrap();
     assert!(
         evaluated.iter().all(|l| l.texture.as_deref() != Some("audio/click.wav")),
-        "Audio AssetRef must stay outside RenderBind / Render Tree"
+        "Audio AssetRef must stay outside RenderNode / Render Tree"
     );
 
     let q_schema = query::query_doc(&doc, &json::parse(r#"{"namespace":"mo2d","kind":"schema"}"#).unwrap()).unwrap();
     let schema = q_schema.get("schema").and_then(|v| v.as_arr()).unwrap();
-    assert!(schema.iter().any(|e| {
-        e.get("id").and_then(|v| v.as_str()) == Some("mo2d/boundary/AssetRef")
-    }));
-    let rb = schema
+    let asset_boundary = schema
         .iter()
-        .find(|e| e.get("id").and_then(|v| v.as_str()) == Some("mo2d/component/RenderBind"))
+        .find(|e| e.get("id").and_then(|v| v.as_str()) == Some("mo2d/boundary/AssetRef"))
+        .expect("D19 virtual static schema must expose mo2d/boundary/AssetRef");
+    let asset_doc = asset_boundary.get("doc").and_then(|v| v.as_str()).unwrap();
+    assert!(asset_doc.contains("Gen"), "Font must route to Gen under D31");
+    assert!(!asset_doc.contains("Map.derive"), "Map.derive retired under D31");
+    let component_ids: Vec<&str> = schema
+        .iter()
+        .filter(|e| e.get("role").and_then(|v| v.as_str()) == Some("component"))
+        .filter_map(|e| e.get("id").and_then(|v| v.as_str()))
+        .collect();
+    assert_eq!(
+        component_ids,
+        vec![
+            "mo2d/component/LineCore",
+            "mo2d/component/RenderNode",
+            "mo2d/component/Paint",
+        ]
+    );
+    let rn = schema
+        .iter()
+        .find(|e| e.get("id").and_then(|v| v.as_str()) == Some("mo2d/component/RenderNode"))
         .unwrap();
-    assert!(rb
-        .get("doc")
-        .and_then(|v| v.as_str())
-        .unwrap()
-        .contains("EntityRef<Paint>"));
+    let rn_doc = rn.get("doc").and_then(|v| v.as_str()).unwrap();
+    assert!(rn_doc.contains("D30"));
+    assert!(!rn_doc.contains("Paint | EntityRef<Paint>"));
 }
 
 
@@ -293,7 +318,7 @@ fn slice2_d28_zero_bare_line_implicit_shape_and_l4_tx() {
     let legacy = eval::evaluate_doc_frame(&doc, 0).unwrap();
     assert!(legacy.lines.iter().any(|l| l.stroke_on));
 
-    // L4 atomic tx: line + RenderBind, visible under strict policy, one undo.
+    // L4 atomic tx: line + RenderNode, visible under strict policy, one undo.
     let before = format::doc_to_bytes(&doc).unwrap();
     let tx = r#"{"v":1,"cmds":[{"op":"tx","intent":"draw","cmds":[
         {"op":"line.create","id":"c","strokeOn":false,"fillOn":false,"nodes":[{"p":[10,10,0]},{"p":[90,10,0]}]},
@@ -315,4 +340,91 @@ fn slice2_d28_zero_bare_line_implicit_shape_and_l4_tx() {
     let snap = format::doc_to_bytes(&doc).unwrap();
     assert!(command::apply_stream(&mut doc, &command::parse_stream(bad).unwrap()).is_err());
     assert_eq!(format::doc_to_bytes(&doc).unwrap(), snap);
+}
+
+#[test]
+fn slice2_d30_unified_render_node_and_ecs_paint_composition() {
+    use mo2d::model::FillSource;
+
+    let mut doc = Document::default();
+    doc.root.width = 200;
+    doc.root.height = 160;
+
+    let cmds = command::parse_stream(
+        r#"{
+            "v": 1,
+            "cmds": [
+                {"op": "line.create", "id": "box", "closed": true, "strokeOn": false, "fillOn": false,
+                  "nodes": [{"p": [0, 0, 0]}, {"p": [200, 0, 0]}, {"p": [200, 160, 0]}, {"p": [0, 160, 0]}]},
+                {"op": "line.create", "id": "c1", "closed": true, "strokeOn": false, "fillOn": false,
+                  "nodes": [{"p": [20, 20, 0]}, {"p": [90, 20, 0]}, {"p": [90, 80, 0]}, {"p": [20, 80, 0]}]},
+                {"op": "line.create", "id": "c2", "closed": true, "strokeOn": false, "fillOn": false,
+                  "nodes": [{"p": [110, 20, 0]}, {"p": [180, 20, 0]}, {"p": [180, 80, 0]}, {"p": [110, 80, 0]}]},
+                {"op": "relation.create", "id": "g_root", "type": "group", "box": "box", "members": ["c1", "c2"]},
+                {"op": "style.create", "id": "p_brand", "fillOn": true, "strokeOn": false,
+                  "fillColor": [210, 50, 50, 255]},
+                {"op": "shape.create", "id": "sh_inline", "curve": "c1", "strokeOn": false, "fillOn": true,
+                  "fillColor": [20, 40, 200, 255], "zOrder": 1},
+                {"op": "shape.create", "id": "sh_shared", "curve": "c2", "paintRef": "p_brand", "zOrder": 2}
+            ]
+        }"#,
+    )
+    .unwrap();
+    command::apply_stream(&mut doc, &cmds).unwrap();
+    assert!(validate::validate(&doc).is_empty());
+
+    // 1. Unified RenderNode projection covers both scope (Group) and drawable leaves (RenderBind)
+    let nodes = doc.render_nodes();
+    assert_eq!(nodes.len(), 3);
+
+    let scope = nodes.iter().find(|n| n.id == "g_root").unwrap();
+    assert!(scope.is_scope() && !scope.is_drawable());
+    assert_eq!(scope.children, vec!["c1".to_string(), "c2".to_string()]);
+    assert!(doc.paint_component(scope.effective_paint_entity()).is_none());
+
+    let inline = nodes.iter().find(|n| n.id == "sh_inline").unwrap();
+    assert!(!inline.is_scope() && inline.is_drawable());
+    assert_eq!(inline.effective_paint_entity(), "sh_inline");
+    assert_eq!(
+        doc.paint_component(inline.effective_paint_entity()).unwrap().fill,
+        Some(FillSource::Solid([20, 40, 200, 255]))
+    );
+
+    let shared = nodes.iter().find(|n| n.id == "sh_shared").unwrap();
+    assert!(!shared.is_scope() && shared.is_drawable());
+    assert_eq!(shared.effective_paint_entity(), "p_brand");
+    assert_eq!(
+        doc.paint_component(shared.effective_paint_entity()).unwrap().fill,
+        Some(FillSource::Solid([210, 50, 50, 255]))
+    );
+
+    // 2. Read-only Query ECS kind="renderNodes" exposes all 3 RenderNodes without mutating bytes
+    let before = format::doc_to_bytes(&doc).unwrap();
+    let q_rn = query::query_doc(&doc, &json::parse(r#"{"kind":"renderNodes"}"#).unwrap()).unwrap();
+    let rn_arr = q_rn.get("renderNodes").and_then(|v| v.as_arr()).unwrap();
+    assert_eq!(rn_arr.len(), 3);
+    let q_shared = rn_arr
+        .iter()
+        .find(|n| n.get("id").and_then(|v| v.as_str()) == Some("sh_shared"))
+        .unwrap();
+    assert_eq!(q_shared.get("paintEntity").and_then(|v| v.as_str()), Some("p_brand"));
+    assert_eq!(q_shared.get("paintRef").and_then(|v| v.as_str()), Some("p_brand"));
+    assert_eq!(before, format::doc_to_bytes(&doc).unwrap());
+
+    // 3. Static virtual schema reports exactly 3 orthogonal core components
+    let q_schema = query::query_doc(&doc, &json::parse(r#"{"namespace":"mo2d","kind":"schema"}"#).unwrap()).unwrap();
+    let schema = q_schema.get("schema").and_then(|v| v.as_arr()).unwrap();
+    let component_ids: Vec<&str> = schema
+        .iter()
+        .filter(|e| e.get("role").and_then(|v| v.as_str()) == Some("component"))
+        .filter_map(|e| e.get("id").and_then(|v| v.as_str()))
+        .collect();
+    assert_eq!(
+        component_ids,
+        vec![
+            "mo2d/component/LineCore",
+            "mo2d/component/RenderNode",
+            "mo2d/component/Paint",
+        ]
+    );
 }

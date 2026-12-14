@@ -2,9 +2,9 @@
 type: Design Document
 title: "文件格式:设计建议与参照"
 description: mo2d 原生格式设计——三层格式架构(.mo2d 单文件交付包=交付即工程/可选工程目录形态/SVG 帧视图)、尾部 BLOB 区、Tick 整数时间、字节级确定性、扩展命名空间、JSON Schema 校验与版本迁移纪律;v1(已落地扁平 lines + relations 信封)与目标 v2(ECS entities/components)的分野、确定性 MIGRATIONS 升级与旧 v1 永可读;参照表覆盖 glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada,各注明取什么与避什么。
-tags: [file-format, storage, reference, gltf, ticks, svg-view, d25, d26, d27]
+tags: [file-format, storage, reference, gltf, ticks, svg-view, d25, d26, d27, d30]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T09:35:36Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T13:50:45Z" }
 sources:
   - id: gltf
     resource: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
@@ -111,7 +111,7 @@ mo2d 因尾部 BLOB 设计,包比 ZIP 更 git/AI 友好)[^mohoproj-format]。
 4. **字节级确定性与真值/编解码分离(D25 / D26)**:稳定字段序(写入按规范序,不排序不压缩)、正文无时间戳
    (modified_date 之类只进信封)、原子写(temp + rename)[^vc-format]。一切省字节省略策略
    (等距曲线省略 `"u"`、空可选顶层数组 `shapes`/`styles`/`events` 省略、`dir=1`/`zOrder=0`/`visible=true`
-   等默认值省略)以及历史 v1 ↔ D26 字段映射(将 `ManifoldDomain` / `SegmentKernel<T>` 与 `RenderBind` 区间可见性透明映射到 v1 JSON `line.closed`、`node.hi`/`ho`、`seg.type`、`seg.visible`、`seg.interp`)均**严格隔离在 `format.rs` 线编解码层内部**,永不作为 `Option` 哨兵或惰性规范化遍泄漏进内存真值模型(`model.rs` / 目标 ECS);
+   等默认值省略)以及历史 v1 ↔ D26 字段映射(将 `ManifoldDomain` / `SegmentKernel<T>` 与 `RenderNode` 区间可见性透明映射到 v1 JSON `line.closed`、`node.hi`/`ho`、`seg.type`、`seg.visible`、`seg.interp`)均**严格隔离在 `format.rs` 线编解码层内部**,永不作为 `Option` 哨兵或惰性规范化遍泄漏进内存真值模型(`model.rs` / 目标 ECS);
 5. **未知键透传 + 扩展命名空间**:读端不认识的键原样保留写回(目标 v2/ECS 下剥离出热 SoA 真值组件,
    存入按实体/组件地址索引的**稀疏编解码旁表**,D25);第三方扩展一律进 `extensions.{vendor.feature}`,并像 glTF 一样在
    `extensionsUsed` 声明[^gltf]——吸取 Moho **保存时剥离外来键**的教训:
@@ -130,15 +130,15 @@ mo2d 因尾部 BLOB 设计,包比 ZIP 更 git/AI 友好)[^mohoproj-format]。
 **两种容器,同一文档**(冻结的 mesh 演示物同时钉住两种形态且渲染逐字节一致)。Phase B 词表以版本 1
 增量加入:顶层 `styles` 数组(B2——在 `format.rs` 中**仅非空时写出**,旧字节不变;在 D27 下同时承担共享 `Paint` 实体载体,支持 `shapes[*].paintRef` 仅 `Some` 时写出以保持零 v1 漂移，与 `style.set` 实时改色)、线级 `brush{…}`、节点 `pr`/`uv`、
 线级 `texture`、关系类型 `gradient`/`group`/`sim`/`particles`、轨道属性 `color`——全部走按类型的
-未知键过滤(细则 5:任何名称的外来键仍透传)。在 D25/D26/D27 下,内存中 `Node.u` 恒为实参 `i64`,由 `format.rs`
-透明承担等距 `"u"` 的省略与水化,并为 `line.closed`、`node.hi`/`ho`、`seg.type`、`seg.visible`、`seg.interp` 与缺省 `paintRef` 保持 100% 字节等价的 v1 `.mo2d` 编解码(同时在 `model.rs` / `query.rs` 暴露 D26 `ManifoldDomain` / `SegmentKernel` 与 D27 `AssetRef` / `PaintBinding` 投影)。读端已带按版本索引的空 **MIGRATIONS** 迁移链
+未知键过滤(细则 5:任何名称的外来键仍透传)。在 D25/D26/D27/D30 下,内存中 `Node.u` 恒为实参 `i64`,由 `format.rs`
+透明承担等距 `"u"` 的省略与水化,并为 `line.closed`、`node.hi`/`ho`、`seg.type`、`seg.visible`、`seg.interp` 与缺省 `paintRef` 保持 100% 字节等价的 v1 `.mo2d` 编解码(同时在 `model.rs` / `query.rs` 暴露 D26 `ManifoldDomain` / `SegmentKernel`、D27 `AssetRef` 与 D30 `RenderNode` / `Paint` 正交投影)。读端已带按版本索引的空 **MIGRATIONS** 迁移链
 (细则 7 的机制,首次升版压入 v1→v2);更新的版本被拒绝、绝不猜测。`mo2d schema` 输出 v1 JSON
 Schema;history 入文件仍属后续。
 
 **v1(已落地) vs v2(ECS,目标)**:v1 即上文描述的扁平文档——`lines` / `relations` / `styles` /
 `events` / `root` / `refs` + 尾部 `--BLOBS--` 区,是历史 MVP 的 `lines + relations` 模型。
 目标 v2 信封收敛到 ECS 真值层:顶层 `entities` + `components` + `relations` + `events` +
-`assets/blobs`([architecture.md](architecture.zh-CN.md) §2.2、[vision.md](vision.zh-CN.md) §0),独立 `Style` 写时拷贝模板退役并收口为共享 `Paint` 实体与全局只读 `AssetRef` 边界(D27),紧凑省字节编码与外来未知键旁表严格留在编解码层(D25)。
+`assets/blobs`([architecture.md](architecture.zh-CN.md) §2.2、[vision.md](vision.zh-CN.md) §0),独立 `Style` 写时拷贝模板退役并收口为正交 `Paint` 组件（含共享 `Paint` 实体）与全局只读 `AssetRef` 边界(D27/D30),紧凑省字节编码与外来未知键旁表严格留在编解码层(D25)。
 迁移是在既有 **MIGRATIONS** 链上压入的**显式确定性 v1 → v2** 一步(细则 7):旧 v1 文档永可读、
 更新的版本拒绝而非猜测、冻结门钉住迁移前后哈希。两个版本都不存宿主进程工具状态(撤销栈/缓存/剪贴板)
 与屏幕像素尺寸([line-projection.md](line-projection.zh-CN.md) §4)。

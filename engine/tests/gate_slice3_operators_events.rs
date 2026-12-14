@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Slice 3 acceptance gate (D10 + D15 + D18 + D21):
-//! 1. D15: `RelationKind::d15_role()` partitions every relation into
-//!    `StructuralGroup` vs. `OperatorMap` / `OperatorSolve` / `OperatorFold`.
+//! Slice 3 acceptance gate (D10 + D15 + D18 + D21 + D30 + D31):
+//! 1. D15/D30/D31: `RelationKind::d15_role()` partitions every relation into
+//!    `StructuralRenderNode` vs. `OperatorMap` / `OperatorGen` / `OperatorSolve` / `OperatorFold`.
 //! 2. D18: direct `(LineId, u)` addressing (`{"u": i64}`) works in `node.move`,
 //!    `relation.create` (`share` / `constraint` `pins`), and survives interior
 //!    knot insertions with zero `Anchor` entity promotion.
@@ -21,7 +21,8 @@ use mo2d::validate;
 
 #[test]
 fn slice3_d15_roles_and_d18_direct_u_addressing_without_anchors() {
-    assert_eq!(RelationKind::Group.d15_role(), D15Role::StructuralGroup);
+    assert_eq!(RelationKind::Group.d15_role(), D15Role::StructuralRenderNode);
+    assert_eq!(RelationKind::Group.d15_role().primitive(), "RenderNode");
     assert_eq!(RelationKind::Track.d15_role(), D15Role::OperatorMap);
     assert_eq!(RelationKind::Share.d15_role(), D15Role::OperatorMap);
     assert_eq!(RelationKind::Bind.d15_role(), D15Role::OperatorMap);
@@ -153,4 +154,96 @@ fn slice3_d28_fold_consumes_document_input_manifold_without_side_channel() {
     let mut bad = d2.clone();
     bad.lines[0].nodes[0].value = Some(mo2d::json::Value::obj());
     assert!(!mo2d::validate::validate(&bad).is_empty(), "missing name");
+}
+
+#[test]
+fn slice3_d31_map_vs_gen_compile_time_inlinability_split() {
+    assert_eq!(D15Role::OperatorMap.category(), "operator");
+    assert_eq!(D15Role::OperatorMap.primitive(), "Map");
+    assert!(D15Role::OperatorMap.is_aot_inlinable());
+    assert!(D15Role::OperatorMap.preserves_topology());
+
+    assert_eq!(D15Role::OperatorGen.category(), "operator");
+    assert_eq!(D15Role::OperatorGen.primitive(), "Gen");
+    assert!(!D15Role::OperatorGen.is_aot_inlinable());
+    assert!(!D15Role::OperatorGen.preserves_topology());
+
+    assert_eq!(D15Role::OperatorSolve.primitive(), "Solve");
+    assert!(!D15Role::OperatorSolve.is_aot_inlinable());
+    assert!(D15Role::OperatorSolve.preserves_topology());
+
+    assert_eq!(D15Role::OperatorFold.primitive(), "Fold");
+    assert!(!D15Role::OperatorFold.is_aot_inlinable());
+    assert!(!D15Role::OperatorFold.preserves_topology());
+
+    let mut doc = Document::default();
+    let stream = r#"{
+        "v": 1,
+        "cmds": [
+            {"op": "line.create", "id": "skel", "nodes": [{"p": [0, 0, 0]}, {"p": [50, 0, 0]}]},
+            {"op": "line.create", "id": "mesh", "nodes": [{"p": [10, 10, 0]}, {"p": [40, 10, 0]}]},
+            {"op": "relation.create", "id": "r_map", "type": "bind", "target": "mesh", "skeleton": "skel"},
+            {"op": "relation.create", "id": "r_solve", "type": "constraint", "line": "skel", "pins": [{"u": 0}]},
+            {"op": "relation.create", "id": "r_fold", "type": "respond", "trigger": "mesh", "event": "tap", "actions": [{"write": {"line": "mesh", "attr": "width", "mode": "set", "value": 3.0}}]}
+        ]
+    }"#;
+    command::apply_stream(&mut doc, &command::parse_stream(stream).unwrap()).unwrap();
+
+    // Virtual schema exposes exact 4 computational operators with D31 flags
+    let q_schema = query::query_doc(&doc, &json::parse(r#"{"namespace":"mo2d","kind":"schema"}"#).unwrap()).unwrap();
+    let schema = q_schema.get("schema").and_then(|v| v.as_arr()).unwrap();
+    let op_ids: Vec<&str> = schema
+        .iter()
+        .filter(|e| e.get("role").and_then(|v| v.as_str()) == Some("operator"))
+        .filter_map(|e| e.get("id").and_then(|v| v.as_str()))
+        .collect();
+    assert_eq!(
+        op_ids,
+        vec![
+            "mo2d/operator/Map",
+            "mo2d/operator/Gen",
+            "mo2d/operator/Solve",
+            "mo2d/operator/Fold",
+        ]
+    );
+
+    let find_op = |id: &str| {
+        schema
+            .iter()
+            .find(|e| e.get("id").and_then(|v| v.as_str()) == Some(id))
+            .unwrap()
+    };
+    let s_map = find_op("mo2d/operator/Map");
+    assert_eq!(s_map.get("aotInlinable").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(s_map.get("topologyPreserving").and_then(|v| v.as_bool()), Some(true));
+    assert!(!s_map.get("doc").and_then(|v| v.as_str()).unwrap().contains("derive"));
+
+    let s_gen = find_op("mo2d/operator/Gen");
+    assert_eq!(s_gen.get("aotInlinable").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(s_gen.get("topologyPreserving").and_then(|v| v.as_bool()), Some(false));
+    let gen_doc = s_gen.get("doc").and_then(|v| v.as_str()).unwrap();
+    assert!(gen_doc.contains("D31") && gen_doc.contains("Font"));
+
+    let s_solve = find_op("mo2d/operator/Solve");
+    assert_eq!(s_solve.get("aotInlinable").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(s_solve.get("topologyPreserving").and_then(|v| v.as_bool()), Some(true));
+
+    let s_fold = find_op("mo2d/operator/Fold");
+    assert_eq!(s_fold.get("aotInlinable").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(s_fold.get("topologyPreserving").and_then(|v| v.as_bool()), Some(false));
+
+    // Relation queries report D31 aotInlinable & topologyPreserving per operator role
+    let q_rels = query::query_doc(&doc, &json::parse(r#"{"kind":"relations"}"#).unwrap()).unwrap();
+    let rels = q_rels.get("relations").and_then(|v| v.as_arr()).unwrap();
+    let find_rel = |id: &str| {
+        rels.iter()
+            .find(|r| r.get("id").and_then(|v| v.as_str()) == Some(id))
+            .unwrap()
+    };
+    assert_eq!(find_rel("r_map").get("aotInlinable").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(find_rel("r_map").get("topologyPreserving").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(find_rel("r_solve").get("aotInlinable").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(find_rel("r_solve").get("topologyPreserving").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(find_rel("r_fold").get("aotInlinable").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(find_rel("r_fold").get("topologyPreserving").and_then(|v| v.as_bool()), Some(false));
 }

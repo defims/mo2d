@@ -2,9 +2,9 @@
 type: Design Document
 title: "AI-Native Interaction: The Stage Is the Interface"
 description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + MCP with apply/list/screenshot + first-class Query ECS read); unified undo/history.
-tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
+tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:26:10Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:41:06Z" }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -47,9 +47,10 @@ The technical implication of "GUI no longer matters": **there is no editor/playe
 - **Overlays** (node handles, selection highlights, connection indicators, value lenses) **are
   Bidirectional Lenses too** (the same 0D/1D/2D primitives as §3 controls-are-lines), gated by
   the explicit pure render argument `lens_mask` (`Frame = Render(doc, tick, camera, lens_mask)`,
-  D17): `lens_mask = None` renders document geometry plus explicit document controls cleanly for
-  export/playback, while `lens_mask = Inspect(...)` projects transient inspection lenses without
-  mutating the document or undo stack (§5, [line-projection.md](line-projection.md) §4);
+  D17/D29/D32): `lens_mask = None` renders document geometry plus explicit document controls cleanly for
+  export/playback, while `lens_mask = Inspect(...)` projects transient inspection lenses through
+  the single primitive pipeline without mutating the document or undo stack, and interaction
+  dispatches ordinary L4 `Command`s directly with zero write-back `Map` (§5, [line-projection.md](line-projection.md) §2.1, §4);
 - Corollary: **the view of any frame is faithful** — SVG can serve as a per-frame view/exchange format
   (the engineering source of truth remains .mo2d; see [file-format.md](file-format.md) §4 Three-layer format architecture).
 

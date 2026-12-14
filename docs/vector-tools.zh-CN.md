@@ -4,7 +4,7 @@ title: "主流矢量编辑器工具清单对比与最小工具集"
 description: 主流矢量编辑器逐个工具清单(Illustrator ~35、Inkscape ~22、Affinity/CorelDRAW ~25、Figma ~10、Boxy SVG ~14、Vectr ~8),跨编辑器交集,以及推导出的最小工具集——六个交互工具+四个面板+撤销,每个都映射到 mo2d 原语并标注落地状态;在 mo2d 中四面板即四组按需展开的投影线,绝不是常驻界面(§4)。
 tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:43:56Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:20:13Z" }
 sources:
   - id: adobe-tools
     resource: https://helpx.adobe.com/illustrator/desktop/get-started/learn-the-basics/select-and-use-tools-in-the-toolbar.html
@@ -96,23 +96,23 @@ sources:
 | 选·移 | 舞台直接操纵+`node.set`/群组变换盒 | ✅ A6/D8 |
 | 节点编辑 | `node.set`(p/hi/ho)+段可见性 | ✅ |
 | 画线 | 画线手势→`line.create`;舞台五操作 | ✅ A6 |
-| 形状 | 参数化意图控制实体 + **`derive` 关系**(多边形/星形/矩形/圆保持参数可调,直至显式烘焙解绑为自由曲线;自由曲线走 `line.create`) | ✅ 自由 / 📋 `derive` |
-| 文字 | **`derive` 关系**(字体资产端点 + 文本 → 2D 轮廓曲线,直接汇入同一布尔/绑定/渲染管线) | 📋 C-队列 |
+| 形状 | 参数化意图控制实体 + **`Gen` 算子**(D31,旧称 `derive`:多边形/星形/矩形/圆保持参数可调,直至显式烘焙解绑为自由曲线;自由曲线走 `line.create`) | ✅ 自由 / 📋 `Gen` |
+| 文字 | **`Gen` 算子**(`Font` `AssetRef` + 文本 → 变长 2D 轮廓曲线,直接汇入同一布尔/绑定/渲染管线;D31) | 📋 C-队列 |
 | 视口 | `Render(doc, tick, camera)` 的显式 `camera` 参数(或相机控制线;无隐藏会话态) | ✅ |
-| 填充/描边 | **D12 图形画笔**:复合路径与镂空走有向 1D 曲线区间 `[(curve, from: u, to: u, dir: ±1)]` + `even-odd`/`non-zero` 环绕规则;填充/描边/不透明度/1D 画笔剖面线住图形 Paint 组件,暴露 0D 端口 + 按维度适配的 0D/1D/2D 原语;`style.apply` 复制具名画笔模板。*已落地 B2 仍写线 fill/stroke 角色——一次重构*([relations.md](relations.zh-CN.md) §1.0.1) | ✅ B2(as-built)/D12 目标 |
-| 裁剪/蒙版 | **`Group`**(渲染作用域,D24)唯一持有的正交字段 **`clip: ShapeRef`**(裁剪单个图元只需包一层 `Group` 作用域,直接对应 SVG `<g clip-path="...">`,消除 `RenderBind` 上重复的 `clip`) | 📋 D12/D24 切片 |
-| 层 | `Group` 渲染作用域(`order`、`clip: ShapeRef`、可见性、不透明度、混合)+ 变换框 `Map` 算子(v1:B4 `group` 关系) | ✅ B4 / 📋 `clip` |
+| 填充/描边 | **D12/D30 图形画笔**:复合路径与镂空走有向 1D 曲线区间 `[(curve, from: u, to: u, dir: ±1)]` + `even-odd`/`non-zero` 环绕规则;填充/描边/1D 画笔剖面线住正交 `Paint` 组件(独享 `(self, Paint)` 或共享 `RenderNode.paint: EntityId`),`opacity`/`blend` 住 `RenderNode`,暴露 0D 端口 + 按维度适配的 0D/1D/2D 原语;v1 `style.set` 实时更新共享 `Paint`(`style.apply` 在 v2/ECS 退役)。*已落地 B2 仍写线 fill/stroke 角色——一次重构*([relations.md](relations.zh-CN.md) §1.0.1) | ✅ B2(as-built)/D12/D30 目标 |
+| 裁剪/蒙版 | 递归 **`RenderNode`**(D24/D30)直接持有的正交字段 **`clip: Option<EntityId>`**(裁剪单个图元无需包一层 `Group` 作用域,直接对应 SVG `clip-path="..."`,消除双组件拆分) | 📋 D12/D24/D30 切片 |
+| 层 | `RenderNode` 递归渲染树(`children`、`order`、`clip`、`visible`、`opacity`、`blend`)+ 变换框 `Map` 算子(v1:B4 `group` 关系) | ✅ B4 / 📋 `clip` |
 | 对齐 | 确定性几何运算(AI/命令层) | 部分(命令层) |
 | 撤销 | 命令流逆命令 + 通用原子事务信封 `tx { intent, cmds }`(每个操作可逆) | ✅ A4 / 📋 `tx` |
-| **布尔运算** | 非破坏性 **`derive` 关系** `boolean(A, B, union|subtract|intersect|xor)`——确定性 2D 求交可复用 `hull.rs` 算法先例 | 📋 候选(可复用 hull 先例) |
+| **布尔运算** | 非破坏性 **`Gen` 算子** `boolean(A, B, union|subtract|intersect|xor)`(D31;旧称 `derive`)——确定性 2D 求交可复用 `hull.rs` 算法先例 | 📋 候选(可复用 hull 先例) |
 | 渐变工具 | gradient 关系+颜色参数(B3) | ✅ |
 | 平滑/雕刻 | sim 关系+微调即 sim(有机变形=动态关系) | ✅ 机制(B6)/糖待 |
 | 橡皮/剪刀 | `knot.upsert`/`knot.delete` + 有向曲线区间拆分 = 命令宏 | ✅ 原语级 |
-| 混合 | derive/插值实例序列 | 📋 |
+| 混合 | `Gen` / 插值实例序列(D31) | 📋 |
 | 测量/标注 | 测量=线几何查询(命令),标注=文字+线关系 | 📋 |
 | 画笔/书法 | brush(B2) + 压力 + 1D `widthProfile`/`colorProfile` 控制线 | ✅ B2 + 1D 剖面 |
 
-**读表**:最小集约 90% 映射到已落地原语。四项真正的 2D 刚需缺口——**复合路径与镂空**(D12 有向区间 + 环绕规则)、**裁剪/蒙版**(`clip: ShapeRef`)、**非破坏性布尔运算**(`derive`)、**文字→轮廓/描边展开**(`derive`)——全部在不新增任何几何容器或层类型的前提下收口(relations §1 与 §3)。
+**读表**:最小集约 90% 映射到已落地原语。四项真正的 2D 刚需缺口——**复合路径与镂空**(D12 有向区间 + 环绕规则)、**裁剪/蒙版**(`clip: Option<EntityId>`)、**非破坏性布尔运算**(`Gen`)、**文字→轮廓/描边展开**(`Gen`)——全部在不新增任何几何容器或层类型的前提下收口([relations.md](relations.zh-CN.md) §1 与 §3)。
 
 ## 5. 来源
 

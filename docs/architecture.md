@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format Principles"
-description: The truth layer's engineering — ECS as the single truth layer with static-schema virtual `mo2d/*` Query ECS metadata views (D13/D19, zero runtime bootstrap script replay), L0–L4 layering, the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu), and storage-format principles.
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27]
+description: The truth layer's engineering — ECS as the single truth layer with 3 strictly orthogonal core components (`LineCore`, recursive `RenderNode`, orthogonal `Paint`) and static-schema virtual `mo2d/*` Query ECS metadata views (D13/D19/D30, zero runtime bootstrap script replay), L0–L4 layering, the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu), and storage-format principles.
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:02:16Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:20:13Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -13,7 +13,7 @@ sources:
     resource: /relations.md
     title: "本 bundle:关系即函数"
   - id: bui
-    resource: https://github.com/ppmpretham/BUI
+    resource: https://github.com/ppmpreetham/BUI
     title: "BUI(Blender UI 解耦库)——损伤渲染/实例化 uber-shader/双渲染器奇偶校验的工程参照(GPL,净室借鉴)"
 ---
 
@@ -35,10 +35,11 @@ sources:
 
 ## 1. Document model
 
-**A flat entity/component store (incl. `LineCore`, `Group`, pure-visual `RenderBind { intervals, paint: Paint | EntityRef<Paint>, order }`, and shared `Paint` entities) + computational operator graph (`Map`/`Solve`/`Fold`) + global read-only `AssetRef { uri, kind }` boundary (D27).**
+**A flat entity/component store (`LineCore`, unified recursive `RenderNode` collapsing `Group` + `RenderBind`, and orthogonal `Paint` component; D27/D30) + computational operator graph (`Map`/`Gen`/`Solve`/`Fold`; D31) + global read-only `AssetRef { uri, kind }` boundary (D27/D31).**
 
-- No vectorcraft-style rigid Node tree: layers/groups are **structural binding components (`Group`)**,
-  and nesting is composition of `Group` scopes ([relations.md](relations.md));
+- No vectorcraft-style rigid Node tree: layers/groups/shapes are unified into recursive
+  **`RenderNode`** components outside the DAG, and nesting is recursive `RenderNode.children`
+  composition ([relations.md](relations.md));
 - Document-level parameters (frame rate, color space, stage size) = component fields on the **root entity**;
 - For the data skeleton see [line-model.md](line-model.md) §5.
 
@@ -46,63 +47,63 @@ Key differences from the existing projects:
 
 | | vectorcraft / AniCraft | mo2d |
 |---|---|---|
-| Organization | rigid Node tree (Layer/Group container types) | flat ECS + structural bindings (`Group`/`RenderBind`) + operator graph |
-| Domain concepts | separate data types per concept (Path/Bone/Text/…) | orthogonal ECS components + 2D Bidirectional Lenses |
-| Behavior | feature code written separately per feature | 3 pure computational operators (`Map`/`Solve`/`Fold`) |
+| Organization | rigid Node tree (Layer/Group container types) | flat ECS + recursive Render Tree (`RenderNode`) + orthogonal `Paint` + operator graph |
+| Domain concepts | separate data types per concept (Path/Bone/Text/…) | 3 orthogonal ECS components (`LineCore`/`RenderNode`/`Paint`) + 2D Bidirectional Lenses |
+| Behavior | feature code written separately per feature | 4 pure computational operators (`Map`/`Gen`/`Solve`/`Fold`) |
 
 ## 2. Layering (L0–L4)
 
 | Layer | Responsibility | Notes |
 |---|---|---|
 | L0 geometry | line/node evaluation, Bézier flattening, hit testing | pure functions, no document concepts |
-| L1 document | entity/component tables (`LineCore`, `Group`, pure-visual `RenderBind { intervals, paint: Paint \| EntityRef<Paint>, order }`, shared `Paint` entities, D16/D27), operator graph (`Map`/`Solve`/`Fold`), global read-only `AssetRef { uri, kind }` boundary (routed to `Paint`, `Map.derive`, `Fold`) | the document model proper |
+| L1 document | entity/component tables (`LineCore`, unified recursive `RenderNode`, orthogonal `Paint` via ordinary ECS composition, D16/D27/D30), operator graph (`Map`/`Gen`/`Solve`/`Fold`, D31), global read-only `AssetRef { uri, kind }` boundary (routed to `Paint`, `Gen`, `Fold`) | the document model proper |
 | L2 evaluation engine | topological-order evaluation of the computational operator DAG, time sampling, dynamics integration | deterministic core; layered parallelism |
 | L3 rendering and compute | CPU oracle reference renderer + GPU (wgpu/WebGPU), `Frame = Render(doc, tick, camera, lens_mask)` (D17) | variable-width-line triangle strips, closed-line fill tessellation, binding vertex blending, compute simulation / parallel evaluation |
 | L4 interaction | command registry, JSON command stream, MCP server, AI host | every operation is a command ([ai-interaction.md](ai-interaction.md)) |
 
-### 2.1 The division of labor made concrete: AOT multi-target compilation + Pure Expr AST (D20)
+### 2.1 The division of labor made concrete: AOT multi-target compilation + Pure Expr AST (D20 / D31)
 
 The boundary of "more capability to AI, engine focused on performance" lands in engineering as three items:
 
 1. **A slimmer built-in hot-path kernel**: the engine keeps built-in implementations only for the
-   **per-frame hot loop** — iterative constraints (`Solve`), causal stepping (`Fold`), closed-form
-   skinning/track/profile sampling (`Map`), and rendering; domain "features" are not written into the engine — they are
-   carried by **AI-generated operator graphs** (auto-rigging / lip sync / follow etc. = operator
-   networks compiled at creation time, stored as data);
-2. **Pure Expr AST (capability-free, zero secondary sandbox, D20)**: instead of a three-layer stack
-   (`JSON → Relation IR → Wasm sandbox cache`), a custom `Map` operator body lives directly in `.mo2d`
+   **per-frame hot loop** — iterative constraints (`Solve`), causal stepping (`Fold`), topology-preserving
+   closed-form skinning/track/profile sampling (`Map`), variable-length geometry kernels (`Gen`), and
+   rendering; domain "features" are not written into the engine — they are carried by **AI-generated
+   operator graphs** (auto-rigging / lip sync / follow etc. = operator networks compiled at creation
+   time, stored as data);
+2. **Pure Expr AST (capability-free, zero secondary sandbox, D20 / D31)**: instead of a three-layer stack
+   (`JSON → Relation IR → Wasm sandbox cache`), a custom topology-preserving `Map` operator body lives directly in `.mo2d`
    as a compact, capability-free **Pure Expr AST** (arithmetic, trig, vector/color ops, interpolation,
-   `select`; zero pointers, zero IO, zero unbounded loops). The AST *is* the IR: read/write sets are
+   `select`; zero pointers, zero IO, zero unbounded loops, zero dynamic allocation). The AST *is* the IR: read/write sets are
    statically extracted in $O(1)$ for DAG scheduling, syntax itself guarantees safety (no secondary
    Wasm sandbox needed), and AI/humans can diff it directly; **AI generates → passes the determinism
    gate (byte-equal command replay) → only then stored**;
 3. **The runtime never calls AI** (a veto, see [vision.md](vision.md) §6); offline playback and
    exported artifacts run with zero AI dependency.
 
-### 2.1.1 AOT multi-target lowering & Effect-as-Data (D20 / D21)
+### 2.1.1 AOT multi-target lowering & Effect-as-Data (D20 / D21 / D31)
 
-Because a `.mo2d` document is a **static typed dataflow graph** (`LineCore` + `Group`/`RenderBind` +
-`Map`/`Solve`/`Fold`) with statically known topology and capability-free Pure Expr ASTs, complexity
+Because a `.mo2d` document is a **static typed dataflow graph** (`LineCore` + `RenderNode`/`Paint` +
+`Map`/`Gen`/`Solve`/`Fold`) with statically known DAG dependencies, capability-free `Map` Pure Expr ASTs, and explicit `Gen` allocation boundaries, complexity
 moves to **compile time (AOT)** rather than shipping a generic runtime + sandbox:
 
 1. **Truth layer = `.mo2d` JSON** (1D manifolds + bindings + operators + Pure Expr AST bodies) —
    AI-readable, diffable, schema-validatable, byte-deterministic. Never replaced by binary Wasm
    (storing binary Wasm as the source format would destroy AI readability, canonical diff/hashing,
    DAG visibility, and field-level editing);
-2. **AOT multi-target lowering (zero generic runtime in deliverables, D20)**: the AOT compiler
-   statically validates, unrolls the DAG, inlines Pure Expr ASTs, and lowers directly to target
+2. **AOT multi-target lowering (zero generic runtime in deliverables, D20 / D31)**: the AOT compiler
+   statically validates, unrolls the DAG, inlines topology-preserving `Map` Pure Expr ASTs over fixed SoA layouts, isolates variable-length `Gen` geometry kernels, and lowers directly to target
    artifacts:
    - **`--target svg`**: evaluates at a given `tick` (or lowers pure tracks to declarative SVG/CSS
-     animation) and bakes `RenderBind` intervals + 1D paint profiles into standard `.svg` (zero JS,
+     animation) and bakes the `RenderNode` tree + `Paint` + `Gen` paths + 1D profiles into standard `.svg` (zero JS,
      zero runtime);
-   - **`--target wgsl`**: translates and inlines `Map` Expr ASTs directly into WGSL compute/vertex
-     shaders and packs `LineCore` into static SoA storage buffers (pure GPU execution, no CPU
-     interpreter);
-   - **`--target wasm`**: specializes the document's `Fold` state machine, `Solve` iterations, and
+   - **`--target wgsl`**: translates and inlines topology-preserving `Map` Expr ASTs directly into WGSL compute/vertex
+     shaders and packs `LineCore` into static SoA storage buffers (pure GPU execution with zero dynamic allocation; variable-length `Gen` kernels run in CPU Oracle, `--target wasm`, or a dedicated GPU pre-pass);
+   - **`--target wasm`**: specializes the document's `Fold` state machine, `Solve` iterations, `Gen` geometry kernels, and
      `Map` expressions into a standalone `.wasm` module exporting minimal `step(dt, event)` /
      `render()` — pure compiled math with **no embedded mo2d parser or secondary sandbox**;
 3. **Authoring preview = zero-dependency CPU Oracle**: during live editing/dragging, the native
-   Rust CPU Oracle evaluates `Pure Expr AST` + `Solve`/`Fold` directly with zero compile latency
+   Rust CPU Oracle evaluates `Pure Expr AST`, `Gen` geometry kernels, and `Solve`/`Fold` directly with zero compile latency
    and serves as the byte-determinism golden reference (`demo/frozen.json`) for all AOT backends;
 4. **Real-world side effects = Effect-as-Data (`Functional Core, Imperative Shell`, D21)**:
    executing IO is impure, but **describing a side-effect intent as pure data is 100% pure**.
@@ -159,7 +160,7 @@ gradient bars as `Manifold<Space(Open), Color>`, 1D paint profiles as `Manifold<
 input event streams as `Manifold<Time, Event>`) is an entity carrying the same typed `LineCore` /
 `Manifold<Domain, T>` component `{domain ∈ {Space(Open), Space(Loop), Time}, knots(concrete u: i64 ↦ payload: T), kernels(Step | Linear | CubicBezier)}` (retiring
 `NodePos::Tick`, `Node.value`, per-knot handles, render-only `segs.visible`, and `closed` on `Time` under D22/D26; `u: i64` is always concrete in memory under D25); whether it renders
-as painted geometry (`RenderBind` oriented intervals, absorbing per-segment stroke visibility & compound contour closure) or acts as a relation input (`Map`/`Solve`/`Fold`) is determined
+as painted geometry (`RenderNode` oriented intervals + `Paint`, absorbing per-segment stroke visibility & compound contour closure) or acts as a relation input (`Map`/`Gen`/`Solve`/`Fold`) is determined
 purely by attached components and relations, never by entity subclasses. Consequences:
 
 - **Universal manifold functions apply to all `LineCore` entities**: hit test, bounds, spatial
@@ -167,16 +168,16 @@ purely by attached components and relations, never by entity subclasses. Consequ
 - **Domain tags are mandatory precision** (stage / time / UV): track manifolds live in the time
   domain, mesh manifolds in UV; functions apply per matching domain (hit-testing is a stage-domain
   function);
-- **Set geometry is derived**: a `Group`'s bounds = a read-only **Bidirectional Lens** over members
+- **Set geometry is derived**: a scope `RenderNode`'s bounds = a read-only **Bidirectional Lens** over members
   (lazy/cached, not stored, outside the canonical hash) — it is not the transform box,
-  which is a stored 1D manifold feeding a transform `Map` operator (D24; v1: `group` relation;
+  which is a stored 1D manifold feeding a transform `Map` operator (D24/D30; v1: `group` relation;
   dragging the box drives members, whereas deriving the box from member bounds would be a cycle;
-  `Group` itself stays a pure Render Scope outside the DAG) — [line-projection.md](line-projection.md) §1;
-- **Every other entity reaches the stage through Bidirectional Lenses**: shapes (`RenderBind`, D12/D24/D27
-  pure-visual Drawable Leaf: `{ intervals, paint: Paint | EntityRef<Paint>, order }`, v1 alias
-  `zOrder` + `paintRef`, no `clip`, no non-visual assets), events (timestamped facts), shared `Paint`
-  entities (reusable visual packs referenced live by `RenderBind`; replacing copy-on-apply style
-  templates in v2/ECS) and bootstrapped registry entries (metadata, incl. virtual `mo2d/boundary/AssetRef`
+  `RenderNode` itself stays strictly outside the DAG) — [line-projection.md](line-projection.md) §1;
+- **Every other entity reaches the stage through Bidirectional Lenses**: render nodes (`RenderNode`, D12/D24/D27/D30
+  recursive Render Tree node unifying scope & drawable: `{ children, intervals, fillRule, paint?: EntityId, order, clip?, visible, opacity, blend }`,
+  v1 alias `zOrder` + `paintRef`, no non-visual assets), events (timestamped facts), orthogonal `Paint`
+  components/shared entities (D30: dedicated `(self, Paint)` or live `RenderNode.paint: EntityId`;
+  replacing copy-on-apply style templates in v2/ECS) and bootstrapped registry entries (metadata, incl. virtual `mo2d/boundary/AssetRef`
   & `query_doc(kind="assets")` for out-of-document payloads) have their own shapes; the
   **Bidirectional Lens** protocol maps any component shape to a 2D mo2d primitive
   ([line-projection.md](line-projection.md) §2–3). The stage therefore never "reads LineCore only":
@@ -199,7 +200,7 @@ before C1 in two steps (§2.3) — a C1 prerequisite.
 
 **Why static-schema virtual projection beats imperative bootstrap replay**: flecs needs a C
 runtime `bootstrap.c` because C lacks compile-time self-describing schemas. In Rust, mo2d's core
-components (`LineCore`/`Group`/`RenderBind`), computational operators (`Map`/`Solve`/`Fold`),
+components (`LineCore`/`RenderNode`/`Paint`), computational operators (`Map`/`Gen`/`Solve`/`Fold`),
 built-in fill kinds, and validator rules are already completely fixed at compile time — and D13
 already requires that built-in `mo2d/*` metadata be read-only, never persisted to `.mo2d`, and
 never drift from native Rust execution. Materializing them via a startup command script would add
@@ -211,7 +212,7 @@ virtual read-only `mo2d/*` view**:
 
 | Layer | What it covers | Lifecycle & mutability |
 |---|---|---|
-| **Engine built-in static schema (`mo2d/*` virtual view)** | component schemas (`LineCore`, `Group`, pure-visual `RenderBind`), asset boundary (`mo2d/boundary/AssetRef`), operator signatures (`Map`/`Solve`/`Fold`), core validator rules, built-in fill kinds, core namespaces | **compile-time static Rust registry exposed on demand as a virtual read-only `mo2d/*` view via `Query ECS` (D19/D27)** — zero startup script replay, zero runtime ECS memory, impossible to mutate or leak into `.mo2d` or the default stage, and 100% immune to metadata-vs-execution drift |
+| **Engine built-in static schema (`mo2d/*` virtual view)** | component schemas (`LineCore`, `RenderNode`, `Paint`), asset boundary (`mo2d/boundary/AssetRef`), operator signatures (`Map`/`Gen`/`Solve`/`Fold`), core validator rules, built-in fill kinds, core namespaces | **compile-time static Rust registry exposed on demand as a virtual read-only `mo2d/*` view via `Query ECS` (D19/D27/D30/D31)** — zero startup script replay, zero runtime ECS memory, impossible to mutate or leak into `.mo2d` or the default stage, and 100% immune to metadata-vs-execution drift |
 | **User/AI extension entities** | custom `Map` operators (C1), shared `Paint` entities (v1 `styles` + `style.set`, D27), scene content, parametric intent controllers, user-defined fill kinds | **mutable & persisted with the document** as ordinary ECS entities; composite multi-step edits group under a generic atomic transaction envelope `tx { intent, cmds }` (single undo boundary, retiring ad-hoc `@undo` hacks) |
 | **Native seed (never self-hosts)** | Tick clock, SoA storage, DAG scheduler, command dispatch, JSON parse, tessellation/rasterizer, skinning math, GPU backend | pure native Rust; external media, fonts, and audio stay outside ECS behind the global read-only `AssetRef { uri, kind }` boundary (`query_doc(kind="assets")`) |
 
@@ -258,10 +259,10 @@ query  { entities: by-component / by-relation / by-id / by-namespace }
        → component values, declared read/write sets, relation wiring, registry entries
 ```
 
-**Unified attribute addressing (target architecture, D18)**: `Map`, `Solve`, `Fold`,
+**Unified attribute addressing (target architecture, D18)**: `Map`, `Gen`, `Solve`, `Fold`,
 the command protocol and Query ECS all address a value with the pure tuple
-**`(EntityId, Component, FieldPath?, u?)`** — e.g. `(shape_a, RenderBind, opacity)`,
-`(shape_a, RenderBind, fillColor.h)`, `(arm_line, LineCore, pos, 4294967296)`. Knots stay dense in
+**`(EntityId, Component, FieldPath?, u?)`** — e.g. `(shape_a, RenderNode, opacity)`,
+`(shape_a, Paint, fillColor.h)`, `(arm_line, LineCore, pos, 4294967296)`. Knots stay dense in
 `LineCore` SoA arrays indexed by their 1D monotone integer coordinate `u: i64` (zero per-knot
 entity overhead, zero dual-state `Anchor` promotion), so array slots never leak into protocol or
 operator addresses. Every operator declares its read/write addresses in one syntax, so any

@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Everything is Lines: The Unified Model of Lines, Nodes, and Relations"
-description: mo2d core concept document — typed 1D manifolds (`LineCore` / `Manifold<Domain, T>`: `Domain ∈ {Space(Open), Space(Loop), Time}`, independent coordinate `u: i64` ↦ typed payload `T`, unified `SegmentKernel<T>`, retiring `NodePos::Tick`, `Node.value`, per-knot handles, render-only segment `visible`, and legacy three-level fallback under D16/D22/D26); bones/skeletons/timelines/gradients/layers/meshes/simulation as projections of lines; 2 pure structural components (`Group`, pure-visual `RenderBind { intervals, paint: Paint | EntityRef<Paint>, order }`, D15/D27) + 3 computational operators (`Map`/`Solve`/`Fold`); global read-only `AssetRef { uri, kind }` boundary (D27); plus a Moho concept mapping and absorption table.
-tags: [line-model, node, segment, attribute, core-concepts, d16, d22, d25, d26, d27]
+description: mo2d core concept document — typed 1D manifolds (`LineCore` / `Manifold<Domain, T>`: `Domain ∈ {Space(Open), Space(Loop), Time}`, independent coordinate `u: i64` ↦ typed payload `T`, unified `SegmentKernel<T>`, retiring `NodePos::Tick`, `Node.value`, per-knot handles, render-only segment `visible`, and legacy three-level fallback under D16/D22/D26); bones/skeletons/timelines/gradients/layers/meshes/simulation as projections of lines; 3 strictly orthogonal ECS components (`LineCore`, unified recursive `RenderNode`, orthogonal `Paint`, D15/D27/D30) + 4 pure computational operators (`Map`/`Gen`/`Solve`/`Fold`, D31); global read-only `AssetRef { uri, kind }` boundary (D27/D31); plus a Moho concept mapping and absorption table.
+tags: [line-model, node, segment, attribute, core-concepts, d16, d22, d25, d26, d27, d30, d31]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:02:16Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:20:13Z" }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -70,9 +70,9 @@ sources:
 > **位图像素、音频样本、视频帧和填充类似。**
 > *Bitmap pixels, audio samples and video frames are like fill. (2026-11-17 boundary revision: sampling payloads are relation-bound — lines anchor/deform/drive them and the relation renders them, exactly like fill; not a non-line boundary category.)*
 
-## 1. The Typed 1D Manifold Primitive & Orthogonal ECS Components (D14 / D16 / D22 / D26)
+## 1. The Typed 1D Manifold Primitive & Orthogonal ECS Components (D14 / D16 / D22 / D26 / D30)
 
-> **D28**: a `LineCore` has zero implicit paint in the kernel (L1–L3) — only `RenderBind` references paint it; an `input`-tagged `Time` track stores `Manifold<Time, Event>` (payload `{name, seq?, target?, pos?}`, non-decreasing ticks).
+> **D28/D30**: a `LineCore` has zero implicit paint in the kernel (L1–L3) — only `RenderNode` references (paired with `Paint`) paint it; an `input`-tagged `Time` track stores `Manifold<Time, Event>` (payload `{name, seq?, target?, pos?}`, non-decreasing ticks).
 
 **Typed 1D Manifold (`LineCore` / `Manifold<Domain, T>`) = a piecewise function `f: u ↦ Payload` parameterized by a domain (`Domain ∈ {Space(Open), Space(Loop), Time}`), a monotone independent coordinate `u: i64`, a typed dependent payload `T ∈ {Vec3, Scalar, Color, Event}`, and unified segment interpolation kernels (`SegmentKernel<T>: Step | Linear | CubicBezier`) (D22 / D26).**
 
@@ -89,27 +89,28 @@ sources:
   `CubicBezier(out, in)`), retiring both knot-stored `handleIn`/`handleOut` + `segType` on `Space`
   curves and `segs.interp { im = 0 | 3 | 9, b }` on `Time` tracks. Knots carry `(u: i64, payload: T)`
   only (smooth tangent editing updates adjacent segment handles atomically via commands), and
-  per-segment render visibility (`visible`) moves onto `RenderBind`'s oriented manifold intervals.
+  per-segment render visibility (`visible`) moves onto `RenderNode`'s oriented manifold intervals.
 - **Intrinsic domain topology (`Space(Open)` vs. `Space(Loop)` vs. `Time`, D26)**: `closed` retires
   as a cross-domain boolean. `Time` manifolds are strictly open intervals (`n - 1` kernels, zero
   `closed`/`visible` fields); `Space(Loop)` manifolds are periodic S¹ (`n` kernels including
   wrap-around `n - 1 → 0`), preserving D5 3-node triangle faces, curved closed Bézier loops without
   duplicate knots, 4-node boxes, and closed 4-bar `Solve` linkages. A closed spatial manifold can
-  enclose a **fill region** bound by a `RenderBind` shape entity (fill rule and multi-curve
-  compound contour closure live on `RenderBind`, [relations.md](relations.md) §1.0.1);
+  enclose a **fill region** bound by a `RenderNode` + `Paint` entity (fill rule and multi-curve
+  compound contour closure live on `RenderNode`, [relations.md](relations.md) §1.0.1);
   **Generalization note**: a 3-node `Space(Loop)` line = a triangular face — the natural entry into
   3D surface representation ([3d-extension.md](3d-extension.md) §2).
 
-**Orthogonal ECS components retire the legacy three-level attribute fallback (D16)**: under D12 and
-D14, paint no longer lives on geometry lines, so the historical "line-level default → node-level
+**Orthogonal ECS components retire the legacy three-level attribute fallback (D16 / D30)**: under D12,
+D14 and D30, paint no longer lives on geometry lines, and the historical "line-level default → node-level
 interpolated override → segment-level direct state" fallback cascade is **retired** in the target
-ECS architecture. Data with distinct lifecycles and interpolation semantics live in separate
-orthogonal components:
+ECS architecture. Data with distinct lifecycles and interpolation semantics live in **3 strictly
+orthogonal components** (plus 1D `Map` paint profiles):
 
 | Component | Pure responsibility | Contents |
 |---|---|---|
 | **`LineCore` (`Manifold<Domain, T>`)** *(D14/D16/D22/D25/D26)* | Typed 1D piecewise function `u: i64 ↦ T` — concrete `u: i64` in memory, zero paint defaults, zero fallback cascade, zero `NodePos::Tick` / `Node.value` split, zero per-knot handles or render-only `visible`, zero `closed` on `Time` | `domain ∈ {Space(Open\|Loop), Time}`, `knots(u, payload: T)`, `kernels(Step \| Linear \| CubicBezier)` |
-| **`RenderBind`** *(Pure-visual Drawable Leaf, D12/D24/D26/D27)* | Pure-visual rendering binding for oriented curve intervals (`{ intervals, paint: Paint \| EntityRef<Paint>, order }`; absorbs per-segment stroke visibility & compound contour closure; no non-visual assets; no `clip`, which lives exclusively on `Group`) | `intervals[(curve, from: u, to: u, dir: ±1)]`, `paint` (`StrokeSpec` + `FillSource::Solid \| Media(AssetRef)` or live `EntityRef<Paint>` via `paintRef`), `fillRule`, `order` (v1 alias `zOrder`) |
+| **`RenderNode`** *(Unified Render Tree Node, D12/D15/D24/D26/D30)* | Unified recursive Render Tree node (outside DAG; unifies `Group` + `RenderBind`): scopes, boundaries, clipping, opacity, blend, and local `order` | `children`, `intervals[(curve, from: u, to: u, dir: ±1)]`, `fillRule`, `paint: Option<EntityId>` (omitted ⇒ `self`; v1 alias `paintRef`), `order` (v1 alias `zOrder`), `clip`, `visible`, `opacity`, `blend` |
+| **`Paint`** *(Orthogonal Appearance Component, D27/D30)* | Pure-visual fill & stroke specification (ordinary ECS component attached on `self` or on a shared entity — retiring `EntityRef<Paint>` sum type and standalone copy-on-apply `Style` templates) | `stroke?: StrokeSpec(width, color, widthProfile, colorProfile)`, `fill?: FillSource::Solid \| Media(AssetRef)` |
 | **1D `Map` Paint Profiles** *(topology-invariant variation)* | Variable stroke width / color sampled over curve parameter `u` | `widthProfile: Manifold<Space, Scalar>`, `colorProfile: Manifold<Space, Color>` (adding/deleting curve knots never distorts paint) |
 
 - *Zero-exception payload rule (D22)*: because every manifold's knot stores its own typed `payload: T`,
@@ -118,31 +119,33 @@ orthogonal components:
   all uniformly `payload: T` on their respective `Manifold<Domain, T>`.
 - *Engine status (as-built v1)*: the current v1 `model.rs` lands D25 concrete `Node.u: i64` (with
   uniform-grid `"u"` omission isolated strictly inside `format.rs`), D26 `ManifoldDomain` /
-  `SegmentKernel` query projection (`query.rs`), and D27 `AssetRef` / `PaintBinding` / `paint_ref` /
-  `style.set` live shared paint resolution, while still retaining v1 `line.closed`,
+  `SegmentKernel` query projection (`query.rs`), D27 `AssetRef` / `paint_ref` / `style.set` live shared paint resolution, and D30 unified `RenderNode` + orthogonal `Paint` ECS projection (`Document::{render_nodes, paint_component}`, `query(kind="renderNodes")`, 3-component virtual schema `LineCore`/`RenderNode`/`Paint`, retiring `PaintBinding`), while still retaining v1 `line.closed`,
   `fill_on`/`stroke_on`/`brush`, per-node `width`/`color`/`pressure`/`handle_in`/`handle_out`,
   `segs(seg_type, visible, interp)`, and `NodePos::Geom|Tick` + `Node.value: Option<Value>` during
-  the v1 → v2/ECS transition; retiring those fields is part of the D12/D16/D22/D26 ECS refactor
+  the v1 → v2/ECS transition; retiring those fields is part of the D12/D16/D22/D26/D30 ECS refactor
   (with `format.rs` preserving v1 `.mo2d` wire compatibility).
-- Shared **`Paint` entities (`EntityRef<Paint>`, D27 Option A)** replace copy-on-apply **style
-  templates** (`style.apply`, B2) in v2/ECS: multiple `RenderBind` leaves bind live to one shared
-  `Paint` entity (`paintRef` + `style.set` in v1) without duplicating paint packs.
+- **`Paint` entities via ordinary ECS composition (D27/D30)** replace copy-on-apply **style
+  templates** (`style.apply`, B2) and special `EntityRef<Paint>` wrappers in v2/ECS: a drawable entity
+  either carries `(self, Paint)` directly or sets `RenderNode.paint` to a standalone entity carrying
+  `Paint` (`paintRef` + `style.set` in v1) without duplicating paint packs.
 
 **GPU fit (render layer only)**: 1D manifolds and all visible Bidirectional Lenses flatten into one
 segment/curve/shape buffer and go through one instanced pipeline ([line-projection.md](line-projection.md)
 §5, [architecture.md](architecture.md) §3). Storage and evaluation stay split into orthogonal ECS
-component tables (SoA): `LineCore` holds typed 1D manifolds (`Manifold<Domain, T>`), while paint and
-profiles live on `RenderBind` / 1D `Map` — none of them is flattened in the truth layer.
+component tables (SoA): `LineCore` holds typed 1D manifolds (`Manifold<Domain, T>`), while tree
+scopes/bindings and appearance live on `RenderNode` / `Paint` / 1D `Map` — none of them is
+flattened in the truth layer.
 
-## 2. Structural Bindings & Computational Operators (D15 / D24)
+## 2. Render Tree & Computational Operators (D15 / D24 / D30 / D31)
 
-Under D15/D24 ([relations.md](relations.md) §1), the 16+ legacy domain relations separate along their
-first-principles axis into **2 structural binding components** (Render Tree, strictly outside the DAG
-numeric scheduler: **`Group`** as pure Render Scope with `clip` and local `order`, and
-**`RenderBind`** as pure Drawable Leaf with local `order`) and **3 pure computational operators**
-(entering the DAG evaluation scheduler: **`Map`** for stateless closed-form functions including
-`bind`, `transformBox`, tracks, and C1 custom operators, **`Solve`** for iterative intra-step
-geometric constraint projection, and **`Fold`** for inter-step causal state stepping).
+Under D15/D24/D30/D31 ([relations.md](relations.md) §1), the 16+ legacy domain relations separate along
+their first-principles axis into **Render Tree & Appearance components** (strictly outside the DAG
+numeric scheduler: unified recursive **`RenderNode`** unifying `Group` + `RenderBind` with `clip` and
+local `order`, plus orthogonal **`Paint`**) and **4 pure computational operators** (entering the DAG
+evaluation scheduler: **`Map`** for topology-preserving compile-time inlinable pure functions including
+`bind`, `transformBox`, tracks, and C1 custom operators, **`Gen`** for stateless variable-length
+topology derivation including `derive` booleans/glyphs/parametric shapes, **`Solve`** for iterative
+intra-step geometric constraint projection, and **`Fold`** for inter-step causal state stepping).
 
 ## 3. The Ten Mappings
 
@@ -178,18 +181,18 @@ Each traditional concept = a projection of lines (or relations). The first four 
 The document world is entities + components + relations, and **every entity has a 2D projection**
 ([line-projection.md](line-projection.md) §2–§3) whose visibility is controlled directly by the
 user — there is **no engine-internal session state** ([line-projection.md](line-projection.md) §4).
-Names/IDs, tags, and shared **`Paint`** entities (`Paint` / v1 `styles` + `paintRef`) are **not**
-a boundary category: they are document entities (or component fields) with their own projections —
+Names/IDs, tags, and **`Paint` entities** (`Paint` / v1 `styles` + `paintRef`) are **not**
+a boundary category: they are ordinary ECS components/entities with their own projections —
 a name is a text label on the entity's line, a tag is an anchor plus membership wires, and a shared
-`Paint` is a reusable visual entity referenced live by `RenderBind` (`EntityRef<Paint>`, D27 Option A).
-Code, solvers and fill rules live inside `Map`/`Solve`/`Fold` operator bodies (statement 11); sampling
+`Paint` is a standalone entity carrying the orthogonal `Paint` component referenced by `RenderNode.paint` (D27/D30).
+Code, solvers and fill rules live inside `Map`/`Gen`/`Solve`/`Fold` operator bodies (statement 11); sampling
 visual media (`Bitmap`/`Video`) enters `Paint` cleanly via `FillSource::Media(AssetRef)` (D27 Cut 1),
-never directly on `RenderBind` as raw non-visual payloads. Only **one** category genuinely lies
+never directly on `RenderNode` as raw non-visual payloads. Only **one** category genuinely lies
 outside the document entity world:
 
-| # | Category | Contents | Why it stays outside & how it routes (D27 Cut 1) |
+| # | Category | Contents | Why it stays outside & how it routes (D27 Cut 1 / D31) |
 |---|---|---|---|
-| 1 | **Global read-only `AssetRef { uri, kind }` boundary** | External / `--BLOBS--` payloads classified by `AssetKind ∈ {Bitmap, Video, Audio, Font}` | The bytes are not entities; the read-only boundary keeps binary files outside ECS (`query_doc(kind="assets")`, `mo2d/boundary/AssetRef`) and routes strictly by mathematical kind: `Bitmap`/`Video` → `Paint` (`FillSource::Media(AssetRef)`), `Font` → `Map.derive` glyph contour input, `Audio` → `Fold` (`Effect-as-Data` `audio.play`) / `Map` ([file-format.md](file-format.md) §2) |
+| 1 | **Global read-only `AssetRef { uri, kind }` boundary** | External / `--BLOBS--` payloads classified by `AssetKind ∈ {Bitmap, Video, Audio, Font}` | The bytes are not entities; the read-only boundary keeps binary files outside ECS (`query_doc(kind="assets")`, `mo2d/boundary/AssetRef`) and routes strictly by mathematical kind: `Bitmap`/`Video` → `Paint` (`FillSource::Media(AssetRef)`), `Font` → `Gen` variable-length glyph contour derivation (D31), `Audio` → `Fold` (`Effect-as-Data` `audio.play`) / `Map` ([file-format.md](file-format.md) §2) |
 
 Host-process tooling (OS clipboard, undo/redo history stack, decode/eval caches, AI chat context,
 or whether a viewer host writes to disk via `--no-save`) lives outside the engine process and is

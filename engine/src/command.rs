@@ -36,6 +36,70 @@ impl Command {
     }
 }
 
+/// D32 interaction gesture performed on a rendered Bidirectional Lens target.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LensGesture {
+    DragTo { pos: Vec3, at_tick: Option<i64> },
+    SetField { value: Value },
+    Delete,
+}
+
+/// D32 L4 direct command translation: interaction on a projected `LensTarget`
+/// directly emits an ordinary document `Command` (zero write-back `Map` in DAG).
+pub fn command_from_lens_gesture(
+    target: &crate::render::LensTarget,
+    gesture: &LensGesture,
+) -> Result<Command, String> {
+    match (target, gesture) {
+        (crate::render::LensTarget::KnotPort { line, u }, LensGesture::DragTo { pos, at_tick }) => {
+            let mut args = vec![
+                ("line".to_string(), Value::Str(line.clone())),
+                ("at".to_string(), Value::Int(*u)),
+                (
+                    "p".to_string(),
+                    Value::Arr(vec![Value::Num(pos.x), Value::Num(pos.y), Value::Num(pos.z)]),
+                ),
+            ];
+            if let Some(tick) = *at_tick {
+                args.push(("atTick".to_string(), Value::Int(tick)));
+            }
+            Ok(Command { op: "node.set".into(), args })
+        }
+        (
+            crate::render::LensTarget::RenderNodeField { shape, field },
+            LensGesture::SetField { value },
+        ) => {
+            let wire_field = match field.as_str() {
+                "order" | "zOrder" => "zOrder",
+                "visible" => "visible",
+                "fillOn" => "fillOn",
+                "strokeOn" => "strokeOn",
+                "width" => "width",
+                other => {
+                    return Err(format!(
+                        "lens gesture: unsupported RenderNode field '{}' (expected order|zOrder|visible|fillOn|strokeOn|width)",
+                        other
+                    ));
+                }
+            };
+            Ok(Command {
+                op: "shape.set".into(),
+                args: vec![
+                    ("id".to_string(), Value::Str(shape.clone())),
+                    (wire_field.to_string(), value.clone()),
+                ],
+            })
+        }
+        (crate::render::LensTarget::RelationWire { relation }, LensGesture::Delete) => {
+            Ok(Command {
+                op: "relation.delete".into(),
+                args: vec![("id".to_string(), Value::Str(relation.clone()))],
+            })
+        }
+        _ => Err("lens gesture: target/gesture combination is not supported".into()),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Stream parse
 // ---------------------------------------------------------------------------

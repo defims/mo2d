@@ -2,9 +2,9 @@
 type: Design Document
 title: "File Format: Design Recommendations and References"
 description: Design of the mo2d native format — three-layer format architecture (.mo2d single-file deliverable package = delivery equals project / optional project-directory (unpacked) form / SVG frame view), trailing BLOB area, Tick integer time, byte-level determinism, extension namespaces, JSON Schema validation and version-migration discipline; v1 (landed flat lines + relations envelope) vs the target v2 (ECS entities/components) with a deterministic MIGRATIONS upgrade and permanent v1 readability; the reference table covers glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada, each annotated with what to take and what to avoid.
-tags: [file-format, storage, reference, gltf, ticks, svg-view, d25, d26, d27]
+tags: [file-format, storage, reference, gltf, ticks, svg-view, d25, d26, d27, d30]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T09:35:36Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T13:50:45Z" }
 sources:
   - id: gltf
     resource: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
@@ -125,7 +125,7 @@ Eight rules:
    envelope only), atomic writes (temp + rename)[^vc-format]. All byte-saving omissions (omitting `"u"`
    on uniform curves, omitting empty optional arrays `shapes`/`styles`/`events`, omitting default scalar
    values such as `dir=1`/`zOrder=0`/`visible=true`) and legacy v1 ↔ D26 field mappings (mapping
-   `ManifoldDomain` / `SegmentKernel<T>` and `RenderBind` interval visibility cleanly to/from v1 JSON
+   `ManifoldDomain` / `SegmentKernel<T>` and `RenderNode` interval visibility cleanly to/from v1 JSON
    `line.closed`, `node.hi`/`ho`, `seg.type`, `seg.visible`, and `seg.interp`) live **strictly inside
    the wire codec** (`format.rs`), never as `Option` sentinels or lazy normalization logic inside the
    in-memory truth model (`model.rs` / target ECS);
@@ -154,10 +154,10 @@ unchanged; under D27 also serving as the shared `Paint` entity carrier, with `sh
 omitted when `None` for zero v1 drift and `style.set` for live updates), line `brush{…}`, node
 `pr`/`uv`, line `texture`, relation types `gradient`/`group`/`sim`/`particles`, track attr `color` —
 all consumed by the per-type unknown-key filter (rule 5: foreign keys of any name pass through).
-Under D25/D26/D27, `Node.u` is concrete `i64` in memory while `format.rs` owns uniform-grid `"u"`
+Under D25/D26/D27/D30, `Node.u` is concrete `i64` in memory while `format.rs` owns uniform-grid `"u"`
 omission/hydration transparently and preserves 100% byte-identical v1 `.mo2d` encoding for
 `line.closed`, `node.hi`/`ho`, `seg.type`, `seg.visible`, `seg.interp`, and absent `paintRef`,
-alongside D26 `ManifoldDomain` / `SegmentKernel` and D27 `AssetRef` / `PaintBinding` projections
+alongside D26 `ManifoldDomain` / `SegmentKernel`, D27 `AssetRef`, and D30 `RenderNode` / `Paint` projections
 (`model.rs`, `query.rs`). The reader carries an empty **MIGRATIONS** chain indexed by version (rule
 7's mechanism, first bump will push v1→v2); newer versions are refused, never guessed. `mo2d schema`
 emits the v1 JSON Schema; history-in-file remains future scope.
@@ -167,8 +167,8 @@ emits the v1 JSON Schema; history-in-file remains future scope.
 MVP's `lines + relations` model. The target v2 envelope converges on the ECS truth layer: top-level
 `entities`, `components`, `relations`, `events`, `assets/blobs`
 ([architecture.md](architecture.md) §2.2, [vision.md](vision.md) §0), retiring standalone copy-on-apply
-`Style` templates into shared `Paint` entities (`EntityRef<Paint>`) and the global `AssetRef`
-boundary (D27), with wire compactness and foreign unknown-key side-tables isolated strictly inside
+`Style` templates into orthogonal `Paint` components (including shared `Paint` entities) and the global `AssetRef`
+boundary (D27/D30), with wire compactness and foreign unknown-key side-tables isolated strictly inside
 the codec (D25). The move is an explicit, deterministic v1 → v2 step pushed onto the existing **MIGRATIONS** chain (rule 7); old v1 documents
 stay readable forever, newer versions are refused rather than guessed, and the frozen gate pins the
 before/after hashes. Neither version stores host-process tooling state (undo stack, caches,
