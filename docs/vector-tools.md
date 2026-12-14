@@ -4,7 +4,7 @@ title: "Mainstream Vector Editors: Tool Inventory Comparison and the Minimal Too
 description: Tool-by-tool inventory of the mainstream vector editors (Illustrator ~35 tools, Inkscape ~22, Affinity/CorelDRAW ~25, Figma ~10, Boxy SVG ~14, Vectr ~8), the cross-editor intersection, and the derived minimal tool set — six interaction tools + four panels + undo — each mapped to mo2d's primitives with landed/pending status; in mo2d the four panels are four on-demand projection-line groups, never resident UI (§4).
 tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:43:56Z }
 sources:
   - id: adobe-tools
     resource: https://helpx.adobe.com/illustrator/desktop/get-started/learn-the-basics/select-and-use-tools-in-the-toolbar.html
@@ -109,8 +109,8 @@ fill assignment; symbol sprayer = instanced copies; artboard/slice = document/ex
 | 文本 text | **`derive` relation** (font asset endpoint + text → 2D outline curves, entering the same boolean/bind/render pipeline) | 📋 C-队列 |
 | 视口 viewport | explicit `camera` argument to `Render(doc, tick, camera)` (or camera control line; no hidden session state) | ✅ |
 | 填充/描边 paint | **D12 shape paint**: compound paths & holes via oriented 1D curve intervals `[(curve, from: u, to: u, dir: ±1)]` + `even-odd`/`non-zero` winding; fill/stroke/opacity/1D paint profiles live on Shape's Paint component, exposed as 0D ports + dimension-matched 0D/1D/2D primitives; `style.apply` copies a named paint template. *As-built B2 still writes line fill/stroke roles — one refactor* ([relations.md](relations.md) §1.0.1) | ✅ B2 (as-built) / D12 目标 |
-| 裁剪/蒙版 clip & mask | orthogonal **`clip: ShapeRef`** field on `Shape` / `Layer` relations (clips target render domain to any existing shape; replaces nested mask-layer flags and bridges SVG `<clipPath>`) | 📋 D12 切片 |
-| 层 layers | layer/group relation + transform box + optional `clip: ShapeRef` | ✅ B4 / 📋 `clip` |
+| 裁剪/蒙版 clip & mask | orthogonal **`clip: ShapeRef`** field exclusively on **`Group`** (Render Scope, D24 — clipping a single drawable wraps it in a `Group` scope, directly mapping to SVG `<g clip-path="...">` and eliminating duplicate `clip` on `RenderBind`) | 📋 D12/D24 切片 |
+| 层 layers | `Group` Render Scope (`order`, `clip: ShapeRef`, `visibility`, `opacity`, `blend`) + transform-box `Map` operator (v1: B4 `group` relation) | ✅ B4 / 📋 `clip` |
 | 对齐 align | deterministic geometry ops (AI/command layer) | 部分 (命令层) |
 | 撤销 undo | command stream inverses + generic atomic transaction envelope `tx { intent, cmds }` (every op reversible) | ✅ A4 / 📋 `tx` |
 | **布尔 boolean ops** | non-destructive **`derive` relation** `boolean(A, B, union|subtract|intersect|xor)` — deterministic 2D intersection reusable from `hull.rs` | 📋 候选(可复用 hull 先例) |

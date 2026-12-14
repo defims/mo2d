@@ -154,6 +154,14 @@ fn topology_edit_invariance_knot_upsert_delete_and_undo() {
         TPS
     );
     let mut doc = doc_from(&base_stream);
+    // D25: in-memory Node.u is always concrete i64 on the canonical uniform grid,
+    // while the wire codec omits `"u"` in serialized JSON.
+    {
+        let curve = doc.line("curve").unwrap();
+        assert_eq!(curve.nodes[0].u, 0);
+        assert_eq!(curve.nodes[1].u, STEP);
+        assert_eq!(curve.nodes[2].u, 2 * STEP);
+    }
     let orig_json = doc_to_string(&doc);
     // Uniform grid omits `"u"` in serialized JSON.
     assert!(!orig_json.contains("\"u\""), "uniform grid must omit 'u': {}", orig_json);
@@ -215,9 +223,16 @@ fn topology_edit_invariance_knot_upsert_delete_and_undo() {
     apply(&mut doc, &trk_inv).unwrap();
     assert_eq!(doc.line("trk_mid").unwrap().nodes.len(), 2);
 
-    // Undo all 3 geometric knot.upsert commands -> byte-identical JSON to original (`"u"` omitted again).
+    // Undo all 3 geometric knot.upsert commands -> byte-identical JSON to original (`"u"` omitted again),
+    // while in-memory Node.u stays concrete i64 `[0, STEP, 2 * STEP]` (D25).
     for inv in inverses.into_iter().rev() {
         apply(&mut doc, &inv).unwrap();
+    }
+    {
+        let curve = doc.line("curve").unwrap();
+        assert_eq!(curve.nodes[0].u, 0);
+        assert_eq!(curve.nodes[1].u, STEP);
+        assert_eq!(curve.nodes[2].u, 2 * STEP);
     }
     let restored_json = doc_to_string(&doc);
     assert_eq!(restored_json, orig_json, "undo of knot.upsert must restore byte-identical JSON without 'u'");
@@ -227,9 +242,9 @@ fn topology_edit_invariance_knot_upsert_delete_and_undo() {
 fn d12_oriented_curve_intervals_open_closed_and_seam_invariance() {
     // Open cubic curve from (0,0) to (100,0) with bow to y=60.
     let mut open = Line::new("arc");
-    let mut n0 = Node::geom(Vec3::new(0.0, 0.0, 0.0));
+    let mut n0 = Node::geom_at(Vec3::new(0.0, 0.0, 0.0), 0);
     n0.handle_out = Some(Vec3::new(30.0, 80.0, 0.0));
-    let mut n1 = Node::geom(Vec3::new(100.0, 0.0, 0.0));
+    let mut n1 = Node::geom_at(Vec3::new(100.0, 0.0, 0.0), STEP);
     n1.handle_in = Some(Vec3::new(70.0, 80.0, 0.0));
     open.nodes = vec![n0, n1];
     open.segs = vec![SegAttrs { seg_type: SegType::Curve, visible: true, interp: None, unknown: Vec::new() }];

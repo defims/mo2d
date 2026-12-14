@@ -2,9 +2,9 @@
 type: Design Document
 title: "架构草案:分层、文档模型、GPU 策略与格式原则"
 description: 真值层的工程化——ECS 单一真值层与静态 Schema 虚拟 `mo2d/*` Query ECS 元数据视图(D13/D19,废除启动命令脚本回放)、L0–L4 分层、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events]
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:30:32Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T08:07:55Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -116,20 +116,23 @@ v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移�
 - **动态关系状态显式组件化**(速度/相位成列;检查点=列快照);
 - **零依赖手写**:不引 bevy/flecs——10–100k 行级,排序 SoA 表+版本计数足够(AGENTS CPU-oracle 红线);
   确定性遍历(按实体 id 排序)、确定性合并序——全部过冻结门;
+- **未知键透传与热 SoA 真值列解耦(D25)**:目标 v2/ECS 下,外来未知键存入按 `(EntityId, Component, u?)` 索引的稀疏编解码旁表,
+  绝不污染热 SoA 真值列;同理,省字节省略规则(`"u"` 省略、空可选数组省略、默认值省略)严格留在 `format.rs` 线编解码层,
+  真值层零 `Option` 哨兵与惰性规范化遍;
 - **落地四步(每步过 47+ 测试与冻结门)**:①标量列先行(zOrder/width/opacity);②bind/track 改写为
   查询+函数模板;③inval.rs 重实现为变更检测;④胖 Node 退役。
 
-**`LineCore` (`Manifold<Domain, T>`) 是统一的单一类型化 1D 流形组件(D14 / D22)**(owner 2026-11-23 + 2026-12-04 GPU 论证缩范围 +
-2026-12-14 D14/D22):真值层既不再划分"几何线 / 控制线"两种实体类别,也不再把自变量坐标 `u: i64` 与因变量载荷混为一谈。所有有序节点序列(轮廓/骨骼/变换框为 `Manifold<Space, Vec3>`、轨道为 `Manifold<Time, T>`、渐变棒为 `Manifold<Space, Color>`、1D 画笔剖面为 `Manifold<Space, Scalar|Color>`、输入事件流为 `Manifold<Time, Event>`)都是携带同一类型化 `LineCore` / `Manifold<Domain, T>` 组件 `{domain, knots(u ↦ payload: T), segs}` 的实体(废除 `NodePos::Tick` 与 `Node.value`);它作为带漆面几何渲染(`RenderBind`)还是作为关系输入(`Map`/`Solve`/`Fold`),完全由挂载的组件与关系决定,而非实体子类。推论:
+**`LineCore` (`Manifold<Domain, T>`) 是统一的单一类型化 1D 流形组件(D14 / D22 / D25)**(owner 2026-11-23 + 2026-12-04 GPU 论证缩范围 +
+2026-12-14 D14/D22/D25):真值层既不再划分"几何线 / 控制线"两种实体类别,也不再把自变量坐标 `u: i64` 与因变量载荷混为一谈,更不让序列化省字节逻辑泄漏进内存真值。所有有序节点序列(轮廓/骨骼/变换框为 `Manifold<Space, Vec3>`、轨道为 `Manifold<Time, T>`、渐变棒为 `Manifold<Space, Color>`、1D 画笔剖面为 `Manifold<Space, Scalar|Color>`、输入事件流为 `Manifold<Time, Event>`)都是携带同一类型化 `LineCore` / `Manifold<Domain, T>` 组件 `{domain, knots(实参 u: i64 ↦ payload: T), segs}` 的实体(废除 `NodePos::Tick` 与 `Node.value`;按 D25 在内存中 `u: i64` 恒实参物化);它作为带漆面几何渲染(`RenderBind`)还是作为关系输入(`Map`/`Solve`/`Fold`),完全由挂载的组件与关系决定,而非实体子类。推论:
 
 - **流形函数对所有 `LineCore` 实体普适**:命中测试、包围盒、空间索引、细分、导出、上传——只查
   `LineCore` 的系统、零类型分派;
 - **域标签是必需的精度**(舞台/时间/UV):轨道流形在时间域、网格流形在 UV 域;函数按域匹配生效
   (命中测试是舞台域函数);
 - **集合几何是派生的**:`Group` 包围 = 成员之上的只读**双向透镜**(惰性/缓存、不落存储、
-  不计规范哈希)——它不是群组的变换方框;方框是作为 `Group` 关系输入的落盘 1D 流形
-  (拖方框驱动成员;由成员包围反推方框会成环)——[line-projection.zh-CN.md](line-projection.zh-CN.md) §1;
-- **其余实体一律经双向透镜上舞台**:图形(`RenderBind`,D12 边界引用 + 画笔 + zOrder)、事件(时间戳事实)、
+  不计规范哈希)——它不是变换方框;方框是作为变换 `Map` 算子输入的落盘 1D 流形(D24;
+  v1:`group` 关系;拖方框驱动成员,由成员包围反推方框会成环;`Group` 自身保持为不进 DAG 的纯渲染作用域)——[line-projection.zh-CN.md](line-projection.zh-CN.md) §1;
+- **其余实体一律经双向透镜上舞台**:图形(`RenderBind`,D12/D24 纯叶子图元:边界引用 + 画笔 + 局部 `order`,v1 别名 `zOrder`,不持 `clip`)、事件(时间戳事实)、
   样式模板(属性包)、自举注册表实体(元数据)各有自己的组件形状;**双向透镜(Lens)**协议把任意
   组件形状映射为 mo2d 原生 2D 图元([line-projection.zh-CN.md](line-projection.zh-CN.md) §2–3)。因此舞台
   从不"只读 LineCore":它经透镜读整个组件世界。统一几何红利属于**渲染层**(§3):1D 流形与
@@ -347,7 +350,7 @@ observers 与瞬态事件(与字节确定性/能力即数据冲突——mo2d 把
 - JSON 信封 + 可选尾部 BLOB 区(大载荷不 base64);**.mo2d 单文件即交付包**(交付即工程);
   可选工程目录形态(解包:document.mo2d.json + assets/)与包等价;
 - **时间 = Tick 裸整数**(每秒 254,016,000,000,maop 实证),fps 只是显示参数;
-- **字节级确定性**:稳定字段序、正文无时间戳、原子写;
+- **字节级确定性与真值/编解码分离(D25)**:稳定字段序、正文无时间戳、原子写;一切省字节省略策略(等距 `"u"`、空可选数组、默认值)与外来未知键稀疏旁表严格隔离在 `format.rs`,绝不泄漏进内存真值组件;
 - **未知键透传 + 扩展命名空间**(glTF 式;承诺不剥外来键——Moho 教训);
 - **命令历史内嵌但分离**:document 为真值,history 仅审计/回放;
 - **资产外置引用**:file:// + 相对基准;preview 可选、不计入规范哈希;

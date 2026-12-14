@@ -2,9 +2,9 @@
 type: Design Document
 title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format Principles"
 description: The truth layer's engineering — ECS as the single truth layer with static-schema virtual `mo2d/*` Query ECS metadata views (D13/D19, zero runtime bootstrap script replay), L0–L4 layering, the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu), and storage-format principles.
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events]
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:30:32Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T08:07:55Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -143,19 +143,25 @@ documents stay readable forever through the MIGRATIONS chain.
 - **Zero dependencies, hand-rolled**: no bevy/flecs — at 10–100k rows, sorted SoA tables + version counters suffice
   (AGENTS CPU-oracle rule); deterministic iteration (sorted entity ids), deterministic merge order — all
   frozen-gate-tested;
+- **Unknown-key passthrough decoupled from SoA truth columns (D25)**: in v2/ECS, foreign
+  unknown keys live in a sparse wire-codec side-table keyed by `(EntityId, Component, u?)` rather
+  than bloating hot SoA truth components; similarly, compact wire omissions (`"u"` omission, empty
+  optional arrays, default values) live strictly inside `format.rs` (zero `Option` sentinels or lazy
+  normalization passes in `LineCore` / ECS components);
 - **Rollout (each step passes 47+ tests and the frozen gate)**: ①scalar columns first (zOrder/width/opacity);
   ②bind/track rewritten as query+function templates; ③inval.rs re-implemented as change detection; ④fat Node retired.
 
-**`LineCore` (`Manifold<Domain, T>`) is the single unified typed 1D manifold component (D14 / D22)** (owner 2026-11-23 + 2026-12-04 GPU
-scope + 2026-12-14 D14/D22): there is no ontological split between "geometry lines" and "control lines",
-and no conflation of independent coordinate `u: i64` with dependent knot payload. Every ordered knot
+**`LineCore` (`Manifold<Domain, T>`) is the single unified typed 1D manifold component (D14 / D22 / D25)** (owner 2026-11-23 + 2026-12-04 GPU
+scope + 2026-12-14 D14/D22/D25): there is no ontological split between "geometry lines" and "control lines",
+and no conflation of independent coordinate `u: i64` with dependent knot payload, nor any wire byte-saving
+leak into the truth model. Every ordered knot
 sequence (outlines/bones/transform boxes as `Manifold<Space, Vec3>`, tracks as `Manifold<Time, T>`,
 gradient bars as `Manifold<Space, Color>`, 1D paint profiles as `Manifold<Space, Scalar|Color>`,
 input event streams as `Manifold<Time, Event>`) is an entity carrying the same typed `LineCore` /
-`Manifold<Domain, T>` component `{domain, knots(u ↦ payload: T), segs}` (retiring `NodePos::Tick` and
-`Node.value`); whether it renders as painted geometry (`RenderBind`) or acts as a relation input
-(`Map`/`Solve`/`Fold`) is determined purely by attached components and relations, never by entity
-subclasses. Consequences:
+`Manifold<Domain, T>` component `{domain, knots(concrete u: i64 ↦ payload: T), segs}` (retiring
+`NodePos::Tick` and `Node.value`; `u: i64` is always concrete in memory under D25); whether it renders
+as painted geometry (`RenderBind`) or acts as a relation input (`Map`/`Solve`/`Fold`) is determined
+purely by attached components and relations, never by entity subclasses. Consequences:
 
 - **Universal manifold functions apply to all `LineCore` entities**: hit test, bounds, spatial
   index, tessellation, export, upload — systems querying `LineCore` only, no per-type dispatch;
@@ -163,11 +169,12 @@ subclasses. Consequences:
   domain, mesh manifolds in UV; functions apply per matching domain (hit-testing is a stage-domain
   function);
 - **Set geometry is derived**: a `Group`'s bounds = a read-only **Bidirectional Lens** over members
-  (lazy/cached, not stored, outside the canonical hash) — it is not the group's transform box,
-  which is a stored 1D manifold feeding the `Group` relation (dragging the box drives members;
-  deriving the box from member bounds would be a cycle) — [line-projection.md](line-projection.md) §1;
-- **Every other entity reaches the stage through Bidirectional Lenses**: shapes (`RenderBind`, D12
-  boundary reference + paint + zOrder), events (timestamped facts), style templates (attribute
+  (lazy/cached, not stored, outside the canonical hash) — it is not the transform box,
+  which is a stored 1D manifold feeding a transform `Map` operator (D24; v1: `group` relation;
+  dragging the box drives members, whereas deriving the box from member bounds would be a cycle;
+  `Group` itself stays a pure Render Scope outside the DAG) — [line-projection.md](line-projection.md) §1;
+- **Every other entity reaches the stage through Bidirectional Lenses**: shapes (`RenderBind`, D12/D24
+  pure Drawable Leaf: boundary reference + paint + local `order`, v1 alias `zOrder`, no `clip`), events (timestamped facts), style templates (attribute
   packs) and bootstrapped registry entries (metadata) have their own component shapes; the
   **Bidirectional Lens** protocol maps any component shape to a 2D mo2d primitive
   ([line-projection.md](line-projection.md) §2–3). The stage therefore never "reads LineCore only":
@@ -512,7 +519,10 @@ section keeps a summary of the principles):
   (document.mo2d.json + assets/) is equivalent to the package;
 - **Time = bare Tick integers** (254,016,000,000 per second, empirically verified by maop); fps is only a
   display parameter;
-- **Byte-level determinism**: stable field order, no timestamps in the body, atomic writes;
+- **Byte-level determinism & Truth-vs-Codec separation (D25)**: stable field order, no timestamps in
+  the body, atomic writes; all wire byte-saving omissions (uniform `"u"`, empty optional arrays, default
+  fields) and sparse foreign unknown-key side-tables stay isolated inside `format.rs` rather than
+  leaking into in-memory truth components;
 - **Unknown-key passthrough + extension namespaces** (glTF-style; a promise not to strip foreign keys — the
   Moho lesson);
 - **Command history embedded but separate**: document is the truth, history is only for audit/replay;

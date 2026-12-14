@@ -3287,12 +3287,12 @@ fn materialize_render_binds(
             .iter()
             .enumerate()
             .map(|(idx, en)| {
-                let mut n = Node::geom(en.p);
-                n.u = if idx < rest_curve.nodes.len() {
-                    Some(rest_curve.knot_u(idx))
+                let u = if idx < rest_curve.nodes.len() {
+                    rest_curve.knot_u(idx)
                 } else {
-                    Some((idx as i64).saturating_mul(KNOT_U_STEP))
+                    (idx as i64).saturating_mul(KNOT_U_STEP)
                 };
+                let mut n = Node::geom_at(en.p, u);
                 n.handle_in = en.handle_in;
                 n.handle_out = en.handle_out;
                 if let Some((u, v)) = en.uv {
@@ -3654,7 +3654,7 @@ pub fn slice_curve_interval(line: &Line, u_from: i64, u_to: i64, dir: i8) -> Res
             };
             c
         };
-        nd.u = Some(u_val);
+        nd.u = u_val;
         nd
     };
 
@@ -3718,19 +3718,18 @@ pub fn slice_curve_interval(line: &Line, u_from: i64, u_to: i64, dir: i8) -> Res
     }
 
     if dir == -1 {
-        let orig_us: Vec<i64> = out.nodes.iter().map(|nd| nd.u.unwrap_or(0)).collect();
+        let orig_us: Vec<i64> = out.nodes.iter().map(|nd| nd.u).collect();
         let u_top = *orig_us.last().unwrap();
         out.nodes.reverse();
         out.segs.reverse();
         for (idx, nd) in out.nodes.iter_mut().enumerate() {
             std::mem::swap(&mut nd.handle_in, &mut nd.handle_out);
             let old_u = orig_us[orig_us.len() - 1 - idx];
-            nd.u = Some(u_top - old_u);
+            nd.u = u_top - old_u;
         }
     }
     out.nodes[0].handle_in = None;
     out.nodes.last_mut().unwrap().handle_out = None;
-    out.normalize_uniform_knot_u();
     Ok(out)
 }
 
@@ -3743,15 +3742,25 @@ mod tests {
         // skeleton: 3 nodes along x
         let mut skel = Line::new("skel");
         skel.tags = vec!["skeleton".into()];
-        skel.nodes = vec![Node::geom(Vec3::new(0.0, 0.0, 0.0)), Node::geom(Vec3::new(50.0, 0.0, 0.0)), Node::geom(Vec3::new(100.0, 0.0, 0.0))];
+        skel.nodes = vec![
+            Node::geom_at(Vec3::new(0.0, 0.0, 0.0), 0),
+            Node::geom_at(Vec3::new(50.0, 0.0, 0.0), KNOT_U_STEP),
+            Node::geom_at(Vec3::new(100.0, 0.0, 0.0), 2 * KNOT_U_STEP),
+        ];
         skel.sync_segs();
         // body: node above the middle of segment 1
         let mut body = Line::new("body");
-        body.nodes = vec![Node::geom(Vec3::new(25.0, 10.0, 0.0)), Node::geom(Vec3::new(75.0, 10.0, 0.0))];
+        body.nodes = vec![
+            Node::geom_at(Vec3::new(25.0, 10.0, 0.0), 0),
+            Node::geom_at(Vec3::new(75.0, 10.0, 0.0), KNOT_U_STEP),
+        ];
         body.sync_segs();
         // free line (unbound negative control)
         let mut free = Line::new("free");
-        free.nodes = vec![Node::geom(Vec3::new(25.0, 10.0, 0.0)), Node::geom(Vec3::new(75.0, 10.0, 0.0))];
+        free.nodes = vec![
+            Node::geom_at(Vec3::new(25.0, 10.0, 0.0), 0),
+            Node::geom_at(Vec3::new(75.0, 10.0, 0.0), KNOT_U_STEP),
+        ];
         free.sync_segs();
         doc.lines = vec![skel, body, free];
         doc.relations.push(Relation::new_bind("b", "body", "skel"));

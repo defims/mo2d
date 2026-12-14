@@ -4,7 +4,7 @@ title: "术语表(中英对照)"
 description: mo2d 全部术语的一句话定义——实体/正交组件/计算算子优先;纯几何 1D 流形 `LineCore` + 正交 ECS 组件(D16);2 种结构绑定组件(`Group`/`RenderBind`) + 3 种计算算子(`Map`/`Solve`/`Fold`,D15);由显式 `lens_mask` 控制的双向透镜(D14/D17,零隐藏会话态);二进制资产端点为唯一非线边界;GPU 范围与命令。
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:30:32Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T08:07:55Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -25,7 +25,7 @@ sources:
 | 实体 | Entity | 唯一真值原语:文档中的一切(1D 流形、图形、事件、样式、算子实例、注册表项)都是带 EntityId 的实体,连组件定义与校验规则本身也是实体([vision.md](vision.zh-CN.md) §0) |
 | 组件 | Component | 挂在实体上的带类型数据表(`LineCore`/`Group`/`RenderBind`/events/…);组件字段就是算子读写的可寻址、可驱动的值 |
 | 线 | Line | 携带 `LineCore` (`Manifold<Domain, T>`) 组件的 1D 流形实体,以及对一切实体组件作面向人的统一 2D 可视化投影层——是同一份真值的看/改面,绝不是存储原语([vision.md](vision.zh-CN.md) §0、[line-projection.zh-CN.md](line-projection.zh-CN.md) §1) |
-| 节点 | Node | 类型化 1D 流形(`Manifold<Domain, T>`,D22)上的节点:自变量整数坐标 `u: i64`(`Time` 域 `u = tick`)+ 因变量 `payload: T` + 可选手柄;控制点/关节/关键帧/色标/事件的统一抽象 |
+| 节点 | Node | 类型化 1D 流形(`Manifold<Domain, T>`,D22/D25)上的节点:内存中恒实参物化的自变量整数坐标 `u: i64`(`Time` 域 `u = tick`)+ 因变量 `payload: T` + 可选手柄;控制点/关节/关键帧/色标/事件的统一抽象 |
 | 锚点实体（D18 废除） | Anchor *(retired in D18)* | 旧版 v1 按需晋升实体(`anchor: "<name>"`);在 v2/ECS(D18)中废除,统一改由 `(LineId, u)` 直接寻址与显式 `Map`/`Solve` 跨线共享([relations.md](relations.zh-CN.md) §0.1、§1) |
 | 段 | Segment | 相邻节点之间的部分,可直可曲;持有每段直接拓扑/插值状态(`segType`、`visible`、`interp?`) |
 | 笔触 | Brush Stroke | `RenderBind` 画笔样式 + 1D `Map` 画笔剖面(`widthProfile`/`colorProfile`,D12/D16) |
@@ -37,13 +37,13 @@ sources:
 
 > **D12/D16 状态**:上表为目标 ECS 词表;已落地 v1 引擎在 v1 → v2/ECS 迁移前暂保留线级 fill/stroke 与逐节点 width/color 回退([line-model.md](line-model.zh-CN.md) §1、[relations.md](relations.zh-CN.md) §1.0.1)。
 
-## 结构绑定组件与计算算子(D15)
+## 结构绑定组件与计算算子(D15 / D24)
 
 | 术语 | 英文 | 一句话定义 |
 |---|---|---|
-| 群组 / 作用域（结构组件） | Group *(structural)* | 结构绑定组件(不进入 DAG 数值求解;吸收 `layer`、`group`、`ownership`):有序实体集,带可选变换框流形引用、`clip`、可见性、不透明度、混合与 `layerOrder`([relations.md](relations.zh-CN.md) §1) |
-| 渲染 / 资产绑定（结构组件） | RenderBind *(structural)* | 结构绑定组件(不进入 DAG 数值求解;吸收 `shape`、`external-ref`):把有向 1D 流形区间(D12)或文档外二进制资产端点绑定为可渲染单元,承载画笔、1D 画笔剖面、`clip` 与 `zOrder` |
-| 纯函数映射（算子） | Map *(operator)* | 进入 DAG 调度的无状态闭式每帧计算算子 `f(inputs) → target`(吸收闭式蒙皮 `bind`、`track`、`oscillate`、`propagate`、`gradient`、`derive`、1D 画笔剖面、多源混合与 C1 自定义算子;D23) |
+| 群组 / 渲染作用域（结构组件） | Group *(Render Scope)* | 纯渲染作用域(渲染树内部节点,严格不进 DAG;吸收 `layer`、`group`、`ownership`;D15/D24):有序子 `Group`/`RenderBind` 集合,带统一局部 `order`、唯一归属 `clip: ShapeRef`、可见性、不透明度与混合模式([relations.md](relations.zh-CN.md) §1) |
+| 渲染绑定 / 叶子图元（结构组件） | RenderBind *(Drawable Leaf)* | 纯叶子图元(渲染树叶子节点,严格不进 DAG;吸收 `shape`、`external-ref`;D12/D15/D24):把有向 1D 流形区间或文档外二进制资产端点绑定为可渲染图元,承载画笔、1D 画笔剖面与局部 `order`(v1 别名 `zOrder`;不持 `clip`) |
+| 纯函数映射（算子） | Map *(operator)* | 进入 DAG 调度的无状态闭式每帧计算算子 `f(inputs) → target`(吸收闭式蒙皮 `bind`、变换框坐标映射 `transformBox`、`track`、`oscillate`、`propagate`、`gradient`、`derive`、1D 画笔剖面、多源混合与 C1 自定义算子;D23/D24) |
 | 几何约束求解（算子） | Solve *(operator)* | 进入 DAG 调度的帧内迭代几何不动点投影 `x_{k+1} = Proj(x_k)`(严格仅保留需要迭代收敛的三档柔度 `Pin < Driven < Free` 无向笛卡尔 `constraint` 与双向重合共享;D23) |
 | 因果状态步进（算子） | Fold *(operator)* | 进入 DAG 调度的跨帧/事件因果状态演化 `(Σ_{t+1}, Effects[]) = Step(Σ_t, dt, event)`(吸收 `simulate`、`particles` 与带守卫事件 `respond`;按 D21 以纯数据 `Effects[]` 发射现实副作用意图) |
 | 自定义算子 | Custom Operator | 用户/AI 编写的 `Map` 算子,函数体为无权限 **`Pure Expr AST`**,由 AOT 编译器在编译期降维内联、无需二级沙箱(D20;路线图 C1) |
@@ -116,6 +116,7 @@ sources:
 | 二进制区条目 | Blob | 包尾部区中的一段具名字节区(如内嵌纹理);引用先解析 blob、再文件系统(B7) |
 | 工程目录 | Project Directory | 解包容器形态:`document.mo2d.json` + `assets/`;与包等价——pack ∘ unpack ∘ pack 逐字节一致(B7) |
 | 迁移链 | Migration Chain | 读端按版本的升级表:升 FORMAT_VERSION 恰好压入一条迁移;更新的文档被拒绝、绝不猜测(B7) |
+| 线编解码层 | Wire Codec | 严格隔离在序列化边界(`format.rs`)的编码层——独占全部 `.mo2d` 紧凑省字节职责(等距网格 `"u"` 省略与水化、空可选数组/默认值省略、v2/ECS 稀疏未知键旁表),不泄漏进内存真值模型(D25) |
 | 碰撞间隙 | Collision Clearance | sim/粒子的参数:质点与碰撞体线段保持半径间隙(sim 链可自分离);恢复系数 `bounce` 反射粒子速度(B6 落地) |
 
 ## 交互与协议

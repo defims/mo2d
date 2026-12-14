@@ -193,8 +193,13 @@ fn validate_lines(doc: &Document, p: &mut Vec<Problem>) {
         }
         if l.is_track() {
             for (ni, n) in l.nodes.iter().enumerate() {
-                if n.u.is_some() {
-                    p.push(Problem::new(&format!("{}.nodes[{}].u", base, ni), "track nodes carry their 1D coordinate in p=[tick], not u"));
+                if let NodePos::Tick(t) = n.pos {
+                    if n.u != t {
+                        p.push(Problem::new(
+                            &format!("{}.nodes[{}].u", base, ni),
+                            format!("track node u ({}) must equal tick ({})", n.u, t),
+                        ));
+                    }
                 }
                 if n.anchor.is_some() {
                     p.push(Problem::new(&format!("{}.nodes[{}].anchor", base, ni), "spatial Anchor bindings are only valid on geometric lines"));
@@ -1131,7 +1136,10 @@ mod tests {
         let mut doc = Document::default();
         doc.root.ticks_per_second = 1000; // wrong constant
         let mut l = Line::new("a");
-        l.nodes = vec![Node::geom(Vec3::new(0.0, 0.0, 0.0)), Node::geom(Vec3::new(1.0, 1.0, 0.0))];
+        l.nodes = vec![
+            Node::geom_at(Vec3::new(0.0, 0.0, 0.0), 0),
+            Node::geom_at(Vec3::new(1.0, 1.0, 0.0), KNOT_U_STEP),
+        ];
         doc.lines.push(l);
         doc.relations.push(Relation::new_bind("r", "a", "missing")); // dangling ref
         let problems = validate(&doc);
@@ -1146,7 +1154,7 @@ mod tests {
         t.nodes = vec![Node::track(100, Value::Num(1.0)), Node::track(50, Value::Num(2.0))];
         doc.lines.push(t);
         let mut g = Line::new("g");
-        g.nodes = vec![Node::geom(Vec3::ZERO), Node::geom(Vec3::new(1.0, 0.0, 0.0))];
+        g.nodes = vec![Node::geom_at(Vec3::ZERO, 0), Node::geom_at(Vec3::new(1.0, 0.0, 0.0), KNOT_U_STEP)];
         doc.lines.push(g);
         doc.relations.push(Relation::new_track("t1", "trk", "g", Some(0), TrackAttr::Width));
         doc.relations.push(Relation::new_track("t2", "trk", "g", Some(0), TrackAttr::Width)); // same node → conflict

@@ -101,10 +101,11 @@ impl Default for SegAttrs {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Node {
     pub pos: NodePos,
-    /// Intrinsic 1D monotone curve parameter `u` on geometric lines (`None` =
-    /// uniform default `idx * KNOT_U_STEP`, omitted when uniform so simple
-    /// polylines pay zero token/byte overhead).
-    pub u: Option<i64>,
+    /// Intrinsic 1D monotone curve parameter `u` on geometric lines (`u == tick`
+    /// on track lines). Always materialized as a concrete `i64` in the
+    /// in-memory truth model (D22/D25); uniform-grid `"u"` omission is strictly
+    /// a wire-codec optimization inside `format.rs`.
+    pub u: i64,
     /// Optional shared `Anchor` entity id (on-demand entity promotion for
     /// cross-line topological junctions and index-free relation addressing).
     pub anchor: Option<String>,
@@ -128,9 +129,12 @@ pub struct Node {
 
 impl Node {
     pub fn geom(p: Vec3) -> Node {
+        Self::geom_at(p, 0)
+    }
+    pub fn geom_at(p: Vec3, u: i64) -> Node {
         Node {
             pos: NodePos::Geom(p),
-            u: None,
+            u,
             anchor: None,
             width: None,
             pressure: None,
@@ -145,7 +149,7 @@ impl Node {
     pub fn track(tick: i64, value: Value) -> Node {
         Node {
             pos: NodePos::Tick(tick),
-            u: None,
+            u: tick,
             anchor: None,
             width: None,
             pressure: None,
@@ -304,15 +308,12 @@ impl Line {
         }
     }
 
-    /// 1D monotone integer manifold coordinate `u` of knot `idx`.
-    /// On time tracks `u == tick`; on geometric curves `u` defaults to the
-    /// uniform grid `idx * KNOT_U_STEP` unless explicitly materialized.
+    /// 1D monotone integer manifold coordinate `u` of knot `idx` (`u == tick` on
+    /// time tracks; explicit `i64` in memory on geometric curves).
     pub fn knot_u(&self, idx: usize) -> i64 {
         match self.nodes[idx].pos {
             NodePos::Tick(t) => t,
-            NodePos::Geom(_) => self.nodes[idx]
-                .u
-                .unwrap_or_else(|| (idx as i64).saturating_mul(KNOT_U_STEP)),
+            NodePos::Geom(_) => self.nodes[idx].u,
         }
     }
 
@@ -326,50 +327,6 @@ impl Line {
         let u_last = self.knot_u(self.nodes.len() - 1);
         let spans = (u_last.saturating_sub(u0)).div_euclid(KNOT_U_STEP) + 1;
         u0.saturating_add(spans.saturating_mul(KNOT_U_STEP))
-    }
-
-    /// True when any geometric knot's `u` coordinate departs from the default
-    /// uniform grid `idx * KNOT_U_STEP`.
-    pub fn has_custom_knot_u(&self) -> bool {
-        if self.is_track() {
-            return false;
-        }
-        self.nodes
-            .iter()
-            .enumerate()
-            .any(|(i, _)| self.knot_u(i) != (i as i64).saturating_mul(KNOT_U_STEP))
-    }
-
-    /// Materialize explicit `u` values on all geometric knots before an
-    /// interior topology edit (`knot.upsert` / `knot.delete` / `node.insert` / `node.delete`)
-    /// so surviving knots keep their 1D manifold coordinates unchanged.
-    pub fn materialize_knot_u(&mut self) {
-        if self.is_track() {
-            return;
-        }
-        for i in 0..self.nodes.len() {
-            let u = self.knot_u(i);
-            self.nodes[i].u = Some(u);
-        }
-    }
-
-    /// Canonicalize `Node.u`: omit (`None`) whenever all geometric knots lie
-    /// on the default uniform grid `idx * KNOT_U_STEP`, materialize (`Some`)
-    /// otherwise. Guarantees zero JSON drift and byte-exact Undo/Redo.
-    pub fn normalize_uniform_knot_u(&mut self) {
-        if self.is_track() {
-            for n in &mut self.nodes {
-                n.u = None;
-            }
-            return;
-        }
-        if self.has_custom_knot_u() {
-            self.materialize_knot_u();
-        } else {
-            for n in &mut self.nodes {
-                n.u = None;
-            }
-        }
     }
 
     /// Lookup knot index by exact 1D manifold coordinate `u` (`tick` on tracks).
@@ -1155,12 +1112,15 @@ impl Default for Root {
     }
 }
 
-/// D12/D15/D16 orthogonal render & paint binding (`RenderBind`).
+/// D12/D15/D16/D24 orthogonal render & paint binding (`RenderBind` Drawable Leaf).
 ///
-/// Decouples paint (fill/stroke, 1D paint profiles, texture, zOrder) from pure
-/// 1D manifold geometry (`LineCore`). One curve may be referenced by N
-/// `RenderBind` shapes with independent paint, optional `(from_u, to_u, dir)`
-/// De Casteljau-trimmed intervals, and independent `z_order`.
+/// Decouples paint (fill/stroke, 1D paint profiles, texture, local `order`) from
+/// pure 1D manifold geometry (`LineCore`). Under D24, `RenderBind` is a pure
+/// Drawable Leaf outside the DAG with no `clip` (`clip` lives exclusively on
+/// `Group` Render Scopes). One curve may be referenced by N `RenderBind` shapes
+/// with independent paint, optional `(from_u, to_u, dir)` De Casteljau-trimmed
+/// intervals, and independent `z_order` (v1/Slice-2 compatibility alias for
+/// unified local `order`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct RenderBind {
     pub id: String,
@@ -1177,6 +1137,7 @@ pub struct RenderBind {
     pub texture: Option<String>,
     pub width_profile: Option<String>,
     pub color_profile: Option<String>,
+    /// v1/Slice-2 compatibility alias for unified local `order` (D24).
     pub z_order: i64,
     pub visible: bool,
     pub unknown: Vec<(String, Value)>,

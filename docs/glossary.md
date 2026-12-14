@@ -4,7 +4,7 @@ title: "Glossary (English–Chinese)"
 description: One-sentence definitions of every mo2d term — entity/component/operator first; pure-geometry 1D manifold `LineCore` + orthogonal ECS components (D16); 2 structural binding components (`Group`/`RenderBind`) + 3 computational operators (`Map`/`Solve`/`Fold`, D15); Bidirectional Lenses gated by explicit `lens_mask` (D14/D17, zero hidden session state); binary asset endpoints as the sole non-line boundary; GPU scope and commands.
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:30:32Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T08:07:55Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -25,7 +25,7 @@ sources:
 | Entity | 实体 | The single truth primitive: every document thing (geometry/control lines, shapes, events, styles, operator instances, registry entries) is an entity with an EntityId; component definitions and validator rules are entities too ([vision.md](vision.md) §0) |
 | Component | 组件 | A typed data table attached to an entity (`LineCore`/`Group`/`RenderBind`/events/…); its fields are the addressable, drivable values that operators read and write |
 | Line | 线 | A 1D manifold entity (`LineCore` / `Manifold<Domain, T>`), and the unified human-facing 2D visualization/projection layer over every entity's components — the view/edit face of the one truth, never a storage primitive ([vision.md](vision.md) §0, [line-projection.md](line-projection.md) §1) |
-| Node | 节点 | A knot on a typed 1D manifold (`Manifold<Domain, T>`, D22): independent integer coordinate `u: i64` (`u = tick` in `Time`) + dependent `payload: T` + optional handles; the unified abstraction of control points/joints/keyframes/color stops/events |
+| Node | 节点 | A knot on a typed 1D manifold (`Manifold<Domain, T>`, D22/D25): concrete materialized independent integer coordinate `u: i64` (`u = tick` in `Time`) + dependent `payload: T` + optional handles; the unified abstraction of control points/joints/keyframes/color stops/events |
 | Anchor *(retired in D18)* | 锚点实体（D18 废除） | Legacy v1 Promote-on-Address entity (`anchor: "<name>"`); retired in v2/ECS (D18) in favor of direct `(LineId, u)` addressing and explicit `Map`/`Solve` cross-line sharing ([relations.md](relations.md) §0.1, §1) |
 | Segment | 段 | The portion between adjacent nodes, straight or curved; holds direct per-segment topology/interpolation state (`segType`, `visible`, `interp?`) |
 | Brush Stroke | 笔触 | `RenderBind` paint style + 1D `Map` paint profiles (`widthProfile`/`colorProfile`, D12/D16) |
@@ -37,13 +37,13 @@ sources:
 
 > **D12/D16 status**: the rows above are the target ECS vocabulary; the landed v1 engine still carries line-level fill/stroke and per-node width/color fallback during v1 → v2/ECS migration ([line-model.md](line-model.md) §1, [relations.md](relations.md) §1.0.1).
 
-## Structural binding components & computational operators (D15)
+## Structural binding components & computational operators (D15 / D24)
 
 | Term | 中文 | Definition |
 |---|---|---|
-| Group *(structural)* | 群组 / 作用域 | Structural binding component (outside DAG numeric solving; absorbs `layer`, `group`, `ownership`): ordered entity set with optional transform box manifold reference, `clip`, visibility, opacity, blend, and `layerOrder` ([relations.md](relations.md) §1) |
-| RenderBind *(structural)* | 渲染 / 资产绑定 | Structural binding component (outside DAG numeric solving; absorbs `shape`, `external-ref`): binds oriented 1D manifold intervals (D12) or out-of-document binary asset endpoints with paint, 1D paint profiles, `clip`, and `zOrder` |
-| Map *(operator)* | 纯函数映射 | Stateless closed-form per-tick computational operator `f(inputs) → target` scheduled in the DAG (absorbs closed-form `bind` skinning, `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, multi-source blending, and C1 custom operators; D23) |
+| Group *(Render Scope)* | 群组 / 渲染作用域 | Pure Render Scope (interior node of render tree, strictly outside DAG; absorbs `layer`, `group`, `ownership`; D15/D24): ordered child `Group`/`RenderBind` set, unified local `order`, sole-owner `clip: ShapeRef`, `visibility`, `opacity`, and `blend` ([relations.md](relations.md) §1) |
+| RenderBind *(Drawable Leaf)* | 渲染绑定 / 叶子图元 | Pure Drawable Leaf (leaf node of render tree, strictly outside DAG; absorbs `shape`, `external-ref`; D12/D15/D24): binds oriented 1D manifold intervals or out-of-document binary asset endpoints with paint, 1D paint profiles, and local `order` (v1 alias `zOrder`; no `clip`) |
+| Map *(operator)* | 纯函数映射 | Stateless closed-form per-tick computational operator `f(inputs) → target` scheduled in the DAG (absorbs closed-form `bind` skinning, `transformBox` box coordinate mapping, `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, multi-source blending, and C1 custom operators; D23/D24) |
 | Solve *(operator)* | 几何约束求解 | Iterative intra-step fixed-point geometric projection `x_{k+1} = Proj(x_k)` scheduled in the DAG (strictly iterative undirected Cartesian `constraint` with 3-tier compliance `Pin < Driven < Free` and bidirectional coincident sharing; D23) |
 | Fold *(operator)* | 因果状态步进 | Inter-step causal state evolution `(Σ_{t+1}, Effects[]) = Step(Σ_t, dt, event)` scheduled in the DAG (absorbs `simulate`, `particles`, and guarded event `respond`; emits pure-data `Effects[]` under D21) |
 | Custom Operator | 自定义算子 | A user/AI-authored `Map` operator whose body is a capability-free **Pure Expr AST** lowered at compile time by the AOT compiler with zero secondary sandbox (D20; roadmap C1) |
@@ -120,6 +120,7 @@ operator bodies ([line-model.md](line-model.md) §4).
 | Blob | 二进制区条目 | One named byte region in a package's tail area (e.g. an embedded texture); references resolve against blobs first, then the filesystem (B7) |
 | Project Directory | 工程目录 | The unpacked container form: `document.mo2d.json` + `assets/`; equivalent to the package — pack ∘ unpack ∘ pack is byte-identical (B7) |
 | Migration Chain | 迁移链 | The reader's per-version upgrade table: bumping FORMAT_VERSION pushes exactly one migration; newer documents are refused, never guessed (B7) |
+| Wire Codec | 线编解码层 | The serialization boundary (`format.rs`) that owns all compact `.mo2d` encodings (uniform-grid `"u"` omission/hydration, empty optional arrays, default scalar omissions, sparse unknown-key side-tables in v2/ECS) strictly isolated from the in-memory truth model (D25) |
 | Collision Clearance | 碰撞间隙 | A sim/particles parameter: points keep a radius from collider segments (sim chains may also self-separate); restitution `bounce` reflects particle velocity (landed in B6) |
 
 ## Interaction & protocol

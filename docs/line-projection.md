@@ -4,7 +4,7 @@ title: "1D Manifolds & Bidirectional Lenses (D14 / D17)"
 description: The human-facing half of the first principle (D14/D17) — truth stores a single unified 1D manifold component (`LineCore` / `Manifold`, abolishing the geometry-line vs control-line split), while all derived 2D inspection/editing visuals unify under Bidirectional Lenses gated by the explicit pure render parameter `lens_mask` (`Frame = Render(doc, tick, camera, lens_mask)`, separating explicit document controls from transient inspection lenses with zero hidden session state); complete entity-to-lens mapping, render-layer GPU scope, and one per-tick schedule.
 tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:30:32Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:43:56Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -89,7 +89,7 @@ projection line" split):
 
 Two consequences (preserving the 2026-12-04 non-cyclic invariant):
 
-- **A group transform box is a stored 1D manifold input to `Group`, not a lens over member bounds.**
+- **A group transform box is a stored `Manifold<Space, Vec3>` input to a transform `Map` operator (D24; v1: `group` relation), not a lens over member bounds.**
   If it were a lens derived from member bounds, dragging the box → members move → bounds change →
   box changes would be a cycle. `architecture.md` §2.2's "a group's bounds = a derived line over
   members" is a read-only **lens**, never the transform box[^arch-doc].
@@ -140,7 +140,7 @@ Connectability and editing geometry are **two orthogonal concerns**[^line-model-
 | Curve / outline / bone / skeleton / collider / particle | The curve, segment, or polyline itself (cross-line branching via explicit `Map`/`Solve` coincident wiring) | 1D Manifold (truth) |
 | Group transform box, gradient bar, camera box | Unpainted 4-node box / 2-node bar read as structural/operator input | 1D Manifold (truth) |
 | Track (keyframes), time-remap track, 1D paint profiles | Unpainted straight manifold with knot stops on 1D `u` | 1D Manifold (truth) |
-| Shape (`RenderBind`, D12/D15: oriented curve intervals + paint + zOrder) | Boundary = referenced manifold intervals; paint exposes 0D ports + lenses: `zOrder` vertical order line / `opacity` 3-node slider line / `fillColor` 2D color-disc shape (with sub-ports) or gradient bar / `blend` label capsule / `fillOn`/`strokeOn` 0D toggle points | Bidirectional Lens (view) |
+| Shape (`RenderBind`, D12/D15/D24: oriented curve intervals + paint + local `order`) | Boundary = referenced manifold intervals; paint exposes 0D ports + lenses: `order` (v1 alias `zOrder`) vertical order line / `opacity` 3-node slider line / `fillColor` 2D color-disc shape (with sub-ports) or gradient bar / `blend` label capsule / `fillOn`/`strokeOn` 0D toggle points | Bidirectional Lens (view) |
 | Structural binding / operator instance (`Group` / `RenderBind` / `Map` / `Solve` / `Fold`) | Directed wire between 0D ports (source → target); multi-input `Map` fans in to one operator lens | Bidirectional Lens (view) |
 | Parameter (static bool / scalar / enum / 2D vec / color) | 0D port + dimension-matched value lens; keyframed → stored 1D track manifold | Lens → 1D Manifold |
 | Input / event stream (v2: input manifold; v1: `Document.events`) | Input event manifold: horizontal time line, each knot = one reversible event occurrence (position = tick, payload = event type/target/coords; undoable, deletable, clearable); wire to target = `Fold`/`respond`; step (im=3) phase lane `gesture/<target>` is a pure read-only lens | 1D Manifold (truth) + Lens (phase lane) |

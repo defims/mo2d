@@ -285,10 +285,10 @@ fn serialize_relation_view(rel: &Relation) -> Value {
 /// persisted document metadata.
 pub fn static_schema_view() -> Vec<Value> {
     let entries: &[(&str, &str, &str)] = &[
-        ("mo2d/component/LineCore", "component", "Typed 1D manifold Manifold<Domain, T> (u: i64 -> payload: T, D22): closed, knots(u, payload, handleIn?, handleOut?), segs(segType, visible, interp?)"),
-        ("mo2d/component/Group", "component", "Structural set & scope (outside DAG): members, transformBox, clip, visibility, opacity, blend, layerOrder"),
-        ("mo2d/component/RenderBind", "component", "Structural render & asset binding (outside DAG): oriented manifold intervals or binary payload ref, paint, 1D profiles, clip, zOrder"),
-        ("mo2d/operator/Map", "operator", "Stateless closed-form per-tick pure function f(inputs) -> target (bind skinning, track, oscillate, propagate, gradient, derive, 1D paint profiles, multi-source blending, C1 Pure Expr AST; D23)"),
+        ("mo2d/component/LineCore", "component", "Typed 1D manifold Manifold<Domain, T> (concrete u: i64 -> payload: T, D22/D25): closed, knots(u, payload, handleIn?, handleOut?), segs(segType, visible, interp?)"),
+        ("mo2d/component/Group", "component", "Render Scope (interior node of render tree, outside DAG; D24): members, local order, clip (sole owner), visibility, opacity, blend"),
+        ("mo2d/component/RenderBind", "component", "Drawable Leaf (leaf node of render tree, outside DAG; D24): oriented manifold intervals or binary payload ref, paint, 1D profiles, local order (v1 alias zOrder; no clip)"),
+        ("mo2d/operator/Map", "operator", "Stateless closed-form per-tick pure function f(inputs) -> target (bind skinning, transform-box, track, oscillate, propagate, gradient, derive, 1D paint profiles, multi-source blending, C1 Pure Expr AST; D23/D24)"),
         ("mo2d/operator/Solve", "operator", "Iterative intra-step geometric fixed-point projection x_{k+1} = Proj(x_k) (Cartesian constraint, bidirectional coincident sharing; D23)"),
         ("mo2d/operator/Fold", "operator", "Inter-step causal state stepping (Σ_{t+1}, Effects[]) = Step(Σ_t, dt, event) (simulate, particles, respond + Effect-as-Data outbox)"),
         ("mo2d/validator/single-writer", "validator", "Every addressable target (EntityId, Component, FieldPath?, u?) has at most one writer"),

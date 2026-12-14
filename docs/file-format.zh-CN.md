@@ -2,9 +2,9 @@
 type: Design Document
 title: "文件格式:设计建议与参照"
 description: mo2d 原生格式设计——三层格式架构(.mo2d 单文件交付包=交付即工程/可选工程目录形态/SVG 帧视图)、尾部 BLOB 区、Tick 整数时间、字节级确定性、扩展命名空间、JSON Schema 校验与版本迁移纪律;v1(已落地扁平 lines + relations 信封)与目标 v2(ECS entities/components)的分野、确定性 MIGRATIONS 升级与旧 v1 永可读;参照表覆盖 glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada,各注明取什么与避什么。
-tags: [file-format, storage, reference, gltf, ticks, svg-view]
+tags: [file-format, storage, reference, gltf, ticks, svg-view, d25]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:07:20Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T08:07:55Z }
 sources:
   - id: gltf
     resource: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
@@ -96,20 +96,25 @@ mo2d 因尾部 BLOB 设计,包比 ZIP 更 git/AI 友好)[^mohoproj-format]。
    毫秒/微秒、NTSC 30000/1001(=8,475,667,200 精确)、音频采样率 44.1k/48k/96k/192k
    全部整除——帧↔tick↔音频采样换算皆为精确整数运算;值域钳在 i64/4(±105 天)
    留 2 bit 余量,时间差/插值中间运算不溢出。
-   **几何曲线的时空同构 1D 流形坐标 `u: i64`**:几何节点复用同一单调整数域(`|u| ≤ i64::MAX / 4`),
-   默认落在等距网格 `u_k = k * 2^32`,插点时取整数中点细分,存活节点的 `u` 永不改变;当一条曲线全部节点
-   位于等距网格时 JSON 省略 `"u"`(对既有文档零字节开销与零冻结哈希漂移)。v2/ECS 下直接以
-   `(LineId, u)` 作为唯一稳定节点地址(D18;v1 `"anchor": "<name>"` 仅作遗留过渡字段保留),
-   可变描边画笔经 `"widthProfile"` / `"colorProfile"` 引用 1D 剖面轨道线;
+   **几何曲线的时空同构 1D 流形坐标 `u: i64`(D22 / D25)**:几何节点复用同一单调整数域(`|u| ≤ i64::MAX / 4`),
+   默认落在等距网格 `u_k = k * 2^32`,插点时取整数中点细分,存活节点的 `u` 永不改变。在内存中 `u: i64`
+   **恒为实参物化**——当一条曲线全部节点位于等距网格时 JSON 省略 `"u"` 属于**严格留在 `format.rs`
+   线编解码层内部的紧凑编码优化**(加载时立即水化为 `k * 2^32`,真值模型零 `Option` 哨兵与惰性规范化遍;
+   D25——保持对既有文档零字节开销与零冻结哈希漂移)。v2/ECS 下直接以 `(LineId, u)` 作为唯一稳定节点地址
+   (D18;v1 `"anchor": "<name>"` 仅作遗留过渡字段保留),可变描边画笔经 `"widthProfile"` / `"colorProfile"`
+   引用 1D 剖面轨道线;
 2. **尾部 BLOB 区**(vectorcraft 式):JSON 头之后接魔数与字节区,载荷条目写
    `"blob": [offset, length]` 而非 base64;小额(阈值 INLINE_MAX)仍内嵌——
    vectorcraft 是 MIT/Apache,**连代码都可合法参照**[^vc-format];
 3. **媒体默认外置**(refs + 相对基准),内嵌可选;preview 缩略图可选、
    保存时再生、**不计入规范哈希**(Moho 的 thumbnail/preview.jpg 同此)[^mohoproj-format];
-4. **字节级确定性**:稳定字段序(写入按规范序,不排序不压缩)、正文无时间戳
-   (modified_date 之类只进信封)、原子写(temp + rename)[^vc-format];
-5. **未知键透传 + 扩展命名空间**:读端不认识的键原样保留写回;
-   第三方扩展一律进 `extensions.{vendor.feature}`,并像 glTF 一样在
+4. **字节级确定性与真值/编解码分离(D25)**:稳定字段序(写入按规范序,不排序不压缩)、正文无时间戳
+   (modified_date 之类只进信封)、原子写(temp + rename)[^vc-format]。一切省字节省略策略
+   (等距曲线省略 `"u"`、空可选顶层数组 `shapes`/`styles`/`events` 省略、`dir=1`/`zOrder=0`/`visible=true`
+   等默认值省略)均**严格隔离在 `format.rs` 线编解码层内部**,永不作为 `Option` 哨兵或惰性规范化遍
+   泄漏进内存真值模型(`model.rs` / 目标 ECS);
+5. **未知键透传 + 扩展命名空间**:读端不认识的键原样保留写回(目标 v2/ECS 下剥离出热 SoA 真值组件,
+   存入按实体/组件地址索引的**稀疏编解码旁表**,D25);第三方扩展一律进 `extensions.{vendor.feature}`,并像 glTF 一样在
    `extensionsUsed` 声明[^gltf]——吸取 Moho **保存时剥离外来键**的教训:
    mo2d 明文承诺**不剥**[^mohoproj-format];
 6. **JSON Schema + 校验器**:格式规范先行(OKF 文档,照 maop-spec 的写法),
@@ -119,21 +124,22 @@ mo2d 因尾部 BLOB 设计,包比 ZIP 更 git/AI 友好)[^mohoproj-format]。
 8. **history 与 document 分离**:document 是**真值**,history 只是审计/回放;
    两者分叉时以 document 为准(避免"回放 vs 状态"两套真相)。
 
-**引擎现状对照本草案(2026-11-12,Phase B)**:MVP 信封 + **B7 包形态**均已上线。单文件 `.mo2d`
+**引擎现状对照本草案(Phase B + D25 编解码隔离)**:MVP 信封 + **B7 包形态**均已上线。单文件 `.mo2d`
 包 = 规范 JSON 头 + `--BLOBS--` 标记行 + 按长度定界的 blob 记录(名字排序;JSON 字符串内不可能出现
 真实标记行——原始换行会被转义);`mo2d pack`/`mo2d unpack` 在包与工程目录(`document.mo2d.json` +
 `assets/`)间无损互转(pack ∘ unpack ∘ pack 逐字节一致),纹理引用先解析 blob 区、再解析文件系统——
 **两种容器,同一文档**(冻结的 mesh 演示物同时钉住两种形态且渲染逐字节一致)。Phase B 词表以版本 1
-增量加入:顶层 `styles` 数组(B2——**仅非空时写出**,旧字节不变)、线级 `brush{…}`、节点 `pr`/`uv`、
+增量加入:顶层 `styles` 数组(B2——在 `format.rs` 中**仅非空时写出**,旧字节不变)、线级 `brush{…}`、节点 `pr`/`uv`、
 线级 `texture`、关系类型 `gradient`/`group`/`sim`/`particles`、轨道属性 `color`——全部走按类型的
-未知键过滤(细则 5:任何名称的外来键仍透传)。读端已带按版本索引的空 **MIGRATIONS** 迁移链
+未知键过滤(细则 5:任何名称的外来键仍透传)。在 D25 下,内存中 `Node.u` 恒为实参 `i64`,由 `format.rs`
+透明承担等距 `"u"` 的省略与水化。读端已带按版本索引的空 **MIGRATIONS** 迁移链
 (细则 7 的机制,首次升版压入 v1→v2);更新的版本被拒绝、绝不猜测。`mo2d schema` 输出 v1 JSON
 Schema;history 入文件仍属后续。
 
 **v1(已落地) vs v2(ECS,目标)**:v1 即上文描述的扁平文档——`lines` / `relations` / `styles` /
 `events` / `root` / `refs` + 尾部 `--BLOBS--` 区,是历史 MVP 的 `lines + relations` 模型。
 目标 v2 信封收敛到 ECS 真值层:顶层 `entities` + `components` + `relations` + `events` +
-`payloads/blobs`([architecture.md](architecture.zh-CN.md) §2.2、[vision.md](vision.zh-CN.md) §0)。
+`payloads/blobs`([architecture.md](architecture.zh-CN.md) §2.2、[vision.md](vision.zh-CN.md) §0),紧凑省字节编码与外来未知键旁表严格留在编解码层(D25)。
 迁移是在既有 **MIGRATIONS** 链上压入的**显式确定性 v1 → v2** 一步(细则 7):旧 v1 文档永可读、
 更新的版本拒绝而非猜测、冻结门钉住迁移前后哈希。两个版本都不存宿主进程工具状态(撤销栈/缓存/剪贴板)
 与屏幕像素尺寸([line-projection.md](line-projection.zh-CN.md) §4)。

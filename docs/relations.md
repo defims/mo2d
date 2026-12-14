@@ -2,9 +2,9 @@
 type: Design Document
 title: "Relations & Operators: Two Structural Binding Components and Three Computational Operators (D15)"
 description: mo2d's organization and behavior model (D15/D18) — splits 16+ legacy relations into 2 structural binding components (`Group`, `RenderBind`, outside DAG evaluation) and 3 pure computational operators (`Map`, `Solve`, `Fold`, scheduled in the DAG); cross-line sharing via explicit `Map`/`Solve` operators; unified addressing `(EntityId, Component, FieldPath?, u?)` directly over `LineCore` `u: i64` without `Anchor` entity promotion (§0.1); custom `Map` operators, DAG evaluation, event-prefix folding and conflict handling.
-tags: [relation, operator, function, linkage, evaluation, interaction, events, d15, d18]
+tags: [relation, operator, function, linkage, evaluation, interaction, events, d15, d18, d24, d25]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:30:32Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T08:07:55Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -77,14 +77,16 @@ Hence: layers/groups are not rigid container classes but **structural binding co
 `(shape_a, RenderBind, fillColor.h)`, `(arm_line, LineCore, pos, 4294967296)`. There is **no
 array-index slot** and **no dual-state `Anchor` promotion** in any protocol or operator address:
 
-- **Space-time isomorphic 1D manifold coordinate `u: i64` as the sole knot key**: every line is a
-  1D ordered manifold (`LineCore`) — time tracks use `u = tick`, geometric curves use a strictly
-  ascending integer coordinate `u` (default uniform grid `k * 2^32`, integer midpoint subdivision on
-  insert; surviving knots' `u` never change; omitted in JSON when uniform). Curves and tracks share
-  the exact same `knot.upsert {line, at: u, ...}` and `knot.delete {line, at: u}` operations.
-  Because `(LineId, u)` is already globally unique and insertion-stable, knots stay densely in
-  `LineCore` SoA arrays with zero per-knot entity overhead and zero array-vs-entity state transitions;
-  the SoA array slot is purely an internal runtime cache looked up by `u`.
+- **Space-time isomorphic 1D manifold coordinate `u: i64` as the sole knot key (D18 / D25)**: every
+  line is a 1D ordered manifold (`LineCore`) — time tracks use `u = tick`, geometric curves use a
+  strictly ascending integer coordinate `u` (initialized on the uniform grid `k * 2^32`, integer
+  midpoint subdivision on insert; surviving knots' `u` never change). In memory `u: i64` is always
+  materialized directly (`Node.u: i64`, zero `Option` sentinels or lazy normalization passes); omitting
+  `"u"` in JSON when uniform is strictly a wire-codec optimization inside `format.rs` (D25). Curves
+  and tracks share the exact same `knot.upsert {line, at: u, ...}` and `knot.delete {line, at: u}`
+  operations. Because `(LineId, u)` is already globally unique and insertion-stable, knots stay
+  densely in `LineCore` SoA arrays with zero per-knot entity overhead and zero array-vs-entity state
+  transitions; the SoA array slot is purely an internal runtime cache looked up by `u`.
 
 Every computational operator declares its read and write sets as lists of addresses, so any
 component field or manifold knot — including non-spatial attributes — can be a linkage endpoint,
@@ -104,18 +106,18 @@ sharing (skeleton branching, shared seams) is expressed explicitly via **`Map`**
 identity) or **`Solve`** (bidirectional coincident constraint) rather than implicit `anchor` string
 matching (D18).
 
-### 1A. Structural binding components (2 — data & rendering, outside DAG numeric solving)
+### 1A. Structural binding components (2 — Render Tree: pure Render Scope & Drawable Leaf, outside DAG)
 
 | # | Component | Absorbs (v1 / domain spellings) | Structural role & fields |
 |---|---|---|---|
-| **S1** | **`Group`** *(sets & scopes)* | `layer`, `group`, `ownership` | **Structural set & scope**: groups an ordered set of entities (including nested `Group`s) with optional transform box manifold reference, `clip: ShapeRef`, visibility, opacity, blend mode, and layer ordering (`layerOrder`). Pure structural organization — no per-tick numeric solving |
-| **S2** | **`RenderBind`** *(render & asset binding)* | `shape`, `external-ref` | **Structural render/payload binding**: binds oriented 1D manifold intervals `[(curve, from: u, to: u, dir: ±1), …]` (compound paths & holes, D12) or out-of-document binary asset endpoints (`file://` / `--BLOBS--`) into a renderable unit with paint (`fillOn`/`strokeOn`, fill rule `even-odd`/`non-zero`, style, 1D paint profiles `widthProfile`/`colorProfile`), optional `clip: ShapeRef`, and animatable `zOrder` |
+| **S1** | **`Group`** *(Render Scope, D15/D24)* | `layer`, `group`, `ownership` | **Pure Render Scope** (interior node of the render tree, strictly outside DAG numeric solving): groups an ordered list of child `Group`/`RenderBind` entities with unified local `order`, sole-owner `clip: ShapeRef` (isomorphic to SVG `<g clip-path>`), `visibility`, `opacity`, and `blend` mode. Coordinate mapping from a transform-box manifold lives in `Map`, not in `Group` |
+| **S2** | **`RenderBind`** *(Drawable Leaf, D12/D15/D24)* | `shape`, `external-ref` | **Pure Drawable Leaf** (leaf node of the render tree, strictly outside DAG numeric solving): binds oriented 1D manifold intervals `[(curve, from: u, to: u, dir: ±1), …]` (compound paths & holes, D12) or out-of-document binary asset endpoints (`file://` / `--BLOBS--`) into a renderable leaf with paint (`fillOn`/`strokeOn`, fill rule `even-odd`/`non-zero`, style, 1D paint profiles `widthProfile`/`colorProfile`) and animatable local `order` (v1 alias `zOrder`; no `clip`) |
 
 ### 1B. Computational operators (3 — pure evaluation, scheduled in the DAG)
 
 | # | Operator | Absorbs (v1 / domain spellings) | Mathematical essence & parameters |
 |---|---|---|---|
-| **C1** | **`Map`** *(stateless closed-form pure mapping)* | `bind`, `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, multi-source blending, **C1 custom operators** | **Stateless closed-form per-tick pure function `f(inputs) → target`** (branch-free / parallel-inlinable for AOT `--target wgsl`, D20/D23): declares read/write address sets and evaluates deterministically in DAG order. Built-in hot-path kernels include closed-form skinning (`bind`: weights/falloff vertex blending), piecewise track sampling (`tick → value`, Moho codes `0` linear / `3` step / `9` Bézier, D1), periodic oscillation (`base + amp × wave(tick − phase)`), parameter propagation, gradient stop sampling, multi-source blending (`a + b` / `lerp(a, b, w)`), and deterministic geometric derivation (parametric shapes, 2D booleans `union`/`subtract`/`intersect`/`xor`, text→outline, stroke expand, loft). **C1 custom operators are user/AI-authored `Map` operators whose bodies are capability-free Pure Expr ASTs lowered by the AOT compiler (D20)** |
+| **C1** | **`Map`** *(stateless closed-form pure mapping)* | `bind`, `transformBox`, `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, multi-source blending, **C1 custom operators** | **Stateless closed-form per-tick pure function `f(inputs) → target`** (branch-free / parallel-inlinable for AOT `--target wgsl`, D20/D23/D24): declares read/write address sets and evaluates deterministically in DAG order. Built-in hot-path kernels include closed-form skinning (`bind`: weights/falloff vertex blending), transform-box coordinate mapping (`transformBox`: rest→current similarity/affine transform from a 4-node box manifold onto target coordinates; v1 `group` box transform), piecewise track sampling (`tick → value`, Moho codes `0` linear / `3` step / `9` Bézier, D1), periodic oscillation (`base + amp × wave(tick − phase)`), parameter propagation, gradient stop sampling, multi-source blending (`a + b` / `lerp(a, b, w)`), and deterministic geometric derivation (parametric shapes, 2D booleans `union`/`subtract`/`intersect`/`xor`, text→outline, stroke expand, loft). **C1 custom operators are user/AI-authored `Map` operators whose bodies are capability-free Pure Expr ASTs lowered by the AOT compiler (D20)** |
 | **C2** | **`Solve`** *(iterative intra-step geometric projection)* | `constraint` | **Iterative intra-step fixed-point projection `x_{k+1} = Proj(x_k)`** (D23): undirected Cartesian rest-length / relative joint-angle projection (`constraint`: pure `Vec3`, zero parent-child tree, 3-tier node compliance `Pin (0) < Driven (ε) < Free (1)`, `pins[]`, `angleStiffness`, `minAngle`/`maxAngle`, `iterations`) and bidirectional coincident sharing — unifying anti-chord-shrinkage, bidirectional FK, IK, and closed linkages |
 | **C3** | **`Fold`** *(inter-step causal stepping)* | `simulate`, `particles`, `respond` | **Inter-step causal state evolution `(Σ_{t+1}, Effects[]) = Step(Σ_t, dt, event)` (D21)**: all cross-frame and event-driven state evolution shares one causal state `Σ = {channels, overlapping, simStates, aliveParticles}` and single-writer discipline — Verlet/spring/collision `simulate` (240 Hz substeps), explicit-seed `particles` (byte-identical replay), and guarded event `respond` (`event × guard → write \| fire \| emit Effect`, events ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`, `minHold`/`maxHold` hold lookback; state machine = step channel + guarded `Fold`/`respond`, §1.2). Real-world side effects are emitted purely as **`Effects[]`** data intents and executed by external Host Effect Handlers (D21) |
 
@@ -152,10 +154,10 @@ shape entities — structurally identical to layers. Line and shape are split ap
   manifolds" and "unpainted input manifolds" — curve positions (`Vec3`), gradient stops (`Color`),
   keyframe values (`T`), and paint profile widths (`Scalar`) are all uniformly `payload: T`
   ([line-projection.md](line-projection.md) §1);
-- **Shape (`RenderBind`) = an independent entity**: boundary reference as oriented 1D curve intervals
+- **Shape (`RenderBind`) = an independent Drawable Leaf entity**: boundary reference as oriented 1D curve intervals
   `(curve, from: u, to: u, dir: ±1)` (whole curve / De Casteljau-trimmed sub-interval /
   multi-curve compound with holes — topology-invariant upgrade of Moho's `edges {curve, segment,
-  flag}` [^mohoproj-format]) + **paint (fill + stroke + 1D profiles) + zOrder**;
+  flag}` [^mohoproj-format]) + **paint (fill + stroke + 1D profiles) + local `order`** (v1 alias `zOrder`; no `clip`, as `clip` lives exclusively on `Group`, D24);
 - **One curve, N shapes** = the curve referenced by N shape entities (edit the curve
   once, all N shapes change, and inserting knots on a shared seam keeps 0 gap across all N
   shapes); the curve no longer carries fillOn/strokeOn — strokes live on shapes too (Moho's
@@ -164,22 +166,22 @@ shape entities — structurally identical to layers. Line and shape are split ap
   **implicit shape** (explicit once edited) — lines are pure geometry, all paint lives on
   shapes;
 - Isomorphism principle: **geometry (lines/nodes) and semantic organization
-  (layers/shapes/skeletons) are orthogonal** — layers organize line sets, shapes
+  (layers/shapes/skeletons) are orthogonal** — layers (`Group`) organize render scopes, shapes (`RenderBind`)
   organize "boundary + paint", skeletons organize nodes.
 
-**Stacking order**:
-- shape entities carry a **zOrder parameter** (Moho's `shape_order` is itself
-  animatable[^mohoproj-format]) ⇒ **stacking can be keyframed** (card flips, occlusion
-  reversals);
-- three layers of convenience: a component-write command addressing `(shape_a, Shape, zOrder)`
-  (§0.1); AI natural language; direct stage manipulation (the AI generates a temporary depth
+**Stacking order (unified local `order`, D24)**:
+- Both `Group` (Render Scope) and `RenderBind` (Drawable Leaf) share a single animatable **`order`** field
+  (Moho's `shape_order` is itself animatable[^mohoproj-format]; v1/Slice-2 `zOrder` is retained as a
+  compatibility alias) ⇒ **stacking can be keyframed** (card flips, occlusion reversals);
+- three layers of convenience: a component-write command addressing `(shape_a, RenderBind, order)`
+  (or `(group_a, Group, order)`, §0.1); AI natural language; direct stage manipulation (the AI generates a temporary depth
   slider on the spot — a control bar is a line); semantic commands
-  bringForward/sendBackward/toFront/toBack (= deterministic zOrder arithmetic);
-- **two-level ordering composed lexicographically**: between layers = the ownership
-  relation's ordering parameter; within a layer = the zOrder channel; global render
-  order = `(layerOrder, zOrder)`;
-- two overlapping fill regions over the same curve both render, ordered by zOrder
-  (well-defined); the fill rule is a parameter of the shape relation (logic payload).
+  bringForward/sendBackward/toFront/toBack (= deterministic `order` arithmetic);
+- **unified single-axis render-tree ordering (D24)**: global draw order is the deterministic
+  pre-order traversal of the render tree sorted by local `order` within each `Group` scope (retiring
+  the dual `(layerOrder, zOrder)` tuple);
+- two overlapping fill regions over the same curve both render, ordered by `order`
+  (well-defined); the fill rule is a parameter of `RenderBind`.
 
 **Consequences for the vocabulary**: the line-level paint family
 (fillOn/strokeOn/fillColor/strokeColor/lineWidth) and node-level width/color **belong to shape

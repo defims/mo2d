@@ -2,9 +2,9 @@
 type: Design Document
 title: "File Format: Design Recommendations and References"
 description: Design of the mo2d native format — three-layer format architecture (.mo2d single-file deliverable package = delivery equals project / optional project-directory (unpacked) form / SVG frame view), trailing BLOB area, Tick integer time, byte-level determinism, extension namespaces, JSON Schema validation and version-migration discipline; v1 (landed flat lines + relations envelope) vs the target v2 (ECS entities/components) with a deterministic MIGRATIONS upgrade and permanent v1 readability; the reference table covers glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada, each annotated with what to take and what to avoid.
-tags: [file-format, storage, reference, gltf, ticks, svg-view]
+tags: [file-format, storage, reference, gltf, ticks, svg-view, d25]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:07:20Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T08:07:55Z }
 sources:
   - id: gltf
     resource: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
@@ -104,26 +104,34 @@ Eight rules:
    44.1k/48k/96k/192k all divide it evenly — frame ↔ tick ↔ audio-sample conversions are all exact integer
    arithmetic; the value range is clamped to i64/4 (±105 days), leaving 2 bits of headroom so time
    differences / intermediate interpolation calculations do not overflow.
-   **Space-time isomorphic 1D manifold coordinate `u: i64` on geometric curves**: geometric knots
-   carry the same `i64` monotone integer domain (`|u| ≤ i64::MAX / 4`), defaulting to the uniform
-   grid `u_k = k * 2^32` and subdividing by integer midpoint on insert so surviving knots' `u`
-   never change; when all knots of a curve lie on the uniform grid, `"u"` is omitted in JSON (zero
-   overhead and zero frozen-hash drift on existing documents). `(LineId, u)` serves as the sole
-   stable knot address in v2/ECS (D18; v1 `"anchor": "<name>"` is retained as legacy transition
-   data only), and variable stroke paint references 1D profile track lines via `"widthProfile"` / `"colorProfile"`;
+   **Space-time isomorphic 1D manifold coordinate `u: i64` on geometric curves (D22 / D25)**: geometric
+   knots carry the same `i64` monotone integer domain (`|u| ≤ i64::MAX / 4`), initialized on the uniform
+   grid `u_k = k * 2^32` and subdivided by integer midpoint on insert so surviving knots' `u` never
+   change. In memory, `u: i64` is **always concrete and materialized** — omitting `"u"` in JSON when all
+   knots of a curve lie on `u_k = k * 2^32` is **strictly a wire-codec optimization inside `format.rs`**
+   (hydrated immediately to `k * 2^32` on load, zero `Option` sentinels or normalization passes in the
+   truth model; D25 — preserving zero overhead and zero frozen-hash drift on existing documents).
+   `(LineId, u)` serves as the sole stable knot address in v2/ECS (D18; v1 `"anchor": "<name>"` is
+   retained as legacy transition data only), and variable stroke paint references 1D profile track lines
+   via `"widthProfile"` / `"colorProfile"`;
 2. **Trailing BLOB area** (vectorcraft-style): after the JSON header come a magic number and byte areas;
    payload entries write `"blob": [offset, length]` instead of base64; small items (below the INLINE_MAX
    threshold) stay inline — vectorcraft is MIT/Apache, so **even its code can legally be referenced**[^vc-format];
 3. **Media external by default** (refs + a relative base), embedding optional; preview thumbnails optional,
    regenerated on save, and **excluded from the canonical hash** (the same as Moho's
    thumbnail/preview.jpg)[^mohoproj-format];
-4. **Byte-level determinism**: stable field order (written in canonical order; no sorting, no compression),
-   no timestamps in the body (modified_date and the like go into the envelope only), atomic writes
-   (temp + rename)[^vc-format];
+4. **Byte-level determinism & Truth-vs-Codec separation (D25)**: stable field order (written in canonical
+   order; no sorting, no compression), no timestamps in the body (modified_date and the like go into the
+   envelope only), atomic writes (temp + rename)[^vc-format]. All byte-saving omissions (omitting `"u"`
+   on uniform curves, omitting empty optional arrays `shapes`/`styles`/`events`, omitting default scalar
+   values such as `dir=1`/`zOrder=0`/`visible=true`) live **strictly inside the wire codec** (`format.rs`),
+   never as `Option` sentinels or lazy normalization logic inside the in-memory truth model (`model.rs` /
+   target ECS);
 5. **Unknown-key passthrough + extension namespaces**: keys the reader does not recognize are preserved and
-   written back as-is; third-party extensions always go into `extensions.{vendor.feature}` and, like glTF,
-   are declared in `extensionsUsed`[^gltf] — learning from Moho's lesson of **stripping foreign keys on
-   save**: mo2d explicitly promises **not to strip**[^mohoproj-format];
+   written back as-is (decoupled in v2/ECS into a **sparse codec side-table** keyed by entity/component
+   address so foreign key bags never pollute hot SoA truth components, D25); third-party extensions always
+   go into `extensions.{vendor.feature}` and, like glTF, are declared in `extensionsUsed`[^gltf] — learning
+   from Moho's lesson of **stripping foreign keys on save**: mo2d explicitly promises **not to strip**[^mohoproj-format];
 6. **JSON Schema + validator**: the format specification comes first (an OKF document, written in the style
    of maop-spec), and the repository carries the schema and a validation command (glTF validator culture)[^gltf];
 7. **Version migration on the reader**: FORMAT_VERSION rises one version at a time, and old versions are
@@ -131,25 +139,27 @@ Eight rules:
 8. **history separated from document**: document is the **truth**; history is only for audit/replay;
    when the two diverge, document wins (avoiding two competing truths, "replay vs state").
 
-**Engine status vs this draft (2026-11-12, Phase B)**: the MVP envelope plus the B7 package form are
+**Engine status vs this draft (Phase B + D25 codec isolation)**: the MVP envelope plus the B7 package form are
 live. Single-file `.mo2d` packages = canonical JSON header + `--BLOBS--` marker line + length-delimited
 blob records (sorted names; a real marker line cannot occur inside a JSON string — raw newlines are
 escaped); `mo2d pack`/`mo2d unpack` convert between the package and the project directory
 (`document.mo2d.json` + `assets/`), losslessly (pack ∘ unpack ∘ pack is byte-identical), and texture
 references resolve against the blob area first, then the filesystem — **two containers, one document**
 (the frozen mesh demo is pinned in both forms and renders byte-identically). Phase B vocabulary rides
-version 1 additively: top-level `styles` array (B2 — **emitted only when non-empty** so legacy bytes
-are unchanged), line `brush{…}`, node `pr`/`uv`, line `texture`, relation types
+version 1 additively: top-level `styles` array (B2 — **emitted only when non-empty** inside `format.rs`
+so legacy bytes are unchanged), line `brush{…}`, node `pr`/`uv`, line `texture`, relation types
 `gradient`/`group`/`sim`/`particles`, track attr `color` — all consumed by the per-type unknown-key
-filter (rule 5: foreign keys of any name pass through). The reader carries an empty **MIGRATIONS**
-chain indexed by version (rule 7's mechanism, first bump will push v1→v2); newer versions are refused,
-never guessed. `mo2d schema` emits the v1 JSON Schema; history-in-file remains future scope.
+filter (rule 5: foreign keys of any name pass through). Under D25, `Node.u` is concrete `i64` in memory
+while `format.rs` owns uniform-grid `"u"` omission/hydration transparently. The reader carries an empty
+**MIGRATIONS** chain indexed by version (rule 7's mechanism, first bump will push v1→v2); newer versions
+are refused, never guessed. `mo2d schema` emits the v1 JSON Schema; history-in-file remains future scope.
 
 **v1 (landed) vs v2 (ECS, target)**: v1 is the flat document described above — `lines`,
 `relations`, `styles`, `events`, `root`, `refs` + the trailing `--BLOBS--` area — the historical
 MVP's `lines + relations` model. The target v2 envelope converges on the ECS truth layer: top-level
 `entities`, `components`, `relations`, `events`, `payloads/blobs`
-([architecture.md](architecture.md) §2.2, [vision.md](vision.md) §0). The move is an explicit,
+([architecture.md](architecture.md) §2.2, [vision.md](vision.md) §0), with wire compactness and foreign
+unknown-key side-tables isolated strictly inside the codec (D25). The move is an explicit,
 deterministic v1 → v2 step pushed onto the existing **MIGRATIONS** chain (rule 7); old v1 documents
 stay readable forever, newer versions are refused rather than guessed, and the frozen gate pins the
 before/after hashes. Neither version stores host-process tooling state (undo stack, caches,

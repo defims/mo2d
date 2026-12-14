@@ -4,7 +4,7 @@ title: "1D 流形与双向透镜(D14 / D17)"
 description: 第一性原理的"人"这一半(D14/D17)——真值层统一为单一 1D 流形组件(`LineCore` / `Manifold`,取消"几何线/控制线"本体划分),所有派生 2D 检视与编辑图元统一收口为由显式纯渲染参数 `lens_mask` 控制的双向透镜(`Frame = Render(doc, tick, camera, lens_mask)`,区分文档内显式控件与按需检视透镜,零隐藏会话态);全实体原语映射、渲染层 GPU 范围与单一 per-tick 调度。
 tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:30:32Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:43:56Z }
 sources:
   - id: line-model-doc
     resource: /line-model.zh-CN.md
@@ -71,7 +71,7 @@ D14 通过把**数据存储**与**看/改投影**严格切分为两层来解除"
 
 两条推论(保留 2026-12-04 无环不变量):
 
-- **群组变换框是作为 `Group` 输入的落盘 1D 流形,不是成员包围盒的透镜**。若由包围盒派生,拖框 → 成员动 → 包围盒变
+- **群组变换框是作为变换 `Map` 算子(D24;v1:`group` 关系)输入的落盘 `Manifold<Space, Vec3>`,不是成员包围盒的透镜**。若由包围盒派生,拖框 → 成员动 → 包围盒变
   → 框再变即成环。`architecture.zh-CN.md` §2.2 的"群组包围 = 成员派生线"是只读**透镜**,不是方框[^arch-doc]。
 - **所有节点载荷统一为 `Manifold<Domain, T>` 上的 `payload: T`(D22)**。由于 `u: i64` 永远是自变量坐标、
   `payload: T` 永远是因变量值,曲线位置(`Vec3`)、渐变色标(`Color`)、轨道关键帧值(`T`)与 1D 画笔剖面
@@ -111,7 +111,7 @@ D14 通过把**数据存储**与**看/改投影**严格切分为两层来解除"
 | 曲线 / 轮廓 / 骨骼 / 骨架 / 碰撞体 / 粒子 | 曲线、线段或折线自身(跨线分支由显式 `Map`/`Solve` 重合连线表达) | 1D 流形(真值) |
 | 群组变换框、渐变控制棒、相机框 | 作为结构绑定/算子输入的无漆面方框 / 棒线 | 1D 流形(真值) |
 | 轨道(关键帧)、时间映射轨道、1D 画笔剖面 | `u` 流形上带关键帧/停靠点的无漆面直线 | 1D 流形(真值) |
-| 图形(`RenderBind`,D12/D15:有向曲线区间 + 画笔 + zOrder) | 边界 = 被引用的流形区间;画笔暴露 0D 端口 + 双向透镜:`zOrder` 竖直序线 / `opacity` 3 节点滑块线 / `fillColor` 2D 色盘图形(带子端口)或渐变棒 / `blend` 文字胶囊 / `fillOn`、`strokeOn` 0D 开关点 | 双向透镜(视图) |
+| 图形(`RenderBind`,D12/D15/D24:有向曲线区间 + 画笔 + 局部 `order`) | 边界 = 被引用的流形区间;画笔暴露 0D 端口 + 双向透镜:`order`(v1 别名 `zOrder`)竖直序线 / `opacity` 3 节点滑块线 / `fillColor` 2D 色盘图形(带子端口)或渐变棒 / `blend` 文字胶囊 / `fillOn`、`strokeOn` 0D 开关点 | 双向透镜(视图) |
 | 结构绑定 / 计算算子实例(`Group` / `RenderBind` / `Map` / `Solve` / `Fold`) | 0D 端口间的有向连线(源 → 目标);多输入 `Map` 汇入同一算子透镜 | 双向透镜(视图) |
 | 参数(静态布尔/标量/枚举/2D 向量/颜色) | 0D 端口 + 按维度适配的值透镜;打关键帧后 → 落盘 1D 轨道流形 | 透镜 → 1D 流形 |
 | 输入/事件流(v2:输入流形;v1:`Document.events`) | 输入事件流形:水平时间直线,每节点 = 一次可逆事件发生(位置 = tick,载荷 = 事件类型/目标/坐标;可撤销、可删节点、可清空);连向目标的有向连线 = `Fold`/`respond`;步进(im=3)相位泳道 `gesture/<target>` 为纯只读透镜 | 1D 流形(真值)+ 透镜(相位泳道) |

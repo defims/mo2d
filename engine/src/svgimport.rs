@@ -20,7 +20,7 @@
 
 use crate::json::Value;
 use crate::math::Vec3;
-use crate::model::{Line, Node, NodePos, SegAttrs, SegType};
+use crate::model::{KNOT_U_STEP, Line, Node, NodePos, SegAttrs, SegType};
 
 // ---------------------------------------------------------------------------
 // XML scanner (minimal, SVG-sufficient)
@@ -809,8 +809,8 @@ fn subpath_to_line(sub: &SubPath, id: &str, fill_on: bool, fill_color: [u8; 4], 
     l.stroke_on = stroke_on;
     l.color = stroke_color;
     l.width = width.max(0.1);
-    for (p, h_out, h_in) in &sub.pts {
-        let mut n = Node::geom(*p);
+    for (idx, (p, h_out, h_in)) in sub.pts.iter().enumerate() {
+        let mut n = Node::geom_at(*p, (idx as i64).saturating_mul(KNOT_U_STEP));
         n.handle_out = *h_out;
         n.handle_in = *h_in;
         l.nodes.push(n);
@@ -1116,13 +1116,16 @@ pub fn import_svg(xml: &str, name: &str, scale: f64) -> Result<ImportedLayer, St
     box_line.stroke_on = false;
     box_line.fill_on = false;
     box_line.width = 1.0;
-    for p in [
+    for (idx, p) in [
         Vec3::new(x0 - 2.0, y0 - 2.0, 0.0),
         Vec3::new(x1 + 2.0, y0 - 2.0, 0.0),
         Vec3::new(x1 + 2.0, y1 + 2.0, 0.0),
         Vec3::new(x0 - 2.0, y1 + 2.0, 0.0),
-    ] {
-        box_line.nodes.push(Node::geom(p));
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        box_line.nodes.push(Node::geom_at(p, (idx as i64).saturating_mul(KNOT_U_STEP)));
     }
     box_line.sync_segs();
     Ok(ImportedLayer { lines, box_line })

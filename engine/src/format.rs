@@ -353,6 +353,16 @@ fn vec_value(v: Vec3) -> Value {
     Value::Arr(vec![Value::Num(v.x), Value::Num(v.y), Value::Num(v.z)])
 }
 
+/// Wire-codec optimization (D25): omit `"u"` in JSON when every geometric
+/// knot lies on the canonical uniform grid `idx * KNOT_U_STEP`.
+fn should_emit_knot_u(l: &Line) -> bool {
+    !l.is_track()
+        && l.nodes
+            .iter()
+            .enumerate()
+            .any(|(i, n)| n.u != (i as i64).saturating_mul(KNOT_U_STEP))
+}
+
 fn line_to_value(l: &Line) -> Value {
     let mut o = Value::obj();
     o.set("id", Value::Str(l.id.clone()));
@@ -377,7 +387,7 @@ fn line_to_value(l: &Line) -> Value {
     if let Some(cp) = &l.color_profile {
         o.set("colorProfile", Value::Str(cp.clone()));
     }
-    let emit_u = l.has_custom_knot_u();
+    let emit_u = should_emit_knot_u(l);
     o.set(
         "nodes",
         Value::Arr(
@@ -1039,7 +1049,7 @@ fn line_from_value(v: &Value) -> Result<Line, String> {
             let nctx = format!("{} node {}", ctx, i);
             let p = parse_pos(nv.get("p").ok_or_else(|| format!("{}: missing 'p'", nctx))?, &nctx)?;
             let mut n = match p {
-                NodePos::Geom(g) => Node::geom(g),
+                NodePos::Geom(g) => Node::geom_at(g, (i as i64).saturating_mul(KNOT_U_STEP)),
                 NodePos::Tick(t) => {
                     let val = nv.get("v").cloned().ok_or_else(|| format!("{}: track node needs a value 'v'", nctx))?;
                     Node::track(t, val)
@@ -1053,7 +1063,7 @@ fn line_from_value(v: &Value) -> Result<Line, String> {
                 if u.abs() > TICK_LIMIT {
                     return Err(format!("{}: 'u' {} out of range (±{})", nctx, u, TICK_LIMIT));
                 }
-                n.u = Some(u);
+                n.u = u;
             }
             if let Some(av) = nv.get("anchor") {
                 let a = av.as_str().ok_or_else(|| format!("{}: 'anchor' must be a string", nctx))?;
@@ -1128,7 +1138,6 @@ fn line_from_value(v: &Value) -> Result<Line, String> {
         }
     }
     l.sync_segs();
-    l.normalize_uniform_knot_u();
     l.unknown = unknown_of(v, &["id", "tags", "closed", "width", "color", "fillColor", "strokeOn", "fillOn", "brush", "texture", "widthProfile", "colorProfile", "nodes", "segs"]);
     Ok(l)
 }
@@ -1470,8 +1479,8 @@ mod tests {
     fn round_trip_byte_equal() {
         let mut doc = Document::default();
         let mut l = Line::new("body");
-        l.nodes.push(Node::geom(Vec3::new(10.0, 20.0, 0.0)));
-        l.nodes.push(Node::geom(Vec3::new(30.0, 40.0, 0.0)));
+        l.nodes.push(Node::geom_at(Vec3::new(10.0, 20.0, 0.0), 0));
+        l.nodes.push(Node::geom_at(Vec3::new(30.0, 40.0, 0.0), KNOT_U_STEP));
         l.segs.push(SegAttrs { seg_type: SegType::Curve, ..Default::default() });
         doc.lines.push(l);
         doc.relations.push(Relation::new_bind("b1", "body", "skel"));

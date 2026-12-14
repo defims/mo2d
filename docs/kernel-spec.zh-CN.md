@@ -1,14 +1,14 @@
 ---
 type: Reference
-title: "mo2d 内核规范(一页纸权威速查,D1–D23)"
-description: 面向 AI 编译器与人类贡献者的一页纸规范内核速查——3 种正交组件(含类型化 1D 流形 `LineCore` / `Manifold<Domain, T>`,D22)、3 种纯计算算子(`Map`/`Solve`/`Fold`,D23 纯化边界)、统一寻址、带 lens_mask 的双向透镜、AOT 多目标降维编译与 Effect-as-Data 副作用模型。
-tags: [kernel-spec, reference, ecs, aot, effects, lens, ai-native, manifold]
+title: "mo2d 内核规范(一页纸权威速查,D1–D25)"
+description: 面向 AI 编译器与人类贡献者的一页纸规范内核速查——3 种正交组件(含类型化 1D 流形 `LineCore` / `Manifold<Domain, T>`,D22/D25;解耦的渲染作用域 `Group` 与叶子图元 `RenderBind`,D24)、3 种纯计算算子(`Map`/`Solve`/`Fold`,D23/D24 纯化边界)、统一寻址、真值模型与线编解码严格分离(D25)、带 lens_mask 的双向透镜、AOT 多目标降维编译与 Effect-as-Data 副作用模型。
+tags: [kernel-spec, reference, ecs, aot, effects, lens, ai-native, manifold, d25]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:30:32Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T08:07:55Z }
 sources:
   - id: decisions-doc
     resource: /decisions.zh-CN.md
-    title: "本 bundle:架构决策注册表(D1–D23)"
+    title: "本 bundle:架构决策注册表(D1–D25)"
   - id: architecture-doc
     resource: /architecture.zh-CN.md
     title: "本 bundle:架构草案"
@@ -27,7 +27,7 @@ sources:
 
 # mo2d 内核规范(一页纸速查)
 
-> **本页是 AI 的最小编译目标与人类贡献者的快速入口**（汇总自 [decisions.md](decisions.zh-CN.md) D1–D23[^decisions-doc]）。
+> **本页是 AI 的最小编译目标与人类贡献者的快速入口**（汇总自 [decisions.md](decisions.zh-CN.md) D1–D25[^decisions-doc]）。
 > 详细设计论证与领域映射见 [architecture.md](architecture.zh-CN.md)[^architecture-doc]、[relations.md](relations.zh-CN.md)[^relations-doc]、
 > [line-model.md](line-model.zh-CN.md)[^line-model-doc] 与 [line-projection.md](line-projection.zh-CN.md)[^line-projection-doc]。
 
@@ -39,17 +39,18 @@ Frame   = Render(doc, tick, camera, lens_mask)            # 纯函数,零隐藏�
 ```
 
 - **时间(`Tick`)**：`i64` 整数 tick（`254,016,000,000 / 秒`，D7）。
-- **1D 坐标(`u`)**：`i64` 单调整数自变量主键（`Time` 域取 `u = tick`；`Space` 域取 `k * 2^32` 中点细分，D18/D22）。
+- **1D 坐标(`u`)**：内存真值中永远物化为实参 `i64` 单调整数自变量主键（`Time` 域取 `u = tick`；`Space` 域初始化为 `k * 2^32` 中点细分，D18/D22/D25）；等距网格上省略 JSON `"u"` 严格留在 `.mo2d` 线编解码层。
 - **单写者纪律（零例外，D23）**：任意目标地址 `(EntityId, Component, FieldPath?, u?)` 至多只有一个写者；多源混合直接由显式 `Map` 算子（如 `a + b`、`lerp(a, b, w)`）完成，不再设隐式合成节点特例。
+- **真值模型与线编解码严格分离（D25）**：内存真值层仅存完整、规范、有明确不变量的类型化值（零省字节 `Option` 哨兵或惰性规范化遍）；线格式省字节优化（`"u"` 省略、空可选顶层数组省略、默认值省略、稀疏未知键旁表）严格隔离在编解码层。
 
 ## 2. 真值层(3 种组件 + 3 种算子 + 1 个边界)
 
 | 类别 | 原语 | 职责与核心字段 |
 |---|---|---|
-| **组件** | **`LineCore` (`Manifold<Domain, T>`)** *(D14/D16/D18/D22)* | 类型化 1D 分段函数 `u: i64 ↦ T`（`Domain ∈ {Space, Time}`，`T ∈ {Vec3, Scalar, Color, Event}`，废除 `NodePos::Tick` 与 `Node.value`；无画笔、无三层回退）：`closed`、`knots(u, payload: T, handleIn?, handleOut?)`、`segs(segType, visible, interp?)` |
-| **组件** | **`Group`** *(D15)* | 结构集合与作用域（不进 DAG）：有序实体集、可选变换框流形、`clip`、`visibility`、`opacity`、`blend`、`layerOrder` |
-| **组件** | **`RenderBind`** *(D12/D15/D16)* | 结构渲染与资产绑定（不进 DAG）：有向流形区间 `[(curve, from: u, to: u, dir: ±1)]` 或二进制载荷引用、画笔（`fillOn`/`strokeOn`、`fillRule`、`style`、`widthProfile`/`colorProfile`）、`clip`、`zOrder` |
-| **算子** | **`Map`** *(D15/D20/D23)* | DAG 内无状态闭式每帧纯映射 `f(inputs) → target`（无分支、可并行内联）：`bind`（闭式蒙皮）、轨道（`im = 0\|3\|9`）、`oscillate`、`propagate`、`gradient`、`derive`（2D 布尔/文本/描边）、1D 画笔剖面、多源混合，以及 C1 自定义 `Pure Expr AST` |
+| **组件** | **`LineCore` (`Manifold<Domain, T>`)** *(D14/D16/D18/D22/D25)* | 类型化 1D 分段函数 `u: i64 ↦ T`（`Domain ∈ {Space, Time}`，`T ∈ {Vec3, Scalar, Color, Event}`，内存中 `u: i64` 恒实参物化，废除 `NodePos::Tick` 与 `Node.value`；无画笔、无三层回退）：`closed`、`knots(u, payload: T, handleIn?, handleOut?)`、`segs(segType, visible, interp?)` |
+| **组件** | **`Group`** *(D15/D24)* | 纯渲染作用域（渲染树内部节点，严格不进 DAG）：`members`（子 `Group`/`RenderBind`）、局部 `order`、`clip: ShapeRef`（唯一 `clip` 归属）、`visibility`、`opacity`、`blend` |
+| **组件** | **`RenderBind`** *(D12/D15/D16/D24)* | 纯叶子图元（渲染树叶子节点，严格不进 DAG）：有向流形区间 `[(curve, from: u, to: u, dir: ±1)]` 或二进制载荷引用、画笔（`fillOn`/`strokeOn`、`fillRule`、`style`、`widthProfile`/`colorProfile`）、局部 `order`（无 `clip`；v1 别名 `zOrder`） |
+| **算子** | **`Map`** *(D15/D20/D23/D24)* | DAG 内无状态闭式每帧纯映射 `f(inputs) → target`（无分支、可并行内联）：`bind`（闭式蒙皮）、`transformBox`（相似/仿射变换框求值）、轨道（`im = 0\|3\|9`）、`oscillate`、`propagate`、`gradient`、`derive`（2D 布尔/文本/描边）、1D 画笔剖面、多源混合，以及 C1 自定义 `Pure Expr AST` |
 | **算子** | **`Solve`** *(D15/D18/D23)* | 帧内迭代几何不动点投影 `x_{k+1} = Proj(x_k)`：无向笛卡尔 `constraint`（`Pin < Driven < Free`、静止段长、转角限位、双向重合共享） |
 | **算子** | **`Fold`** *(D15/D21)* | 跨帧因果步进 `(Σ_{t+1}, Effects[]) = Step(Σ_t, dt, event)`：`simulate`（240 Hz Verlet）、显式种子 `particles`、带守卫事件 `respond` + `Effects[]` 发件箱 |
 | **边界** | **二进制载荷** | 唯一非实体边界：由 `RenderBind` 引用的外部或尾部 `--BLOBS--` 位图、音频、视频、字体字节流 |
@@ -69,9 +70,9 @@ Frame   = Render(doc, tick, camera, lens_mask)            # 纯函数,零隐藏�
 2. **AOT 多目标降维编译(`mo2d compile`, D20)**：`.mo2d` 是静态类型数据流图，自定义 `Map` 体为无权限 `Pure Expr AST`（零指针、零 IO、零无界循环 → **无需二级 Wasm 沙箱**）。AOT 编译器直接降维输出零通用运行时产物：`--target svg`、`--target wgsl`（内联着色器 + SoA 缓冲）、`--target wasm`（独立自包含状态机）。
 3. **现实副作用(D21)**：`Fold` 仅发射纯数据 `Effects[]` 意图；外部 **Host Effect Handler**（浏览器 JS、原生宿主，或回放时的 Mock/Log Handler）按白名单执行真实 IO，并将异步结果作为 `InputEvent` 写回输入流形。
 
-> **当前实现状态**：v1 引擎（`engine/src/model.rs`）基于扁平 `Line`/`Node`/`RelationKind`/`Document.events` 已通过全部 47+ 测试与冻结门；D10 与 D12–D23 定义了目标 v2/ECS 架构及确定性 v1 → v2 迁移路径。
+> **当前实现状态**：v1 引擎（`engine/src/model.rs`）基于扁平 `Line`/`Node`/`RelationKind`/`Document.events` 已通过全部 47+ 测试与冻结门，并已率先落地 D25 实参 `Node.u: i64` 与线编解码层隔离；D10 与 D12–D25 定义了目标 v2/ECS 架构及确定性 v1 → v2 迁移路径。
 
-[^decisions-doc]: 本 bundle:decisions.zh-CN.md——架构决策注册表(D1–D23)。
+[^decisions-doc]: 本 bundle:decisions.zh-CN.md——架构决策注册表(D1–D25)。
 [^architecture-doc]: 本 bundle:architecture.zh-CN.md——分层、AOT 降维、虚拟 Query ECS 与存储格式。
 [^relations-doc]: 本 bundle:relations.zh-CN.md——统一寻址、结构绑定与计算算子。
 [^line-model-doc]: 本 bundle:line-model.zh-CN.md——`LineCore` (`Manifold<Domain, T>`) 与正交 ECS 组件。

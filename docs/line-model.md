@@ -2,9 +2,9 @@
 type: Design Document
 title: "Everything is Lines: The Unified Model of Lines, Nodes, and Relations"
 description: mo2d core concept document — typed 1D manifolds (`LineCore` / `Manifold<Domain, T>`: independent coordinate `u: i64` ↦ typed payload `T`, retiring `NodePos::Tick`, `Node.value`, and legacy three-level fallback under D16/D22); bones/skeletons/timelines/gradients/layers/meshes/simulation as projections of lines; 2 structural binding components + 3 computational operators (D15); binary asset endpoints as the sole non-line boundary; plus a Moho concept mapping and absorption table.
-tags: [line-model, node, segment, attribute, core-concepts, d16, d22]
+tags: [line-model, node, segment, attribute, core-concepts, d16, d22, d25]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:21:59Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T08:07:55Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -74,13 +74,14 @@ sources:
 
 **Typed 1D Manifold (`LineCore` / `Manifold<Domain, T>`) = a piecewise function `f: u ↦ Payload` parameterized by a monotone independent coordinate `u: i64` (`Domain ∈ {Space, Time}`) and a typed dependent payload `T ∈ {Vec3, Scalar, Color, Event}`, plus segments and `closed` (D22).**
 
-- **Independent `u` vs. dependent `payload: T` (D22)**: `u: i64` is always the sole independent
-  coordinate (`u = tick` in the `Time` domain; monotone `i64` in the `Space` domain), and
-  `payload: T` is always the dependent value — retiring `NodePos::Tick` and `Node.value: Option<Value>`.
-  Control points of vector curves and skeleton joints (`Manifold<Space, Vec3>`), keyframes of
-  timelines (`Manifold<Time, T>`), 1D paint profiles (`Manifold<Space, Scalar|Color>`), gradient
-  color stops (`Manifold<Space, Color>`), and input event streams (`Manifold<Time, Event>`) all
-  share one zero-exception schema.
+- **Independent `u` vs. dependent `payload: T` (D22 / D25)**: `u: i64` is always the sole independent
+  coordinate (`u = tick` in the `Time` domain; monotone `i64` in the `Space` domain) and is
+  **always concrete/materialized in memory** (`Node.u: i64`, never `Option<i64>` for JSON wire omission,
+  D25), while `payload: T` is always the dependent value — retiring `NodePos::Tick` and
+  `Node.value: Option<Value>`. Control points of vector curves and skeleton joints
+  (`Manifold<Space, Vec3>`), keyframes of timelines (`Manifold<Time, T>`), 1D paint profiles
+  (`Manifold<Space, Scalar|Color>`), gradient color stops (`Manifold<Space, Color>`), and input
+  event streams (`Manifold<Time, Event>`) all share one zero-exception schema.
 - **The segment (Segment)** between adjacent knots holds direct per-segment topology/interpolation
   state (`segType: straight | curve`, `visible`, `interp?` on tracks); curvature is determined by
   the adjacent knots' optional `handleIn`/`handleOut`.
@@ -97,15 +98,16 @@ orthogonal components:
 
 | Component | Pure responsibility | Contents |
 |---|---|---|
-| **`LineCore` (`Manifold<Domain, T>`)** *(D14/D16/D22)* | Typed 1D piecewise function `u: i64 ↦ T` — zero paint defaults, zero fallback cascade, zero `NodePos::Tick` / `Node.value` split | `domain ∈ {Space, Time}`, `closed`, `knots(u, payload: T, handleIn?, handleOut?)`, `segs(segType, visible, interp?)` |
-| **`RenderBind`** *(shape paint & asset binding, D12)* | Constant paint & rendering state for bound curve intervals or payloads | `fillOn`/`strokeOn`, `fillColor`/`strokeColor`, `width`, `brush`, `fillRule`, `clip`, `zOrder` |
+| **`LineCore` (`Manifold<Domain, T>`)** *(D14/D16/D22/D25)* | Typed 1D piecewise function `u: i64 ↦ T` — concrete `u: i64` in memory, zero paint defaults, zero fallback cascade, zero `NodePos::Tick` / `Node.value` split | `domain ∈ {Space, Time}`, `closed`, `knots(u, payload: T, handleIn?, handleOut?)`, `segs(segType, visible, interp?)` |
+| **`RenderBind`** *(Drawable Leaf & asset binding, D12/D24)* | Constant paint & rendering state for bound curve intervals or payloads (no `clip`; `clip` lives exclusively on `Group`) | `fillOn`/`strokeOn`, `fillColor`/`strokeColor`, `width`, `brush`, `fillRule`, `order` (v1 alias `zOrder`) |
 | **1D `Map` Paint Profiles** *(topology-invariant variation)* | Variable stroke width / color sampled over curve parameter `u` | `widthProfile: Manifold<Space, Scalar>`, `colorProfile: Manifold<Space, Color>` (adding/deleting curve knots never distorts paint) |
 
 - *Zero-exception payload rule (D22)*: because every manifold's knot stores its own typed `payload: T`,
   there is no special-case exception between "painted boundary manifolds" and "unpainted input
   manifolds" — curve positions, track keyframe values, gradient stops, and paint profile widths are
   all uniformly `payload: T` on their respective `Manifold<Domain, T>`.
-- *Engine status (as-built v1)*: the current v1 `model.rs` still retains line-level
+- *Engine status (as-built v1)*: the current v1 `model.rs` lands D25 concrete `Node.u: i64` (with
+  uniform-grid `"u"` omission isolated strictly inside `format.rs`), while still retaining line-level
   `fill_on`/`stroke_on`/`brush`, per-node `width`/`color`/`pressure` fallback, and `NodePos::Geom|Tick`
   + `Node.value: Option<Value>` during the v1 → v2/ECS transition; retiring those fields is part of
   the D12/D16/D22 ECS refactor.
@@ -118,14 +120,15 @@ segment/curve/shape buffer and go through one instanced pipeline ([line-projecti
 component tables (SoA): `LineCore` holds typed 1D manifolds (`Manifold<Domain, T>`), while paint and
 profiles live on `RenderBind` / 1D `Map` — none of them is flattened in the truth layer.
 
-## 2. Structural Bindings & Computational Operators (D15)
+## 2. Structural Bindings & Computational Operators (D15 / D24)
 
-Under D15 ([relations.md](relations.md) §1), the 16+ legacy domain relations separate along their
-first-principles axis into **2 structural binding components** (data & rendering, outside the DAG
-numeric scheduler: **`Group`** for sets/scopes and **`RenderBind`** for shape/asset binding) and
-**3 pure computational operators** (entering the DAG evaluation scheduler: **`Map`** for stateless
-pure functions including tracks and C1 custom operators, **`Solve`** for intra-step geometric
-constraint projection, and **`Fold`** for inter-step causal state stepping).
+Under D15/D24 ([relations.md](relations.md) §1), the 16+ legacy domain relations separate along their
+first-principles axis into **2 structural binding components** (Render Tree, strictly outside the DAG
+numeric scheduler: **`Group`** as pure Render Scope with `clip` and local `order`, and
+**`RenderBind`** as pure Drawable Leaf with local `order`) and **3 pure computational operators**
+(entering the DAG evaluation scheduler: **`Map`** for stateless closed-form functions including
+`bind`, `transformBox`, tracks, and C1 custom operators, **`Solve`** for iterative intra-step
+geometric constraint projection, and **`Fold`** for inter-step causal state stepping).
 
 ## 3. The Ten Mappings
 

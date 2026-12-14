@@ -4,7 +4,7 @@ title: "主流矢量编辑器工具清单对比与最小工具集"
 description: 主流矢量编辑器逐个工具清单(Illustrator ~35、Inkscape ~22、Affinity/CorelDRAW ~25、Figma ~10、Boxy SVG ~14、Vectr ~8),跨编辑器交集,以及推导出的最小工具集——六个交互工具+四个面板+撤销,每个都映射到 mo2d 原语并标注落地状态;在 mo2d 中四面板即四组按需展开的投影线,绝不是常驻界面(§4)。
 tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:43:56Z }
 sources:
   - id: adobe-tools
     resource: https://helpx.adobe.com/illustrator/desktop/get-started/learn-the-basics/select-and-use-tools-in-the-toolbar.html
@@ -100,8 +100,8 @@ sources:
 | 文字 | **`derive` 关系**(字体资产端点 + 文本 → 2D 轮廓曲线,直接汇入同一布尔/绑定/渲染管线) | 📋 C-队列 |
 | 视口 | `Render(doc, tick, camera)` 的显式 `camera` 参数(或相机控制线;无隐藏会话态) | ✅ |
 | 填充/描边 | **D12 图形画笔**:复合路径与镂空走有向 1D 曲线区间 `[(curve, from: u, to: u, dir: ±1)]` + `even-odd`/`non-zero` 环绕规则;填充/描边/不透明度/1D 画笔剖面线住图形 Paint 组件,暴露 0D 端口 + 按维度适配的 0D/1D/2D 原语;`style.apply` 复制具名画笔模板。*已落地 B2 仍写线 fill/stroke 角色——一次重构*([relations.md](relations.zh-CN.md) §1.0.1) | ✅ B2(as-built)/D12 目标 |
-| 裁剪/蒙版 | `Shape` / `Layer` 关系上的正交字段 **`clip: ShapeRef`**(用任意已有图形裁剪目标绘制域;淘汰嵌套遮罩层标志位,直接打通 SVG `<clipPath>`) | 📋 D12 切片 |
-| 层 | layer/group 关系 + 变换盒 + 可选 `clip: ShapeRef` | ✅ B4 / 📋 `clip` |
+| 裁剪/蒙版 | **`Group`**(渲染作用域,D24)唯一持有的正交字段 **`clip: ShapeRef`**(裁剪单个图元只需包一层 `Group` 作用域,直接对应 SVG `<g clip-path="...">`,消除 `RenderBind` 上重复的 `clip`) | 📋 D12/D24 切片 |
+| 层 | `Group` 渲染作用域(`order`、`clip: ShapeRef`、可见性、不透明度、混合)+ 变换框 `Map` 算子(v1:B4 `group` 关系) | ✅ B4 / 📋 `clip` |
 | 对齐 | 确定性几何运算(AI/命令层) | 部分(命令层) |
 | 撤销 | 命令流逆命令 + 通用原子事务信封 `tx { intent, cmds }`(每个操作可逆) | ✅ A4 / 📋 `tx` |
 | **布尔运算** | 非破坏性 **`derive` 关系** `boolean(A, B, union|subtract|intersect|xor)`——确定性 2D 求交可复用 `hull.rs` 算法先例 | 📋 候选(可复用 hull 先例) |
