@@ -100,6 +100,9 @@ pub fn registry() -> Vec<CmdSpec> {
         CmdSpec { name: "style.create", args: "{id?, actor?, width?, color?, fillColor?, strokeOn?, fillOn?, brush?}", doc: "Define a named line-attribute template (B2 styles). Auto id st<N> (or <actor>/st<N>)." },
         CmdSpec { name: "style.delete", args: "{id}", doc: "Delete a style template." },
         CmdSpec { name: "style.apply", args: "{id, line}", doc: "Copy the style's defined attributes onto a line (undefined fields leave the line untouched). Switching a line between brush strokes = applying different styles." },
+        CmdSpec { name: "shape.create", args: "{id?, actor?, curve, fromU?, toU?, dir?, strokeOn?, fillOn?, width?, strokeColor?, fillColor?, texture?, widthProfile?, colorProfile?, zOrder?, visible?}", doc: "Create an orthogonal RenderBind shape entity bound to a pure-geometry curve (D12/D16). Auto id sh<N>." },
+        CmdSpec { name: "shape.set", args: "{id, strokeOn?, fillOn?, width?, strokeColor?, fillColor?, widthProfile?, colorProfile?, zOrder?, visible?}", doc: "Update paint/visibility/zOrder fields on an existing RenderBind shape (reversible)." },
+        CmdSpec { name: "shape.delete", args: "{id}", doc: "Delete a RenderBind shape entity (reversible)." },
     ]
 }
 
@@ -132,6 +135,9 @@ pub fn next_auto_id(doc: &Document, prefix: &str) -> String {
     }
     for r in &doc.relations {
         probe(&r.id, &mut max);
+    }
+    for s in &doc.shapes {
+        probe(&s.id, &mut max);
     }
     format!("{}{}", prefix, max + 1)
 }
@@ -1355,8 +1361,15 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
                             } else if let Some(f) = a.get("fire") {
                                 let name = f.get("name").and_then(|x| x.as_str()).ok_or("relation.create: fire.name missing")?.to_string();
                                 r.resp_actions.push(RespondAction::Fire { name });
+                            } else if let Some(e) = a.get("emit") {
+                                let kind = e.get("kind").and_then(|x| x.as_str()).ok_or("relation.create: emit.kind missing")?.to_string();
+                                if kind.is_empty() {
+                                    return Err("relation.create: emit.kind must not be empty".into());
+                                }
+                                let payload = e.get("payload").cloned().unwrap_or(Value::Null);
+                                r.resp_actions.push(RespondAction::EmitEffect { kind, payload });
                             } else {
-                                return Err(format!("relation.create: actions[{}] must be {{write}} or {{fire}}", i));
+                                return Err(format!("relation.create: actions[{}] must be {{write}}, {{fire}}, or {{emit}}", i));
                             }
                         }
                     }
@@ -2136,6 +2149,144 @@ pub fn apply(doc: &mut Document, cmd: &Command) -> Result<Effect, String> {
             Ok(Effect { inverse: obj_command("noop", &[]), summary: "undo style delete".into() })
         }
 
+        // -------------------------------------------------------------------
+        // D12/D16 RenderBind shape commands
+        // -------------------------------------------------------------------
+        "shape.create" => {
+            let id = match cmd.arg("id").and_then(|v| v.as_str()) {
+                Some(s) => s.to_string(),
+                None => scoped_auto_id(doc, cmd, "sh"),
+            };
+            if doc.shape(&id).is_ok() {
+                return Err(format!("shape '{}' already exists", id));
+            }
+            let curve = need_str(cmd, "curve")?.to_string();
+            let c_line = doc.line(&curve)?;
+            if c_line.is_track() {
+                return Err(format!("shape.create: curve '{}' must be geometric, not a track", curve));
+            }
+            let mut sh = RenderBind::new(&id, &curve);
+            if let Some(u) = cmd.arg("fromU").and_then(|v| v.as_i64()) {
+                sh.from_u = Some(u);
+            }
+            if let Some(u) = cmd.arg("toU").and_then(|v| v.as_i64()) {
+                sh.to_u = Some(u);
+            }
+            if let Some(d) = cmd.arg("dir").and_then(|v| v.as_i64()) {
+                if d != 1 && d != -1 {
+                    return Err(format!("shape.create: dir must be +1 or -1, got {}", d));
+                }
+                sh.dir = d as i8;
+            }
+            if let Some(b) = cmd.arg("strokeOn").and_then(|v| v.as_bool()) {
+                sh.stroke_on = b;
+            }
+            if let Some(b) = cmd.arg("fillOn").and_then(|v| v.as_bool()) {
+                sh.fill_on = b;
+            }
+            if let Some(w) = cmd.arg("width").and_then(|v| v.as_f64()) {
+                sh.width = w;
+            }
+            if let Some(cv) = cmd.arg("strokeColor") {
+                sh.stroke_color = parse_json_color(cv, "shape.create strokeColor")?;
+            }
+            if let Some(cv) = cmd.arg("fillColor") {
+                sh.fill_color = parse_json_color(cv, "shape.create fillColor")?;
+            }
+            if let Some(t) = cmd.arg("texture").and_then(|v| v.as_str()) {
+                sh.texture = Some(t.to_string());
+            }
+            if let Some(wp) = cmd.arg("widthProfile").and_then(|v| v.as_str()) {
+                sh.width_profile = Some(wp.to_string());
+            }
+            if let Some(cp) = cmd.arg("colorProfile").and_then(|v| v.as_str()) {
+                sh.color_profile = Some(cp.to_string());
+            }
+            if let Some(z) = cmd.arg("zOrder").and_then(|v| v.as_i64()) {
+                sh.z_order = z;
+            }
+            if let Some(vis) = cmd.arg("visible").and_then(|v| v.as_bool()) {
+                sh.visible = vis;
+            }
+            let inv = obj_command("shape.delete", &[("id", Value::Str(id.clone()))]);
+            doc.shapes.push(sh);
+            Ok(Effect { inverse: inv, summary: format!("create shape {} on {}", id, curve) })
+        }
+
+        "shape.set" => {
+            let id = need_str(cmd, "id")?.to_string();
+            let sh = doc.shape_mut(&id)?;
+            let prev = format::shape_to_value(sh);
+            if let Some(b) = cmd.arg("strokeOn").and_then(|v| v.as_bool()) {
+                sh.stroke_on = b;
+            }
+            if let Some(b) = cmd.arg("fillOn").and_then(|v| v.as_bool()) {
+                sh.fill_on = b;
+            }
+            if let Some(w) = cmd.arg("width").and_then(|v| v.as_f64()) {
+                sh.width = w;
+            }
+            if let Some(cv) = cmd.arg("strokeColor") {
+                sh.stroke_color = parse_json_color(cv, "shape.set strokeColor")?;
+            }
+            if let Some(cv) = cmd.arg("fillColor") {
+                sh.fill_color = parse_json_color(cv, "shape.set fillColor")?;
+            }
+            if let Some(wp) = cmd.arg("widthProfile") {
+                sh.width_profile = if matches!(wp, Value::Null) {
+                    None
+                } else {
+                    Some(wp.as_str().ok_or("shape.set widthProfile must be string or null")?.to_string())
+                };
+            }
+            if let Some(cp) = cmd.arg("colorProfile") {
+                sh.color_profile = if matches!(cp, Value::Null) {
+                    None
+                } else {
+                    Some(cp.as_str().ok_or("shape.set colorProfile must be string or null")?.to_string())
+                };
+            }
+            if let Some(z) = cmd.arg("zOrder").and_then(|v| v.as_i64()) {
+                sh.z_order = z;
+            }
+            if let Some(vis) = cmd.arg("visible").and_then(|v| v.as_bool()) {
+                sh.visible = vis;
+            }
+            let inv = obj_command("shape.set@restore", &[("restore", prev)]);
+            Ok(Effect { inverse: inv, summary: format!("set shape {}", id) })
+        }
+
+        "shape.set@restore" => {
+            let rv = cmd.arg("restore").ok_or("shape.set@restore: restore payload missing")?;
+            let restored = format::shape_from_value(rv)?;
+            let sh = doc.shape_mut(&restored.id)?;
+            *sh = restored;
+            Ok(Effect { inverse: obj_command("noop", &[]), summary: "restore shape".into() })
+        }
+
+        "shape.delete" => {
+            let id = need_str(cmd, "id")?.to_string();
+            let idx = doc.shapes.iter().position(|s| s.id == id).ok_or_else(|| format!("shape '{}' not found", id))?;
+            let removed = doc.shapes.remove(idx);
+            let inv = obj_command(
+                "shape.create@restore",
+                &[
+                    ("restore", format::shape_to_value(&removed)),
+                    ("index", Value::Int(idx as i64)),
+                ],
+            );
+            Ok(Effect { inverse: inv, summary: format!("delete shape {}", id) })
+        }
+
+        "shape.create@restore" => {
+            let rv = cmd.arg("restore").ok_or("shape.create@restore: restore payload missing")?;
+            let sh = format::shape_from_value(rv)?;
+            let id = sh.id.clone();
+            let idx = cmd.arg("index").and_then(|v| v.as_i64()).map(|i| i as usize).unwrap_or(doc.shapes.len()).min(doc.shapes.len());
+            doc.shapes.insert(idx, sh);
+            Ok(Effect { inverse: obj_command("shape.delete", &[("id", Value::Str(id.clone()))]), summary: format!("restore shape {}", id) })
+        }
+
         other => Err(format!("unknown command '{}' (protocol v{}; see registry)", other, PROTOCOL_VERSION)),
     }
 }
@@ -2164,6 +2315,15 @@ fn top_context_line(cmd: &Command) -> Option<String> {
     None
 }
 
+fn resolve_knot_u(doc: &Document, line: Option<&str>, u: i64, ctx: &str) -> Result<Value, String> {
+    let lid = line.ok_or_else(|| format!("{}: knot u={} needs a line context", ctx, u))?;
+    let l = doc.line(lid)?;
+    let idx = l
+        .find_knot_by_u(u)
+        .ok_or_else(|| format!("{}: line '{}' has no knot at u={}", ctx, lid, u))?;
+    Ok(Value::Int(idx as i64))
+}
+
 fn resolve_anchor_name(doc: &Document, line: Option<&str>, name: &str, ctx: &str) -> Result<Value, String> {
     let lid = line.ok_or_else(|| format!("{}: anchor '{}' needs a line context", ctx, name))?;
     let l = doc.line(lid)?;
@@ -2173,10 +2333,23 @@ fn resolve_anchor_name(doc: &Document, line: Option<&str>, name: &str, ctx: &str
     Ok(Value::Int(idx as i64))
 }
 
-/// Recursively rewrite anchor-name references (`node`/`index` string values,
-/// string entries of `pins`) to the anchor's current slot, using the nearest
-/// enclosing `line` as context. Storage-level indices are a runtime SoA
-/// detail; the protocol addresses `(line, anchor)` entities.
+fn try_resolve_knot_spec(doc: &Document, line: Option<&str>, v: &Value, ctx: &str) -> Result<Option<Value>, String> {
+    match v {
+        Value::Str(name) => Ok(Some(resolve_anchor_name(doc, line, name, ctx)?)),
+        Value::Obj(_) => {
+            if let Some(u) = v.get("u").and_then(|x| x.as_i64()) {
+                Ok(Some(resolve_knot_u(doc, line, u, ctx)?))
+            } else {
+                Ok(None)
+            }
+        }
+        _ => Ok(None),
+    }
+}
+
+/// Recursively rewrite D18 `{"u": i64}` knot coordinates and legacy anchor-name
+/// references (`node`/`index`, entries of `pins`) to the knot's current internal
+/// SoA slot, using the nearest enclosing `line` as context.
 fn resolve_refs_in(doc: &Document, v: &Value, line: Option<&str>, ctx: &str) -> Result<Value, String> {
     match v {
         Value::Obj(fields) => {
@@ -2184,17 +2357,24 @@ fn resolve_refs_in(doc: &Document, v: &Value, line: Option<&str>, ctx: &str) -> 
             let here = own.as_deref().or(line);
             let mut out = Value::obj();
             for (k, x) in fields {
-                let nv = match (k.as_str(), x) {
-                    ("node" | "index", Value::Str(name)) => resolve_anchor_name(doc, here, name, ctx)?,
-                    ("pins", Value::Arr(items)) => {
-                        let mut arr = Vec::new();
-                        for it in items {
-                            arr.push(match it {
-                                Value::Str(name) => resolve_anchor_name(doc, here, name, ctx)?,
-                                o => o.clone(),
-                            });
+                let nv = match k.as_str() {
+                    "node" | "index" => match try_resolve_knot_spec(doc, here, x, ctx)? {
+                        Some(resolved) => resolved,
+                        None => resolve_refs_in(doc, x, here, ctx)?,
+                    },
+                    "pins" => {
+                        if let Value::Arr(items) = x {
+                            let mut arr = Vec::new();
+                            for it in items {
+                                arr.push(match try_resolve_knot_spec(doc, here, it, ctx)? {
+                                    Some(resolved) => resolved,
+                                    None => it.clone(),
+                                });
+                            }
+                            Value::Arr(arr)
+                        } else {
+                            resolve_refs_in(doc, x, here, ctx)?
                         }
-                        Value::Arr(arr)
                     }
                     _ => resolve_refs_in(doc, x, here, ctx)?,
                 };
@@ -2213,9 +2393,12 @@ fn resolve_anchor_refs(doc: &Document, cmd: &Command) -> Result<Command, String>
     let ctx_line = top_context_line(cmd);
     let mut args = Vec::new();
     for (k, v) in &cmd.args {
-        let nv = match (k.as_str(), v) {
-            ("node" | "index", Value::Str(name)) => resolve_anchor_name(doc, ctx_line.as_deref(), name, &cmd.op)?,
-            ("pins", Value::Arr(_)) => {
+        let nv = match k.as_str() {
+            "node" | "index" => match try_resolve_knot_spec(doc, ctx_line.as_deref(), v, &cmd.op)? {
+                Some(resolved) => resolved,
+                None => resolve_refs_in(doc, v, ctx_line.as_deref(), &cmd.op)?,
+            },
+            "pins" if matches!(v, Value::Arr(_)) => {
                 let mut o = Value::obj();
                 if let Some(l) = &ctx_line {
                     o.set("line", Value::Str(l.clone()));
@@ -2288,7 +2471,7 @@ fn remap_relation_nodes(doc: &mut Document, line: &str, f: &dyn Fn(usize) -> Opt
                             }
                         }
                     }
-                    RespondAction::Fire { .. } => {}
+                    RespondAction::Fire { .. } | RespondAction::EmitEffect { .. } => {}
                 }
             }
         }

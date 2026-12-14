@@ -338,11 +338,25 @@ pub fn evaluate(doc: &Document, tick: i64) -> Result<Vec<EvalLine>, String> {
     evaluate_with_events(doc, tick, &[])
 }
 
+/// D21 evaluation output: evaluated renderable lines plus the pure-data
+/// `Effects[]` outbox emitted by `Fold` (`(Σ_{t+1}, Effects[]) = Fold(...)`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct EvalFrame {
+    pub lines: Vec<EvalLine>,
+    pub effects: Vec<EffectIntent>,
+}
+
 /// Evaluate with an extra event slice on top of the document's recorded
 /// events (`doc.events` ++ `extra`, sorted by `(tick, seq)`) — the pure
 /// decomposition `Frame(t) = Slice(doc, Fold(0 → t), t, All)` of
 /// relations.md §4 / architecture §3.2–§3.3.
 pub fn evaluate_with_events(doc: &Document, tick: i64, extra: &[MoEvent]) -> Result<Vec<EvalLine>, String> {
+    Ok(evaluate_frame(doc, tick, extra)?.lines)
+}
+
+/// Canonical D21 evaluation entry point returning both evaluated lines and the
+/// deterministic pure-data `Effects[]` outbox for external Host Effect Handlers.
+pub fn evaluate_frame(doc: &Document, tick: i64, extra: &[MoEvent]) -> Result<EvalFrame, String> {
     let combined: Vec<MoEvent>;
     let events: &[MoEvent] = if extra.is_empty() {
         &doc.events
@@ -357,7 +371,8 @@ pub fn evaluate_with_events(doc: &Document, tick: i64, extra: &[MoEvent]) -> Res
     let state = fold_causal_state(doc, &doc_index, &order, &sa, tick, events, &sim_cones)?;
     let mut lines = slice_world(doc, &doc_index, &order, &sa, &state, tick, None, &sim_cones)?;
     apply_paint_profiles(doc, &doc_index, &mut lines)?;
-    Ok(lines)
+    materialize_render_binds(doc, &doc_index, &mut lines)?;
+    Ok(EvalFrame { lines, effects: state.fold.effects })
 }
 
 /// Deterministic surface hit test against `target_id` evaluated at `(tick, events)`
@@ -1005,6 +1020,8 @@ struct Fold {
     overlapping: BTreeSet<String>,
     /// Synthetic event sequence counter (continues after the stored ones).
     synthetic_seq: i64,
+    /// D21 pure-data side-effect intents emitted during causal fold.
+    effects: Vec<EffectIntent>,
 }
 
 fn rest_width(doc: &Document, line: &str, node: Option<usize>) -> f64 {
@@ -1203,6 +1220,15 @@ fn execute_respond(
                     target: None, // broadcast: named listeners on any line receive it
                     x: None,
                     y: None,
+                });
+                fold.synthetic_seq += 1;
+            }
+            RespondAction::EmitEffect { kind, payload } => {
+                fold.effects.push(EffectIntent {
+                    tick: moment,
+                    seq: fold.synthetic_seq,
+                    kind: kind.clone(),
+                    payload: payload.clone(),
                 });
                 fold.synthetic_seq += 1;
             }
@@ -3214,6 +3240,135 @@ fn trim_cubic_bezier(c0: Vec3, c1: Vec3, c2: Vec3, c3: Vec3, t0: f64, t1: f64) -
 /// Evaluate optional 1D Paint Profile Control Lines (`widthProfile`, `colorProfile`)
 /// along each geometric curve's 1D manifold coordinate `u`, subdividing segments
 /// that span interior profile keys / Bezier ramps via exact De Casteljau splits.
+/// D12/D16: materialize orthogonal `RenderBind` shape entities into evaluated
+/// renderable lines sorted deterministically by `(z_order, doc_index)`.
+///
+/// When `doc.shapes` is empty (all legacy v1 documents), this is a zero-cost
+/// no-op preserving 100% byte-identical output on all existing frozen gates.
+fn materialize_render_binds(
+    doc: &Document,
+    doc_index: &BTreeMap<&str, usize>,
+    lines: &mut Vec<EvalLine>,
+) -> Result<(), String> {
+    if doc.shapes.is_empty() {
+        return Ok(());
+    }
+    let mut order: Vec<(i64, usize)> = doc
+        .shapes
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (s.z_order, i))
+        .collect();
+    order.sort_by_key(|&(z, i)| (z, i));
+
+    let mut materialized = Vec::with_capacity(order.len());
+    for (_, si) in order {
+        let sh = &doc.shapes[si];
+        if !sh.visible || (!sh.stroke_on && !sh.fill_on) {
+            continue;
+        }
+        let Some(&dli) = doc_index.get(sh.curve.as_str()) else {
+            continue;
+        };
+        let rest_curve = &doc.lines[dli];
+        let Some(eval_curve) = lines.iter().find(|l| l.id == sh.curve) else {
+            continue;
+        };
+        if !eval_curve.visible || eval_curve.nodes.is_empty() {
+            continue;
+        }
+
+        // Build an evaluated geometric Line carrying live positions/handles + u.
+        let mut geom = Line::new(&sh.id);
+        geom.closed = eval_curve.closed;
+        geom.segs = eval_curve.segs.clone();
+        geom.nodes = eval_curve
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(idx, en)| {
+                let mut n = Node::geom(en.p);
+                n.u = if idx < rest_curve.nodes.len() {
+                    Some(rest_curve.knot_u(idx))
+                } else {
+                    Some((idx as i64).saturating_mul(KNOT_U_STEP))
+                };
+                n.handle_in = en.handle_in;
+                n.handle_out = en.handle_out;
+                if let Some((u, v)) = en.uv {
+                    n.uv = Some([u, v]);
+                }
+                n
+            })
+            .collect();
+
+        // Optional D12 oriented 1D interval trim via De Casteljau slicing.
+        let trimmed = match (sh.from_u, sh.to_u) {
+            (Some(u0), Some(u1)) => slice_curve_interval(&geom, u0, u1, sh.dir)?,
+            _ => geom,
+        };
+
+        let wp = sh
+            .width_profile
+            .as_deref()
+            .and_then(|id| doc_index.get(id))
+            .map(|&i| &doc.lines[i])
+            .filter(|l| l.is_track() && !l.nodes.is_empty());
+        let cp = sh
+            .color_profile
+            .as_deref()
+            .and_then(|id| doc_index.get(id))
+            .map(|&i| &doc.lines[i])
+            .filter(|l| l.is_track() && !l.nodes.is_empty());
+
+        let mut nodes = Vec::with_capacity(trimmed.nodes.len());
+        for (idx, n) in trimmed.nodes.iter().enumerate() {
+            let u = trimmed.knot_u(idx);
+            let p = match n.pos {
+                NodePos::Geom(v) => v,
+                NodePos::Tick(_) => Vec3::new(0.0, 0.0, 0.0),
+            };
+            let width = match wp {
+                Some(wpl) => sample_track(wpl, u)?[0].max(0.0),
+                None => sh.width,
+            };
+            let color = match cp {
+                Some(cpl) => {
+                    let vals = sample_track(cpl, u)?;
+                    color_from_track_values(&vals, sh.stroke_color[3]).unwrap_or(sh.stroke_color)
+                }
+                None => sh.stroke_color,
+            };
+            nodes.push(EvalNode {
+                p,
+                width,
+                color,
+                fill: sh.fill_color,
+                uv: n.uv.map(|[u, v]| (u, v)),
+                handle_in: n.handle_in,
+                handle_out: n.handle_out,
+            });
+        }
+
+        materialized.push(EvalLine {
+            id: sh.id.clone(),
+            tags: vec!["shape".into()],
+            closed: trimmed.closed,
+            stroke_on: sh.stroke_on,
+            fill_on: sh.fill_on,
+            fill_color: sh.fill_color,
+            texture: sh.texture.clone(),
+            width: sh.width,
+            visible: true,
+            nodes,
+            segs: trimmed.segs,
+        });
+    }
+
+    lines.extend(materialized);
+    Ok(())
+}
+
 fn apply_paint_profiles(
     doc: &Document,
     doc_index: &BTreeMap<&str, usize>,

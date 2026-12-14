@@ -585,6 +585,45 @@ impl RelationKind {
             RelationKind::Constraint => "constraint",
         }
     }
+
+    /// D15 first-principles classification: structural binding (`Group`) vs.
+    /// the 3 pure computational operators (`Map` / `Solve` / `Fold`).
+    pub fn d15_role(&self) -> D15Role {
+        match self {
+            RelationKind::Group => D15Role::StructuralGroup,
+            RelationKind::Track | RelationKind::Gradient | RelationKind::Oscillate | RelationKind::Share => {
+                D15Role::OperatorMap
+            }
+            RelationKind::Bind | RelationKind::Constraint => D15Role::OperatorSolve,
+            RelationKind::Sim | RelationKind::Particles | RelationKind::Respond => D15Role::OperatorFold,
+        }
+    }
+}
+
+/// D15 orthogonal role separating structural bindings from computational operators.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum D15Role {
+    StructuralGroup,
+    OperatorMap,
+    OperatorSolve,
+    OperatorFold,
+}
+
+impl D15Role {
+    pub fn category(&self) -> &'static str {
+        match self {
+            D15Role::StructuralGroup => "structural",
+            D15Role::OperatorMap | D15Role::OperatorSolve | D15Role::OperatorFold => "operator",
+        }
+    }
+    pub fn primitive(&self) -> &'static str {
+        match self {
+            D15Role::StructuralGroup => "Group",
+            D15Role::OperatorMap => "Map",
+            D15Role::OperatorSolve => "Solve",
+            D15Role::OperatorFold => "Fold",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -701,7 +740,7 @@ impl Relation {
             .iter()
             .filter_map(|a| match a {
                 RespondAction::WriteWidth { line, .. } | RespondAction::WritePosition { line, .. } => Some(line.as_str()),
-                RespondAction::Fire { .. } => None,
+                RespondAction::Fire { .. } | RespondAction::EmitEffect { .. } => None,
             })
             .collect()
     }
@@ -837,13 +876,26 @@ pub enum WriteMode {
     Add,
 }
 
-/// One respond action (relations.md §1.2): write a parameter or fire a named
-/// event (chain reactions, same fold moment, FIFO order).
+/// D21 pure-data side-effect intent emitted by `Fold` (`(Σ_{t+1}, Effects[]) = Fold(...)`).
+/// Executed only by an external Host Effect Handler under a host whitelist;
+/// never performs IO inside the engine.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EffectIntent {
+    pub tick: i64,
+    pub seq: i64,
+    pub kind: String,
+    pub payload: Value,
+}
+
+/// One respond action (relations.md §1.2, D21): write a parameter, fire a named
+/// event (chain reactions, same fold moment, FIFO order), or emit a pure-data
+/// real-world side-effect intent (`Effect-as-Data`, D21).
 #[derive(Debug, Clone, PartialEq)]
 pub enum RespondAction {
     WriteWidth { line: String, node: Option<usize>, mode: WriteMode, value: f64 },
     WritePosition { line: String, node: Option<usize>, mode: WriteMode, value: Vec3 },
     Fire { name: String },
+    EmitEffect { kind: String, payload: Value },
 }
 
 impl Relation {
@@ -1099,11 +1151,64 @@ impl Default for Root {
     }
 }
 
+/// D12/D15/D16 orthogonal render & paint binding (`RenderBind`).
+///
+/// Decouples paint (fill/stroke, 1D paint profiles, texture, zOrder) from pure
+/// 1D manifold geometry (`LineCore`). One curve may be referenced by N
+/// `RenderBind` shapes with independent paint, optional `(from_u, to_u, dir)`
+/// De Casteljau-trimmed intervals, and independent `z_order`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RenderBind {
+    pub id: String,
+    pub curve: String,
+    pub from_u: Option<i64>,
+    pub to_u: Option<i64>,
+    /// Interval orientation: `+1` (forward) or `-1` (reverse).
+    pub dir: i8,
+    pub stroke_on: bool,
+    pub fill_on: bool,
+    pub width: f64,
+    pub stroke_color: [u8; 4],
+    pub fill_color: [u8; 4],
+    pub texture: Option<String>,
+    pub width_profile: Option<String>,
+    pub color_profile: Option<String>,
+    pub z_order: i64,
+    pub visible: bool,
+    pub unknown: Vec<(String, Value)>,
+}
+
+impl RenderBind {
+    pub fn new(id: &str, curve: &str) -> RenderBind {
+        RenderBind {
+            id: id.to_string(),
+            curve: curve.to_string(),
+            from_u: None,
+            to_u: None,
+            dir: 1,
+            stroke_on: true,
+            fill_on: false,
+            width: 4.0,
+            stroke_color: [30, 30, 30, 255],
+            fill_color: [200, 200, 200, 255],
+            texture: None,
+            width_profile: None,
+            color_profile: None,
+            z_order: 0,
+            visible: true,
+            unknown: Vec::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Document {
     pub root: Root,
     pub lines: Vec<Line>,
     pub relations: Vec<Relation>,
+    /// D12/D15/D16 orthogonal `RenderBind` shape entities. Absent in v1 files →
+    /// empty; omitted when empty for byte-exact v1 compatibility.
+    pub shapes: Vec<RenderBind>,
     /// Named attribute templates (B2). Absent in old files → empty.
     pub styles: Vec<Style>,
     /// Recorded interaction events (C7, `event.fire`). Behavior data — the
@@ -1115,7 +1220,15 @@ pub struct Document {
 
 impl Default for Document {
     fn default() -> Self {
-        Document { root: Root::default(), lines: Vec::new(), relations: Vec::new(), styles: Vec::new(), events: Vec::new(), unknown: Vec::new() }
+        Document {
+            root: Root::default(),
+            lines: Vec::new(),
+            relations: Vec::new(),
+            shapes: Vec::new(),
+            styles: Vec::new(),
+            events: Vec::new(),
+            unknown: Vec::new(),
+        }
     }
 }
 
@@ -1128,6 +1241,12 @@ impl Document {
     }
     pub fn relation(&self, id: &str) -> Result<&Relation, String> {
         self.relations.iter().find(|r| r.id == id).ok_or_else(|| format!("relation '{}' not found", id))
+    }
+    pub fn shape(&self, id: &str) -> Result<&RenderBind, String> {
+        self.shapes.iter().find(|s| s.id == id).ok_or_else(|| format!("shape '{}' not found", id))
+    }
+    pub fn shape_mut(&mut self, id: &str) -> Result<&mut RenderBind, String> {
+        self.shapes.iter_mut().find(|s| s.id == id).ok_or_else(|| format!("shape '{}' not found", id))
     }
     pub fn style(&self, id: &str) -> Result<&Style, String> {
         self.styles.iter().find(|s| s.id == id).ok_or_else(|| format!("style '{}' not found", id))
@@ -1144,5 +1263,39 @@ impl Document {
     pub fn tick_frame(&self, tick: i64) -> i64 {
         let tps = self.root.ticks_per_second.max(1);
         ((tick as f64) * self.root.fps / (tps as f64)).round() as i64
+    }
+
+    /// D10: project the document's recorded interaction events as a standard 1D
+    /// `LineCore` input track manifold (`u = tick`, step `im = 3`, tags
+    /// `["input", "track"]`), unifying event streams with 1D time manifolds.
+    pub fn events_as_input_manifold(&self) -> Line {
+        let mut l = Line::new("input/events");
+        l.tags = vec!["input".into(), "track".into()];
+        l.stroke_on = false;
+        l.fill_on = false;
+        let mut sorted = self.events.clone();
+        sorted.sort_by_key(|e| (e.tick, e.seq));
+        for ev in sorted {
+            let mut payload = Value::obj();
+            payload.set("seq", Value::Int(ev.seq));
+            payload.set("name", Value::Str(ev.name));
+            if let Some(t) = ev.target {
+                payload.set("target", Value::Str(t));
+            }
+            if let (Some(x), Some(y)) = (ev.x, ev.y) {
+                payload.set("pos", Value::Arr(vec![Value::Num(x), Value::Num(y)]));
+            }
+            l.nodes.push(Node::track(ev.tick, payload));
+        }
+        if l.nodes.len() >= 2 {
+            let step = SegAttrs {
+                seg_type: SegType::Straight,
+                visible: true,
+                interp: Some(Interp { im: 3, b: None }),
+                unknown: Vec::new(),
+            };
+            l.segs = vec![step; l.nodes.len() - 1];
+        }
+        l
     }
 }

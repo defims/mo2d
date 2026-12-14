@@ -289,6 +289,41 @@ fn validate_lines(doc: &Document, p: &mut Vec<Problem>) {
             p.push(Problem::new(&format!("styles[{}] ('{}')", si, s.id), "duplicate style id"));
         }
     }
+
+    // D12/D16: RenderBind shapes — unique ids, valid geometric curve ref, dir ±1,
+    // and valid 1D paint profile track refs.
+    let mut seen_shapes = std::collections::BTreeSet::new();
+    for (shi, sh) in doc.shapes.iter().enumerate() {
+        let base = format!("shapes[{}] ('{}')", shi, sh.id);
+        if !seen_shapes.insert(sh.id.clone()) {
+            p.push(Problem::new(&base, "duplicate shape id"));
+        }
+        match doc.line(&sh.curve) {
+            Ok(l) => {
+                if l.is_track() {
+                    p.push(Problem::new(&format!("{}.curve", base), "shape boundary curve must be geometric, not a track"));
+                }
+            }
+            Err(_) => {
+                p.push(Problem::new(&format!("{}.curve", base), format!("missing boundary curve '{}'", sh.curve)));
+            }
+        }
+        if sh.dir != 1 && sh.dir != -1 {
+            p.push(Problem::new(&format!("{}.dir", base), "shape dir must be +1 or -1"));
+        }
+        if sh.width < 0.0 || !sh.width.is_finite() {
+            p.push(Problem::new(&format!("{}.width", base), "shape width must be finite and >= 0"));
+        }
+        for (field, prof) in [("widthProfile", &sh.width_profile), ("colorProfile", &sh.color_profile)] {
+            if let Some(pid) = prof {
+                match doc.line(pid) {
+                    Ok(l) if l.is_track() => {}
+                    Ok(_) => p.push(Problem::new(&format!("{}.{}", base, field), format!("'{}' must be a 1D track line", pid))),
+                    Err(_) => p.push(Problem::new(&format!("{}.{}", base, field), format!("missing profile line '{}'", pid))),
+                }
+            }
+        }
+    }
 }
 
 /// C8: `gesture/` lines are read-only materialized event timelines — they
@@ -924,7 +959,7 @@ fn validate_writers(doc: &Document, p: &mut Vec<Problem>) {
                             }
                             v
                         }
-                        RespondAction::Fire { .. } => vec![],
+                        RespondAction::Fire { .. } | RespondAction::EmitEffect { .. } => vec![],
                     })
                     .collect(),
             };

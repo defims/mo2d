@@ -140,6 +140,11 @@ pub fn doc_to_value(doc: &Document) -> Value {
     v.set("root", root);
     v.set("lines", Value::Arr(doc.lines.iter().map(line_to_value).collect()));
     v.set("relations", Value::Arr(doc.relations.iter().map(relation_to_value).collect()));
+    // Shapes (D12/D16 RenderBind) emitted only when present — v1 documents
+    // without explicit shapes keep their exact legacy canonical bytes.
+    if !doc.shapes.is_empty() {
+        v.set("shapes", Value::Arr(doc.shapes.iter().map(shape_to_value).collect()));
+    }
     // Styles (B2) emitted only when present — documents without styles keep
     // their exact legacy canonical bytes.
     if !doc.styles.is_empty() {
@@ -151,6 +156,141 @@ pub fn doc_to_value(doc: &Document) -> Value {
     }
     append_unknown(&mut v, &doc.unknown);
     v
+}
+
+/// Deterministic Slice 2 migration (D12 + D16): splits legacy line-level paint
+/// off painted geometric lines into explicit `RenderBind` entities (`shape/<id>`),
+/// leaving the underlying `Line` as pure `LineCore` geometry (`stroke_on=false`,
+/// `fill_on=false`). Non-painted control/track lines are left untouched.
+pub fn migrate_v1_lines_to_render_binds(doc: &mut Document) -> usize {
+    let mut created = 0usize;
+    let mut z_idx = doc.shapes.iter().map(|s| s.z_order).max().unwrap_or(-1) + 1;
+    for l in &mut doc.lines {
+        if l.is_track() || (!l.stroke_on && !l.fill_on) {
+            continue;
+        }
+        let sid = format!("shape/{}", l.id);
+        if doc.shapes.iter().any(|s| s.id == sid) {
+            continue;
+        }
+        let mut s = RenderBind::new(&sid, &l.id);
+        s.stroke_on = l.stroke_on;
+        s.fill_on = l.fill_on;
+        s.width = l.width;
+        s.stroke_color = l.color;
+        s.fill_color = l.fill_color;
+        s.texture = l.texture.clone();
+        s.width_profile = l.width_profile.clone();
+        s.color_profile = l.color_profile.clone();
+        s.z_order = z_idx;
+        z_idx += 1;
+        doc.shapes.push(s);
+
+        // Strip paint off LineCore so the line is pure geometry (D12/D16).
+        l.stroke_on = false;
+        l.fill_on = false;
+        l.texture = None;
+        l.width_profile = None;
+        l.color_profile = None;
+        for n in &mut l.nodes {
+            n.width = None;
+            n.pressure = None;
+            n.color = None;
+        }
+        created += 1;
+    }
+    created
+}
+
+pub(crate) fn shape_to_value(s: &RenderBind) -> Value {
+    let mut o = Value::obj();
+    o.set("id", Value::Str(s.id.clone()));
+    o.set("curve", Value::Str(s.curve.clone()));
+    if let Some(u) = s.from_u {
+        o.set("fromU", Value::Int(u));
+    }
+    if let Some(u) = s.to_u {
+        o.set("toU", Value::Int(u));
+    }
+    if s.dir != 1 {
+        o.set("dir", Value::Int(s.dir as i64));
+    }
+    o.set("strokeOn", Value::Bool(s.stroke_on));
+    o.set("fillOn", Value::Bool(s.fill_on));
+    o.set("width", Value::Num(s.width));
+    o.set("strokeColor", color_value(s.stroke_color));
+    o.set("fillColor", color_value(s.fill_color));
+    if let Some(t) = &s.texture {
+        o.set("texture", Value::Str(t.clone()));
+    }
+    if let Some(wp) = &s.width_profile {
+        o.set("widthProfile", Value::Str(wp.clone()));
+    }
+    if let Some(cp) = &s.color_profile {
+        o.set("colorProfile", Value::Str(cp.clone()));
+    }
+    if s.z_order != 0 {
+        o.set("zOrder", Value::Int(s.z_order));
+    }
+    if !s.visible {
+        o.set("visible", Value::Bool(false));
+    }
+    append_unknown(&mut o, &s.unknown);
+    o
+}
+
+pub(crate) fn shape_from_value(v: &Value) -> Result<RenderBind, String> {
+    let id = v.get("id").and_then(|x| x.as_str()).ok_or("shape missing string 'id'")?;
+    let curve = v.get("curve").and_then(|x| x.as_str()).ok_or("shape missing string 'curve'")?;
+    let mut s = RenderBind::new(id, curve);
+    if let Some(u) = v.get("fromU").and_then(|x| x.as_i64()) {
+        s.from_u = Some(u);
+    }
+    if let Some(u) = v.get("toU").and_then(|x| x.as_i64()) {
+        s.to_u = Some(u);
+    }
+    if let Some(d) = v.get("dir").and_then(|x| x.as_i64()) {
+        s.dir = if d < 0 { -1 } else { 1 };
+    }
+    if let Some(b) = v.get("strokeOn").and_then(|x| x.as_bool()) {
+        s.stroke_on = b;
+    }
+    if let Some(b) = v.get("fillOn").and_then(|x| x.as_bool()) {
+        s.fill_on = b;
+    }
+    if let Some(w) = v.get("width").and_then(|x| x.as_f64()) {
+        s.width = w;
+    }
+    if let Some(c) = v.get("strokeColor") {
+        s.stroke_color = parse_color(c, &format!("shape '{}'.strokeColor", id))?;
+    }
+    if let Some(c) = v.get("fillColor") {
+        s.fill_color = parse_color(c, &format!("shape '{}'.fillColor", id))?;
+    }
+    if let Some(t) = v.get("texture").and_then(|x| x.as_str()) {
+        s.texture = Some(t.to_string());
+    }
+    if let Some(wp) = v.get("widthProfile").and_then(|x| x.as_str()) {
+        s.width_profile = Some(wp.to_string());
+    }
+    if let Some(cp) = v.get("colorProfile").and_then(|x| x.as_str()) {
+        s.color_profile = Some(cp.to_string());
+    }
+    if let Some(z) = v.get("zOrder").and_then(|x| x.as_i64()) {
+        s.z_order = z;
+    }
+    if let Some(vis) = v.get("visible").and_then(|x| x.as_bool()) {
+        s.visible = vis;
+    }
+    s.unknown = unknown_of(
+        v,
+        &[
+            "id", "curve", "fromU", "toU", "dir", "strokeOn", "fillOn", "width",
+            "strokeColor", "fillColor", "texture", "widthProfile", "colorProfile",
+            "zOrder", "visible",
+        ],
+    );
+    Ok(s)
 }
 
 /// Canonical event serialization: fixed field order (name, tick, seq, then
@@ -646,6 +786,12 @@ fn relation_to_value(r: &Relation) -> Value {
                         f.set("name", Value::Str(name.clone()));
                         av.set("fire", f);
                     }
+                    RespondAction::EmitEffect { kind, payload } => {
+                        let mut e = Value::obj();
+                        e.set("kind", Value::Str(kind.clone()));
+                        e.set("payload", payload.clone());
+                        av.set("emit", e);
+                    }
                 }
                 acts.push(av);
             }
@@ -778,6 +924,11 @@ pub fn doc_from_value(v: &Value) -> Result<Document, String> {
             doc.relations.push(relation_from_value(rv)?);
         }
     }
+    if let Some(shapes) = v.get("shapes").and_then(|x| x.as_arr()) {
+        for shv in shapes {
+            doc.shapes.push(shape_from_value(shv)?);
+        }
+    }
     if let Some(styles) = v.get("styles").and_then(|x| x.as_arr()) {
         for sv in styles {
             doc.styles.push(style_from_value(sv)?);
@@ -790,7 +941,7 @@ pub fn doc_from_value(v: &Value) -> Result<Document, String> {
     }
 
     let _ = obj;
-    doc.unknown = unknown_of(v, &["format", "version", "minReader", "generator", "root", "lines", "relations", "styles", "events"]);
+    doc.unknown = unknown_of(v, &["format", "version", "minReader", "generator", "root", "lines", "relations", "shapes", "styles", "events"]);
     Ok(doc)
 }
 
@@ -1209,8 +1360,12 @@ fn relation_from_value(v: &Value) -> Result<Relation, String> {
                     } else if let Some(f) = a.get("fire") {
                         let name = f.get("name").and_then(|x| x.as_str()).ok_or_else(|| format!("relation '{}': fire.name missing", id))?.to_string();
                         r.resp_actions.push(RespondAction::Fire { name });
+                    } else if let Some(e) = a.get("emit") {
+                        let kind = e.get("kind").and_then(|x| x.as_str()).ok_or_else(|| format!("relation '{}': emit.kind missing", id))?.to_string();
+                        let payload = e.get("payload").cloned().unwrap_or(Value::Null);
+                        r.resp_actions.push(RespondAction::EmitEffect { kind, payload });
                     } else {
-                        return Err(format!("relation '{}': action must be {{write}} or {{fire}}", id));
+                        return Err(format!("relation '{}': action must be {{write}}, {{fire}}, or {{emit}}", id));
                     }
                 }
             }

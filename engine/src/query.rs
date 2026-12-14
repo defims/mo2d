@@ -32,10 +32,10 @@ pub fn query_doc(doc: &Document, args: &Value) -> Result<Value, String> {
         other => return Err(format!("query: unknown namespace '{}' (expected doc|mo2d|all)", other)),
     }
     match kind {
-        "all" | "lines" | "relations" | "events" | "styles" | "schema" => {}
+        "all" | "lines" | "relations" | "shapes" | "events" | "input" | "styles" | "schema" => {}
         other => {
             return Err(format!(
-                "query: unknown kind '{}' (expected all|lines|relations|events|styles|schema)",
+                "query: unknown kind '{}' (expected all|lines|relations|shapes|events|input|styles|schema)",
                 other
             ))
         }
@@ -100,6 +100,19 @@ pub fn query_doc(doc: &Document, args: &Value) -> Result<Value, String> {
             out.set("relations", Value::Arr(rels_arr));
         }
 
+        if kind == "all" || kind == "shapes" {
+            let mut shapes_arr = Vec::new();
+            for sh in &doc.shapes {
+                if let Some(fid) = id_filter {
+                    if sh.id != fid {
+                        continue;
+                    }
+                }
+                shapes_arr.push(crate::format::shape_to_value(sh));
+            }
+            out.set("shapes", Value::Arr(shapes_arr));
+        }
+
         if kind == "all" || kind == "styles" {
             let mut styles_arr = Vec::new();
             for s in &doc.styles {
@@ -145,6 +158,11 @@ pub fn query_doc(doc: &Document, args: &Value) -> Result<Value, String> {
                 events_arr.push(o);
             }
             out.set("events", Value::Arr(events_arr));
+        }
+
+        if kind == "input" {
+            let input_line = doc.events_as_input_manifold();
+            out.set("inputManifold", serialize_line_view(&input_line, None));
         }
     }
 
@@ -209,16 +227,9 @@ fn serialize_relation_view(rel: &Relation) -> Value {
     let mut o = Value::obj();
     o.set("id", Value::Str(rel.id.clone()));
     o.set("type", Value::Str(rel.kind.name().into()));
-    let (category, op) = match rel.kind {
-        RelationKind::Group => ("structural", "Group"),
-        RelationKind::Bind | RelationKind::Constraint => ("operator", "Solve"),
-        RelationKind::Track | RelationKind::Gradient | RelationKind::Oscillate | RelationKind::Share => {
-            ("operator", "Map")
-        }
-        RelationKind::Sim | RelationKind::Particles | RelationKind::Respond => ("operator", "Fold"),
-    };
-    o.set("d15Category", Value::Str(category.into()));
-    o.set("d15Primitive", Value::Str(op.into()));
+    let role = rel.kind.d15_role();
+    o.set("d15Category", Value::Str(role.category().into()));
+    o.set("d15Primitive", Value::Str(role.primitive().into()));
 
     let mut refs = Vec::new();
     match rel.kind {
