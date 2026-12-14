@@ -4,7 +4,7 @@ title: "Vision: A 2D engine for humans and AI as first-class users (bootstrapped
 description: mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an entity, every entity is visualizable, hence everything is lines). The AI-era engine's six components; four core ideas with the GPU argument scoped to the render layer; division of labor; success criteria; open decision items.
 tags: [vision, positioning, ai-native, engine-definition, novice-gates]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:26:10Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -101,7 +101,7 @@ Features are AI's output, not the engine's building blocks.** Six components, no
    Determinism is the **foundation of trust** for AI output — every AI generation may differ; every engine execution must be identical;
 3. **Command protocol**: the single interface shared by humans, AI, and the engine; recordable, replayable, diffable.
    The protocol is the product — GUIs go obsolete; protocols are assets;
-4. **Validator**: schema + determinism gate (byte-identical replay) + sandbox. Exploits the **generation-verification asymmetry**:
+4. **Validator & AOT compiler**: schema + determinism gate (byte-identical replay) + capability-free Pure Expr AST (D20 — syntax itself guarantees safety with no secondary runtime sandbox; external side effects emit pure-data `Effects[]` via D21) + AOT lowering (`svg` / `wgsl` / `wasm`). Exploits the **generation-verification asymmetry**:
    generation is expensive (AI's job), verification is cheap (the engine's job) — the cornerstone of engineering safety in the AI era;
 5. **Performance machine**: uniform data layout (SoA/instancing/damage rendering). The **double dividend** of conceptual unification:
    a small language (easy for AI to compile to) + isomorphic data (easy for the GPU to saturate);
@@ -183,11 +183,11 @@ The direction holds, made precise: **the engine holds "performance + determinism
 | Semantic language (lines/nodes/segments/relations/parameters = AI's compilation target) | Motion synthesis, retargeting, stylized brushes |
 | Hot paths built in (skinning/simulation solving/track sampling/rendering) | Control generation (controls are lines), format understanding and conversion |
 | Truth and validation (document state/schema/acceptance gates) | Natural language → command translation (existing) |
-| Sandbox (safe execution of AI-generated code) | All "how to do it" knowledge |
+| AOT multi-target compiler & Effect-as-Data contract (D20/D21: capability-free Pure Expr AST → `svg`/`wgsl`/`wasm`, zero runtime sandbox) | All "how to do it" knowledge |
 
 **One-vote veto**: calling AI per frame at runtime — determinism/performance/cost/reproducibility all collapse.
-**Architecture landing** (see [architecture.md](architecture.md) §2.1): the predefined relation library shrinks to
-a "hot-path kernel + semantic anchors"; AI-generated relation function bodies run through a restricted IR and pass the determinism gate before admission.
+**Architecture landing** (see [architecture.md](architecture.md) §2.1): the built-in kernel shrinks to
+a hot-path core + AOT compiler; AI-generated `Map` bodies live as capability-free Pure Expr ASTs and pass the determinism gate before admission.
 
 **6.1 Precision vs expressiveness — the AI-render reading done right** (owner, 2026-11-19):
 

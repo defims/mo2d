@@ -1,0 +1,78 @@
+---
+type: Reference
+title: "mo2d 内核规范(一页纸权威速查,D1–D21)"
+description: 面向 AI 编译器与人类贡献者的一页纸规范内核速查——3 种正交组件、3 种纯计算算子、统一寻址、带 lens_mask 的双向透镜、AOT 多目标降维编译与 Effect-as-Data 副作用模型。
+tags: [kernel-spec, reference, ecs, aot, effects, lens, ai-native]
+status: draft
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:34:35Z }
+sources:
+  - id: decisions-doc
+    resource: /decisions.zh-CN.md
+    title: "本 bundle:架构决策注册表(D1–D21)"
+  - id: architecture-doc
+    resource: /architecture.zh-CN.md
+    title: "本 bundle:架构草案"
+  - id: relations-doc
+    resource: /relations.zh-CN.md
+    title: "本 bundle:结构绑定与计算算子"
+  - id: line-model-doc
+    resource: /line-model.zh-CN.md
+    title: "本 bundle:万物皆线"
+  - id: line-projection-doc
+    resource: /line-projection.zh-CN.md
+    title: "本 bundle:1D 流形与双向透镜"
+---
+
+[English](kernel-spec.md) | **简体中文**
+
+# mo2d 内核规范(一页纸速查)
+
+> **本页是 AI 的最小编译目标与人类贡献者的快速入口**（汇总自 [decisions.md](decisions.zh-CN.md) D1–D21[^decisions-doc]）。
+> 详细设计论证与领域映射见 [architecture.md](architecture.zh-CN.md)[^architecture-doc]、[relations.md](relations.zh-CN.md)[^relations-doc]、
+> [line-model.md](line-model.zh-CN.md)[^line-model-doc] 与 [line-projection.md](line-projection.zh-CN.md)[^line-projection-doc]。
+
+## 1. 核心方程与不变量
+
+```text
+Frame   = Render(doc, tick, camera, lens_mask)            # 纯函数,零隐藏会话态 (D17)
+(Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputEvent)          # 因果步进 + 纯数据 IO 意图 (D21)
+```
+
+- **时间(`Tick`)**：`i64` 整数 tick（`254,016,000,000 / 秒`，D7）。
+- **1D 坐标(`u`)**：`i64` 单调整数主键（轨道取 `u = tick`；曲线取 `k * 2^32` 中点细分，D18）。
+- **单写者纪律**：任意目标地址 `(EntityId, Component, FieldPath?, u?)` 至多只有一个写者（多源输入汇流至单一确定性合成节点）。
+
+## 2. 真值层(3 种组件 + 3 种算子 + 1 个边界)
+
+| 类别 | 原语 | 职责与核心字段 |
+|---|---|---|
+| **组件** | **`LineCore`** *(D14/D16/D18)* | 纯 1D 几何（无画笔、无三层回退）：`closed`、`knots(u, pos: Vec3\|Tick, handleIn, handleOut)`、`segs(segType, visible, interp?)` |
+| **组件** | **`Group`** *(D15)* | 结构集合与作用域（不进 DAG）：有序实体集、可选变换框流形、`clip`、`visibility`、`opacity`、`blend`、`layerOrder` |
+| **组件** | **`RenderBind`** *(D12/D15/D16)* | 结构渲染与资产绑定（不进 DAG）：有向流形区间 `[(curve, from: u, to: u, dir: ±1)]` 或二进制载荷引用、画笔（`fillOn`/`strokeOn`、`fillRule`、`style`、`widthProfile`/`colorProfile`）、`clip`、`zOrder` |
+| **算子** | **`Map`** *(D15/D20)* | DAG 内无状态每帧纯映射 `f(inputs) → target`：轨道（`im = 0\|3\|9`）、`oscillate`、`propagate`、`gradient`、`derive`（2D 布尔/文本/描边）、1D 画笔剖面，以及 C1 自定义 `Pure Expr AST` |
+| **算子** | **`Solve`** *(D15/D18)* | 帧内几何不动点投影 `x_{k+1} = Proj(x_k)`：`bind`（蒙皮）+ 无向笛卡尔 `constraint`（`Pin < Driven < Free`、静止段长、转角限位、双向重合共享） |
+| **算子** | **`Fold`** *(D15/D21)* | 跨帧因果步进 `(Σ_{t+1}, Effects[]) = Step(Σ_t, dt, event)`：`simulate`（240 Hz Verlet）、显式种子 `particles`、带守卫事件 `respond` + `Effects[]` 发件箱 |
+| **边界** | **二进制载荷** | 唯一非实体边界：由 `RenderBind` 引用的外部或尾部 `--BLOBS--` 位图、音频、视频、字体字节流 |
+
+- **统一寻址(D18)**：`(EntityId, Component, FieldPath?, u?)` — 零数组下标槽、零 `Anchor` 实体提升。跨线共享显式表达为 `Map`（主从恒等）或 `Solve`（双向重合）。
+
+## 3. 双一等用户界面
+
+| 用户 | 界面 | 原语与操作 |
+|---|---|---|
+| **人类** | **2D 舞台 + 双向透镜(`Bidirectional Lens`)** *(D8/D14/D17)* | `lens_mask = None` 纯净渲染文档几何与显式舞台控件；`lens_mask = Inspect(...)` 按需投影 0D 端口/开关、1D 滑块/序线、2D 色盘/向量盘、文字胶囊、算子连线与只读 `gesture/*` 相位轨。**5 个操作**：`draw`、`drag`、`connect`、`scrub`、`tap` |
+| **AI** | **命令协议 + `Query ECS`** *(D2/D13/D19)* | 经版本化 JSON 命令写入（`MCP apply/list/screenshot`、原子事务 `tx { intent, cmds }`）；直接查询活实体与编译期静态 Rust Schema 映射的**虚拟只读 `mo2d/*` 视图**（D19，零启动回放） |
+
+## 4. 编译、执行与副作用(AOT + Effect-as-Data)
+
+1. **创作期预览与黄金基准**：零依赖 Rust **CPU Oracle** 直接对 `Pure Expr AST` 与 `Solve`/`Fold` 零延迟求值（`demo/frozen.json` 字节确定性门禁）。
+2. **AOT 多目标降维编译(`mo2d compile`, D20)**：`.mo2d` 是静态类型数据流图，自定义 `Map` 体为无权限 `Pure Expr AST`（零指针、零 IO、零无界循环 → **无需二级 Wasm 沙箱**）。AOT 编译器直接降维输出零通用运行时产物：`--target svg`、`--target wgsl`（内联着色器 + SoA 缓冲）、`--target wasm`（独立自包含状态机）。
+3. **现实副作用(D21)**：`Fold` 仅发射纯数据 `Effects[]` 意图；外部 **Host Effect Handler**（浏览器 JS、原生宿主，或回放时的 Mock/Log Handler）按白名单执行真实 IO，并将异步结果作为 `InputEvent` 写回输入流形。
+
+> **当前实现状态**：v1 引擎（`engine/src/model.rs`）基于扁平 `Line`/`Node`/`RelationKind`/`Document.events` 已通过全部 47+ 测试与冻结门；D10 与 D12–D21 定义了目标 v2/ECS 架构及确定性 v1 → v2 迁移路径。
+
+[^decisions-doc]: 本 bundle:decisions.zh-CN.md——架构决策注册表(D1–D21)。
+[^architecture-doc]: 本 bundle:architecture.zh-CN.md——分层、AOT 降维、虚拟 Query ECS 与存储格式。
+[^relations-doc]: 本 bundle:relations.zh-CN.md——统一寻址、结构绑定与计算算子。
+[^line-model-doc]: 本 bundle:line-model.zh-CN.md——`LineCore` 纯几何与正交 ECS 组件。
+[^line-projection-doc]: 本 bundle:line-projection.zh-CN.md——双向透镜与显式 `lens_mask`。

@@ -4,7 +4,7 @@ title: "万物皆线:线、节点与关系的统一模型"
 description: mo2d 核心概念文档——纯几何 1D 流形(`LineCore`:有序节点 + 段,D16 废除旧三级属性回退模型、改用正交 ECS 组件);骨骼/骨架/时间轴/渐变/层/网格/模拟皆为线的投影;2 种结构绑定组件 + 3 种计算算子(D15);文档模型唯一非线边界为文档外二进制资产端点;附 Moho 概念对照吸收表。
 tags: [line-model, node, segment, attribute, core-concepts, d16]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:07:20Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -71,7 +71,7 @@ sources:
 
 | 组件 | 单一职责 | 字段内容 |
 |---|---|---|
-| **`LineCore`** *(纯 1D 几何)* | 有序节点与段几何——无画笔默认值、无三层回退 | `closed`、`knots(u, pos, handleIn, handleOut, anchor?)`、`segs(segType, visible, interp?)` |
+| **`LineCore`** *(纯 1D 几何)* | 有序节点与段几何——无画笔默认值、无三层回退 | `closed`、`knots(u, pos, handleIn, handleOut)`、`segs(segType, visible, interp?)` |
 | **`RenderBind`** *(图形画笔与资产绑定,D12)* | 绑定曲线区间或外部载荷的常量画笔与渲染状态 | `fillOn`/`strokeOn`、`fillColor`/`strokeColor`、`width`、`brush`、`fillRule`、`clip`、`zOrder` |
 | **1D `Map` 画笔剖面** *(拓扑不变变化)* | 沿曲线 `u` 域采样的可变描边粗细与色彩 | `widthProfile: u ↦ width`、`colorProfile: u ↦ rgb(a)`(普通 1D 流形;增删几何节点永不扰动画笔外观) |
 

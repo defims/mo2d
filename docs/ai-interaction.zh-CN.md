@@ -4,7 +4,7 @@ title: "AI 原生交互:舞台即界面"
 description: mo2d 交互模型——两个一等用户(人的舞台、AI 的协议);展示编辑一体(同一渲染核心的多个客户端);双通道(直接操纵+自然语言);控件即线(临时控件由 AI 按需生成);一切操作皆命令(JSON 命令流 + MCP:apply/list/screenshot + 一等 Query ECS 只读查询);撤销/历史统一。
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:26:10Z }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -95,11 +95,7 @@ AI 生成控件 = AI 绘制原生 2D 图元。每个可驱动属性暴露统一�
 ### 4.1 Query ECS——AI 的一等只读通道
 
 `apply`/`list`/`screenshot` 是写侧与渲染侧。一等 AI 用户还需要一等**读**侧:直接 **Query ECS**
-查询活的 ECS 世界——按实体、按组件、按关系,包括自举生成的元数据实体(关系类型注册表、
-校验规则、填充类型)。它与人类的 2D 舞台视图完全对等:两个用户各自经自己的原生接口读同一个
-世界,任何一方都不是第二份真值。不新增任何存储——查询读的正是渲染管线读的真值
-([architecture.md](architecture.zh-CN.md) §2.3)。只读通道**排在 C1 之前,分两步**:近期在
-v1 模型上补 MCP 只读文档查询,随后随 ECS 与自举注册表升级为完整 Query ECS,作为 C1 前置件。
+查询活的 ECS 世界——按实体、按组件、按算子——无缝聚合文档实体与**静态 Schema 虚拟 `mo2d/*` 元数据视图**(组件 Schema、算子注册表、校验规则、填充类型;D19)。它与人类的 2D 舞台视图完全对等:两个用户各自经自己的原生接口读同一个世界,任何一方都不是第二份真值。不新增任何运行时存储——查询读的正是渲染管线读的真值加上编译期静态 Rust Schema([architecture.md](architecture.zh-CN.md) §2.3)。只读通道**排在 C1 之前,分两步**:近期在 v1 模型上补 MCP 只读文档查询,随后随 ECS 与静态 Schema 虚拟注册表升级为完整 Query ECS,作为 C1 前置件。
 
 ## 5. 单一真值、显式 `lens_mask` 与宿主进程工具(无隐藏会话态)
 
@@ -111,8 +107,9 @@ v1 模型上补 MCP 只读文档查询,随后随 ECS 与自举注册表升级为
 
 ## 6. 安全与权限
 
-[推导,工程期细化] 自定义关系的函数体是逻辑载荷(代码)——执行须沙箱化
-(WASM 解释器等,参照既有工程实践);AI 生成的命令流在应用前应可预览(diff)。
+自定义 `Map` 算子的函数体是**无权限的 `Pure Expr AST`**(D20——零指针、零 IO、零无界循环),
+语法本身即安全,无需二级 Wasm 沙箱。现实副作用仅以纯数据 **`Effects[]`** 意图发射(D21),
+由外部 **Host Effect Handler** 按宿主显式白名单执行。AI 生成的命令流在应用前仍可预览(diff)。
 
 ## 7. 待确认事项
 

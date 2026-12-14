@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Relations & Operators: Two Structural Binding Components and Three Computational Operators (D15)"
-description: mo2d's organization and behavior model (D15) — splits 16+ legacy relations into 2 structural binding components (`Group`, `RenderBind`, outside DAG evaluation) and 3 pure computational operators (`Map`, `Solve`, `Fold`, scheduled in the DAG); shared anchors are structural incidence; unified 3-tuple addressing `(EntityId, Component, FieldPath?)` with Promote-on-Address `Anchor` entities and 1D manifold `u` (§0.1); custom `Map` operators, DAG evaluation, event-prefix folding and conflict handling.
-tags: [relation, operator, function, linkage, evaluation, interaction, events, d15]
+description: mo2d's organization and behavior model (D15/D18) — splits 16+ legacy relations into 2 structural binding components (`Group`, `RenderBind`, outside DAG evaluation) and 3 pure computational operators (`Map`, `Solve`, `Fold`, scheduled in the DAG); cross-line sharing via explicit `Map`/`Solve` operators; unified addressing `(EntityId, Component, FieldPath?, u?)` directly over `LineCore` `u: i64` without `Anchor` entity promotion (§0.1); custom `Map` operators, DAG evaluation, event-prefix folding and conflict handling.
+tags: [relation, operator, function, linkage, evaluation, interaction, events, d15, d18]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:26:10Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -71,39 +71,38 @@ Hence: layers/groups are not rigid container classes but **structural binding co
 
 ## 0.1 Unified attribute addressing
 
-**One 3-tuple address syntax for every read and write**: in the target ECS architecture, `Map`,
-`Solve`, `Fold`, the command protocol and Query ECS all address a value with the pure
-3-tuple **`(EntityId, Component, FieldPath?)`** — e.g. `(shape_a, Paint, opacity)`,
-`(shape_a, Paint, fillColor.h)`, `(elbow, Point, pos)`. There is **no array-index slot** in any
-protocol or operator address:
+**One pure address syntax for every read and write (D18)**: in the target ECS architecture, `Map`,
+`Solve`, `Fold`, the command protocol and Query ECS all address a value with the pure tuple
+**`(EntityId, Component, FieldPath?, u?)`** — e.g. `(shape_a, RenderBind, opacity)`,
+`(shape_a, RenderBind, fillColor.h)`, `(arm_line, LineCore, pos, 4294967296)`. There is **no
+array-index slot** and **no dual-state `Anchor` promotion** in any protocol or operator address:
 
-- **Promote-on-Address (`Anchor` entities)**: ordinary interior knots of a curve live densely in
-  `LineCore` SoA arrays with zero per-knot entity overhead. The moment a knot is addressed by an
-  operator or shared across ≥ 2 manifolds, it is promoted to a first-class **`Anchor` entity**
-  (`anchor: "<name>"`), addressed as `(elbow, Point, pos)`. Topology edits (`knot.upsert` /
-  `knot.delete`) shift array slots underneath without ever breaking an address;
-- **Space-time isomorphic 1D manifold coordinate `u: i64`**: every line is a 1D ordered manifold
-  — time tracks use `u = tick`, geometric curves use a strictly ascending integer coordinate
-  `u` (default uniform grid `k * 2^32`, integer midpoint subdivision on insert; surviving knots'
-  `u` never change; omitted in JSON when uniform). Curves and tracks share the exact same
-  `knot.upsert {line, at: u, ...}` and `knot.delete {line, at: u}` operations.
+- **Space-time isomorphic 1D manifold coordinate `u: i64` as the sole knot key**: every line is a
+  1D ordered manifold (`LineCore`) — time tracks use `u = tick`, geometric curves use a strictly
+  ascending integer coordinate `u` (default uniform grid `k * 2^32`, integer midpoint subdivision on
+  insert; surviving knots' `u` never change; omitted in JSON when uniform). Curves and tracks share
+  the exact same `knot.upsert {line, at: u, ...}` and `knot.delete {line, at: u}` operations.
+  Because `(LineId, u)` is already globally unique and insertion-stable, knots stay densely in
+  `LineCore` SoA arrays with zero per-knot entity overhead and zero array-vs-entity state transitions;
+  the SoA array slot is purely an internal runtime cache looked up by `u`.
 
-Every computational operator declares its read and write sets as lists of 3-tuples, so any
-component field — including non-spatial attributes — can be a linkage endpoint, keyframed by a
-track manifold, or queried, without per-operator field inventions ([architecture.md](architecture.md)
-§2.3, [line-projection.md](line-projection.md) §2). The v1 engine's `target{line, node?, attr}` /
-`write{line, attr}` / `trigger` fields are the historical MVP form (§1.1); they accept promoted
-anchor names as well as legacy integer slots during the v1 → v2/ECS transition, and old v1
-documents stay readable through the MIGRATIONS chain ([file-format.md](file-format.md) §2).
+Every computational operator declares its read and write sets as lists of addresses, so any
+component field or manifold knot — including non-spatial attributes — can be a linkage endpoint,
+keyframed by a track manifold, or queried, without per-operator field inventions
+([architecture.md](architecture.md) §2.3, [line-projection.md](line-projection.md) §2). The v1
+engine's `target{line, node?, attr}` / `write{line, attr}` / `trigger` / `anchor` fields are the
+historical MVP form (§1.1); old v1 documents stay readable through the MIGRATIONS chain
+([file-format.md](file-format.md) §2).
 
-## 1. Two Structural Binding Components + Three Computational Operators (D15)
+## 1. Two Structural Binding Components + Three Computational Operators (D15 / D18)
 
 Rather than lumping static organization and dynamic evaluation together under 16+ domain-named
 "relations", D15 separates the vocabulary along its true first-principles axis into **2 structural
 binding components** (pure data/binding, outside the DAG numeric scheduler) and **3 pure
-computational operators** (scheduled in the DAG with declared 3-tuple read/write sets). Structural
-incidence (multiple manifolds referencing the same promoted `Anchor` entity) is a structural fact,
-not a separate operator.
+computational operators** (scheduled in the DAG with declared read/write sets). Cross-line knot
+sharing (skeleton branching, shared seams) is expressed explicitly via **`Map`** (master→slave
+identity) or **`Solve`** (bidirectional coincident constraint) rather than implicit `anchor` string
+matching (D18).
 
 ### 1A. Structural binding components (2 — data & rendering, outside DAG numeric solving)
 
@@ -116,9 +115,9 @@ not a separate operator.
 
 | # | Operator | Absorbs (v1 / domain spellings) | Mathematical essence & parameters |
 |---|---|---|---|
-| **C1** | **`Map`** *(stateless pure mapping)* | `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, **C1 custom operators** | **Stateless per-tick pure function `f(inputs) → target`**: declares read/write 3-tuple sets and evaluates deterministically in DAG order. Built-in hot-path kernels include piecewise track sampling (`tick → value`, Moho codes `0` linear / `3` step / `9` Bézier, D1), periodic oscillation (`base + amp × wave(tick − phase)`), parameter propagation, gradient stop sampling, and deterministic geometric derivation (parametric shapes, 2D booleans `union`/`subtract`/`intersect`/`xor`, text→outline, stroke expand, loft). **C1 custom relations are not a new species — they are user/AI-authored `Map` operators** |
+| **C1** | **`Map`** *(stateless pure mapping)* | `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, **C1 custom operators** | **Stateless per-tick pure function `f(inputs) → target`**: declares read/write address sets and evaluates deterministically in DAG order. Built-in hot-path kernels include piecewise track sampling (`tick → value`, Moho codes `0` linear / `3` step / `9` Bézier, D1), periodic oscillation (`base + amp × wave(tick − phase)`), parameter propagation, gradient stop sampling, and deterministic geometric derivation (parametric shapes, 2D booleans `union`/`subtract`/`intersect`/`xor`, text→outline, stroke expand, loft). **C1 custom operators are user/AI-authored `Map` operators whose bodies are capability-free Pure Expr ASTs lowered by the AOT compiler (D20)** |
 | **C2** | **`Solve`** *(intra-step geometric projection)* | `bind`, `constraint` | **Intra-step fixed-point projection `x_{k+1} = Proj(x_k)`**: skinning (`bind`: weights/falloff vertex blending) and undirected Cartesian rest-length / relative joint-angle projection (`constraint`: pure `Vec3`, zero parent-child tree, 3-tier node compliance `Pin (0) < Driven (ε) < Free (1)`, `pins[]`, `angleStiffness`, `minAngle`/`maxAngle`, `iterations`) — unifying anti-chord-shrinkage, bidirectional FK, IK, and closed linkages |
-| **C3** | **`Fold`** *(inter-step causal stepping)* | `simulate`, `particles`, `respond` | **Inter-step causal state evolution `Σ_{t+1} = Step(Σ_t, dt, event)`**: all cross-frame and event-driven state evolution shares one causal state `Σ = {channels, overlapping, simStates, aliveParticles}` and single-writer discipline — Verlet/spring/collision `simulate` (240 Hz substeps), explicit-seed `particles` (byte-identical replay), and guarded event `respond` (`event × guard → write | fire`, events ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`, `minHold`/`maxHold` hold lookback; state machine = step channel + guarded `Fold`/`respond`, §1.2) |
+| **C3** | **`Fold`** *(inter-step causal stepping)* | `simulate`, `particles`, `respond` | **Inter-step causal state evolution `(Σ_{t+1}, Effects[]) = Step(Σ_t, dt, event)` (D21)**: all cross-frame and event-driven state evolution shares one causal state `Σ = {channels, overlapping, simStates, aliveParticles}` and single-writer discipline — Verlet/spring/collision `simulate` (240 Hz substeps), explicit-seed `particles` (byte-identical replay), and guarded event `respond` (`event × guard → write \| fire \| emit Effect`, events ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`, `minHold`/`maxHold` hold lookback; state machine = step channel + guarded `Fold`/`respond`, §1.2). Real-world side effects are emitted purely as **`Effects[]`** data intents and executed by external Host Effect Handlers (D21) |
 
 *Engine status (v1 → v2/ECS)*: the as-built v1 engine preserves the concrete relation-type spellings
 (`group`, `bind`, `constraint`, `track`, `gradient`, `oscillate`, `sim`, `particles`, `respond`)

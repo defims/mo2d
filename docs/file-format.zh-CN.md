@@ -4,7 +4,7 @@ title: "文件格式:设计建议与参照"
 description: mo2d 原生格式设计——三层格式架构(.mo2d 单文件交付包=交付即工程/可选工程目录形态/SVG 帧视图)、尾部 BLOB 区、Tick 整数时间、字节级确定性、扩展命名空间、JSON Schema 校验与版本迁移纪律;v1(已落地扁平 lines + relations 信封)与目标 v2(ECS entities/components)的分野、确定性 MIGRATIONS 升级与旧 v1 永可读;参照表覆盖 glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada,各注明取什么与避什么。
 tags: [file-format, storage, reference, gltf, ticks, svg-view]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:07:20Z }
 sources:
   - id: gltf
     resource: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
@@ -98,8 +98,9 @@ mo2d 因尾部 BLOB 设计,包比 ZIP 更 git/AI 友好)[^mohoproj-format]。
    留 2 bit 余量,时间差/插值中间运算不溢出。
    **几何曲线的时空同构 1D 流形坐标 `u: i64`**:几何节点复用同一单调整数域(`|u| ≤ i64::MAX / 4`),
    默认落在等距网格 `u_k = k * 2^32`,插点时取整数中点细分,存活节点的 `u` 永不改变;当一条曲线全部节点
-   位于等距网格时 JSON 省略 `"u"`(对既有文档零字节开销与零冻结哈希漂移)。按需晋升的节点携带
-   `"anchor": "<name>"`,可变描边画笔经 `"widthProfile"` / `"colorProfile"` 引用 1D 剖面轨道线;
+   位于等距网格时 JSON 省略 `"u"`(对既有文档零字节开销与零冻结哈希漂移)。v2/ECS 下直接以
+   `(LineId, u)` 作为唯一稳定节点地址(D18;v1 `"anchor": "<name>"` 仅作遗留过渡字段保留),
+   可变描边画笔经 `"widthProfile"` / `"colorProfile"` 引用 1D 剖面轨道线;
 2. **尾部 BLOB 区**(vectorcraft 式):JSON 头之后接魔数与字节区,载荷条目写
    `"blob": [offset, length]` 而非 base64;小额(阈值 INLINE_MAX)仍内嵌——
    vectorcraft 是 MIT/Apache,**连代码都可合法参照**[^vc-format];

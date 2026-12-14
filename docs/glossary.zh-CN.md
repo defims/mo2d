@@ -4,7 +4,7 @@ title: "术语表(中英对照)"
 description: mo2d 全部术语的一句话定义——实体/正交组件/计算算子优先;纯几何 1D 流形 `LineCore` + 正交 ECS 组件(D16);2 种结构绑定组件(`Group`/`RenderBind`) + 3 种计算算子(`Map`/`Solve`/`Fold`,D15);由显式 `lens_mask` 控制的双向透镜(D14/D17,零隐藏会话态);二进制资产端点为唯一非线边界;GPU 范围与命令。
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:26:10Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -25,8 +25,8 @@ sources:
 | 实体 | Entity | 唯一真值原语:文档中的一切(1D 流形、图形、事件、样式、算子实例、注册表项)都是带 EntityId 的实体,连组件定义与校验规则本身也是实体([vision.md](vision.zh-CN.md) §0) |
 | 组件 | Component | 挂在实体上的带类型数据表(`LineCore`/`Group`/`RenderBind`/events/…);组件字段就是算子读写的可寻址、可驱动的值 |
 | 线 | Line | 携带 `LineCore` 组件的 1D 流形实体,以及对一切实体组件作面向人的统一 2D 可视化投影层——是同一份真值的看/改面,绝不是存储原语([vision.md](vision.zh-CN.md) §0、[line-projection.zh-CN.md](line-projection.zh-CN.md) §1) |
-| 节点 | Node | 1D 线流形上的节点(按整数坐标 `u` 有序;轨道线上 `u = tick`):位置 + 可选手柄 + 可选按需晋升的 `anchor` 实体 id;关节/关键帧/锚点/色标的统一抽象 |
-| 锚点实体 | Anchor | 当节点被算子引用或被 ≥ 2 条线共享时按需晋升的一等实体(`anchor: "<name>"`),以纯三元组 `(anchor, Point, pos)` 寻址,彻底消除数组下标脆弱性([relations.md](relations.zh-CN.md) §0.1) |
+| 节点 | Node | 1D 线流形上的节点(按整数坐标 `u` 有序且唯一寻址;轨道线上 `u = tick`):位置 + 可选手柄;关节/关键帧/锚点/色标的统一抽象 |
+| 锚点实体（D18 废除） | Anchor *(retired in D18)* | 旧版 v1 按需晋升实体(`anchor: "<name>"`);在 v2/ECS(D18)中废除,统一改由 `(LineId, u)` 直接寻址与显式 `Map`/`Solve` 跨线共享([relations.md](relations.zh-CN.md) §0.1、§1) |
 | 段 | Segment | 相邻节点之间的部分,可直可曲;持有每段直接拓扑/插值状态(`segType`、`visible`、`interp?`) |
 | 笔触 | Brush Stroke | `RenderBind` 画笔样式 + 1D `Map` 画笔剖面(`widthProfile`/`colorProfile`,D12/D16) |
 | 压力 | Pressure | 旧版 v1 节点级宽度倍率(`宽度 = 线宽 × 压力`,B2);在 v2/ECS 中由拓扑不变的 `widthProfile: u ↦ width` 取代(D16) |
@@ -45,8 +45,10 @@ sources:
 | 渲染 / 资产绑定（结构组件） | RenderBind *(structural)* | 结构绑定组件(不进入 DAG 数值求解;吸收 `shape`、`external-ref`):把有向 1D 流形区间(D12)或文档外二进制资产端点绑定为可渲染单元,承载画笔、1D 画笔剖面、`clip` 与 `zOrder` |
 | 纯函数映射（算子） | Map *(operator)* | 进入 DAG 调度的无状态每帧计算算子 `f(inputs) → target`(吸收 `track`、`oscillate`、`propagate`、`gradient`、`derive`、1D 画笔剖面与 C1 自定义算子) |
 | 几何约束求解（算子） | Solve *(operator)* | 进入 DAG 调度的帧内几何不动点投影 `x_{k+1} = Proj(x_k)`(吸收 `bind` 蒙皮与三档柔度 `Pin < Driven < Free` 的无向笛卡尔 `constraint`) |
-| 因果状态步进（算子） | Fold *(operator)* | 进入 DAG 调度的跨帧/事件因果状态演化 `Σ_{t+1} = Step(Σ_t, dt, event)`(吸收 `simulate`、`particles` 与带守卫事件 `respond`) |
-| 自定义算子 | Custom Operator | 用户/AI 编写的 `Map` 算子,函数体为确定性逻辑载荷(路线图 C1) |
+| 因果状态步进（算子） | Fold *(operator)* | 进入 DAG 调度的跨帧/事件因果状态演化 `(Σ_{t+1}, Effects[]) = Step(Σ_t, dt, event)`(吸收 `simulate`、`particles` 与带守卫事件 `respond`;按 D21 以纯数据 `Effects[]` 发射现实副作用意图) |
+| 自定义算子 | Custom Operator | 用户/AI 编写的 `Map` 算子,函数体为无权限 **`Pure Expr AST`**,由 AOT 编译器在编译期降维内联、无需二级沙箱(D20;路线图 C1) |
+| 副作用意图 | Effect *(Effect-as-Data)* | 由 `Fold` 的 `Effects[]` 发件箱产出的纯数据结构体,用于描述现实 IO 意图(`http.post`/`audio.play`/`gpio.write` 等),由外部 **Host Effect Handler** 按白名单执行,确保内核纯净、可 AOT 编译且双字节级确定(D21) |
+| AOT 多目标降维编译 | AOT Lowering | 编译期对 `.mo2d` 真值完成静态校验、DAG 展开与 Expr AST 内联特化,直接输出零通用运行时产物(`--target svg`、`--target wgsl`、`--target wasm`;D20) |
 | 关键帧 | Keyframe | 1D 轨道流形上的节点:时间位置(`u = tick`)+ 动画值 |
 | 粒子 | Particle | `Fold`/粒子发射器发出的有向短线段(位置+速度向量) |
 
@@ -70,7 +72,7 @@ sources:
 | 术语 | 英文 | 一句话定义 |
 |---|---|---|
 | 骨骼 | Bone | 2 个节点的线段(owner 规范表述) |
-| 骨架 | Skeleton | 一条折线;分叉=多折线共享晋升 `Anchor` 实体 |
+| 骨架 | Skeleton | 一条折线;分叉=多折线通过显式 `Map`/`Solve` 重合连线关联 |
 | 时间轴 | Timeline | 多条含多节点的直线(=轨道族) |
 | 位图网格 | Bitmap Mesh | 经纬两组交织的线,节点即纹理锚点 |
 | 渐变 | Gradient | 控制棒(2 节点线段)+ 色标节点 |

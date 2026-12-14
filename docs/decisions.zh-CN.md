@@ -1,10 +1,10 @@
 ---
 type: Reference
-title: "架构决策注册表(D1–D17)"
-description: mo2d 全项目唯一冻结架构决策索引——D1–D17 按语义分组并逐项标注落地状态,含 D14(1D 流形真值 + 双向透镜视图)、D15(2 种结构绑定组件 + 3 种计算算子)、D16(废除三级属性回退模型、改用正交 ECS 组件)与 D17(显式 lens_mask 渲染参数)。
-tags: [decisions, architecture, registry, d1-d17, ecs, lens]
+title: "架构决策注册表(D1–D21)"
+description: mo2d 全项目唯一冻结架构决策索引——D1–D21 按语义分组并逐项标注落地状态,含 D14(1D 流形真值 + 双向透镜视图)、D15(2 种结构绑定组件 + 3 种计算算子)、D16(废除三级属性回退模型、改用正交 ECS 组件)、D17(显式 lens_mask 渲染参数)、D18(废除 Anchor 实体提升,统一 `(LineId, u)` 寻址与显式 `Map`/`Solve` 共享)、D19(将 D13 命令式运行时自举降维为静态 Schema 虚拟 Query ECS 视图)、D20(AOT 多目标编译与无沙箱 Pure Expr AST)与 D21(现实副作用的 Effect-as-Data 纯核+宿主处理器模型)。
+tags: [decisions, architecture, registry, d1-d21, ecs, lens, aot, effects]
 status: stable
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:26:10Z }
 sources:
   - id: mvp-doc
     resource: /mvp.zh-CN.md
@@ -80,10 +80,14 @@ as-built 引擎仍是旧形态;📋 **设计已定**——决议生效,实现尚
 | D15 | **拆开 2 种结构绑定组件与 3 种计算算子(不再强行统称 Relation)**:按第一性原理将 16+ 种领域关系归位为两个正交维度:**2 种结构绑定组件**(纯数据/组织绑定,无每帧数值求解,不进入 DAG 调度):`Group`(吸收 `layer` + `group` + `ownership`)与 `RenderBind`(吸收 `shape` + `external-ref`);以及 **3 种纯计算算子**(带声明式三元组读写集,进入统一 DAG/求值调度器):`Map`(无状态纯映射 `PureFn(inputs) → target`:吸收 `track` + `oscillate` + `propagate` + `gradient` + `derive` + 1D 画笔剖面 + C1 自定义算子)、`Solve`(帧内几何不动点投影:吸收 `bind` + `constraint`)、`Fold`(跨帧因果步进 `Σ_{t+1} = Step(Σ_t, dt, event)`:吸收 `simulate` + `particles` + `respond`)。共享锚点退回结构关联事实(多实体引用同一 `Anchor` ID),不再作为独立算子([relations.md](relations.zh-CN.md) §1) | 📋 设计已定(v1 引擎保留具体关系类型拼写;v2/ECS 统一到 2 结构组件 + 3 计算算子并提供确定性 v1 → v2 迁移) | owner 于 2026-12-14 采纳第一性原理简化方案,同日细化拆分结构组件与计算算子(log)[^log-doc] |
 | D16 | **废除三级属性回退模型 → 正交 ECS 组件**:目标 ECS 架构彻底取消旧的"线级默认 → 节点级插值覆盖 → 段级直接状态"三层回退规则。`LineCore` 只存**纯几何**(`knots(u, pos, handleIn, handleOut, anchor?)` + `segs(segType, visible, interp?)`),不含画笔默认值或逐节点画笔覆盖;可变描边宽/色统一归入 `RenderBind` 常量或 1D `Map` 画笔剖面(`widthProfile: u ↦ width`、`colorProfile: u ↦ rgb(a)`),与曲线拓扑彻底解耦([line-model.md](line-model.zh-CN.md) §1) | 📋 设计已定(v1 `model.rs` 在 v1 → v2/ECS 迁移前暂保留旧版 `width`/`color`/`pressure` 回退) | owner 于 2026-12-14 采纳第一性原理简化方案(log)[^log-doc] |
 | D17 | **显式视图参数 `lens_mask`(`Frame = Render(doc, tick, camera, lens_mask)`)**:在坚持引擎零隐藏会话态的前提下,解耦调试检视与最终成片渲染。`lens_mask` 与 `tick`、`camera` 同为显式纯渲染参数:**`lens_mask = None`**(默认导出/播放器模式)只渲染文档几何与用户**显式保留在舞台上的文档内控件**(保证离线导出与冻结门纯净);**`lens_mask = Inspect(...)`**(人类/AI 调试检视)按需投影 0D 端口、1D 滑块/序线、2D 色盘/向量盘、算子连线与 `gesture/*` 相位轨,**不修改文档、不进撤销栈、不污染导出画面**([line-projection.md](line-projection.zh-CN.md) §4) | 📋 设计已定(v1 舞台与 CLI 渲染器尚未暴露 `lens_mask` 参数) | owner 于 2026-12-14 采纳第一性原理简化方案(log)[^log-doc] |
+| D18 | **废除 `Anchor` 实体提升 → 统一 `(LineId, u)` 直接寻址 + 显式 `Map`/`Solve` 共享**(取代 D15/D16 中的 `Anchor` 晋升条款):既然 `LineCore` 上每个节点已携带插入删除不漂移的单调整数坐标 `u: i64`(轨道取 `u = tick`,曲线取 `KNOT_U_STEP` 中点细分),`(EntityId, Component, FieldPath?, u?)` 本身就是稳定的无下标地址——彻底消除"数组节点 ↔ 晋升 `Anchor` 实体"的双态生命周期。跨线拓扑共享(骨架分叉、共边缝合)统一显式表示为 **`Map`**(主从恒等映射)或 **`Solve`**(双向重合约束),不再靠同名 `anchor` 字符串隐式合并([relations.md](relations.zh-CN.md) §0.1、§1) | 📋 设计已定(v1 `model.rs`/`command.rs`/`validate.rs` 在 v1 → v2/ECS 迁移前暂保留 `anchor` 与槽位解析) | owner 于 2026-12-14 采纳第一性原理简化方案(log)[^log-doc] |
+| D19 | **将 D13“命令式运行时自举”降维为“静态 Schema 虚拟 `Query ECS` 视图”**(取代 D13 启动时回放命令脚本创建 `mo2d/*` 实体的机制,完整保留“内部元数据经 Query ECS 统一可查”的回报):Rust 在编译期已确定组件 Schema、算子签名(`Map`/`Solve`/`Fold`)、内置填充类型与校验规则。内置 `mo2d/*` 元数据不再通过引导脚本回放物化进 ECS 世界,而是在 `Query ECS` 接口层直接映射为**虚拟只读的 `mo2d/*` 查询视图**——彻底省去引导脚本维护、只读写入拦截、`.mo2d` 持久化过滤与舞台默认隐藏过滤,零内存开销且元数据与 Rust 执行逻辑 100% 永不漂移。用户/AI 扩展仍作为可写普通实体随文档持久化([architecture.md](architecture.zh-CN.md) §2.2.1、§2.3) | 📋 设计已定(未实现;两步只读 Query ECS 通道仍为 C1 前置件) | owner 于 2026-12-14 采纳第一性原理简化方案(log)[^log-doc] |
+| D20 | **AOT 多目标编译与无沙箱 `Pure Expr AST`**(取代 JSON → Relation IR → Wasm 沙箱缓存三层叠床):`.mo2d` 文档本质是静态类型数据流图(`LineCore` + `Group`/`RenderBind` + `Map`/`Solve`/`Fold`)。自定义 `Map` 算子函数体在 `.mo2d` 中直接存为紧凑、无权限的 **`Pure Expr AST`**(数学/向量/颜色/插值/`select`,零指针、零 IO、零无界循环——语法本身即安全,彻底消除二级 Wasm 沙箱需求)。复杂度全部前移至编译期:**AOT 编译器**在编译期完成静态校验、DAG 展开与表达式内联特化,直接降维生成零通用运行时的目标产物(`--target svg`、`--target wgsl`、`--target wasm` 独立自包含模块,不含 mo2d 通用解释器或二级沙箱)。零依赖 CPU Oracle 保留作为创作期实时预览器与全平台字节确定性黄金基准([architecture.md](architecture.zh-CN.md) §2.1、§2.1.1) | 📋 设计已定(CPU Oracle 已落地;AOT 多目标后端与 C1 Pure Expr AST 待做) | owner 于 2026-12-14 采纳第一性原理 AOT 架构(log)[^log-doc] |
+| D21 | **现实副作用的 `Effect-as-Data` 模型(函数式纯核 + 命令式宿主处理器)**:执行副作用是不纯的,但**把副作用意图描述为纯数据是 100% 纯的**。`Fold` 签名升级为 `Fold: (Σ_t, dt, InputEvent) → (Σ_{t+1}, Effects[])`,在满足条件时仅发射结构化纯数据意图(如 `http.post`/`audio.play`/`gpio.write`),引擎内部永不直接执行 IO。外部 **Host Effect Handler**(浏览器 JS、原生宿主,或在创作期/冻结门回放时挂载 Mock/Log Handler)按白名单执行真实副作用,并将异步结果封装为下一帧 `InputEvent` 流回输入流形——同时保住无沙箱 AOT 编译、画面与 `Effects[]` 序列双字节级确定性,以及创作期安全可逆撤销([architecture.md](architecture.zh-CN.md) §2.1.1、[relations.md](relations.zh-CN.md) §1B) | 📋 设计已定(待随 C1/v2 `Fold` 副作用发件箱与宿主处理器契约落地) | owner 于 2026-12-14 采纳函数式 Effect-as-Data 模型(log)[^log-doc] |
 
 ## 4. 阅读指针
 
-- 决策编号为 D1–D17,永不重编号;补充=新增决策,不改旧决策(D2)。本注册表是唯一列示决策之处;
+- 决策编号为 D1–D21,永不重编号;补充=新增决策,不改旧决策(D2)。本注册表是唯一列示决策之处;
   [mvp.md](mvp.zh-CN.md)(Phase A 归档)、[roadmap.md](roadmap.zh-CN.md)(阶段排期)与
   [architecture.md](architecture.zh-CN.md)(设计细则)一律指向此处、不再复述[^mvp-doc]。
 - Query ECS 两步落地与 C1 前置件排期:[architecture.md](architecture.zh-CN.md) §2.3、

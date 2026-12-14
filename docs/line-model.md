@@ -4,7 +4,7 @@ title: "Everything is Lines: The Unified Model of Lines, Nodes, and Relations"
 description: mo2d core concept document — pure-geometry 1D manifolds (`LineCore`: ordered knots + segments, retiring the legacy three-level attribute fallback model in favor of orthogonal ECS components under D16); bones/skeletons/timelines/gradients/layers/meshes/simulation as projections of lines; 2 structural binding components + 3 computational operators (D15); binary asset endpoints as the sole non-line boundary; plus a Moho concept mapping and absorption table.
 tags: [line-model, node, segment, attribute, core-concepts, d16]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:07:20Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -93,7 +93,7 @@ orthogonal components:
 
 | Component | Pure responsibility | Contents |
 |---|---|---|
-| **`LineCore`** *(pure 1D geometry)* | Ordered knot & segment geometry — zero paint defaults, zero fallback cascade | `closed`, `knots(u, pos, handleIn, handleOut, anchor?)`, `segs(segType, visible, interp?)` |
+| **`LineCore`** *(pure 1D geometry)* | Ordered knot & segment geometry — zero paint defaults, zero fallback cascade | `closed`, `knots(u, pos, handleIn, handleOut)`, `segs(segType, visible, interp?)` |
 | **`RenderBind`** *(shape paint & asset binding, D12)* | Constant paint & rendering state for bound curve intervals or payloads | `fillOn`/`strokeOn`, `fillColor`/`strokeColor`, `width`, `brush`, `fillRule`, `clip`, `zOrder` |
 | **1D `Map` Paint Profiles** *(topology-invariant variation)* | Variable stroke width / color sampled over curve parameter `u` | `widthProfile: u ↦ width`, `colorProfile: u ↦ rgb(a)` (ordinary 1D manifolds; adding/deleting curve knots never distorts paint) |
 

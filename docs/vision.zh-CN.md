@@ -4,7 +4,7 @@ title: "愿景:人和 AI 同为一等用户的 2D 引擎（自举 ECS 真值，2
 description: mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。AI 时代引擎六部件;四条核心理念(GPU 论证限于渲染层);分工原则;成功判据;待定决策项。
 tags: [vision, positioning, ai-native, engine-definition, novice-gates]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:26:10Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -92,7 +92,7 @@ AI/引擎分工(§6)的推论。
    确定性是 AI 产出的**信任基座**——AI 每次生成可以不同,引擎每次执行必须相同;
 3. **命令协议**:人、AI、引擎三方唯一的界面;可录制、可回放、可 diff。
    协议即产品——GUI 会过时,协议是资产;
-4. **校验器**:schema + 确定性门(重放字节相等)+ 沙箱。利用**生成-验证不对称**:
+4. **校验器与 AOT 编译器**:schema + 确定性门(重放字节相等)+ 无权限 `Pure Expr AST`(D20——语法即安全,无需二级运行时沙箱;现实副作用走 D21 `Effects[]` 纯数据意图)+ AOT 多目标降维(`svg` / `wgsl` / `wasm`)。利用**生成-验证不对称**:
    生成贵(AI 的事),验证便宜(引擎的事)——AI 时代工程安全的基石;
 5. **性能机器**:均匀数据布局(SoA/实例化/损伤渲染)。概念统一的**双重红利**:
    语言小(AI 端好编译)+ 数据同构(GPU 端好吃满);
@@ -166,11 +166,11 @@ owner:"既然有了 AI,是不是可以将更多的能力交给 AI,而引擎只�
 | 语义语言(线/节点/段/关系/参数 = AI 的编译目标) | 运动合成、重定向、风格化笔触 |
 | 热路径内置(蒙皮/模拟求解/轨道采样/渲染) | 控件生成(控件即线)、格式理解与转换 |
 | 真值与校验(文档状态/schema/验收门) | 自然语言 → 命令翻译(既有) |
-| 沙箱(AI 生成代码的安全执行) | 一切"怎么做"的知识 |
+| AOT 多目标编译器与 Effect-as-Data 契约(D20/D21:无权限 Pure Expr AST → `svg`/`wgsl`/`wasm`,零运行时沙箱) | 一切"怎么做"的知识 |
 
 **一票否决**:运行时逐帧调 AI——确定性/性能/成本/可复现性全崩。
-**架构落地**(见 [architecture.md](architecture.zh-CN.md) §2.1):预定义关系库收缩为
-"热路径内核 + 语义锚点";AI 生成的关系函数体走受限 IR,入库前过确定性门。
+**架构落地**(见 [architecture.md](architecture.zh-CN.md) §2.1):内置内核收缩为
+热路径核 + AOT 编译器;AI 生成的 `Map` 函数体存为无权限 `Pure Expr AST`,入库前过确定性门。
 
 **6.1 精度与表现力——"AI 渲染"的正确读法**(owner,2026-11-19):
 

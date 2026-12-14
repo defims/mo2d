@@ -4,7 +4,7 @@ title: "AI-Native Interaction: The Stage Is the Interface"
 description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + MCP with apply/list/screenshot + first-class Query ECS read); unified undo/history.
 tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:26:10Z }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -107,12 +107,13 @@ while its static value lens matches its data dimension (0D toggle / 1D slider & 
 
 `apply` / `list` / `screenshot` are write- and render-side. A first-class AI user also needs a
 first-class **read** side: direct **Query ECS** over the live world — by entity, by component, by
-relation, including the bootstrapped metadata entities (relation-type registry, validator rules,
-fill kinds). This is the exact peer of the human's 2D stage view: both users read the same world
-through their native interface, and neither is a second truth. Nothing extra is stored — queries
-read the truth the render pipeline reads ([architecture.md](architecture.md) §2.3). The read
-channel lands **before C1 in two steps**: near-term read-only MCP document queries on the v1
-model, then full Query ECS with ECS + the bootstrapped registry as C1's prerequisite.
+operator — unifying document entities with the **virtual static-schema `mo2d/*` metadata view**
+(component schemas, operator registry, validator rules, fill kinds; D19). This is the exact peer
+of the human's 2D stage view: both users read the same world through their native interface, and
+neither is a second truth. Nothing extra is stored — queries read the truth the render pipeline
+reads plus compile-time Rust schemas ([architecture.md](architecture.md) §2.3). The read channel
+lands **before C1 in two steps**: near-term read-only MCP document queries on the v1 model, then
+full Query ECS with ECS + the static-schema virtual registry as C1's prerequisite.
 
 ## 5. Single truth, explicit `lens_mask` & host-process tooling (no hidden session state)
 
@@ -124,9 +125,11 @@ Per [line-projection.md](line-projection.md) §4 and [line-model.md](line-model.
 
 ## 6. Security and permissions
 
-[Inference, to be refined during engineering] The function body of a custom relation is a logic payload (code) —
-execution must be sandboxed (a WASM interpreter etc., following existing engineering practice); AI-generated
-command streams should be previewable (diff) before being applied.
+Custom `Map` operator bodies are **capability-free Pure Expr ASTs** (D20 — zero pointers, zero IO,
+zero unbounded loops), so safety is guaranteed by syntax with no secondary Wasm sandbox. Real-world
+side effects are emitted strictly as pure-data **`Effects[]`** intents (D21) and executed only by an
+external **Host Effect Handler** under the host's explicit capability whitelist. AI-generated command
+streams remain previewable (diff) before being applied.
 
 ## 7. Open Questions
 

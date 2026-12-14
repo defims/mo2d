@@ -2,9 +2,9 @@
 type: Design Document
 title: "结构绑定与计算算子:两种结构组件与三种计算算子(D15)"
 description: mo2d 的组织与行为模型(D15)——将 16+ 种旧关系拆分为 2 种结构绑定组件(`Group`、`RenderBind`,不进入 DAG 数值求值)与 3 种纯计算算子(`Map`、`Solve`、`Fold`,进入统一 DAG 调度);共享锚点退回结构关联事实;统一三元组属性寻址 `(EntityId, Component, FieldPath?)` 与按需晋升 `Anchor` 实体、1D 流形坐标 `u`(§0.1);自定义 `Map` 算子、DAG 求值、事件前缀折叠与冲突处理。
-tags: [relation, operator, function, linkage, evaluation, interaction, events, d15]
+tags: [relation, operator, function, linkage, evaluation, interaction, events, d15, d18]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T04:04:21Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:26:10Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -58,32 +58,15 @@ sources:
 
 ## 0.1 统一属性寻址
 
-**一次读写,一套三元组地址**:目标 ECS 架构下,`Map`、`Solve`、`Fold`、
-命令协议与 `Query ECS` 一律用纯三元组 **`(EntityId, Component, FieldPath?)`** 寻址
-——例如 `(shape_a, Paint, opacity)`、`(shape_a, Paint, fillColor.h)`、`(elbow, Point, pos)`。
-任何协议与算子地址中**不再存在数组下标槽**:
+**一次读写,一套统一地址(D18)**:目标 ECS 架构下,`Map`、`Solve`、`Fold`、命令协议与 `Query ECS` 一律用纯元组 **`(EntityId, Component, FieldPath?, u?)`** 寻址——例如 `(shape_a, RenderBind, opacity)`、`(shape_a, RenderBind, fillColor.h)`、`(arm_line, LineCore, pos, 4294967296)`。任何协议与算子地址中**不再存在数组下标槽**,也**不再存在 `Anchor` 实体双态提升**:
 
-- **按需晋升 `Anchor` 实体(Promote-on-Address)**:曲线上的普通内部控制点密集存储在
-  `LineCore` 的 SoA 数组中,零逐点实体开销;一旦某节点被算子引用或被 ≥ 2 条流形共享,即按需晋升为
-  一等 **`Anchor` 实体**(`anchor: "<name>"`),以 `(elbow, Point, pos)` 寻址。拓扑编辑
-  (`knot.upsert` / `knot.delete`)移动底层数组槽位时,地址永不失效;
-- **时空同构的 1D 单调整数流形坐标 `u: i64`**:每条线都是一维有序流形——时间轨道取 `u = tick`,
-  几何曲线取严格递增的整数坐标 `u`(默认等距网格 `k * 2^32`,插入时取整数中点细分;
-  存活节点的 `u` 永不改变;处于等距网格时 JSON 省略 `u`)。曲线与轨道共用完全相同的
-  `knot.upsert {line, at: u, ...}` 与 `knot.delete {line, at: u}` 操作。
+- **时空同构的 1D 单调整数流形坐标 `u: i64` 作为唯一节点主键**:每条线(`LineCore`)都是一维有序流形——时间轨道取 `u = tick`,几何曲线取严格递增的整数坐标 `u`(默认等距网格 `k * 2^32`,插入时取整数中点细分;存活节点的 `u` 永不改变;处于等距网格时 JSON 省略 `u`)。曲线与轨道共用完全相同的 `knot.upsert {line, at: u, ...}` 与 `knot.delete {line, at: u}` 操作。因为 `(LineId, u)` 已具备全局唯一且增删不漂移的性质,节点始终密集存储在 `LineCore` 的 SoA 数组中(零逐点实体开销、零“数组↔实体”状态跃迁),底层数组槽位只是按 `u` 查找的运行期内部缓存。
 
-每条计算算子把读写集声明为三元组列表,于是**任一组件字段(含非空间属性)**都能作联动端点、
-被轨道流形打关键帧、或被查询读取,无需为每类算子另造字段
-([architecture.md](architecture.zh-CN.md) §2.3、[line-projection.md](line-projection.zh-CN.md) §2)。
-v1 引擎的 `target{line, node?, attr}` / `write{line, attr}` / `trigger` 字段是历史 MVP 形态
-(§1.1);过渡期同时接受晋升后的锚点名与遗留整数槽位,旧 v1 文档经 MIGRATIONS 链永久可读
-([file-format.md](file-format.zh-CN.md) §2)。
+每条计算算子把读写集声明为地址列表,于是**任一组件字段或流形节点(含非空间属性)**都能作联动端点、被轨道流形打关键帧、或被查询读取,无需为每类算子另造字段([architecture.md](architecture.zh-CN.md) §2.3、[line-projection.md](line-projection.zh-CN.md) §2)。v1 引擎的 `target{line, node?, attr}` / `write{line, attr}` / `trigger` / `anchor` 字段是历史 MVP 形态(§1.1);旧 v1 文档经 MIGRATIONS 链永久可读([file-format.md](file-format.zh-CN.md) §2)。
 
-## 1. 两种结构绑定组件 + 三种计算算子(D15)
+## 1. 两种结构绑定组件 + 三种计算算子(D15 / D18)
 
-不再把静态组织与动态求值混为一谈、也不再罗列 16+ 种领域"关系"——D15 按第一性原理将词表拆分为
-**2 种结构绑定组件**(纯数据/绑定,不进入 DAG 数值调度)与 **3 种纯计算算子**(带声明式三元组读写集,进入统一 DAG 调度)。
-多条流形引用同一晋升 `Anchor` 实体属于结构关联事实,不再作为独立算子。
+不再把静态组织与动态求值混为一谈、也不再罗列 16+ 种领域"关系"——D15 按第一性原理将词表拆分为 **2 种结构绑定组件**(纯数据/绑定,不进入 DAG 数值调度)与 **3 种纯计算算子**(带声明式读写集,进入统一 DAG 调度)。跨线节点共享(骨架分叉、共边缝合)显式表达为 **`Map`**(主从恒等映射)或 **`Solve`**(双向重合约束),不再靠同名 `anchor` 字符串隐式合并(D18)。
 
 ### 1A. 结构绑定组件(2 种——数据与渲染,不进入 DAG 数值求解)
 
@@ -96,9 +79,9 @@ v1 引擎的 `target{line, node?, attr}` / `write{line, attr}` / `trigger` 字�
 
 | # | 算子 | 吸收(v1 / 领域拼写) | 数学本质与参数 |
 |---|---|---|---|
-| **C1** | **`Map`** *(无状态纯映射)* | `track`、`oscillate`、`propagate`、`gradient`、`derive`、1D 画笔剖面、**C1 自定义算子** | **无状态每帧纯函数 `f(inputs) → target`**:声明读写三元组集并按 DAG 拓扑序确定性求值。内置热路径核涵盖分段轨道采样(`tick → value`,Moho 插值码 `0` 线性 / `3` 阶跃 / `9` 贝塞尔,D1)、周期振荡(`base + amp × wave(tick − phase)`)、参数传导、渐变色标采样、以及确定性几何派生(参数化图形、2D 布尔运算 `union`/`subtract`/`intersect`/`xor`、文本→轮廓、描边展开、放样)。**C1 自定义关系不再是新物种,而是开放给用户/AI 编写的通用 `Map` 算子** |
+| **C1** | **`Map`** *(无状态纯映射)* | `track`、`oscillate`、`propagate`、`gradient`、`derive`、1D 画笔剖面、**C1 自定义算子** | **无状态每帧纯函数 `f(inputs) → target`**:声明读写地址集并按 DAG 拓扑序确定性求值。内置热路径核涵盖分段轨道采样(`tick → value`,Moho 插值码 `0` 线性 / `3` 阶跃 / `9` 贝塞尔,D1)、周期振荡(`base + amp × wave(tick − phase)`)、参数传导、渐变色标采样、以及确定性几何派生(参数化图形、2D 布尔运算 `union`/`subtract`/`intersect`/`xor`、文本→轮廓、描边展开、放样)。**C1 自定义算子即用户/AI 编写的 `Map` 算子,其函数体为无权限 `Pure Expr AST`,由 AOT 编译器降维内联(D20)** |
 | **C2** | **`Solve`** *(帧内几何投影)* | `bind`、`constraint` | **帧内几何不动点投影 `x_{k+1} = Proj(x_k)`**:蒙皮(`bind`:权重/衰减顶点混合)与无向笛卡尔静止段长/相对转角限位投影(`constraint`:纯 `Vec3`、零父子树、三档节点柔度 `Pin (0) < Driven (ε) < Free (1)`、`pins[]`、`angleStiffness`、`minAngle`/`maxAngle`、`iterations`)——统一防弦缩、双向 FK、IK 与闭合连杆 |
-| **C3** | **`Fold`** *(跨帧因果步进)* | `simulate`、`particles`、`respond` | **跨帧/事件因果状态演化 `Σ_{t+1} = Step(Σ_t, dt, event)`**:一切跨帧与交互状态演化共用统一因果态 `Σ = {channels, overlapping, simStates, aliveParticles}` 与单写者纪律——Verlet/弹簧/碰撞 `simulate`(240Hz 子步)、显式种子 `particles`(逐字节重放)、以及带守卫事件 `respond`(`event × guard → write \| fire`,事件 ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`,`minHold`/`maxHold` 时长回看;状态机 = 步进通道 + 带守卫的 `Fold`/`respond`,§1.2) |
+| **C3** | **`Fold`** *(跨帧因果步进)* | `simulate`、`particles`、`respond` | **跨帧/事件因果状态演化 `(Σ_{t+1}, Effects[]) = Step(Σ_t, dt, event)`(D21)**:一切跨帧与交互状态演化共用统一因果态 `Σ = {channels, overlapping, simStates, aliveParticles}` 与单写者纪律——Verlet/弹簧/碰撞 `simulate`(240Hz 子步)、显式种子 `particles`(逐字节重放)、以及带守卫事件 `respond`(`event × guard → write \| fire \| emit Effect`,事件 ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`,`minHold`/`maxHold` 时长回看;状态机 = 步进通道 + 带守卫的 `Fold`/`respond`,§1.2)。现实副作用仅以纯数据 **`Effects[]`** 意图发射,由外部 Host Effect Handler 按白名单执行(D21) |
 
 *引擎现状(v1 → v2/ECS)*:已落地 v1 引擎保留具体关系类型拼写(`group`、`bind`、`constraint`、`track`、
 `gradient`、`oscillate`、`sim`、`particles`、`respond`)并维持全部冻结门绿灯;v2/ECS 将存储与调度统一到
