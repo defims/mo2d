@@ -5,12 +5,12 @@
 //! command protocol — dual-channel isomorphism is the A6 gate.
 
 use crate::command::{self, Command};
-use crate::eval;
 use crate::json::{self, Value};
 use crate::model::Document;
 use crate::png::encode_png;
 use crate::assets::AssetStore;
-use crate::render::{render_with_assets, Camera, RenderOpts};
+use crate::query;
+use crate::render::{parse_lens_mask, render_doc_frame, Camera, RenderOpts};
 use crate::sha::sha256_hex;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -121,26 +121,33 @@ impl McpSession {
         Ok(out)
     }
 
-    /// Tool: render the document at a tick to a PNG file.
+    /// Tool: read-only Query ECS channel (Slice 1: document lines/relations/
+    /// styles/events + optional evaluated tick + D19 virtual `mo2d/*` static
+    /// schema view). Never mutates the document.
+    pub fn tool_query(&self, args: &Value) -> Result<Value, String> {
+        query::query_doc(&self.doc, args)
+    }
+
+    /// Tool: render the document at a tick to a PNG file (`Frame = Render(doc, tick, camera, lens_mask)`).
     pub fn tool_screenshot(&self, args: &Value, out_dir: &Path) -> Result<Value, String> {
         let tick = args.get("tick").and_then(|v| v.as_i64()).unwrap_or(0);
         let width = args.get("width").and_then(|v| v.as_i64()).unwrap_or(self.doc.root.width as i64) as u32;
         let height = args.get("height").and_then(|v| v.as_i64()).unwrap_or(self.doc.root.height as i64) as u32;
         let camera = parse_camera(args.get("camera"))?;
-        let lines = eval::evaluate(&self.doc, tick)?;
+        let lens_mask = parse_lens_mask(args.get("lensMask"))?;
         let mut assets = AssetStore::new();
         assets.root = self.doc_path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
         // B7: packaged documents resolve textures from their blob area.
         if let Ok(loaded) = crate::format::load_doc_full(&self.doc_path) {
             assets.attach_blobs(&loaded.blobs);
         }
-        let img = render_with_assets(
-            &lines,
-            self.doc.root.width as f64,
-            self.doc.root.height as f64,
+        let img = render_doc_frame(
+            &self.doc,
+            tick,
             &RenderOpts { width, height, camera, samples: 1 },
+            &lens_mask,
             &mut assets,
-        );
+        )?;
         let png = encode_png(&img);
         let name = format!("screenshot_{}.png", tick);
         let path = out_dir.join(&name);
@@ -251,13 +258,25 @@ pub fn serve(session: &mut McpSession, out_dir: &Path) -> Result<(), String> {
                     ),
                     tool_spec("list", "List the mo2d command registry (protocol version + every command with its argument shape).", vec![]),
                     tool_spec(
+                        "query",
+                        "Read-only Query ECS channel: inspect document lines (with u coordinates), relations, styles, events, optional evaluated state at tick, and the virtual read-only mo2d/* static schema view (D19).",
+                        vec![
+                            ("namespace", "string: doc|mo2d|all"),
+                            ("kind", "string: all|lines|relations|events|styles|schema"),
+                            ("id", "string"),
+                            ("tag", "string"),
+                            ("tick", "integer"),
+                        ],
+                    ),
+                    tool_spec(
                         "screenshot",
-                        "Render the current document to a PNG and return its path + sha256 hash.",
+                        "Render the current document to a PNG (Frame = Render(doc, tick, camera, lens_mask), D17) and return its path + sha256 hash.",
                         vec![
                             ("tick", "integer"),
                             ("width", "integer"),
                             ("height", "integer"),
                             ("camera", "object: {type: ortho2d|perspective, eye, target, up, fovY}"),
+                            ("lensMask", "string|object: none|all|{ports?,wires?,gestures?}"),
                         ],
                     ),
                 ];
@@ -270,6 +289,7 @@ pub fn serve(session: &mut McpSession, out_dir: &Path) -> Result<(), String> {
                 let result = match name.as_str() {
                     "apply" => session.tool_apply(&args).map(|v| (v, false)),
                     "list" => session.tool_list().map(|v| (v, false)),
+                    "query" => session.tool_query(&args).map(|v| (v, false)),
                     "screenshot" => session.tool_screenshot(&args, out_dir).map(|v| (v, false)),
                     other => Err(format!("unknown tool '{}'", other)),
                 };

@@ -167,6 +167,189 @@ pub fn render_with_assets(
 }
 
 // ---------------------------------------------------------------------------
+// D17 explicit lens_mask: Frame = Render(doc, tick, camera, lens_mask)
+// ---------------------------------------------------------------------------
+
+/// Transient inspection lenses projected on demand without mutating the
+/// document or polluting clean exports (docs/decisions.md D17).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct InspectLenses {
+    /// 0D port anchors projected at every knot of geometric manifolds.
+    pub ports: bool,
+    /// Directed operator wires connecting source -> target manifolds.
+    pub wires: bool,
+    /// Read-only `gesture/*` phase lanes & unpainted control manifolds.
+    pub gestures: bool,
+}
+
+impl InspectLenses {
+    pub fn all() -> Self {
+        InspectLenses { ports: true, wires: true, gestures: true }
+    }
+}
+
+/// Explicit pure render parameter separating clean export/player frames
+/// (`LensMask::None`) from on-demand inspection overlays (`LensMask::Inspect`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum LensMask {
+    #[default]
+    None,
+    Inspect(InspectLenses),
+}
+
+/// Parse a `lensMask` JSON argument (`"none"` | `"all"` | `{"ports":bool,"wires":bool,"gestures":bool}`).
+pub fn parse_lens_mask(v: Option<&crate::json::Value>) -> Result<LensMask, String> {
+    let Some(v) = v else { return Ok(LensMask::None) };
+    if let Some(s) = v.as_str() {
+        return match s {
+            "none" | "" => Ok(LensMask::None),
+            "all" | "inspect" => Ok(LensMask::Inspect(InspectLenses::all())),
+            other => Err(format!("unknown lensMask '{}' (expected none|all|object)", other)),
+        };
+    }
+    if v.as_obj().is_some() {
+        let ports = v.get("ports").and_then(|b| b.as_bool()).unwrap_or(false);
+        let wires = v.get("wires").and_then(|b| b.as_bool()).unwrap_or(false);
+        let gestures = v.get("gestures").and_then(|b| b.as_bool()).unwrap_or(false);
+        if !ports && !wires && !gestures {
+            return Ok(LensMask::None);
+        }
+        return Ok(LensMask::Inspect(InspectLenses { ports, wires, gestures }));
+    }
+    Err("lensMask must be 'none', 'all', or an object {ports?, wires?, gestures?}".into())
+}
+
+/// Canonical D17 render signature: `Frame = Render(doc, tick, camera, lens_mask)`.
+///
+/// - `LensMask::None`: byte-identical to `eval::evaluate` + `render_with_assets`
+///   (clean export & frozen gates).
+/// - `LensMask::Inspect(...)`: appends transient Bidirectional Lens primitives
+///   into the exact same 2D rasterizer pipeline with zero document mutation.
+pub fn render_doc_frame(
+    doc: &crate::model::Document,
+    tick: i64,
+    opts: &RenderOpts,
+    lens_mask: &LensMask,
+    assets: &mut AssetStore,
+) -> Result<Image, String> {
+    let mut lines = crate::eval::evaluate(doc, tick)?;
+    if let LensMask::Inspect(mask) = *lens_mask {
+        let overlays = build_lens_overlays(doc, &lines, mask);
+        lines.extend(overlays);
+    }
+    Ok(render_with_assets(
+        &lines,
+        doc.root.width as f64,
+        doc.root.height as f64,
+        opts,
+        assets,
+    ))
+}
+
+fn build_lens_overlays(
+    doc: &crate::model::Document,
+    evaluated: &[EvalLine],
+    mask: InspectLenses,
+) -> Vec<EvalLine> {
+    use crate::eval::EvalNode;
+    use crate::model::{RelationKind, SegAttrs};
+    let mut out = Vec::new();
+
+    if mask.wires {
+        let centroid = |id: &str| -> Option<Vec3> {
+            let el = evaluated.iter().find(|l| l.id == id)?;
+            if el.nodes.is_empty() {
+                return None;
+            }
+            let n = el.nodes.len() as f64;
+            let sum = el.nodes.iter().fold(Vec3::new(0.0, 0.0, 0.0), |acc, node| {
+                Vec3::new(acc.x + node.p.x, acc.y + node.p.y, acc.z + node.p.z)
+            });
+            Some(Vec3::new(sum.x / n, sum.y / n, sum.z / n))
+        };
+        for rel in &doc.relations {
+            let pairs: Vec<(&str, &str)> = match rel.kind {
+                RelationKind::Bind => vec![(&rel.bind_skeleton, &rel.bind_target)],
+                RelationKind::Share => vec![(&rel.share_driver.0, &rel.share_driven.0)],
+                RelationKind::Gradient => vec![(&rel.gradient_bar, &rel.gradient_target)],
+                RelationKind::Group => rel
+                    .group_members
+                    .iter()
+                    .map(|m| (rel.group_box.as_str(), m.as_str()))
+                    .collect(),
+                _ => Vec::new(),
+            };
+            for (src, dst) in pairs {
+                if let (Some(a), Some(b)) = (centroid(src), centroid(dst)) {
+                    let wire_color = [40, 140, 245, 220];
+                    out.push(EvalLine {
+                        id: format!("__lens/wire/{}", rel.id),
+                        tags: vec!["__lens".into()],
+                        closed: false,
+                        stroke_on: true,
+                        fill_on: false,
+                        fill_color: wire_color,
+                        texture: None,
+                        width: 2.0,
+                        visible: true,
+                        nodes: vec![
+                            EvalNode { p: a, width: 2.0, color: wire_color, fill: wire_color, uv: None, handle_in: None, handle_out: None },
+                            EvalNode { p: b, width: 2.0, color: wire_color, fill: wire_color, uv: None, handle_in: None, handle_out: None },
+                        ],
+                        segs: vec![SegAttrs::default()],
+                    });
+                }
+            }
+        }
+    }
+
+    if mask.ports {
+        let port_color = [235, 90, 40, 255];
+        let r = 3.0;
+        for el in evaluated {
+            if !el.visible {
+                continue;
+            }
+            for (idx, n) in el.nodes.iter().enumerate() {
+                let p = n.p;
+                let quad = [
+                    Vec3::new(p.x - r, p.y - r, p.z),
+                    Vec3::new(p.x + r, p.y - r, p.z),
+                    Vec3::new(p.x + r, p.y + r, p.z),
+                    Vec3::new(p.x - r, p.y + r, p.z),
+                ];
+                out.push(EvalLine {
+                    id: format!("__lens/port/{}/{}", el.id, idx),
+                    tags: vec!["__lens".into()],
+                    closed: true,
+                    stroke_on: false,
+                    fill_on: true,
+                    fill_color: port_color,
+                    texture: None,
+                    width: 1.0,
+                    visible: true,
+                    nodes: quad
+                        .iter()
+                        .map(|&q| EvalNode {
+                            p: q,
+                            width: 1.0,
+                            color: port_color,
+                            fill: port_color,
+                            uv: None,
+                            handle_in: None,
+                            handle_out: None,
+                        })
+                        .collect(),
+                    segs: vec![SegAttrs::default(); 4],
+                });
+            }
+        }
+    }
+
+    out
+}
+
+// ---------------------------------------------------------------------------
 // B1 damage rendering: tile grid + dirty rectangles
 // ---------------------------------------------------------------------------
 

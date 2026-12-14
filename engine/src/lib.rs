@@ -25,6 +25,7 @@ pub mod math;
 pub mod mcp;
 pub mod model;
 pub mod png;
+pub mod query;
 pub mod render;
 pub mod schema;
 pub mod sha;
