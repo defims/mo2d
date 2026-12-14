@@ -1,14 +1,14 @@
 ---
 type: Reference
-title: "mo2d Kernel Spec (One-Page Authoritative Summary, D1–D28)"
+title: "mo2d Kernel Spec (One-Page Authoritative Summary, D1–D29)"
 description: The single-page normative kernel specification for AI compilers and human contributors — 3 orthogonal components (incl. typed 1D manifold `LineCore` / `Manifold<Domain, T>` with unified `SegmentKernel<T>`, D22/D25/D26; decoupled Render Scope `Group` & pure-visual Drawable Leaf `RenderBind { intervals, paint: Paint | EntityRef<Paint>, order }`, D24/D26/D27), 3 pure computational operators (`Map`/`Solve`/`Fold`, purified under D23/D24), global read-only `AssetRef` boundary (D27), unified addressing, strict Truth-vs-Codec separation (D25), Bidirectional Lenses with lens_mask, AOT multi-target lowering, and Effect-as-Data.
 tags: [kernel-spec, reference, ecs, aot, effects, lens, ai-native, manifold, d25, d26, d27, d28]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:02:16Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:09:52Z" }
 sources:
   - id: decisions-doc
     resource: /decisions.md
-    title: "This bundle: Architecture Decision Register (D1–D28)"
+    title: "This bundle: Architecture Decision Register (D1–D29)"
   - id: architecture-doc
     resource: /architecture.md
     title: "This bundle: Architecture Draft"
@@ -28,7 +28,7 @@ sources:
 # mo2d Kernel Spec (One-Page Summary)
 
 > **This page is the minimal compilation target for AI and the fast-start reference for humans**
-> (consolidated from [decisions.md](decisions.md) D1–D28[^decisions-doc]). For rationale and domain
+> (consolidated from [decisions.md](decisions.md) D1–D29[^decisions-doc]). For rationale and domain
 > mappings see [architecture.md](architecture.md)[^architecture-doc], [relations.md](relations.md)[^relations-doc],
 > [line-model.md](line-model.md)[^line-model-doc], and [line-projection.md](line-projection.md)[^line-projection-doc].
 
@@ -62,7 +62,7 @@ Frame   = Render(doc, tick, camera, lens_mask)            # Pure, zero hidden se
 
 | User | Interface | Primitives & Operations |
 |---|---|---|
-| **Human** | **2D Stage + `Bidirectional Lens`** *(D8/D14/D17)* | `lens_mask = None` renders document geometry + explicit stage controls cleanly; `lens_mask = Inspect(...)` projects 0D ports/toggles, 1D sliders/order lines, 2D color/vector discs, label capsules, wires, and read-only `gesture/*` phase lanes. **5 operations**: `draw`, `drag`, `connect`, `scrub`, `tap` |
+| **Human** | **2D Stage + `Bidirectional Lens`** *(D8/D14/D17)* | `lens_mask = None` renders document geometry + explicit stage controls cleanly; `lens_mask = Inspect(...)` projects 0D ports/toggles, 1D sliders/order lines, 2D color/vector discs, label capsules, wires, and read-only `gesture/*` phase lanes. **Iron law (D29)**: every lens lowers to transient `LineCore + RenderBind` view entities + a write-back `Map`, never persisted — one primitive pipeline only. **5 operations**: `draw`, `drag`, `connect`, `scrub`, `tap` |
 | **AI** | **Command Protocol + `Query ECS`** *(D2/D13/D19)* | Write via versioned JSON commands (`MCP apply/list/screenshot`, atomic `tx { intent, cmds }`); read live entities + compile-time Rust schemas projected as a **virtual read-only `mo2d/*` view** (D19, zero runtime bootstrap replay) |
 
 ## 4. Compilation, Execution & Side Effects (AOT + Effect-as-Data)
@@ -73,7 +73,7 @@ Frame   = Render(doc, tick, camera, lens_mask)            # Pure, zero hidden se
 
 > **As-built status**: the v1 engine (`engine/src/model.rs`) passes all 47+ tests and frozen gates on flat `Line`/`Node`/`RelationKind`/`Document.events`, with D25 concrete `Node.u: i64` + wire-codec isolation, D26 `ManifoldDomain` / `SegmentKernel` projection, and D27 `AssetRef` / `PaintBinding` / `paintRef` / `style.set` & `query(kind="assets")` already landed; D10 and D12–D27 define the target v2/ECS architecture with deterministic v1 → v2 migration (retiring standalone copy-on-apply `Style` templates in v2/ECS).
 
-[^decisions-doc]: This bundle: decisions.md — Architecture Decision Register (D1–D28).
+[^decisions-doc]: This bundle: decisions.md — Architecture Decision Register (D1–D29).
 [^architecture-doc]: This bundle: architecture.md — Layering, AOT lowering, virtual Query ECS, and storage format.
 [^relations-doc]: This bundle: relations.md — Addressing, structural bindings, and computational operators.
 [^line-model-doc]: This bundle: line-model.md — `LineCore` (`Manifold<Domain, T>`) and orthogonal ECS components.

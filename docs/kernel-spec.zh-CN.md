@@ -1,14 +1,14 @@
 ---
 type: Reference
-title: "mo2d 内核规范(一页纸权威速查,D1–D28)"
+title: "mo2d 内核规范(一页纸权威速查,D1–D29)"
 description: 面向 AI 编译器与人类贡献者的一页纸规范内核速查——3 种正交组件(含类型化 1D 流形 `LineCore` / `Manifold<Domain, T>` 与统一 `SegmentKernel<T>`,D22/D25/D26;解耦的渲染作用域 `Group` 与纯视觉叶子图元 `RenderBind { intervals, paint: Paint | EntityRef<Paint>, order }`,D24/D26/D27)、3 种纯计算算子(`Map`/`Solve`/`Fold`,D23/D24 纯化边界)、全局只读 `AssetRef` 边界(D27)、统一寻址、真值模型与线编解码严格分离(D25)、带 lens_mask 的双向透镜、AOT 多目标降维编译与 Effect-as-Data 副作用模型。
 tags: [kernel-spec, reference, ecs, aot, effects, lens, ai-native, manifold, d25, d26, d27, d28]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:02:16Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:09:52Z" }
 sources:
   - id: decisions-doc
     resource: /decisions.zh-CN.md
-    title: "本 bundle:架构决策注册表(D1–D28)"
+    title: "本 bundle:架构决策注册表(D1–D29)"
   - id: architecture-doc
     resource: /architecture.zh-CN.md
     title: "本 bundle:架构草案"
@@ -27,7 +27,7 @@ sources:
 
 # mo2d 内核规范(一页纸速查)
 
-> **本页是 AI 的最小编译目标与人类贡献者的快速入口**（汇总自 [decisions.md](decisions.zh-CN.md) D1–D28[^decisions-doc]）。
+> **本页是 AI 的最小编译目标与人类贡献者的快速入口**（汇总自 [decisions.md](decisions.zh-CN.md) D1–D29[^decisions-doc]）。
 > 详细设计论证与领域映射见 [architecture.md](architecture.zh-CN.md)[^architecture-doc]、[relations.md](relations.zh-CN.md)[^relations-doc]、
 > [line-model.md](line-model.zh-CN.md)[^line-model-doc] 与 [line-projection.md](line-projection.zh-CN.md)[^line-projection-doc]。
 
@@ -61,7 +61,7 @@ Frame   = Render(doc, tick, camera, lens_mask)            # 纯函数,零隐藏�
 
 | 用户 | 界面 | 原语与操作 |
 |---|---|---|
-| **人类** | **2D 舞台 + 双向透镜(`Bidirectional Lens`)** *(D8/D14/D17)* | `lens_mask = None` 纯净渲染文档几何与显式舞台控件；`lens_mask = Inspect(...)` 按需投影 0D 端口/开关、1D 滑块/序线、2D 色盘/向量盘、文字胶囊、算子连线与只读 `gesture/*` 相位轨。**5 个操作**：`draw`、`drag`、`connect`、`scrub`、`tap` |
+| **人类** | **2D 舞台 + 双向透镜(`Bidirectional Lens`)** *(D8/D14/D17)* | `lens_mask = None` 纯净渲染文档几何与显式舞台控件；`lens_mask = Inspect(...)` 按需投影 0D 端口/开关、1D 滑块/序线、2D 色盘/向量盘、文字胶囊、算子连线与只读 `gesture/*` 相位轨。**铁律(D29)**:一切透镜都降维为瞬态 `LineCore + RenderBind` 视图实体 + 反向写回 `Map`,不入真值——渲染层只有一种图元管线。**5 个操作**：`draw`、`drag`、`connect`、`scrub`、`tap` |
 | **AI** | **命令协议 + `Query ECS`** *(D2/D13/D19)* | 经版本化 JSON 命令写入（`MCP apply/list/screenshot`、原子事务 `tx { intent, cmds }`）；直接查询活实体与编译期静态 Rust Schema 映射的**虚拟只读 `mo2d/*` 视图**（D19，零启动回放） |
 
 ## 4. 编译、执行与副作用(AOT + Effect-as-Data)
@@ -72,7 +72,7 @@ Frame   = Render(doc, tick, camera, lens_mask)            # 纯函数,零隐藏�
 
 > **当前实现状态**：v1 引擎（`engine/src/model.rs`）基于扁平 `Line`/`Node`/`RelationKind`/`Document.events` 已通过全部 47+ 测试与冻结门，并已率先落地 D25 实参 `Node.u: i64` 与线编解码层隔离、D26 `ManifoldDomain` / `SegmentKernel` 查询投影，以及 D27 `AssetRef` / `PaintBinding` / `paintRef` / `style.set` 与 `query(kind="assets")`；D10 与 D12–D27 定义了目标 v2/ECS 架构及确定性 v1 → v2 迁移路径（v2/ECS 中退役独立写时拷贝 `Style` 模板）。
 
-[^decisions-doc]: 本 bundle:decisions.zh-CN.md——架构决策注册表(D1–D28)。
+[^decisions-doc]: 本 bundle:decisions.zh-CN.md——架构决策注册表(D1–D29)。
 [^architecture-doc]: 本 bundle:architecture.zh-CN.md——分层、AOT 降维、虚拟 Query ECS 与存储格式。
 [^relations-doc]: 本 bundle:relations.zh-CN.md——统一寻址、结构绑定与计算算子。
 [^line-model-doc]: 本 bundle:line-model.zh-CN.md——`LineCore` (`Manifold<Domain, T>`) 与正交 ECS 组件。

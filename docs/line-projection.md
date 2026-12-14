@@ -2,9 +2,9 @@
 type: Design Document
 title: "1D Manifolds & Bidirectional Lenses (D14 / D17)"
 description: The human-facing half of the first principle (D14/D17) — truth stores a single unified 1D manifold component (`LineCore` / `Manifold`, abolishing the geometry-line vs control-line split), while all derived 2D inspection/editing visuals unify under Bidirectional Lenses gated by the explicit pure render parameter `lens_mask` (`Frame = Render(doc, tick, camera, lens_mask)`, separating explicit document controls from transient inspection lenses with zero hidden session state); complete entity-to-lens mapping, render-layer GPU scope, and one per-tick schedule.
-tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17, d26, d27]
+tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17, d26, d27, d29]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T09:35:36Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:09:52Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -132,6 +132,10 @@ Connectability and editing geometry are **two orthogonal concerns**[^line-model-
    inspection overlays (ports, value lenses, operator wires, `gesture/*` lanes) are requested via
    the explicit pure render argument `lens_mask = Inspect(...)` without mutating the document or
    polluting exports (§4).
+
+### 2.1 Lens isomorphism iron law (D29)
+
+Every Bidirectional Lens — 0D port, switch chip, 1D slider line, order line, 2D color disc, polar vector disc, label capsule, directed wire, gesture lane, sample line, tag — **must lower to a transient `LineCore + RenderBind` view-entity set plus a write-back `Map` binding**. These entities are generated only during `Render(doc, tick, camera, lens_mask)`, never enter `.mo2d`, never enter the undo stack, and are never separately addressable truth. The renderer therefore has exactly **one** primitive pipeline; no lens kind may own a bespoke Rust/WGSL drawing path, and no second GUI widget framework may grow behind `lens_mask = Inspect(...)`. A lens is just a line, so AI can read and generate lenses with the same vocabulary as documents. Interaction on a lens is an ordinary command through its write-back `Map` binding (single-writer rule intact).
 
 ## 3. Complete entity → 2D primitive mapping
 

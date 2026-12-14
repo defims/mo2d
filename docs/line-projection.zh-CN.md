@@ -2,9 +2,9 @@
 type: Design Document
 title: "1D 流形与双向透镜(D14 / D17)"
 description: 第一性原理的"人"这一半(D14/D17)——真值层统一为单一 1D 流形组件(`LineCore` / `Manifold`,取消"几何线/控制线"本体划分),所有派生 2D 检视与编辑图元统一收口为由显式纯渲染参数 `lens_mask` 控制的双向透镜(`Frame = Render(doc, tick, camera, lens_mask)`,区分文档内显式控件与按需检视透镜,零隐藏会话态);全实体原语映射、渲染层 GPU 范围与单一 per-tick 调度。
-tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17, d26, d27]
+tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17, d26, d27, d29]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T09:35:36Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:09:52Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.zh-CN.md
@@ -103,6 +103,10 @@ D14 通过把**数据存储**与**看/改投影**严格切分为两层来解除"
 3. **显式显隐与 `lens_mask` 分离(D17)**:用户在文档内显式保留可见的交互控件(例如需要随交互应用一起
    渲染的滑杆或控制棒)在 `lens_mask = None` 时直接参与渲染;临时检视覆盖物(端口、值透镜、算子连线、
    `gesture/*` 泳道)通过显式纯渲染参数 `lens_mask = Inspect(...)` 按需投影,不修改文档、不污染导出(§4)。
+
+### 2.1 透镜同构铁律(D29)
+
+一切双向透镜——0D 端口、开关芯片、1D 滑块线、序线、2D 色盘、极坐标向量盘、文字胶囊、有向连线、手势泳道、样本线、标签——**必须能降维编译为瞬态的 `LineCore + RenderBind` 视图实体集合 + 反向写回的 `Map` 绑定**。这些实体只在 `Render(doc, tick, camera, lens_mask)` 期间生成,绝不进入 `.mo2d`、绝不进撤销栈、也不是可独立寻址的真值。因此渲染层永远只有**一种**图元管线:任何透镜种类都不得拥有特化的 Rust/WGSL 绘制路径,`lens_mask = Inspect(...)` 背后也不得长出第二套 GUI 控件框架。透镜本身就是线,AI 可用与文档相同的词表读取与生成透镜;透镜上的交互是经写回 `Map` 绑定的普通命令(单写者规则不变)。
 
 ## 3. 全实体 → 2D 原语映射
 

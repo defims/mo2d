@@ -313,3 +313,31 @@ fn slice1_d26_unified_manifold_domain_and_segment_kernels() {
 
     assert_eq!(before, format::doc_to_bytes(&doc).unwrap());
 }
+
+/// D29 lens isomorphism: every Inspect lens is a transient (LineCore + RenderBind)-shaped
+/// view entity through the single primitive pipeline — never persisted, never mutating.
+#[test]
+fn slice1_d29_lens_is_transient_isomorphic_view_entities() {
+    use mo2d::command;
+    use mo2d::model::Document;
+    let mut doc = Document::default();
+    doc.root.width = 120;
+    doc.root.height = 80;
+    let s = r#"{"v":1,"cmds":[
+        {"op":"line.create","id":"a","nodes":[{"p":[10,10,0]},{"p":[100,10,0]}]},
+        {"op":"line.create","id":"b","nodes":[{"p":[10,60,0]},{"p":[100,60,0]}]},
+        {"op":"relation.create","id":"r","type":"share","driver":{"line":"a","node":{"u":0}},"driven":{"line":"b","node":{"u":0}}}]}"#;
+    command::apply_stream(&mut doc, &command::parse_stream(s).unwrap()).unwrap();
+    let before = format::doc_to_bytes(&doc).unwrap();
+    let opts = RenderOpts { width: 120, height: 80, camera: Camera::Ortho2d, samples: 1 };
+    let mut assets = AssetStore::new();
+    let clean = render_doc_frame(&doc, 0, &opts, &LensMask::None, &mut assets).unwrap();
+    let lensed = render_doc_frame(&doc, 0, &opts, &LensMask::Inspect(InspectLenses::all()), &mut assets).unwrap();
+    assert_ne!(clean.px, lensed.px, "lens adds primitives through the same pipeline");
+    // Transient: no mutation, nothing persisted, clean render unchanged afterwards.
+    assert_eq!(before, format::doc_to_bytes(&doc).unwrap());
+    assert!(!String::from_utf8(before).unwrap().contains("__lens"));
+    let clean2 = render_doc_frame(&doc, 0, &opts, &LensMask::None, &mut assets).unwrap();
+    assert_eq!(clean.px, clean2.px);
+    assert!(doc.lines.iter().all(|l| !l.id.starts_with("__lens")));
+}

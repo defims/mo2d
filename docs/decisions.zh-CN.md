@@ -1,10 +1,10 @@
 ---
 type: Reference
-title: "架构决策注册表(D1–D28)"
-description: mo2d 全项目唯一冻结架构决策索引——D1–D28 按语义分组并逐项标注落地状态,含 D14(1D 流形真值 + 双向透镜视图)、D15(2 种结构绑定组件 + 3 种计算算子)、D16(废除三级属性回退模型、改用正交 ECS 组件)、D17(显式 lens_mask 渲染参数)、D18(废除 Anchor 实体提升,统一 `(LineId, u)` 寻址与显式 `Map`/`Solve` 共享)、D19(将 D13 命令式运行时自举降维为静态 Schema 虚拟 Query ECS 视图)、D20(AOT 多目标编译与无沙箱 Pure Expr AST)、D21(现实副作用的 Effect-as-Data 纯核+宿主处理器模型)、D22(类型化 1D 流形 `Manifold<Domain, T>`)、D23(纯化 `Map`/`Solve` 边界——闭式蒙皮 `bind` 与多源合成归入 `Map`,取消隐式合成节点)、D24(解耦渲染作用域 `Group` 与叶子图元 `RenderBind`、变换框求值归入 `Map`、统一局部 `order` 与 `Group` 唯一持有 `clip`)、D25(严格分离内存真值模型与线编解码层——实参 `Node.u: i64` 与零省字节泄漏)、D26(统一流形段插值核 `SegmentKernel<T>` 并剥离仅渲染段可见性与跨区 `closed`)与 D27(分离全局非视觉 `AssetRef` 边界并将 `RenderBind` 纯化为 `{ intervals, paint: Paint | EntityRef<Paint>, order }`、在 v2/ECS 退役独立写时拷贝 `Style` 模板)。
-tags: [decisions, architecture, registry, d1-d28, ecs, lens, aot, effects, manifold]
+title: "架构决策注册表(D1–D29)"
+description: mo2d 全项目唯一冻结架构决策索引——D1–D29 按语义分组并逐项标注落地状态,含 D14(1D 流形真值 + 双向透镜视图)、D15(2 种结构绑定组件 + 3 种计算算子)、D16(废除三级属性回退模型、改用正交 ECS 组件)、D17(显式 lens_mask 渲染参数)、D18(废除 Anchor 实体提升,统一 `(LineId, u)` 寻址与显式 `Map`/`Solve` 共享)、D19(将 D13 命令式运行时自举降维为静态 Schema 虚拟 Query ECS 视图)、D20(AOT 多目标编译与无沙箱 Pure Expr AST)、D21(现实副作用的 Effect-as-Data 纯核+宿主处理器模型)、D22(类型化 1D 流形 `Manifold<Domain, T>`)、D23(纯化 `Map`/`Solve` 边界——闭式蒙皮 `bind` 与多源合成归入 `Map`,取消隐式合成节点)、D24(解耦渲染作用域 `Group` 与叶子图元 `RenderBind`、变换框求值归入 `Map`、统一局部 `order` 与 `Group` 唯一持有 `clip`)、D25(严格分离内存真值模型与线编解码层——实参 `Node.u: i64` 与零省字节泄漏)、D26(统一流形段插值核 `SegmentKernel<T>` 并剥离仅渲染段可见性与跨区 `closed`)与 D27(分离全局非视觉 `AssetRef` 边界并将 `RenderBind` 纯化为 `{ intervals, paint: Paint | EntityRef<Paint>, order }`、在 v2/ECS 退役独立写时拷贝 `Style` 模板)。
+tags: [decisions, architecture, registry, d1-d29, ecs, lens, aot, effects, manifold]
 status: stable
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:02:16Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T12:09:52Z" }
 sources:
   - id: mvp-doc
     resource: /mvp.zh-CN.md
@@ -28,7 +28,7 @@ sources:
 
 [English](decisions.md) | **简体中文**
 
-# 架构决策注册表(D1–D28)
+# 架构决策注册表(D1–D29)
 
 本文档是 mo2d 冻结架构决策的**全项目唯一索引**。D1–D13 清单于 2026-12-05 从
 [mvp.md](mvp.zh-CN.md) 原先的冻结决策节逐字迁出[^log-doc]:`mvp.md` 现为 Phase A 已完成里程碑归档,不再承载任何
@@ -68,7 +68,7 @@ as-built 引擎仍是旧形态;📋 **设计已定**——决议生效,实现尚
 | D8 | 最小舞台提前为 A6,**五操作**——画 / 拖 / 连 / scrub / **tap**(暂停点按 = 选中检视;播放点按 = 可逆 `event.fire`;`--no-save` = 纯观众播放器宿主;仍零按钮、零面板) | ✅ 已落地(`a6_stage_five_operations_all_commands`、`a6_stage_undo_and_player_no_save_policy`) | owner 决定 B1 提前;第五操作随 C7 与走停分流统一落地(路线图)[^roadmap-doc] |
 | D9 | 演示物含闭合吸盘(填充验收物)+ z≠0 静态场景(3D 验收物) | ✅ 已落地(tentacle + scene3d 冻结演示物) | P0-3 / D6 |
 
-## 3. 架构演进(D10–D28)
+## 3. 架构演进(D10–D29)
 
 | # | 决策 | 状态 | 出处 |
 |---|---|---|---|
@@ -91,10 +91,11 @@ as-built 引擎仍是旧形态;📋 **设计已定**——决议生效,实现尚
 | D26 | **统一 `Manifold<Domain, T>` 的段插值核(`SegmentKernel<T>`),并从 `LineCore` 剥离仅渲染段可见性与跨区 `closed`**(细化 D16/D22):①**统一后的 `LineCore`(`Manifold<Domain, T>`)仅含 3 个字段**:`{ domain ∈ {Space(Open), Space(Loop), Time}, knots: [(u: i64, payload: T)], kernels: [SegmentKernel<T>] }`;②**统一 `SegmentKernel<T>`** 把空间曲线节点上的 `handleIn`/`handleOut` + `segType` 与时间轨道段上的 `interp { im = 0\|3\|9, b }` 收口为同一套段归属插值核(`Step \| Linear \| CubicBezier(out, in)`),节点仅保留 `(u: i64, payload: T)`(平滑切线编辑经命令原子同步相邻段句柄);③**剥离仅渲染 `visible` 与跨区 `closed`**:逐段可见性 `visible` 迁入 **`RenderBind`** 的有向流形区间 `[(curve, from: u, to: u, dir: ±1)]`(隐藏某段描边只需从描边 `RenderBind` 略去 `[u_k, u_{k+1}]`,填充 `RenderBind` 仍覆盖整圈轮廓),`closed` 从时间流形彻底废除并收口为空间域拓扑 `Domain ∈ {Space(Open), Space(Loop), Time}`(`Time` 恒为开区间、含 `n - 1` 个核;`Space(Loop)` 为周期 S¹ 含 `n` 个核,完整保留 D5 三角形面、闭合贝塞尔环、4 节点变换框与闭合四连杆 `Solve`;多线复合轮廓闭合归 `RenderBind`),`format.rs` 线编解码层负责与 v1 `.mo2d` 字段透明映射([line-model.md](line-model.zh-CN.md) §1、[kernel-spec.md](kernel-spec.zh-CN.md) §2) | ✅ 域与插值核投影及虚拟 Schema 已落地(`model.rs` 中 `ManifoldDomain` / `SegmentKernel` 与 `query.rs`);完整 v2 字段退役随 v1 → v2/ECS 迁移 | owner 于 2026-12-14 采纳第一性原理简化方案(log)[^log-doc] |
 | D27 | **分离全局非视觉 `AssetRef` 边界并将 `RenderBind` 纯化为纯视觉 `{ intervals, paint: Paint \| EntityRef<Paint>, order }`（在 v2/ECS 中退役独立写时拷贝 `Style` 模板）**(细化 D15/D16/D24):① **第一刀——从 `RenderBind` 剥离全局只读 `AssetRef { uri, kind }`（`AssetKind ∈ {Bitmap, Video, Audio, Font}`）边界**:文档外 / `--BLOBS--` 载荷移出 `RenderBind`,严格按数学种类分流——`Bitmap`/`Video` 经 `FillSource::Media(AssetRef)` 进 `Paint`,`Font` 作 `Map.derive` 输入生成轮廓曲线,`Audio` 进 `Fold`（`Effect-as-Data` `audio.play`）或 `Map`,永不进入 `RenderBind` 或渲染树;② **第二刀（方案 A）——纯视觉 `RenderBind` + 共享 `Paint` 实体（`EntityRef<Paint>`）**:保留 3 组件内核（`LineCore`、`Group`、`RenderBind`）,把 `RenderBind` 收敛为 `{ intervals, paint: Paint \| EntityRef<Paint>, order }`;独立 `Style` 属性模板与写时拷贝 `style.apply` 在 v2/ECS 退役,统一以共享 `Paint` 实体实时引用（v1 引擎复用 `Document.styles` 作共享 `Paint` 载体,新增 `RenderBind.paint_ref` / `paintRef` 实时绑定、`style.set` 实时改色与 `DepIndex` 依赖传播,并以 `query_doc(kind="assets")` 与 `mo2d/boundary/AssetRef` 暴露资产边界）([kernel-spec.md](kernel-spec.zh-CN.md) §2、[line-model.md](line-model.zh-CN.md) §4、[file-format.md](file-format.zh-CN.md) §2) | ✅ `AssetRef` / `PaintBinding` / `paintRef` / `style.set` 与 `query(kind="assets")` 已在 v1 引擎落地;完整 `Style` 模板退役随 v1 → v2/ECS 迁移 | owner 于 2026-12-14 采纳第一刀 + 方案 A 第一性原理简化(log)[^log-doc] |
 | D28 | **消灭内核层最后两个隐式特例**(细化 D12/D21/D22/D24):①**L1–L3 零裸线隐式图形**:未绑定的 `LineCore` 内核绝不自动物化/描边——无 `RenderBind` 引用即不画(`RenderPolicy::StrictRenderBindOnly`;v1 `LegacyV1` 为冻结门兼容保留)。"画一条线立即可见"上移至 L4 命令层的原子 `tx` 命令(`line.create` + `shape.create` 同事务、全成全败、一次撤销)。②**`InputEvent` 即文档 `Manifold<Time, Event>` 的 knot**:`Fold(Σ_t, dt, InputManifold(u))` 只消费稀疏混合时钟上文档输入流形的离散事件 knot;外部/异步宿主事件先经命令写入该流形,再由纯 `Fold` 消费,无旁路输入。 | ✅ 已在 v1 引擎落地(`RenderPolicy::StrictRenderBindOnly`、`evaluate_doc_frame_strict`、`render_doc_frame_strict`、L4 `tx`、`input` 标签 `Manifold<Time, Event>` 校验) | owner 于 2026-12-14 采纳第一性原理简化方案(log)[^log-doc] |
+| D29 | **透镜同构铁律——为双向透镜设立自举同构约束**(细化 D14/D17/D24):一切透镜种类必须能降维编译为瞬态 `LineCore + RenderBind` 视图实体 + 反向写回 `Map` 绑定,生命周期仅限 `Render(doc, tick, camera, lens_mask)` 期间,绝不入 `.mo2d` 与撤销栈。渲染层永远只有一种图元管线,禁止逐透镜特化的 Rust/WGSL 路径,也禁止在 `lens_mask = Inspect(...)` 背后长出第二套 GUI 控件框架([line-projection.md](line-projection.zh-CN.md) §2.1) | ✅ 规范已采纳;引擎现有叠加层已作为瞬态 `__lens/*` 线走单一 `EvalLine` 管线(门 `slice1_d29_lens_is_transient_isomorphic_view_entities`);各透镜种类完整 `RenderBind`+`Map` 降维随 v2/ECS 迁移 | owner 于 2026-12-14 采纳第一性原理简化方案(log)[^log-doc] |
 
 ## 4. 阅读指针
 
-- 决策编号为 D1–D28,永不重编号;补充=新增决策,不改旧决策(D2)。本注册表是唯一列示决策之处;
+- 决策编号为 D1–D29,永不重编号;补充=新增决策,不改旧决策(D2)。本注册表是唯一列示决策之处;
   [mvp.md](mvp.zh-CN.md)(Phase A 归档)、[roadmap.md](roadmap.zh-CN.md)(阶段排期)与
   [architecture.md](architecture.zh-CN.md)(设计细则)一律指向此处、不再复述[^mvp-doc]。
 - Query ECS 两步落地与 C1 前置件排期:[architecture.md](architecture.zh-CN.md) §2.3、
