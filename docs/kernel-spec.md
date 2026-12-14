@@ -1,14 +1,14 @@
 ---
 type: Reference
-title: "mo2d Kernel Spec (One-Page Authoritative Summary, D1–D21)"
-description: The single-page normative kernel specification for AI compilers and human contributors — 3 orthogonal components, 3 pure computational operators, unified addressing, Bidirectional Lenses with lens_mask, AOT multi-target lowering, and Effect-as-Data.
-tags: [kernel-spec, reference, ecs, aot, effects, lens, ai-native]
+title: "mo2d Kernel Spec (One-Page Authoritative Summary, D1–D23)"
+description: The single-page normative kernel specification for AI compilers and human contributors — 3 orthogonal components (incl. typed 1D manifold `LineCore` / `Manifold<Domain, T>`, D22), 3 pure computational operators (`Map`/`Solve`/`Fold`, purified under D23), unified addressing, Bidirectional Lenses with lens_mask, AOT multi-target lowering, and Effect-as-Data.
+tags: [kernel-spec, reference, ecs, aot, effects, lens, ai-native, manifold]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:34:35Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:30:32Z }
 sources:
   - id: decisions-doc
     resource: /decisions.md
-    title: "This bundle: Architecture Decision Register (D1–D21)"
+    title: "This bundle: Architecture Decision Register (D1–D23)"
   - id: architecture-doc
     resource: /architecture.md
     title: "This bundle: Architecture Draft"
@@ -28,7 +28,7 @@ sources:
 # mo2d Kernel Spec (One-Page Summary)
 
 > **This page is the minimal compilation target for AI and the fast-start reference for humans**
-> (consolidated from [decisions.md](decisions.md) D1–D21[^decisions-doc]). For rationale and domain
+> (consolidated from [decisions.md](decisions.md) D1–D23[^decisions-doc]). For rationale and domain
 > mappings see [architecture.md](architecture.md)[^architecture-doc], [relations.md](relations.md)[^relations-doc],
 > [line-model.md](line-model.md)[^line-model-doc], and [line-projection.md](line-projection.md)[^line-projection-doc].
 
@@ -40,18 +40,18 @@ Frame   = Render(doc, tick, camera, lens_mask)            # Pure, zero hidden se
 ```
 
 - **Time (`Tick`)**: `i64` raw ticks (`254,016,000,000 / s`, D7).
-- **1D Coordinate (`u`)**: `i64` monotone knot key (`u = tick` on tracks; `k * 2^32` midpoint subdivision on curves, D18).
-- **Single-Writer Rule**: every target address `(EntityId, Component, FieldPath?, u?)` has at most one writer (multi-source converges at one deterministic composition node).
+- **1D Coordinate (`u`)**: `i64` monotone independent knot key (`u = tick` in `Time` domain; `k * 2^32` midpoint subdivision in `Space` domain, D18/D22).
+- **Single-Writer Rule (zero exceptions, D23)**: every target address `(EntityId, Component, FieldPath?, u?)` has at most one writer; multi-source blending is simply an explicit `Map` operator (e.g. `a + b` or `lerp(a, b, w)`), with no special implicit composition node.
 
 ## 2. Truth Layer (3 Components + 3 Operators + 1 Boundary)
 
 | Category | Primitive | Responsibility & Key Fields |
 |---|---|---|
-| **Component** | **`LineCore`** *(D14/D16/D18)* | Pure 1D geometry (no paint, no fallback): `closed`, `knots(u, pos: Vec3\|Tick, handleIn, handleOut)`, `segs(segType, visible, interp?)` |
+| **Component** | **`LineCore` (`Manifold<Domain, T>`)** *(D14/D16/D18/D22)* | Typed 1D piecewise function `u: i64 ↦ T` (`Domain ∈ {Space, Time}`, `T ∈ {Vec3, Scalar, Color, Event}`, retiring `NodePos::Tick` & `Node.value`; no paint, no fallback): `closed`, `knots(u, payload: T, handleIn?, handleOut?)`, `segs(segType, visible, interp?)` |
 | **Component** | **`Group`** *(D15)* | Structural set & scope (outside DAG): ordered entities, optional transform-box manifold, `clip`, `visibility`, `opacity`, `blend`, `layerOrder` |
 | **Component** | **`RenderBind`** *(D12/D15/D16)* | Structural render/asset binding (outside DAG): oriented manifold intervals `[(curve, from: u, to: u, dir: ±1)]` or binary payload ref, paint (`fillOn`/`strokeOn`, `fillRule`, `style`, `widthProfile`/`colorProfile`), `clip`, `zOrder` |
-| **Operator** | **`Map`** *(D15/D20)* | Stateless per-tick pure function `f(inputs) → target` in DAG: tracks (`im = 0\|3\|9`), `oscillate`, `propagate`, `gradient`, `derive` (2D booleans/text/stroke), 1D paint profiles, and C1 custom `Pure Expr AST` |
-| **Operator** | **`Solve`** *(D15/D18)* | Intra-step geometric fixed-point projection `x_{k+1} = Proj(x_k)`: `bind` (skinning) + undirected Cartesian `constraint` (`Pin < Driven < Free`, rest-length, angle limits, bidirectional coincident sharing) |
+| **Operator** | **`Map`** *(D15/D20/D23)* | Stateless closed-form per-tick pure function `f(inputs) → target` in DAG (branch-free / parallel-inlinable): `bind` (closed-form skinning), tracks (`im = 0\|3\|9`), `oscillate`, `propagate`, `gradient`, `derive` (2D booleans/text/stroke), 1D paint profiles, multi-source blending, and C1 custom `Pure Expr AST` |
+| **Operator** | **`Solve`** *(D15/D18/D23)* | Iterative intra-step geometric fixed-point projection `x_{k+1} = Proj(x_k)`: undirected Cartesian `constraint` (`Pin < Driven < Free`, rest-length, angle limits, bidirectional coincident sharing) |
 | **Operator** | **`Fold`** *(D15/D21)* | Inter-step causal stepping `(Σ_{t+1}, Effects[]) = Step(Σ_t, dt, event)`: `simulate` (240 Hz Verlet), seeded `particles`, guarded `respond` + `Effects[]` outbox |
 | **Boundary** | **Binary Payloads** | Only non-entity boundary: external/tail-`--BLOBS--` bitmap, audio, video, and font byte streams referenced by `RenderBind` |
 
@@ -70,10 +70,10 @@ Frame   = Render(doc, tick, camera, lens_mask)            # Pure, zero hidden se
 2. **AOT Multi-Target Lowering (`mo2d compile`, D20)**: `.mo2d` is a static typed dataflow graph with capability-free `Pure Expr AST`s (no pointers, no IO, no unbounded loops → **no secondary Wasm sandbox**). The AOT compiler lowers directly to zero-runtime deliverables: `--target svg`, `--target wgsl` (inlined compute/vertex shaders + SoA buffers), and `--target wasm` (standalone compiled state machine).
 3. **Real-World Side Effects (D21)**: `Fold` emits pure-data `Effects[]` intents; external **Host Effect Handlers** (browser JS, native host, or Mock/Log handler during replay) execute whitelisted IO and feed async results back as `InputEvent` knots.
 
-> **As-built status**: the v1 engine (`engine/src/model.rs`) passes all 47+ tests and frozen gates on flat `Line`/`Node`/`RelationKind`/`Document.events`; D10 and D12–D21 define the target v2/ECS architecture with deterministic v1 → v2 migration.
+> **As-built status**: the v1 engine (`engine/src/model.rs`) passes all 47+ tests and frozen gates on flat `Line`/`Node`/`RelationKind`/`Document.events`; D10 and D12–D23 define the target v2/ECS architecture with deterministic v1 → v2 migration.
 
-[^decisions-doc]: This bundle: decisions.md — Architecture Decision Register (D1–D21).
+[^decisions-doc]: This bundle: decisions.md — Architecture Decision Register (D1–D23).
 [^architecture-doc]: This bundle: architecture.md — Layering, AOT lowering, virtual Query ECS, and storage format.
 [^relations-doc]: This bundle: relations.md — Addressing, structural bindings, and computational operators.
-[^line-model-doc]: This bundle: line-model.md — `LineCore` pure geometry and orthogonal ECS components.
+[^line-model-doc]: This bundle: line-model.md — `LineCore` (`Manifold<Domain, T>`) and orthogonal ECS components.
 [^line-projection-doc]: This bundle: line-projection.md — Bidirectional Lenses and explicit `lens_mask`.

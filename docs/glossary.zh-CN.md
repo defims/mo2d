@@ -4,7 +4,7 @@ title: "术语表(中英对照)"
 description: mo2d 全部术语的一句话定义——实体/正交组件/计算算子优先;纯几何 1D 流形 `LineCore` + 正交 ECS 组件(D16);2 种结构绑定组件(`Group`/`RenderBind`) + 3 种计算算子(`Map`/`Solve`/`Fold`,D15);由显式 `lens_mask` 控制的双向透镜(D14/D17,零隐藏会话态);二进制资产端点为唯一非线边界;GPU 范围与命令。
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:26:10Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:30:32Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -24,8 +24,8 @@ sources:
 |---|---|---|
 | 实体 | Entity | 唯一真值原语:文档中的一切(1D 流形、图形、事件、样式、算子实例、注册表项)都是带 EntityId 的实体,连组件定义与校验规则本身也是实体([vision.md](vision.zh-CN.md) §0) |
 | 组件 | Component | 挂在实体上的带类型数据表(`LineCore`/`Group`/`RenderBind`/events/…);组件字段就是算子读写的可寻址、可驱动的值 |
-| 线 | Line | 携带 `LineCore` 组件的 1D 流形实体,以及对一切实体组件作面向人的统一 2D 可视化投影层——是同一份真值的看/改面,绝不是存储原语([vision.md](vision.zh-CN.md) §0、[line-projection.zh-CN.md](line-projection.zh-CN.md) §1) |
-| 节点 | Node | 1D 线流形上的节点(按整数坐标 `u` 有序且唯一寻址;轨道线上 `u = tick`):位置 + 可选手柄;关节/关键帧/锚点/色标的统一抽象 |
+| 线 | Line | 携带 `LineCore` (`Manifold<Domain, T>`) 组件的 1D 流形实体,以及对一切实体组件作面向人的统一 2D 可视化投影层——是同一份真值的看/改面,绝不是存储原语([vision.md](vision.zh-CN.md) §0、[line-projection.zh-CN.md](line-projection.zh-CN.md) §1) |
+| 节点 | Node | 类型化 1D 流形(`Manifold<Domain, T>`,D22)上的节点:自变量整数坐标 `u: i64`(`Time` 域 `u = tick`)+ 因变量 `payload: T` + 可选手柄;控制点/关节/关键帧/色标/事件的统一抽象 |
 | 锚点实体（D18 废除） | Anchor *(retired in D18)* | 旧版 v1 按需晋升实体(`anchor: "<name>"`);在 v2/ECS(D18)中废除,统一改由 `(LineId, u)` 直接寻址与显式 `Map`/`Solve` 跨线共享([relations.md](relations.zh-CN.md) §0.1、§1) |
 | 段 | Segment | 相邻节点之间的部分,可直可曲;持有每段直接拓扑/插值状态(`segType`、`visible`、`interp?`) |
 | 笔触 | Brush Stroke | `RenderBind` 画笔样式 + 1D `Map` 画笔剖面(`widthProfile`/`colorProfile`,D12/D16) |
@@ -43,8 +43,8 @@ sources:
 |---|---|---|
 | 群组 / 作用域（结构组件） | Group *(structural)* | 结构绑定组件(不进入 DAG 数值求解;吸收 `layer`、`group`、`ownership`):有序实体集,带可选变换框流形引用、`clip`、可见性、不透明度、混合与 `layerOrder`([relations.md](relations.zh-CN.md) §1) |
 | 渲染 / 资产绑定（结构组件） | RenderBind *(structural)* | 结构绑定组件(不进入 DAG 数值求解;吸收 `shape`、`external-ref`):把有向 1D 流形区间(D12)或文档外二进制资产端点绑定为可渲染单元,承载画笔、1D 画笔剖面、`clip` 与 `zOrder` |
-| 纯函数映射（算子） | Map *(operator)* | 进入 DAG 调度的无状态每帧计算算子 `f(inputs) → target`(吸收 `track`、`oscillate`、`propagate`、`gradient`、`derive`、1D 画笔剖面与 C1 自定义算子) |
-| 几何约束求解（算子） | Solve *(operator)* | 进入 DAG 调度的帧内几何不动点投影 `x_{k+1} = Proj(x_k)`(吸收 `bind` 蒙皮与三档柔度 `Pin < Driven < Free` 的无向笛卡尔 `constraint`) |
+| 纯函数映射（算子） | Map *(operator)* | 进入 DAG 调度的无状态闭式每帧计算算子 `f(inputs) → target`(吸收闭式蒙皮 `bind`、`track`、`oscillate`、`propagate`、`gradient`、`derive`、1D 画笔剖面、多源混合与 C1 自定义算子;D23) |
+| 几何约束求解（算子） | Solve *(operator)* | 进入 DAG 调度的帧内迭代几何不动点投影 `x_{k+1} = Proj(x_k)`(严格仅保留需要迭代收敛的三档柔度 `Pin < Driven < Free` 无向笛卡尔 `constraint` 与双向重合共享;D23) |
 | 因果状态步进（算子） | Fold *(operator)* | 进入 DAG 调度的跨帧/事件因果状态演化 `(Σ_{t+1}, Effects[]) = Step(Σ_t, dt, event)`(吸收 `simulate`、`particles` 与带守卫事件 `respond`;按 D21 以纯数据 `Effects[]` 发射现实副作用意图) |
 | 自定义算子 | Custom Operator | 用户/AI 编写的 `Map` 算子,函数体为无权限 **`Pure Expr AST`**,由 AOT 编译器在编译期降维内联、无需二级沙箱(D20;路线图 C1) |
 | 副作用意图 | Effect *(Effect-as-Data)* | 由 `Fold` 的 `Effects[]` 发件箱产出的纯数据结构体,用于描述现实 IO 意图(`http.post`/`audio.play`/`gpio.write` 等),由外部 **Host Effect Handler** 按白名单执行,确保内核纯净、可 AOT 编译且双字节级确定(D21) |
@@ -52,11 +52,11 @@ sources:
 | 关键帧 | Keyframe | 1D 轨道流形上的节点:时间位置(`u = tick`)+ 动画值 |
 | 粒子 | Particle | `Fold`/粒子发射器发出的有向短线段(位置+速度向量) |
 
-## 1D 流形与双向透镜(D14 / D17)
+## 1D 流形与双向透镜(D14 / D17 / D22)
 
 | 术语 | 英文 | 一句话定义 |
 |---|---|---|
-| 1D 流形 | 1D Manifold (`LineCore`) | `u: i64` 上的单一统一纯几何有序节点组件(D14/D16——取消"几何线/控制线"与三级属性回退):挂 `RenderBind` 即渲染,或作为 `Map`/`Solve`/`Fold` 的输入;[line-projection.zh-CN.md](line-projection.zh-CN.md) §1 |
+| 1D 流形 | 1D Manifold (`LineCore` / `Manifold<Domain, T>`) | 单一统一的类型化分段函数 `u: i64 ↦ payload: T`(`Domain ∈ {Space, Time}`,`T ∈ {Vec3, Scalar, Color, Event}`,D14/D16/D22——取消"几何线/控制线"、三级属性回退与 `NodePos::Tick`/`Node.value` 分裂):挂 `RenderBind` 即渲染,或作为 `Map`/`Solve`/`Fold` 的输入;[line-projection.zh-CN.md](line-projection.zh-CN.md) §1 |
 | 双向透镜 | Bidirectional Lens | 从任意实体组件派生 mo2d 0D/1D/2D 图元的统一人类看/改协议——读 = 组件→原语,写 = 拖→派发组件写命令;由显式 `lens_mask` 控制([line-projection.zh-CN.md](line-projection.zh-CN.md) §1–§4) |
 | 视图掩码参数 | Lens Mask (`lens_mask`) | `Frame = Render(doc, tick, camera, lens_mask)` 中的显式纯渲染参数(D17):`None` 纯净渲染文档几何与文档内显式控件(导出/播放);`Inspect(...)` 按需投影临时检视透镜、不改文档不入撤销栈([line-projection.zh-CN.md](line-projection.zh-CN.md) §4) |
 | 端口 | Port | 任意可驱动字段 `(EntityId, Component, FieldPath?)` 暴露的极简 0D 拓扑锚点;一切算子连线都接在端口上,与值透镜显隐独立([line-projection.zh-CN.md](line-projection.zh-CN.md) §2) |

@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "万物皆线:线、节点与关系的统一模型"
-description: mo2d 核心概念文档——纯几何 1D 流形(`LineCore`:有序节点 + 段,D16 废除旧三级属性回退模型、改用正交 ECS 组件);骨骼/骨架/时间轴/渐变/层/网格/模拟皆为线的投影;2 种结构绑定组件 + 3 种计算算子(D15);文档模型唯一非线边界为文档外二进制资产端点;附 Moho 概念对照吸收表。
-tags: [line-model, node, segment, attribute, core-concepts, d16]
+description: mo2d 核心概念文档——类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`:自变量坐标 `u: i64` ↦ 类型化载荷 `T`,D16/D22 废除 `NodePos::Tick`、`Node.value` 与旧三级属性回退模型);骨骼/骨架/时间轴/渐变/层/网格/模拟皆为线的投影;2 种结构绑定组件 + 3 种计算算子(D15);文档模型唯一非线边界为文档外二进制资产端点;附 Moho 概念对照吸收表。
+tags: [line-model, node, segment, attribute, core-concepts, d16, d22]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:07:20Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:21:59Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -24,7 +24,7 @@ sources:
 > **统一定位**——mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。
 > 完整陈述见 [vision.md](vision.zh-CN.md) §0。
 
-> **本文职责**:2D 线作为实体的、面向人的投影——1D 流形是什么(`LineCore`:有序节点 + 段,D16 正交 ECS 组件)、
+> **本文职责**:2D 线作为实体的、面向人的投影——类型化 1D 流形是什么(`LineCore` / `Manifold<Domain, T>`,D14/D16/D22)、
 > 十大映射、非线边界。其背后的真值层是 [architecture.md](architecture.zh-CN.md) 的 ECS,
 > 结构绑定与计算算子见 [relations.md](relations.zh-CN.md)。
 
@@ -54,15 +54,14 @@ sources:
 >
 > **位图像素、音频样本、视频帧和填充类似。**(2026-11-17 边界修订:采样载荷是关系绑定的——线锚定/变形/驱动,关系渲染,与填充完全同类;不再是边界类别。)
 
-## 1. 1D 流形原语与正交 ECS 组件(D14 / D16)
+## 1. 类型化 1D 流形原语与正交 ECS 组件(D14 / D16 / D22)
 
-**1D 流形(`LineCore`)= 纯几何:`u: i64` 上的有序节点序列 + 段 + `closed`。**
+**类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`) = 分段函数 `f: u ↦ Payload`,由单调整数自变量坐标 `u: i64`(`Domain ∈ {Space, Time}`)与类型化因变量载荷 `T ∈ {Vec3, Scalar, Color, Event}` 构成,外加段与 `closed`(D22)。**
 
-- **节点(Node)是一等载体**:矢量图形的控制点、骨骼的关节、时间轴的关键帧、
-  位图网格的纹理锚点、渐变的色标——统一为 1D 流形上的有序节点(时间轨道 `u = tick`;曲线取单调 `u: i64`)。
+- **自变量 `u` 与因变量 `payload: T` 彻底解耦(D22)**:`u: i64` 永远是唯一自变量坐标(`Time` 域取 `u = tick`,`Space` 域取单调 `i64`),`payload: T` 永远是因变量值——正式废除 `NodePos::Tick` 与 `Node.value: Option<Value>`。矢量图形控制点与骨骼关节(`Manifold<Space, Vec3>`)、时间轴关键帧(`Manifold<Time, T>`)、1D 画笔剖面(`Manifold<Space, Scalar|Color>`)、渐变色标(`Manifold<Space, Color>`)与输入事件流(`Manifold<Time, Event>`)全部共用同一套零例外 Schema。
 - 相邻节点之间的**段(Segment)**持有每段的直接拓扑/插值状态(`segType: straight | curve`、`visible`、轨道上的 `interp?`);
-  弯曲度由两端节点的 `handleIn`/`handleOut` 决定。
-- 流形可**开放**可**闭合**;闭合流形可由 `RenderBind` 图形实体绑定为**填充域**(填充规则是 `RenderBind` 参数,
+  弯曲度由两端节点的可选 `handleIn`/`handleOut` 决定。
+- `Manifold<Space, Vec3>` 可**开放**可**闭合**;闭合流形可由 `RenderBind` 图形实体绑定为**填充域**(填充规则是 `RenderBind` 参数,
   见 [relations.md](relations.zh-CN.md) §1.0.1);**推广注记**:3 节点闭合线=三角形面——3D 曲面表示的天然入口
   ([3d-extension.md](3d-extension.zh-CN.md) §2)。
 
@@ -71,18 +70,18 @@ sources:
 
 | 组件 | 单一职责 | 字段内容 |
 |---|---|---|
-| **`LineCore`** *(纯 1D 几何)* | 有序节点与段几何——无画笔默认值、无三层回退 | `closed`、`knots(u, pos, handleIn, handleOut)`、`segs(segType, visible, interp?)` |
+| **`LineCore` (`Manifold<Domain, T>`)** *(D14/D16/D22)* | 类型化 1D 分段函数 `u: i64 ↦ T`——无画笔默认值、无三层回退、无 `NodePos::Tick`/`Node.value` 分裂 | `domain ∈ {Space, Time}`、`closed`、`knots(u, payload: T, handleIn?, handleOut?)`、`segs(segType, visible, interp?)` |
 | **`RenderBind`** *(图形画笔与资产绑定,D12)* | 绑定曲线区间或外部载荷的常量画笔与渲染状态 | `fillOn`/`strokeOn`、`fillColor`/`strokeColor`、`width`、`brush`、`fillRule`、`clip`、`zOrder` |
-| **1D `Map` 画笔剖面** *(拓扑不变变化)* | 沿曲线 `u` 域采样的可变描边粗细与色彩 | `widthProfile: u ↦ width`、`colorProfile: u ↦ rgb(a)`(普通 1D 流形;增删几何节点永不扰动画笔外观) |
+| **1D `Map` 画笔剖面** *(拓扑不变变化)* | 沿曲线 `u` 域采样的可变描边粗细与色彩 | `widthProfile: Manifold<Space, Scalar>`、`colorProfile: Manifold<Space, Color>`(增删几何节点永不扰动画笔外观) |
 
-- *无漆面输入流形*:在轨道流形、渐变控制棒或 1D 画笔剖面上,节点载荷(`value` / 色标颜色 / 宽度)是该流形自己的数据,不存在"回落线级默认"。
-- *引擎现状(as-built v1)*:当前 v1 `model.rs` 在 v1 → v2/ECS 迁移前暂保留线级 `fill_on`/`stroke_on`/`brush` 与逐节点 `width`/`color`/`pressure` 回退;从 `Node`/`Line` 移除这些字段归入 D12/D16 ECS 重构。
+- *零例外载荷规则(D22)*:由于每条流形的节点都直接持有各自的类型化 `payload: T`,不再需要区分"有漆面边界流形"与"无漆面输入流形"的规则补丁——曲线坐标、轨道关键帧值、渐变色标与画笔剖面宽度统统是对应 `Manifold<Domain, T>` 上的 `payload: T`。
+- *引擎现状(as-built v1)*:当前 v1 `model.rs` 在 v1 → v2/ECS 迁移前暂保留线级 `fill_on`/`stroke_on`/`brush`、逐节点 `width`/`color`/`pressure` 回退,以及 `NodePos::Geom|Tick` + `Node.value: Option<Value>`;移除这些字段归入 D12/D16/D22 ECS 重构。
 - 具名**样式模板**(`style.apply`)作为可复用的 `RenderBind` 画笔包,用于在笔触之间无损切换。
 
 **GPU 契合(仅限渲染层)**:1D 流形与舞台所有可见的双向透镜拍平成同一种段/曲线/图形缓冲,
 走同一条 instanced 管线([line-projection.md](line-projection.zh-CN.md) §5、
 [architecture.md](architecture.zh-CN.md) §3)。存储与求值层仍按正交 ECS 组件分表(SoA):
-`LineCore` 只存纯几何,画笔与剖面归 `RenderBind` / 1D `Map`——真值层从不把它们拍平。
+`LineCore` 存类型化 1D 流形(`Manifold<Domain, T>`),画笔与剖面归 `RenderBind` / 1D `Map`——真值层从不把它们拍平。
 
 ## 2. 结构绑定与计算算子(D15)
 

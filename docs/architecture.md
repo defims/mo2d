@@ -4,7 +4,7 @@ title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format P
 description: The truth layer's engineering — ECS as the single truth layer with static-schema virtual `mo2d/*` Query ECS metadata views (D13/D19, zero runtime bootstrap script replay), L0–L4 layering, the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu), and storage-format principles.
 tags: [architecture, gpu, damage-rendering, storage-format, layering, events]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:26:10Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:30:32Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -65,8 +65,8 @@ Key differences from the existing projects:
 The boundary of "more capability to AI, engine focused on performance" lands in engineering as three items:
 
 1. **A slimmer built-in hot-path kernel**: the engine keeps built-in implementations only for the
-   **per-frame hot loop** — skinning/constraints (`Solve`), causal stepping (`Fold`), track/profile
-   sampling (`Map`), and rendering; domain "features" are not written into the engine — they are
+   **per-frame hot loop** — iterative constraints (`Solve`), causal stepping (`Fold`), closed-form
+   skinning/track/profile sampling (`Map`), and rendering; domain "features" are not written into the engine — they are
    carried by **AI-generated operator graphs** (auto-rigging / lip sync / follow etc. = operator
    networks compiled at creation time, stored as data);
 2. **Pure Expr AST (capability-free, zero secondary sandbox, D20)**: instead of a three-layer stack
@@ -146,13 +146,16 @@ documents stay readable forever through the MIGRATIONS chain.
 - **Rollout (each step passes 47+ tests and the frozen gate)**: ①scalar columns first (zOrder/width/opacity);
   ②bind/track rewritten as query+function templates; ③inval.rs re-implemented as change detection; ④fat Node retired.
 
-**`LineCore` is the single unified 1D manifold component (D14)** (owner 2026-11-23 + 2026-12-04 GPU
-scope + 2026-12-14 D14): there is no ontological split between "geometry lines" and "control lines".
-Every ordered knot sequence (outlines, bones, tracks, transform boxes, gradient bars, input event
-streams) is an entity carrying the same `LineCore` / `Manifold` component `{knots on u, segment
-attrs, domain tag}`; whether it renders as painted geometry (`RenderBind`) or acts as a relation
-input (`Map`/`Solve`/`Fold`) is determined purely by attached components and relations, never by
-entity subclasses. Consequences:
+**`LineCore` (`Manifold<Domain, T>`) is the single unified typed 1D manifold component (D14 / D22)** (owner 2026-11-23 + 2026-12-04 GPU
+scope + 2026-12-14 D14/D22): there is no ontological split between "geometry lines" and "control lines",
+and no conflation of independent coordinate `u: i64` with dependent knot payload. Every ordered knot
+sequence (outlines/bones/transform boxes as `Manifold<Space, Vec3>`, tracks as `Manifold<Time, T>`,
+gradient bars as `Manifold<Space, Color>`, 1D paint profiles as `Manifold<Space, Scalar|Color>`,
+input event streams as `Manifold<Time, Event>`) is an entity carrying the same typed `LineCore` /
+`Manifold<Domain, T>` component `{domain, knots(u ↦ payload: T), segs}` (retiring `NodePos::Tick` and
+`Node.value`); whether it renders as painted geometry (`RenderBind`) or acts as a relation input
+(`Map`/`Solve`/`Fold`) is determined purely by attached components and relations, never by entity
+subclasses. Consequences:
 
 - **Universal manifold functions apply to all `LineCore` entities**: hit test, bounds, spatial
   index, tessellation, export, upload — systems querying `LineCore` only, no per-type dispatch;

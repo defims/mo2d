@@ -4,7 +4,7 @@ title: "1D Manifolds & Bidirectional Lenses (D14 / D17)"
 description: The human-facing half of the first principle (D14/D17) — truth stores a single unified 1D manifold component (`LineCore` / `Manifold`, abolishing the geometry-line vs control-line split), while all derived 2D inspection/editing visuals unify under Bidirectional Lenses gated by the explicit pure render parameter `lens_mask` (`Frame = Render(doc, tick, camera, lens_mask)`, separating explicit document controls from transient inspection lenses with zero hidden session state); complete entity-to-lens mapping, render-layer GPU scope, and one per-tick schedule.
 tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:10:51Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:30:32Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -76,7 +76,7 @@ The owner's follow-up questions of the 2026-12-03/04 sessions and the agent-draf
 adopted with "落" — including superseded experiments — are archived in [log.md](log.md); this
 body carries only the current truth.
 
-## 1. Two clean layers: 1D Manifold (truth) vs. Bidirectional Lens (view) (D14)
+## 1. Two clean layers: 1D Manifold (truth) vs. Bidirectional Lens (view) (D14 / D22)
 
 D14 relieves "line" of ontological overload by separating **data storage** from **view/edit
 projection** into exactly two concepts (retiring the earlier three-class "geometry / control /
@@ -84,7 +84,7 @@ projection line" split):
 
 | Layer | Stored in the document? | Data flow | Examples |
 |---|---|---|---|
-| **1D Manifold (`LineCore` / `Manifold`)** | **Yes** — truth entity | Ordered knot sequence on `u: i64`. Carrying a `RenderBind`/`Shape` renders its geometry; being read as an operator input (with no paint by default) lets dragging it drive targets — **no separate "geometry line" vs. "control line" entity class** | Outlines, bones/skeletons, particle segments, mesh warp/weft, group transform boxes, gradient bars, camera boxes, tracks, time-remap tracks, input event streams |
+| **Typed 1D Manifold (`LineCore` / `Manifold<Domain, T>`)** | **Yes** — truth entity | Piecewise function `u: i64 ↦ payload: T` (`Domain ∈ {Space, Time}`, `T ∈ {Vec3, Scalar, Color, Event}`, D22). Carrying a `RenderBind`/`Shape` renders its geometry; being read as an operator input lets dragging it drive targets — **no separate "geometry line" vs. "control line" entity class** | Outlines/bones/transform boxes (`Manifold<Space, Vec3>`), gradient bars (`Manifold<Space, Color>`), tracks (`Manifold<Time, T>`), 1D paint profiles (`Manifold<Space, Scalar\|Color>`), input event streams (`Manifold<Time, Event>`) |
 | **Bidirectional Lens (Lens)** | **Derived from components** (gated by explicit `lens_mask`, D17) | Read: entity component → render as mo2d 0D/1D/2D primitive; write: drag → dispatch component write command → re-project; transient when projected via `lens_mask = Inspect(...)` | 0D ports & toggles, zOrder order line, opacity slider line, 2D color/vector discs, label capsules, directed operator wires, gesture phase lanes, sample/prototype visuals |
 
 Two consequences (preserving the 2026-12-04 non-cyclic invariant):
@@ -93,10 +93,10 @@ Two consequences (preserving the 2026-12-04 non-cyclic invariant):
   If it were a lens derived from member bounds, dragging the box → members move → bounds change →
   box changes would be a cycle. `architecture.md` §2.2's "a group's bounds = a derived line over
   members" is a read-only **lens**, never the transform box[^arch-doc].
-- **Node-level data on an unpainted input manifold belongs to that manifold itself.** D12/D16's rule
-  that stroke width/color live on `RenderBind` paint or 1D `Map` profiles applies to painted
-  boundaries; on an unpainted input manifold (gradient bar color stops, track keyframe values, 1D
-  paint profiles), knot payloads are that manifold's own data ([relations.md](relations.md) §1.0.1).
+- **Every knot payload is uniformly `payload: T` on `Manifold<Domain, T>` (D22).** Because `u: i64`
+  is always the independent coordinate and `payload: T` is always the dependent value, curve
+  positions (`Vec3`), gradient stops (`Color`), keyframe values (`T`), and 1D paint profiles
+  (`Scalar`/`Color`) follow one zero-exception schema ([relations.md](relations.md) §1.0.1).
 
 Everything-is-entities is the substrate; **Bidirectional Lenses** are the human **query-modify
 protocol**. Stored point sequences are unified 1D manifolds; every derived visual on the stage is a
@@ -141,7 +141,7 @@ Connectability and editing geometry are **two orthogonal concerns**[^line-model-
 | Group transform box, gradient bar, camera box | Unpainted 4-node box / 2-node bar read as structural/operator input | 1D Manifold (truth) |
 | Track (keyframes), time-remap track, 1D paint profiles | Unpainted straight manifold with knot stops on 1D `u` | 1D Manifold (truth) |
 | Shape (`RenderBind`, D12/D15: oriented curve intervals + paint + zOrder) | Boundary = referenced manifold intervals; paint exposes 0D ports + lenses: `zOrder` vertical order line / `opacity` 3-node slider line / `fillColor` 2D color-disc shape (with sub-ports) or gradient bar / `blend` label capsule / `fillOn`/`strokeOn` 0D toggle points | Bidirectional Lens (view) |
-| Structural binding / operator instance (`Group` / `RenderBind` / `Map` / `Solve` / `Fold`) | Directed wire between 0D ports (source → target); multi-input converges at a centre node | Bidirectional Lens (view) |
+| Structural binding / operator instance (`Group` / `RenderBind` / `Map` / `Solve` / `Fold`) | Directed wire between 0D ports (source → target); multi-input `Map` fans in to one operator lens | Bidirectional Lens (view) |
 | Parameter (static bool / scalar / enum / 2D vec / color) | 0D port + dimension-matched value lens; keyframed → stored 1D track manifold | Lens → 1D Manifold |
 | Input / event stream (v2: input manifold; v1: `Document.events`) | Input event manifold: horizontal time line, each knot = one reversible event occurrence (position = tick, payload = event type/target/coords; undoable, deletable, clearable); wire to target = `Fold`/`respond`; step (im=3) phase lane `gesture/<target>` is a pure read-only lens | 1D Manifold (truth) + Lens (phase lane) |
 | Style template | Sample line | Bidirectional Lens (view) |
@@ -150,13 +150,11 @@ Connectability and editing geometry are **two orthogonal concerns**[^line-model-
 | Registry entry (D13 / D19) | Prototype visual + namespace order line — **engine built-ins are exposed as a virtual read-only `mo2d/*` view over Rust's static schema registry (D19, zero runtime materialization, never persisted into `.mo2d`); user/AI extensions persist with the document** ([architecture.md](architecture.md) §2.2.1) | Bidirectional Lens (view) |
 | Media payload | External byte stream (no geometry of its own); its frame box is a 1D manifold bound via `RenderBind` | — |
 
-**Multi-source composition on the stage**: the "multi-input converges at a centre node" wire is
-the 2D form of the explicit composition node in [relations.md](relations.md) §1: several
-computational operators driving one target port meet at that centre node, which applies a
-deterministic operator (`add` / `mul` / `blend` / `override`) and remains the **single writer**
-of the target. The centre node is projected as a lens from the wiring — not a redundant
-intermediate entity the user must create; dragging a new wire into it changes the composition,
-and the validator still rejects a second independent writer on the same target.
+**Multi-source composition on the stage (D23)**: there is no special implicit "composition node"
+lens. When several sources drive one target port, they simply wire into one explicit multi-input
+**`Map`** operator (e.g. `a + b` or `lerp(a, b, w)`), which projects through the standard operator
+lens and remains the **single writer** of the target ([relations.md](relations.md) §1). The
+validator enforces single-writer with zero exceptions.
 
 **Input event manifolds vs. pure-lens gesture phase lanes**: the event stream itself reduces to an
 ordinary reversible 1D input manifold (v1: `Document.events`, editable via `event.fire` undo,

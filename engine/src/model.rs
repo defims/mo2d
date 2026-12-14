@@ -586,15 +586,19 @@ impl RelationKind {
         }
     }
 
-    /// D15 first-principles classification: structural binding (`Group`) vs.
+    /// D15/D23 first-principles classification: structural binding (`Group`) vs.
     /// the 3 pure computational operators (`Map` / `Solve` / `Fold`).
+    /// Under D23, closed-form skinning (`Bind`) belongs to `Map`; `Solve` is
+    /// strictly iterative geometric fixed-point projection (`Constraint`).
     pub fn d15_role(&self) -> D15Role {
         match self {
             RelationKind::Group => D15Role::StructuralGroup,
-            RelationKind::Track | RelationKind::Gradient | RelationKind::Oscillate | RelationKind::Share => {
-                D15Role::OperatorMap
-            }
-            RelationKind::Bind | RelationKind::Constraint => D15Role::OperatorSolve,
+            RelationKind::Bind
+            | RelationKind::Track
+            | RelationKind::Gradient
+            | RelationKind::Oscillate
+            | RelationKind::Share => D15Role::OperatorMap,
+            RelationKind::Constraint => D15Role::OperatorSolve,
             RelationKind::Sim | RelationKind::Particles | RelationKind::Respond => D15Role::OperatorFold,
         }
     }

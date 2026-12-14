@@ -4,7 +4,7 @@ title: "架构草案:分层、文档模型、GPU 策略与格式原则"
 description: 真值层的工程化——ECS 单一真值层与静态 Schema 虚拟 `mo2d/*` Query ECS 元数据视图(D13/D19,废除启动命令脚本回放)、L0–L4 分层、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
 tags: [architecture, gpu, damage-rendering, storage-format, layering, events]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:26:10Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:30:32Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -61,8 +61,8 @@ sources:
 
 "更多能力交给 AI、引擎专注性能"的边界在工程上落地为三条:
 
-1. **内置热路径核收缩**:引擎只保留**每帧热循环**的内置实现——蒙皮/约束求解(`Solve`)、
-   因果步进(`Fold`)、轨道/剖面采样(`Map`)、渲染;其余"特性"不再写入引擎,
+1. **内置热路径核收缩**:引擎只保留**每帧热循环**的内置实现——迭代约束求解(`Solve`)、
+   因果步进(`Fold`)、闭式蒙皮/轨道/剖面采样(`Map`)、渲染;其余"特性"不再写入引擎,
    改由 **AI 生成的算子图**承载(自动绑骨/口型同步/跟随等 = AI 在创作时编译出的算子网络,固化为数据);
 2. **`Pure Expr AST`(语法即安全、零二级沙箱,D20)**:不再叠床维护 `JSON → 关系 IR → Wasm 沙箱缓存` 三层栈,
    自定义 `Map` 算子函数体在 `.mo2d` 中直接存为紧凑、无权限的 **`Pure Expr AST`**(算术/三角/向量/颜色/插值/`select`,
@@ -119,11 +119,8 @@ v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移�
 - **落地四步(每步过 47+ 测试与冻结门)**:①标量列先行(zOrder/width/opacity);②bind/track 改写为
   查询+函数模板;③inval.rs 重实现为变更检测;④胖 Node 退役。
 
-**`LineCore` 是统一的单一 1D 流形组件(D14)**(owner 2026-11-23 + 2026-12-04 GPU 论证缩范围 +
-2026-12-14 D14):真值层不再划分"几何线 / 控制线"两种实体类别。所有有序节点序列(轮廓、骨骼、轨道、
-变换框、渐变棒、输入事件流)都是携带同一 `LineCore` / `Manifold` 组件 `{u 上节点, 段属性, 域标签}`
-的实体;它作为带漆面几何渲染(`RenderBind`)还是作为关系输入(`Map`/`Solve`/`Fold`),完全由挂载的
-组件与关系决定,而非实体子类。推论:
+**`LineCore` (`Manifold<Domain, T>`) 是统一的单一类型化 1D 流形组件(D14 / D22)**(owner 2026-11-23 + 2026-12-04 GPU 论证缩范围 +
+2026-12-14 D14/D22):真值层既不再划分"几何线 / 控制线"两种实体类别,也不再把自变量坐标 `u: i64` 与因变量载荷混为一谈。所有有序节点序列(轮廓/骨骼/变换框为 `Manifold<Space, Vec3>`、轨道为 `Manifold<Time, T>`、渐变棒为 `Manifold<Space, Color>`、1D 画笔剖面为 `Manifold<Space, Scalar|Color>`、输入事件流为 `Manifold<Time, Event>`)都是携带同一类型化 `LineCore` / `Manifold<Domain, T>` 组件 `{domain, knots(u ↦ payload: T), segs}` 的实体(废除 `NodePos::Tick` 与 `Node.value`);它作为带漆面几何渲染(`RenderBind`)还是作为关系输入(`Map`/`Solve`/`Fold`),完全由挂载的组件与关系决定,而非实体子类。推论:
 
 - **流形函数对所有 `LineCore` 实体普适**:命中测试、包围盒、空间索引、细分、导出、上传——只查
   `LineCore` 的系统、零类型分派;

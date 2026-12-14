@@ -4,7 +4,7 @@ title: "Glossary (English–Chinese)"
 description: One-sentence definitions of every mo2d term — entity/component/operator first; pure-geometry 1D manifold `LineCore` + orthogonal ECS components (D16); 2 structural binding components (`Group`/`RenderBind`) + 3 computational operators (`Map`/`Solve`/`Fold`, D15); Bidirectional Lenses gated by explicit `lens_mask` (D14/D17, zero hidden session state); binary asset endpoints as the sole non-line boundary; GPU scope and commands.
 tags: [glossary, terminology]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:26:10Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:30:32Z }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -24,8 +24,8 @@ sources:
 |---|---|---|
 | Entity | 实体 | The single truth primitive: every document thing (geometry/control lines, shapes, events, styles, operator instances, registry entries) is an entity with an EntityId; component definitions and validator rules are entities too ([vision.md](vision.md) §0) |
 | Component | 组件 | A typed data table attached to an entity (`LineCore`/`Group`/`RenderBind`/events/…); its fields are the addressable, drivable values that operators read and write |
-| Line | 线 | A 1D manifold entity (`LineCore`), and the unified human-facing 2D visualization/projection layer over every entity's components — the view/edit face of the one truth, never a storage primitive ([vision.md](vision.md) §0, [line-projection.md](line-projection.md) §1) |
-| Node | 节点 | A knot on a 1D line manifold (ordered and uniquely addressed by integer coordinate `u`; `u = tick` on tracks): position + optional handles; the unified abstraction of joints/keyframes/anchors/color stops |
+| Line | 线 | A 1D manifold entity (`LineCore` / `Manifold<Domain, T>`), and the unified human-facing 2D visualization/projection layer over every entity's components — the view/edit face of the one truth, never a storage primitive ([vision.md](vision.md) §0, [line-projection.md](line-projection.md) §1) |
+| Node | 节点 | A knot on a typed 1D manifold (`Manifold<Domain, T>`, D22): independent integer coordinate `u: i64` (`u = tick` in `Time`) + dependent `payload: T` + optional handles; the unified abstraction of control points/joints/keyframes/color stops/events |
 | Anchor *(retired in D18)* | 锚点实体（D18 废除） | Legacy v1 Promote-on-Address entity (`anchor: "<name>"`); retired in v2/ECS (D18) in favor of direct `(LineId, u)` addressing and explicit `Map`/`Solve` cross-line sharing ([relations.md](relations.md) §0.1, §1) |
 | Segment | 段 | The portion between adjacent nodes, straight or curved; holds direct per-segment topology/interpolation state (`segType`, `visible`, `interp?`) |
 | Brush Stroke | 笔触 | `RenderBind` paint style + 1D `Map` paint profiles (`widthProfile`/`colorProfile`, D12/D16) |
@@ -43,8 +43,8 @@ sources:
 |---|---|---|
 | Group *(structural)* | 群组 / 作用域 | Structural binding component (outside DAG numeric solving; absorbs `layer`, `group`, `ownership`): ordered entity set with optional transform box manifold reference, `clip`, visibility, opacity, blend, and `layerOrder` ([relations.md](relations.md) §1) |
 | RenderBind *(structural)* | 渲染 / 资产绑定 | Structural binding component (outside DAG numeric solving; absorbs `shape`, `external-ref`): binds oriented 1D manifold intervals (D12) or out-of-document binary asset endpoints with paint, 1D paint profiles, `clip`, and `zOrder` |
-| Map *(operator)* | 纯函数映射 | Stateless per-tick computational operator `f(inputs) → target` scheduled in the DAG (absorbs `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, and C1 custom operators) |
-| Solve *(operator)* | 几何约束求解 | Intra-step fixed-point geometric projection `x_{k+1} = Proj(x_k)` scheduled in the DAG (absorbs `bind` skinning and undirected Cartesian `constraint` with 3-tier compliance `Pin < Driven < Free`) |
+| Map *(operator)* | 纯函数映射 | Stateless closed-form per-tick computational operator `f(inputs) → target` scheduled in the DAG (absorbs closed-form `bind` skinning, `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, multi-source blending, and C1 custom operators; D23) |
+| Solve *(operator)* | 几何约束求解 | Iterative intra-step fixed-point geometric projection `x_{k+1} = Proj(x_k)` scheduled in the DAG (strictly iterative undirected Cartesian `constraint` with 3-tier compliance `Pin < Driven < Free` and bidirectional coincident sharing; D23) |
 | Fold *(operator)* | 因果状态步进 | Inter-step causal state evolution `(Σ_{t+1}, Effects[]) = Step(Σ_t, dt, event)` scheduled in the DAG (absorbs `simulate`, `particles`, and guarded event `respond`; emits pure-data `Effects[]` under D21) |
 | Custom Operator | 自定义算子 | A user/AI-authored `Map` operator whose body is a capability-free **Pure Expr AST** lowered at compile time by the AOT compiler with zero secondary sandbox (D20; roadmap C1) |
 | Effect *(Effect-as-Data)* | 副作用意图 | A pure-data struct emitted in `Fold`'s `Effects[]` outbox describing a real-world IO intent (`http.post`, `audio.play`, `gpio.write`, …); executed by an external **Host Effect Handler** under a host whitelist, keeping the engine pure, AOT-compilable, and byte-deterministic (D21) |
@@ -52,11 +52,11 @@ sources:
 | Keyframe | 关键帧 | A knot on a 1D track manifold: time position (`u = tick`) + animation value |
 | Particle | 粒子 | A directed short line segment emitted by a `Fold`/particles emitter (position + velocity vector) |
 
-## 1D Manifolds & Bidirectional Lenses (D14 / D17)
+## 1D Manifolds & Bidirectional Lenses (D14 / D17 / D22)
 
 | Term | 中文 | Definition |
 |---|---|---|
-| 1D Manifold (`LineCore`) | 1D 流形 | The single unified stored pure-geometry knot-sequence component on `u: i64` (D14/D16 — abolishes "geometry line vs control line" and three-level fallback): painted via `RenderBind` or read as an operator input (`Map`/`Solve`/`Fold`); [line-projection.md](line-projection.md) §1 |
+| 1D Manifold (`LineCore` / `Manifold<Domain, T>`) | 1D 流形 | The single unified typed piecewise function `u: i64 ↦ payload: T` (`Domain ∈ {Space, Time}`, `T ∈ {Vec3, Scalar, Color, Event}`, D14/D16/D22 — abolishes "geometry vs control line", three-level fallback, and `NodePos::Tick`/`Node.value`): painted via `RenderBind` or read as an operator input (`Map`/`Solve`/`Fold`); [line-projection.md](line-projection.md) §1 |
 | Bidirectional Lens | 双向透镜 | The unified human view/edit protocol deriving 0D/1D/2D mo2d primitives from any entity's components — read = component → primitive, write = drag → component write command; gated by explicit `lens_mask` ([line-projection.md](line-projection.md) §1–§4) |
 | Lens Mask (`lens_mask`) | 视图掩码参数 | Explicit pure render argument in `Frame = Render(doc, tick, camera, lens_mask)` (D17): `None` renders document geometry + explicit document controls cleanly for export/playback; `Inspect(...)` projects transient inspection lenses without mutating the document or undo stack ([line-projection.md](line-projection.md) §4) |
 | Port | 端口 | Minimal 0D topology anchor exposed by any drivable `(EntityId, Component, FieldPath?)` field; all operator wires attach to ports independently of value-lens visibility ([line-projection.md](line-projection.md) §2) |

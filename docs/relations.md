@@ -4,7 +4,7 @@ title: "Relations & Operators: Two Structural Binding Components and Three Compu
 description: mo2d's organization and behavior model (D15/D18) — splits 16+ legacy relations into 2 structural binding components (`Group`, `RenderBind`, outside DAG evaluation) and 3 pure computational operators (`Map`, `Solve`, `Fold`, scheduled in the DAG); cross-line sharing via explicit `Map`/`Solve` operators; unified addressing `(EntityId, Component, FieldPath?, u?)` directly over `LineCore` `u: i64` without `Anchor` entity promotion (§0.1); custom `Map` operators, DAG evaluation, event-prefix folding and conflict handling.
 tags: [relation, operator, function, linkage, evaluation, interaction, events, d15, d18]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:26:10Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:30:32Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -115,8 +115,8 @@ matching (D18).
 
 | # | Operator | Absorbs (v1 / domain spellings) | Mathematical essence & parameters |
 |---|---|---|---|
-| **C1** | **`Map`** *(stateless pure mapping)* | `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, **C1 custom operators** | **Stateless per-tick pure function `f(inputs) → target`**: declares read/write address sets and evaluates deterministically in DAG order. Built-in hot-path kernels include piecewise track sampling (`tick → value`, Moho codes `0` linear / `3` step / `9` Bézier, D1), periodic oscillation (`base + amp × wave(tick − phase)`), parameter propagation, gradient stop sampling, and deterministic geometric derivation (parametric shapes, 2D booleans `union`/`subtract`/`intersect`/`xor`, text→outline, stroke expand, loft). **C1 custom operators are user/AI-authored `Map` operators whose bodies are capability-free Pure Expr ASTs lowered by the AOT compiler (D20)** |
-| **C2** | **`Solve`** *(intra-step geometric projection)* | `bind`, `constraint` | **Intra-step fixed-point projection `x_{k+1} = Proj(x_k)`**: skinning (`bind`: weights/falloff vertex blending) and undirected Cartesian rest-length / relative joint-angle projection (`constraint`: pure `Vec3`, zero parent-child tree, 3-tier node compliance `Pin (0) < Driven (ε) < Free (1)`, `pins[]`, `angleStiffness`, `minAngle`/`maxAngle`, `iterations`) — unifying anti-chord-shrinkage, bidirectional FK, IK, and closed linkages |
+| **C1** | **`Map`** *(stateless closed-form pure mapping)* | `bind`, `track`, `oscillate`, `propagate`, `gradient`, `derive`, 1D paint profiles, multi-source blending, **C1 custom operators** | **Stateless closed-form per-tick pure function `f(inputs) → target`** (branch-free / parallel-inlinable for AOT `--target wgsl`, D20/D23): declares read/write address sets and evaluates deterministically in DAG order. Built-in hot-path kernels include closed-form skinning (`bind`: weights/falloff vertex blending), piecewise track sampling (`tick → value`, Moho codes `0` linear / `3` step / `9` Bézier, D1), periodic oscillation (`base + amp × wave(tick − phase)`), parameter propagation, gradient stop sampling, multi-source blending (`a + b` / `lerp(a, b, w)`), and deterministic geometric derivation (parametric shapes, 2D booleans `union`/`subtract`/`intersect`/`xor`, text→outline, stroke expand, loft). **C1 custom operators are user/AI-authored `Map` operators whose bodies are capability-free Pure Expr ASTs lowered by the AOT compiler (D20)** |
+| **C2** | **`Solve`** *(iterative intra-step geometric projection)* | `constraint` | **Iterative intra-step fixed-point projection `x_{k+1} = Proj(x_k)`** (D23): undirected Cartesian rest-length / relative joint-angle projection (`constraint`: pure `Vec3`, zero parent-child tree, 3-tier node compliance `Pin (0) < Driven (ε) < Free (1)`, `pins[]`, `angleStiffness`, `minAngle`/`maxAngle`, `iterations`) and bidirectional coincident sharing — unifying anti-chord-shrinkage, bidirectional FK, IK, and closed linkages |
 | **C3** | **`Fold`** *(inter-step causal stepping)* | `simulate`, `particles`, `respond` | **Inter-step causal state evolution `(Σ_{t+1}, Effects[]) = Step(Σ_t, dt, event)` (D21)**: all cross-frame and event-driven state evolution shares one causal state `Σ = {channels, overlapping, simStates, aliveParticles}` and single-writer discipline — Verlet/spring/collision `simulate` (240 Hz substeps), explicit-seed `particles` (byte-identical replay), and guarded event `respond` (`event × guard → write \| fire \| emit Effect`, events ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`, `minHold`/`maxHold` hold lookback; state machine = step channel + guarded `Fold`/`respond`, §1.2). Real-world side effects are emitted purely as **`Effects[]`** data intents and executed by external Host Effect Handlers (D21) |
 
 *Engine status (v1 → v2/ECS)*: the as-built v1 engine preserves the concrete relation-type spellings
@@ -125,33 +125,33 @@ and passes all frozen gates; v2/ECS unifies storage and scheduling onto these **
 components + 3 computational operators** with a deterministic v1 → v2 migration
 ([file-format.md](file-format.md) §2).
 
-**Multi-source composition under single-writer**: when several computational operators
-(`Map`/`Solve`/`Fold`) drive the same target attribute, they do **not** each write it. Their wires
-converge at one explicit **composition node** carrying a deterministic operator (`add` / `mul` /
-`blend` / `override`, applied in a fixed document order), and that node is the **single writer** of
-the target address (§0.1); the validator still rejects a second independent writer on the same
-target, so determinism and the frozen hashes hold. The node is generated by the wiring itself — on
-the 2D stage it projects as a Bidirectional Lens ("multi-input converges at a centre node",
-[line-projection.md](line-projection.md) §3), so the user never creates a redundant intermediate
-entity.
+**Multi-source composition = an ordinary `Map` (zero-exception single-writer, D23)**: when several
+upstream sources drive the same target attribute, there is **no special implicit "composition node"**
+or fourth operator class. Their outputs simply feed into one explicit **`Map`** operator (whose
+`Pure Expr AST` is e.g. `a + b`, `a * b`, `lerp(a, b, w)`, or `select(...)`), and that `Map` is the
+**single writer** of the target address (§0.1). The validator enforces single-writer with zero
+exceptions, keeping determinism and frozen hashes airtight; on the 2D stage the multi-input `Map`
+projects through the standard Bidirectional Lens ([line-projection.md](line-projection.md) §3).
 
 ### 1.0.1 Line/shape split — option A: paint lives on shapes (`RenderBind`)
 
 **The essence of "one closed curve, multiple shapes": one 1D manifold + a group of `RenderBind`
 shape entities — structurally identical to layers. Line and shape are split apart.**
 
-- **Line = pure 1D geometry manifold**: ordered knots on the 1D `u` manifold + segments/handles,
-  carrying **no fill/stroke semantics**;
-- **Variable stroke width / color = 1D Paint Profile Manifolds** (`widthProfile: u ↦ width`,
-  `colorProfile: u ↦ rgb(a)`): rather than indexing stroke width/color by knot count, variable
-  stroke paint is an ordinary 1D manifold sampled over the curve's `u` domain via `Map` — so two
-  shapes sharing one curve carry independent widths/colors, and adding/deleting geometric knots
-  never distorts stroke paint (the per-node color family `colorStrength`/`colored` travels with
-  `color` as a corollary);
-- **Scope of the previous bullet**: it applies to **painted boundary manifolds**; on an **unpainted
-  input manifold** (gradient bar, track manifold, paint profile manifold), node-level
-  color/width/value are that manifold's own data — a stop color is a node color, a keyframe value is
-  a node attribute ([line-projection.md](line-projection.md) §1);
+- **Line = typed 1D manifold (`LineCore` / `Manifold<Domain, T>`, D22)**: a piecewise function
+  `u: i64 ↦ payload: T` (`Domain ∈ {Space, Time}`, `T ∈ {Vec3, Scalar, Color, Event}`) carrying
+  **no fill/stroke semantics**;
+- **Variable stroke width / color = 1D Paint Profile Manifolds** (`widthProfile: Manifold<Space, Scalar>`,
+  `colorProfile: Manifold<Space, Color>`): rather than indexing stroke width/color by knot count,
+  variable stroke paint is an ordinary 1D manifold sampled over the curve's `u` domain via `Map` —
+  so two shapes sharing one curve carry independent widths/colors, and adding/deleting geometric
+  knots never distorts stroke paint (the per-node color family `colorStrength`/`colored` travels
+  with `color` as a corollary);
+- **Zero-exception knot payload (D22)**: because every manifold stores its own typed `payload: T`
+  keyed by independent `u: i64`, there is no special-case split between "painted boundary
+  manifolds" and "unpainted input manifolds" — curve positions (`Vec3`), gradient stops (`Color`),
+  keyframe values (`T`), and paint profile widths (`Scalar`) are all uniformly `payload: T`
+  ([line-projection.md](line-projection.md) §1);
 - **Shape (`RenderBind`) = an independent entity**: boundary reference as oriented 1D curve intervals
   `(curve, from: u, to: u, dir: ±1)` (whole curve / De Casteljau-trimmed sub-interval /
   multi-curve compound with holes — topology-invariant upgrade of Moho's `edges {curve, segment,
@@ -238,7 +238,7 @@ positions, and `constraint` projects a line's post-driver node positions onto
 its rigid manifold (composing with per-node `track`/`share`/`oscillate`/`respond`
 drivers while conflicting with duplicate `constraint` or whole-line `bind`/`group`/`sim`
 claims on the same line); a second writer on the same claim is rejected by the validator.
-Multiple drivers of one target converge at the composition node of §1 instead.
+Multiple drivers of one target feed into one explicit `Map` operator (§1, D23) instead.
 The interaction slice (**oscillate**, **step interpolation im=3**, **respond** +
 the event stream) lands at roadmap **C7** — the contract is §1.2 below.
 
@@ -443,8 +443,8 @@ the non-line boundary no longer lists code; see the revised line-model §4).
   the document; it is not a relation ([reference-derive.md](reference-derive.md) §3);
 - **Cycles and conflicts**: cycles are forbidden in the relation DAG (detected → error); causal
   feedback flows strictly across `Fold` transitions `Σ(m⁻) → Σ(m⁺)` rather than same-instant DAG
-  self-edges; multiple writing relations on the same node converge through explicit deterministic
-  composition (§1);
+  self-edges; multiple upstream drivers on the same node converge through an explicit `Map`
+  operator (§1, D23);
 - **Reverse-dependency invalidation (landed, B1)**: the DAG doubles as the change-propagation index — an edit to a line dirties exactly its
   transitive downstream (parameters = signals; `engine/src/inval.rs`).
 

@@ -57,13 +57,13 @@ fn slice1_query_read_only_and_virtual_static_schema() {
     assert_eq!(knots[1].get("u").and_then(|v| v.as_i64()), Some(KNOT_U_STEP));
     assert!(knots[0].get("evaluated").is_some(), "tick query must attach live evaluated state");
 
-    // 2. Query relations with D15 primitive classification
+    // 2. Query relations with D15/D23 primitive classification (bind is closed-form Map)
     let q_rels = session
         .tool_query(&json::parse(r#"{"kind":"relations"}"#).unwrap())
         .unwrap();
     let rels = q_rels.get("relations").and_then(|v| v.as_arr()).unwrap();
     assert_eq!(rels.len(), 1);
-    assert_eq!(rels[0].get("d15Primitive").and_then(|v| v.as_str()), Some("Solve"));
+    assert_eq!(rels[0].get("d15Primitive").and_then(|v| v.as_str()), Some("Map"));
 
     // 3. Query D19 virtual static schema view under namespace "mo2d"
     let q_schema = session

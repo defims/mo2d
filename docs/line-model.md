@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Everything is Lines: The Unified Model of Lines, Nodes, and Relations"
-description: mo2d core concept document — pure-geometry 1D manifolds (`LineCore`: ordered knots + segments, retiring the legacy three-level attribute fallback model in favor of orthogonal ECS components under D16); bones/skeletons/timelines/gradients/layers/meshes/simulation as projections of lines; 2 structural binding components + 3 computational operators (D15); binary asset endpoints as the sole non-line boundary; plus a Moho concept mapping and absorption table.
-tags: [line-model, node, segment, attribute, core-concepts, d16]
+description: mo2d core concept document — typed 1D manifolds (`LineCore` / `Manifold<Domain, T>`: independent coordinate `u: i64` ↦ typed payload `T`, retiring `NodePos::Tick`, `Node.value`, and legacy three-level fallback under D16/D22); bones/skeletons/timelines/gradients/layers/meshes/simulation as projections of lines; 2 structural binding components + 3 computational operators (D15); binary asset endpoints as the sole non-line boundary; plus a Moho concept mapping and absorption table.
+tags: [line-model, node, segment, attribute, core-concepts, d16, d22]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:07:20Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:21:59Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -26,9 +26,9 @@ sources:
 > humans (everything is an entity, every entity is visualizable, hence everything is lines).
 > Full statement: [vision.md](vision.md) §0.
 
-> **This document's scope**: the 2D line as the human-facing projection of an entity — what a 1D
-> manifold is (`LineCore`: ordered knots + segments, orthogonal ECS components under D16), the ten
-> domain mappings and the non-line boundary. The truth layer behind it is the ECS in
+> **This document's scope**: the 2D line as the human-facing projection of an entity — what a typed
+> 1D manifold is (`LineCore` / `Manifold<Domain, T>` under D14/D16/D22), the ten domain mappings
+> and the non-line boundary. The truth layer behind it is the ECS in
 > [architecture.md](architecture.md); structural bindings and computational operators are in
 > [relations.md](relations.md).
 
@@ -70,17 +70,21 @@ sources:
 > **位图像素、音频样本、视频帧和填充类似。**
 > *Bitmap pixels, audio samples and video frames are like fill. (2026-11-17 boundary revision: sampling payloads are relation-bound — lines anchor/deform/drive them and the relation renders them, exactly like fill; not a non-line boundary category.)*
 
-## 1. The 1D Manifold Primitive & Orthogonal ECS Components (D14 / D16)
+## 1. The Typed 1D Manifold Primitive & Orthogonal ECS Components (D14 / D16 / D22)
 
-**1D Manifold (`LineCore`) = pure geometry: an ordered knot sequence on `u: i64` + segments + `closed`.**
+**Typed 1D Manifold (`LineCore` / `Manifold<Domain, T>`) = a piecewise function `f: u ↦ Payload` parameterized by a monotone independent coordinate `u: i64` (`Domain ∈ {Space, Time}`) and a typed dependent payload `T ∈ {Vec3, Scalar, Color, Event}`, plus segments and `closed` (D22).**
 
-- **The knot (Node) is a first-class carrier**: control points of vector graphics, joints of bones,
-  keyframes of timelines, texture anchors of bitmap meshes, color stops of gradients — all unified
-  as ordered knots on a 1D manifold (`u = tick` on time tracks; monotone `u: i64` on curves).
+- **Independent `u` vs. dependent `payload: T` (D22)**: `u: i64` is always the sole independent
+  coordinate (`u = tick` in the `Time` domain; monotone `i64` in the `Space` domain), and
+  `payload: T` is always the dependent value — retiring `NodePos::Tick` and `Node.value: Option<Value>`.
+  Control points of vector curves and skeleton joints (`Manifold<Space, Vec3>`), keyframes of
+  timelines (`Manifold<Time, T>`), 1D paint profiles (`Manifold<Space, Scalar|Color>`), gradient
+  color stops (`Manifold<Space, Color>`), and input event streams (`Manifold<Time, Event>`) all
+  share one zero-exception schema.
 - **The segment (Segment)** between adjacent knots holds direct per-segment topology/interpolation
   state (`segType: straight | curve`, `visible`, `interp?` on tracks); curvature is determined by
-  the adjacent knots' `handleIn`/`handleOut`.
-- A manifold can be **open** or **closed**; a closed manifold can enclose a **fill region** bound
+  the adjacent knots' optional `handleIn`/`handleOut`.
+- A `Manifold<Space, Vec3>` can be **open** or **closed**; a closed manifold can enclose a **fill region** bound
   by a `RenderBind` shape entity (fill rule is a `RenderBind` parameter, [relations.md](relations.md)
   §1.0.1); **Generalization note**: a 3-node closed line = a triangular face — the natural entry
   into 3D surface representation ([3d-extension.md](3d-extension.md) §2).
@@ -93,24 +97,26 @@ orthogonal components:
 
 | Component | Pure responsibility | Contents |
 |---|---|---|
-| **`LineCore`** *(pure 1D geometry)* | Ordered knot & segment geometry — zero paint defaults, zero fallback cascade | `closed`, `knots(u, pos, handleIn, handleOut)`, `segs(segType, visible, interp?)` |
+| **`LineCore` (`Manifold<Domain, T>`)** *(D14/D16/D22)* | Typed 1D piecewise function `u: i64 ↦ T` — zero paint defaults, zero fallback cascade, zero `NodePos::Tick` / `Node.value` split | `domain ∈ {Space, Time}`, `closed`, `knots(u, payload: T, handleIn?, handleOut?)`, `segs(segType, visible, interp?)` |
 | **`RenderBind`** *(shape paint & asset binding, D12)* | Constant paint & rendering state for bound curve intervals or payloads | `fillOn`/`strokeOn`, `fillColor`/`strokeColor`, `width`, `brush`, `fillRule`, `clip`, `zOrder` |
-| **1D `Map` Paint Profiles** *(topology-invariant variation)* | Variable stroke width / color sampled over curve parameter `u` | `widthProfile: u ↦ width`, `colorProfile: u ↦ rgb(a)` (ordinary 1D manifolds; adding/deleting curve knots never distorts paint) |
+| **1D `Map` Paint Profiles** *(topology-invariant variation)* | Variable stroke width / color sampled over curve parameter `u` | `widthProfile: Manifold<Space, Scalar>`, `colorProfile: Manifold<Space, Color>` (adding/deleting curve knots never distorts paint) |
 
-- *Unpainted input manifolds*: on a track manifold, gradient bar, or 1D paint profile, knot payloads
-  (`value` / stop color / width) are that manifold's own data — never a fallback from a line default.
+- *Zero-exception payload rule (D22)*: because every manifold's knot stores its own typed `payload: T`,
+  there is no special-case exception between "painted boundary manifolds" and "unpainted input
+  manifolds" — curve positions, track keyframe values, gradient stops, and paint profile widths are
+  all uniformly `payload: T` on their respective `Manifold<Domain, T>`.
 - *Engine status (as-built v1)*: the current v1 `model.rs` still retains line-level
-  `fill_on`/`stroke_on`/`brush` and per-node `width`/`color`/`pressure` fallback during the
-  v1 → v2/ECS transition; retiring those fields from `Node` and `Line` is part of the D12/D16
-  ECS refactor.
+  `fill_on`/`stroke_on`/`brush`, per-node `width`/`color`/`pressure` fallback, and `NodePos::Geom|Tick`
+  + `Node.value: Option<Value>` during the v1 → v2/ECS transition; retiring those fields is part of
+  the D12/D16/D22 ECS refactor.
 - Named **style templates** (`style.apply`) remain reusable `RenderBind` paint packs for switching
   brush strokes cleanly.
 
 **GPU fit (render layer only)**: 1D manifolds and all visible Bidirectional Lenses flatten into one
 segment/curve/shape buffer and go through one instanced pipeline ([line-projection.md](line-projection.md)
 §5, [architecture.md](architecture.md) §3). Storage and evaluation stay split into orthogonal ECS
-component tables (SoA): `LineCore` holds pure geometry, while paint and profiles live on
-`RenderBind` / 1D `Map` — none of them is flattened in the truth layer.
+component tables (SoA): `LineCore` holds typed 1D manifolds (`Manifold<Domain, T>`), while paint and
+profiles live on `RenderBind` / 1D `Map` — none of them is flattened in the truth layer.
 
 ## 2. Structural Bindings & Computational Operators (D15)
 

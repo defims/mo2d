@@ -4,7 +4,7 @@ title: "结构绑定与计算算子:两种结构组件与三种计算算子(D15)
 description: mo2d 的组织与行为模型(D15)——将 16+ 种旧关系拆分为 2 种结构绑定组件(`Group`、`RenderBind`,不进入 DAG 数值求值)与 3 种纯计算算子(`Map`、`Solve`、`Fold`,进入统一 DAG 调度);共享锚点退回结构关联事实;统一三元组属性寻址 `(EntityId, Component, FieldPath?)` 与按需晋升 `Anchor` 实体、1D 流形坐标 `u`(§0.1);自定义 `Map` 算子、DAG 求值、事件前缀折叠与冲突处理。
 tags: [relation, operator, function, linkage, evaluation, interaction, events, d15, d18]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T06:26:10Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-14T07:30:32Z }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -79,32 +79,29 @@ sources:
 
 | # | 算子 | 吸收(v1 / 领域拼写) | 数学本质与参数 |
 |---|---|---|---|
-| **C1** | **`Map`** *(无状态纯映射)* | `track`、`oscillate`、`propagate`、`gradient`、`derive`、1D 画笔剖面、**C1 自定义算子** | **无状态每帧纯函数 `f(inputs) → target`**:声明读写地址集并按 DAG 拓扑序确定性求值。内置热路径核涵盖分段轨道采样(`tick → value`,Moho 插值码 `0` 线性 / `3` 阶跃 / `9` 贝塞尔,D1)、周期振荡(`base + amp × wave(tick − phase)`)、参数传导、渐变色标采样、以及确定性几何派生(参数化图形、2D 布尔运算 `union`/`subtract`/`intersect`/`xor`、文本→轮廓、描边展开、放样)。**C1 自定义算子即用户/AI 编写的 `Map` 算子,其函数体为无权限 `Pure Expr AST`,由 AOT 编译器降维内联(D20)** |
-| **C2** | **`Solve`** *(帧内几何投影)* | `bind`、`constraint` | **帧内几何不动点投影 `x_{k+1} = Proj(x_k)`**:蒙皮(`bind`:权重/衰减顶点混合)与无向笛卡尔静止段长/相对转角限位投影(`constraint`:纯 `Vec3`、零父子树、三档节点柔度 `Pin (0) < Driven (ε) < Free (1)`、`pins[]`、`angleStiffness`、`minAngle`/`maxAngle`、`iterations`)——统一防弦缩、双向 FK、IK 与闭合连杆 |
+| **C1** | **`Map`** *(无状态闭式纯映射)* | `bind`、`track`、`oscillate`、`propagate`、`gradient`、`derive`、1D 画笔剖面、多源混合、**C1 自定义算子** | **无状态闭式每帧纯函数 `f(inputs) → target`**(无分支、可并行内联进 AOT `--target wgsl`,D20/D23):声明读写地址集并按 DAG 拓扑序确定性求值。内置热路径核涵盖闭式蒙皮(`bind`:权重/衰减顶点混合)、分段轨道采样(`tick → value`,Moho 插值码 `0` 线性 / `3` 阶跃 / `9` 贝塞尔,D1)、周期振荡(`base + amp × wave(tick − phase)`)、参数传导、渐变色标采样、多源混合(`a + b`/`lerp(a, b, w)`)、以及确定性几何派生(参数化图形、2D 布尔运算 `union`/`subtract`/`intersect`/`xor`、文本→轮廓、描边展开、放样)。**C1 自定义算子即用户/AI 编写的 `Map` 算子,其函数体为无权限 `Pure Expr AST`,由 AOT 编译器降维内联(D20)** |
+| **C2** | **`Solve`** *(帧内迭代几何投影)* | `constraint` | **帧内迭代几何不动点投影 `x_{k+1} = Proj(x_k)`**(D23):无向笛卡尔静止段长/相对转角限位投影(`constraint`:纯 `Vec3`、零父子树、三档节点柔度 `Pin (0) < Driven (ε) < Free (1)`、`pins[]`、`angleStiffness`、`minAngle`/`maxAngle`、`iterations`)与双向重合共享——统一防弦缩、双向 FK、IK 与闭合连杆 |
 | **C3** | **`Fold`** *(跨帧因果步进)* | `simulate`、`particles`、`respond` | **跨帧/事件因果状态演化 `(Σ_{t+1}, Effects[]) = Step(Σ_t, dt, event)`(D21)**:一切跨帧与交互状态演化共用统一因果态 `Σ = {channels, overlapping, simStates, aliveParticles}` 与单写者纪律——Verlet/弹簧/碰撞 `simulate`(240Hz 子步)、显式种子 `particles`(逐字节重放)、以及带守卫事件 `respond`(`event × guard → write \| fire \| emit Effect`,事件 ∈ `{tap, press, release, hoverIn, hoverOut, overlap, timePoint}`,`minHold`/`maxHold` 时长回看;状态机 = 步进通道 + 带守卫的 `Fold`/`respond`,§1.2)。现实副作用仅以纯数据 **`Effects[]`** 意图发射,由外部 Host Effect Handler 按白名单执行(D21) |
 
 *引擎现状(v1 → v2/ECS)*:已落地 v1 引擎保留具体关系类型拼写(`group`、`bind`、`constraint`、`track`、
 `gradient`、`oscillate`、`sim`、`particles`、`respond`)并维持全部冻结门绿灯;v2/ECS 将存储与调度统一到
 上述 **2 种结构组件 + 3 种计算算子**,并通过确定性 v1 → v2 迁移保证旧文档永久可读([file-format.md](file-format.zh-CN.md) §2)。
 
-**单写者下的多源合成**:多条计算算子(`Map`/`Solve`/`Fold`)指向同一目标属性时,**不各自写入**。它们的有向连线
-汇流到一个**显式合成节点**,节点携带确定性算子(`add` / `mul` / `blend` / `override`,按固定
-文档序求值),由该节点**单写入**目标地址(§0.1);校验器仍拒绝同一目标上的第二个独立写者,
-确定性与冻结哈希不受影响。该节点由接线自身生成——在 2D 舞台上作为双向透镜投影为
-[line-projection.md](line-projection.zh-CN.md) §3 的"多输入汇于中心节点"形态,用户无需
-手动创建冗余中间实体。
+**多源合成 = 普通 `Map` 算子(零例外单写者,D23)**:多条上游来源驱动同一目标属性时,**不再引入隐式"合成节点"或第四类算子特例**。它们的输出直接汇入一个显式 **`Map`** 算子(其 `Pure Expr AST` 即 `a + b`、`a * b`、`lerp(a, b, w)` 或 `select(...)`),由该 `Map` **单写入**目标地址(§0.1);校验器以零例外强制单写者纪律,确定性与冻结哈希牢不可破;在 2D 舞台上该多输入 `Map` 经标准双向透镜投影([line-projection.md](line-projection.zh-CN.md) §3)。
 
 ### 1.0.1 线与图形拆分——方案 A:画笔住图形(`RenderBind`)
 
 **一个曲线多个图形的本质:一条 1D 流形 + 一个 `RenderBind` 图形群组,与层完全同构——将线和图形拆开来。**
 
-- **线 = 纯 1D 几何流形**:1D 流形 `u` 上的有序节点序列 + 段/手柄,**不再携带 fill/stroke 语义**;
-- **可变描边粗细/颜色 = 1D 画笔剖面流形**(`widthProfile: u ↦ width`、`colorProfile: u ↦ rgb(a)`):
-  可变描边画笔不再按节点下标绑定,而是经 `Map` 在曲线 `u` 域采样的普通 1D 流形——因此同一条曲线上的两个图形
-  可独立持有不同粗细与色彩,增删几何控制点永不扰动画笔外观(逐节点颜色一族 `colorStrength`/`colored`
-  随 `color` 一并——推论);
-- **上一条的范围**:只适用于**带漆面的边界流形**;在**无漆面输入流形**(渐变控制棒、轨道流形、画笔剖面流形)上,
-  节点级 color/width/value 是该流形自己的数据——色标颜色就是节点颜色,关键帧值就是节点属性
+- **线 = 类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`,D22)**:分段函数 `u: i64 ↦ payload: T`
+  (`Domain ∈ {Space, Time}`,`T ∈ {Vec3, Scalar, Color, Event}`),**不再携带 fill/stroke 语义**;
+- **可变描边粗细/颜色 = 1D 画笔剖面流形**(`widthProfile: Manifold<Space, Scalar>`、
+  `colorProfile: Manifold<Space, Color>`):可变描边画笔不再按节点下标绑定,而是经 `Map` 在曲线 `u` 域采样的
+  普通 1D 流形——因此同一条曲线上的两个图形可独立持有不同粗细与色彩,增删几何控制点永不扰动画笔外观
+  (逐节点颜色一族 `colorStrength`/`colored` 随 `color` 一并——推论);
+- **零例外节点载荷(D22)**:由于每条流形都以自变量 `u: i64` 映射各自的类型化因变量 `payload: T`,
+  不再需要"带漆面边界流形 vs. 无漆面输入流形"的规则特例——曲线位置(`Vec3`)、渐变色标(`Color`)、
+  关键帧值(`T`)与画笔剖面宽度(`Scalar`)统统是对应流形上的 `payload: T`
   ([line-projection.md](line-projection.zh-CN.md) §1);
 - **图形(`RenderBind`)= 独立实体**:边界引用为有向 1D 曲线区间 `(curve, from: u, to: u, dir: ±1)`
   (整条曲线 / De Casteljau 裁剪子区间 / 多线复合带洞——Moho `edges {curve, segment, flag}`
@@ -173,7 +170,7 @@ width/color **归图形画笔**([moho-mapping.zh-CN.md](moho-mapping.zh-CN.md) �
 
 "每输出单写者"仍然统辖:渐变认领线的一条重着色参数(fill 与 stroke 角色可并存),
 group/sim 认领其成员/整线位置,`constraint` 则把一条线经逐节点位置驱动(`track`/`share`/`oscillate`/`respond`)后的位置投射到刚性流形上(与这些逐节点驱动组合,但拒绝同一线上的重复 `constraint` 或与 `bind`/`group`/`sim` 整线覆盖写者并存);同一认领上的第二写者被校验器拒绝。同一目标的多源驱动
-一律汇流到 §1 的合成节点。
+一律汇入 §1 的显式 `Map` 算子(D23)。
 交互切片(**oscillate**、**step 插值 im=3**、**respond**+事件流)落路线图 **C7**——契约见下 §1.2。
 
 ### 1.2 交互关系(respond)
@@ -304,7 +301,7 @@ owner 规范表述:**模拟过程本质是线和线的关系**——不是线之
   内的纯函数——确定性、不调 AI、不读前后帧(一票否决)。AI 分析(如
   参考视频→白模)是**创作期 AI 工具链/命令生产者**:它把命令写进文档;它不是关系
   ([reference-derive.zh-CN.md](reference-derive.zh-CN.md) §3);
-- **环与冲突**:瞬时关系 DAG 严格禁环(检测即报错);跨时刻因果反馈一律经 `Fold` 的 `Σ(m⁻) → Σ(m⁺)` 传递而不引入同瞬自环;同一节点的多条写入关系通过显式确定性合成节点汇流(§1);
+- **环与冲突**:瞬时关系 DAG 严格禁环(检测即报错);跨时刻因果反馈一律经 `Fold` 的 `Σ(m⁻) → Σ(m⁺)` 传递而不引入同瞬自环;同一节点的多条上游驱动通过显式 `Map` 算子汇流(§1,D23);
 - **反向依赖失效(已落地,B1)**:DAG 兼作变更传播索引——一次编辑恰好标脏其传递下游
   (参数即信号;`engine/src/inval.rs`)。
 

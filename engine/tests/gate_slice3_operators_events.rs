@@ -24,7 +24,7 @@ fn slice3_d15_roles_and_d18_direct_u_addressing_without_anchors() {
     assert_eq!(RelationKind::Group.d15_role(), D15Role::StructuralGroup);
     assert_eq!(RelationKind::Track.d15_role(), D15Role::OperatorMap);
     assert_eq!(RelationKind::Share.d15_role(), D15Role::OperatorMap);
-    assert_eq!(RelationKind::Bind.d15_role(), D15Role::OperatorSolve);
+    assert_eq!(RelationKind::Bind.d15_role(), D15Role::OperatorMap);
     assert_eq!(RelationKind::Constraint.d15_role(), D15Role::OperatorSolve);
     assert_eq!(RelationKind::Sim.d15_role(), D15Role::OperatorFold);
     assert_eq!(RelationKind::Respond.d15_role(), D15Role::OperatorFold);
