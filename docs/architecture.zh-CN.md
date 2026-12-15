@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "架构草案:分层、文档模型、GPU 策略与格式原则"
-description: 真值层的工程化——ECS 单一真值层与 3 种严格正交核心组件(`LineCore`、含 `RenderContent` 与 `PaintSource` 的正交和类型 `RenderNode`、持有 L3 只读采样 `width_profile`/`color_profile` 与 `FillSource::Gradient(EntityId)` 的正交 `Paint`,D30/D34/D36) + 4 种纯计算算子(`Map { target, expr: PureExpr }` 坍缩为单一 `PureExpr` + 3 内置原语 `sample`/`box_xform`/`lbs_deform` 并消灭枚举/自定义双路降维、`Gen`/`Solve`/`Fold`,含按实体分片 `CausalStore`/`SigmaSlot` 与双时钟 `FoldKernel`,D31/D35/D36)和静态 Schema 虚拟 `mo2d/*` Query ECS 元数据视图(D13/D19/D30,废除启动命令脚本回放)、L0–L4 分层、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35, d36]
+description: 真值层的工程化——ECS 单一真值层与 3 种严格正交核心组件(`LineCore`、含 `RenderContent` 与 `PaintSource` 的正交和类型 `RenderNode`、持有 L3 只读采样 `width_profile`/`color_profile` 与 `FillSource::Gradient(EntityId)` 的正交 `Paint`,D30/D34/D36) + 4 种纯计算算子(原生 `Vec3` 下的坍缩 `Map` 与 `Solve`、锁定局部 2D XY 的 `Gen`、按实体分片 `CausalStore`/`SigmaSlot` 与双时钟 `FoldKernel` 及 2D 投影平面 `overlap`/命中测试 `Fold`,D31/D35/D36/D37)和静态 Schema 虚拟 `mo2d/*` Query ECS 元数据视图(D13/D19/D30,废除启动命令脚本回放)、L0–L4 分层、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu 遵循 D37 零 `is_3d`/`depthMode` 开关单一 `RenderNode.order` 前序 + `DepthFunc::LessEqual` 管线与非默认 `Scope` 离屏拍平屏障)、存储格式原则。
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35, d36, d37]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:00:36Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:28:33Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -54,7 +54,7 @@ sources:
 | L0 几何 | 线/节点求值、贝塞尔展平、命中测试 | 纯函数,无文档概念 |
 | L1 文档 | 实体/组件表(`LineCore`、含 `RenderContent` 与 `PaintSource` 的正交和类型 `RenderNode` 与走普通 ECS 组合的正交 `Paint` 组件,D16/D27/D30/D34)、计算算子图(`Map`/`Gen`/`Solve`/`Fold`,D31)、全局只读 `AssetRef { uri, kind }` 边界(分流至 `Paint`、`Gen`、`Fold`) | 文档模型本体 |
 | L2 求值引擎 | 计算算子 DAG 拓扑序求值、时间采样、动态积分 | 确定性核心;分层并行 |
-| L3 渲染与计算 | CPU oracle 参考渲染器 + GPU(wgpu/WebGPU),`Frame = Render(doc, tick, camera, lens_mask)`(D17) | 变宽线三角带、闭合线填充细分、绑定顶点混合、compute 模拟/并行求值 |
+| L3 渲染与计算 | CPU oracle 参考渲染器 + GPU(wgpu/WebGPU),`Frame = Render(doc, tick, camera, lens_mask)`(D17),单一 `RenderNode.order` 前序 + `DepthFunc::LessEqual` (`<=`) 管线与非默认 `Scope` 离屏拍平隔离屏障(D37,零 `is_3d`/`depthMode` 开关) | 变宽线三角带、闭合线填充细分、绑定顶点混合、compute 模拟/并行求值 |
 | L4 交互 | 命令注册表、JSON 命令流、MCP server、AI 宿主 | 一切操作皆命令([ai-interaction.md](ai-interaction.zh-CN.md)) |
 
 ### 2.1 分工落地:AOT 多目标编译 + 统一 `PureExpr`(D20 / D31 / D36)
@@ -126,7 +126,7 @@ v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移�
 - **集合几何是派生的**:作用域 `RenderNode` 包围 = 成员之上的只读**双向透镜**(惰性/缓存、不落存储、
   不计规范哈希)——它不是变换方框;方框是作为变换 `Map` 算子输入的落盘 1D 流形(D24/D30;
   v1:`group` 关系;拖方框驱动成员,由成员包围反推方框会成环;`RenderNode` 自身严格留在 DAG 之外)——[line-projection.zh-CN.md](line-projection.zh-CN.md) §1;
-- **其余实体一律经双向透镜上舞台**:渲染节点(`RenderNode`,D12/D24/D27/D30/D33/D34 正交和类型渲染树节点:`{ content: RenderContent, order, clip?, visible, opacity, blend }`,互斥枚举 `RenderContent` ∈ `{ Scope { children }, Intervals { intervals, fill_rule, paint: PaintSource }, Derived { producer, fill_rule, paint: PaintSource } }`,显式 `PaintSource` ∈ `{ SelfPaint, Shared(EntityId), ClipOnly }`——纯 `Scope` 严禁携带几何、`SelfPaint` 在 `validate` 中严格要求 `(self, Paint)` 而不再静默降级为遮罩、`Derived` 整块消费 `Gen`/`Fold(particles)` 产出的非寻址 `DerivedPaths` 流,v1 别名 `zOrder` 与 `paintRef`,不含非视觉资产)、事件(时间戳事实)、
+- **其余实体一律经双向透镜上舞台**:渲染节点(`RenderNode`,D12/D24/D27/D30/D33/D34/D37 正交和类型渲染树节点:`{ content: RenderContent, order, clip?, visible, opacity, blend }`,互斥枚举 `RenderContent` ∈ `{ Scope { children }, Intervals { intervals, fill_rule, paint: PaintSource }, Derived { producer, fill_rule, paint: PaintSource } }`,显式 `PaintSource` ∈ `{ SelfPaint, Shared(EntityId), ClipOnly }`——纯 `Scope` 严禁携带几何,默认 `Scope` 参与全局 `(z, order)` 而非默认 `Scope` 按 D37 自动构成离屏拍平隔离屏障、`SelfPaint` 在 `validate` 中严格要求 `(self, Paint)` 而不再静默降级为遮罩、`Derived` 整块消费 `Gen`/`Fold(particles)` 产出的非寻址 `DerivedPaths` 流,v1 别名 `zOrder` 与 `paintRef`,不含非视觉资产)、事件(时间戳事实)、
   正交 `Paint` 组件/共享实体(D30/D34:独享画笔经 `PaintSource::SelfPaint` 读取 `(self, Paint)`,共享画笔挂载独立实体并由 `PaintSource::Shared(EntityId)` 引用,替代写时拷贝样式模板,v1 `styles` + `style.set`)与自举注册表实体(元数据,含暴露外部资产边界与非寻址流的 `mo2d/boundary/AssetRef`、`mo2d/stream/DerivedPaths`、`mo2d/validator/static-addressing` 与 `query_doc(kind="assets"|"derivedStreams")`)各有自己的组件形状;**双向透镜(Lens)**协议把任意
   组件形状映射为 mo2d 原生 2D 图元([line-projection.zh-CN.md](line-projection.zh-CN.md) §2–3)。因此舞台
   从不"只读 LineCore":它经透镜读整个组件世界。统一几何红利属于**渲染层**(§3):1D 流形与
@@ -190,15 +190,15 @@ owner:"线和线关系其实就可以最大化地利用 GPU,概念契合,提高�
 
 1. **统一数据布局**:节点级属性 = SoA 数组(位置/宽度/颜色/值各一数组),
    直接映射顶点属性/存储缓冲,一次上传全场景;
-2. **渲染**:变宽线 → 统一三角带展开;闭合线 → 填充细分;同构数据 =
-   极少 draw call、零管线状态切换(对比传统软件位图/矢量/文本异构对象来回切换);
-3. **求值**:关系 DAG 分层并行——所有 `Map` 统一为 `Map { target, expr: PureExpr }`（D36，消灭“预定义枚举 vs 自定义 AST”双路径与双套 AOT 降维），静态遍历 `PureExpr` 提取完整读集，当 `target` 指向整条 `LineCore` 列时可经只读隐式变量 `self.rest_pos` / `self.u` 逐节点并行开展 SIMD 与 WGSL Compute 映射；
+2. **渲染(`order` 前序 + `DepthFunc::LessEqual` + `Scope` 拍平屏障,D37)**:变宽线 → 统一三角带展开;闭合线 → 填充细分;同构数据 =
+   极少 draw call、零管线状态切换(对比传统软件位图/矢量/文本异构对象来回切换)。在 **D37** 下,单一渲染管线**零 `is_3d` / `depthMode` 模式开关**:图元恒定按 `RenderNode.order` 确定性前序遍历提交并固定使用 **`DepthFunc::LessEqual` (`<=`)**(`z ≡ 0` 经 `0 <= 0` 100% 退化为经典 2D 画师序;共面 `z₁ == z₂` 由 `order` 破平局,零额外排序键且根治 Z-fighting;真 3D `z₁ ≠ z₂` 保持 D6 遮挡);半透明/混合图元(`opacity < 1.0` 或 `blend ≠ Normal`)关闭 `DepthWrite`、保持 `DepthTest = LessEqual` 并严格按 `order` 前序混合(绝不引入 OIT 或动态拆面);任何非默认 `Scope`(`opacity < 1.0 || blend != Normal || clip.is_some()`)自动构成**离屏拍平隔离屏障**(对齐 W3C Stacking Context),在隔离缓冲内结算 `(z, order)` 并拍平回父级自身 `order`;
+3. **求值**:关系 DAG 分层并行——所有 `Map` 统一为 `Map { target, expr: PureExpr }`（D36，消灭“预定义枚举 vs 自定义 AST”双路径与双套 AOT 降维；在 D11/D37 下 `Map` 与 `Solve` 保持原生 `Vec3` 运算，而 `Gen` 严格锁定局部 2D XY 平面、`Fold` `overlap`/命中测试严格锁定 2D 投影平面求交），静态遍历 `PureExpr` 提取完整读集，当 `target` 指向整条 `LineCore` 列时可经只读隐式变量 `self.rest_pos` / `self.u` 逐节点并行开展 SIMD 与 WGSL Compute 映射；
 4. **模拟**:粒子 = 经 `FoldKernel::Integrate` 在 240Hz WGSL Compute 积分的纯数值 SoA(`SigmaSlot::ParticlePool`),再由 `Slice` 惰性物化为有向线段 `DerivedPaths` 交由实例化渲染;弹簧/约束 = PBD 式并行求解;
 5. **蒙皮/网格变形**:绑定 = `PureExpr` 内置原语 `lbs_deform` 顶点混合（D36）,GPU 顶点阶段与 Compute 阶段天然擅长。
 
 **双轨纪律**(CPU oracle 作确定性真值 + wgpu 加速路径):
 CPU oracle 渲染器/求值器为**确定性真值源**,GPU 实现 = 加速器;两者输出必须一致
-(逐像素/逐数值门)。MVP 期 CPU 起步、SoA 布局保 GPU 路(见 [mvp.md](mvp.zh-CN.md) §3,关键边界与当时取舍)。
+(逐像素/逐数值门,包括 D37 `RenderNode.order` 前序 + `DepthFunc::LessEqual` 破平局与非默认 `Scope` 离屏拍平)。MVP 期 CPU 起步、SoA 布局保 GPU 路(见 [mvp.md](mvp.zh-CN.md) §3,关键边界与当时取舍)。
 
 ### 3.1 外部参照:BUI 的性能设计(2026-11-11 owner 询问后评估)
 

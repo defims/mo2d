@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format Principles"
-description: The truth layer's engineering — ECS as the single truth layer with 3 strictly orthogonal core components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint` holding L3-sampled `width_profile`/`color_profile` & `FillSource::Gradient(EntityId)`, D30/D34/D36) + 4 pure operators (`Map { target, expr: PureExpr }` collapsed to a single `PureExpr` + 3 intrinsics `sample`/`box_xform`/`lbs_deform` retiring dual enum-vs-custom lowering/`Gen`/`Solve`/`Fold` with per-entity `CausalStore`/`SigmaSlot` & dual-clock `FoldKernel`, D31/D35/D36) and static-schema virtual `mo2d/*` Query ECS metadata views (D13/D19/D30, zero runtime bootstrap script replay), L0–L4 layering, the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu), and storage-format principles.
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35, d36]
+description: The truth layer's engineering — ECS as the single truth layer with 3 strictly orthogonal core components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint` holding L3-sampled `width_profile`/`color_profile` & `FillSource::Gradient(EntityId)`, D30/D34/D36) + 4 pure operators (`Map` & `Solve` in native `Vec3`, `Gen` locked to 2D XY `DerivedPaths`, `Fold` with per-entity `CausalStore`/`SigmaSlot`, dual-clock `FoldKernel` & 2D projected-plane `overlap`/hit-testing, D31/D35/D36/D37) and static-schema virtual `mo2d/*` Query ECS metadata views (D13/D19/D30, zero runtime bootstrap script replay), L0–L4 layering, the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu using D37's single `RenderNode.order` pre-order + `DepthFunc::LessEqual` pipeline, zero `is_3d`/`depthMode` switches, and non-default `Scope` offscreen flattening barriers), and storage-format principles.
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35, d36, d37]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:00:36Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:28:33Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -58,7 +58,7 @@ Key differences from the existing projects:
 | L0 geometry | line/node evaluation, Bézier flattening, hit testing | pure functions, no document concepts |
 | L1 document | entity/component tables (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint` via ordinary ECS composition, D16/D27/D30/D34), operator graph (`Map`/`Gen`/`Solve`/`Fold`, D31), global read-only `AssetRef { uri, kind }` boundary (routed to `Paint`, `Gen`, `Fold`) | the document model proper |
 | L2 evaluation engine | topological-order evaluation of the computational operator DAG, time sampling, dynamics integration | deterministic core; layered parallelism |
-| L3 rendering and compute | CPU oracle reference renderer + GPU (wgpu/WebGPU), `Frame = Render(doc, tick, camera, lens_mask)` (D17) | variable-width-line triangle strips, closed-line fill tessellation, binding vertex blending, compute simulation / parallel evaluation |
+| L3 rendering and compute | CPU oracle reference renderer + GPU (wgpu/WebGPU), `Frame = Render(doc, tick, camera, lens_mask)` (D17), single `RenderNode.order` pre-order + `DepthFunc::LessEqual` (`<=`) pipeline & non-default `Scope` offscreen flattening barriers (D37, zero `is_3d`/`depthMode` switches) | variable-width-line triangle strips, closed-line fill tessellation, binding vertex blending, compute simulation / parallel evaluation |
 | L4 interaction | command registry, JSON command stream, MCP server, AI host | every operation is a command ([ai-interaction.md](ai-interaction.md)) |
 
 ### 2.1 The division of labor made concrete: AOT multi-target compilation + unified `PureExpr` (D20 / D31 / D36)
@@ -178,8 +178,8 @@ purely by attached components and operators, never by entity subclasses. Consequ
   which is a stored 1D manifold feeding a transform `Map` operator (D24/D30; v1: `group` relation;
   dragging the box drives members, whereas deriving the box from member bounds would be a cycle;
   `RenderNode` itself stays strictly outside the DAG) — [line-projection.md](line-projection.md) §1;
-- **Every other entity reaches the stage through Bidirectional Lenses**: render nodes (`RenderNode`, D12/D24/D27/D30/D33/D34
-  orthogonal sum-type Render Tree node: `{ content: RenderContent, order, clip?, visible, opacity, blend }`, where mutually exclusive `RenderContent` ∈ `{ Scope { children }, Intervals { intervals, fill_rule, paint: PaintSource }, Derived { producer, fill_rule, paint: PaintSource } }` and explicit `PaintSource` ∈ `{ SelfPaint, Shared(EntityId), ClipOnly }` — pure `Scope` forbids geometry, `SelfPaint` requires `(self, Paint)` in `validate` without silent mask fallback, `Derived` consumes a whole non-addressable `DerivedPaths` stream emitted by `Gen`/`Fold(particles)`, v1 aliases `zOrder` + `paintRef`, zero non-visual assets), events (timestamped facts), orthogonal `Paint`
+- **Every other entity reaches the stage through Bidirectional Lenses**: render nodes (`RenderNode`, D12/D24/D27/D30/D33/D34/D37
+  orthogonal sum-type Render Tree node: `{ content: RenderContent, order, clip?, visible, opacity, blend }`, where mutually exclusive `RenderContent` ∈ `{ Scope { children }, Intervals { intervals, fill_rule, paint: PaintSource }, Derived { producer, fill_rule, paint: PaintSource } }` and explicit `PaintSource` ∈ `{ SelfPaint, Shared(EntityId), ClipOnly }` — pure `Scope` forbids geometry, default `Scope` joins global `(z, order)` while non-default `Scope` flattens offscreen as an isolation barrier under D37, `SelfPaint` requires `(self, Paint)` in `validate` without silent mask fallback, `Derived` consumes a whole non-addressable `DerivedPaths` stream emitted by `Gen`/`Fold(particles)`, v1 aliases `zOrder` + `paintRef`, zero non-visual assets), events (timestamped facts), orthogonal `Paint`
   components/shared entities (D30/D34: `(self, Paint)` via `PaintSource::SelfPaint` or shared entity via `PaintSource::Shared(EntityId)`;
   replacing copy-on-apply style templates in v2/ECS) and bootstrapped registry entries (metadata, incl. virtual `mo2d/boundary/AssetRef`, `mo2d/stream/DerivedPaths`, `mo2d/validator/static-addressing`
   & `query_doc(kind="assets"|"derivedStreams")` for out-of-document payloads and derived geometry streams) have their own shapes; the
@@ -292,17 +292,17 @@ nothing forces them into a single `LineCore` struct. See [line-projection.md](li
 
 1. **Unified data layout**: node-level attributes = SoA arrays (one array each for positions/widths/colors/values),
    directly mapped to vertex attributes/storage buffers, uploading the whole scene at once;
-2. **Rendering**: variable-width lines → unified triangle-strip expansion; closed lines → fill tessellation;
+2. **Rendering (`order` pre-order + `DepthFunc::LessEqual` + `Scope` flattening barrier, D37)**: variable-width lines → unified triangle-strip expansion; closed lines → fill tessellation;
    isomorphic data = very few draw calls, zero pipeline-state switching (versus traditional software toggling
-   back and forth among heterogeneous bitmap/vector/text objects);
+   back and forth among heterogeneous bitmap/vector/text objects). Under **D37**, the single render pipeline has **zero `is_3d` / `depthMode` mode switches**: primitives are always submitted in deterministic `RenderNode.order` pre-order traversal with fixed **`DepthFunc::LessEqual` (`<=`)** (`z ≡ 0` evaluates `0 <= 0` as classical 2D painter's order; coplanar `z₁ == z₂` breaks ties deterministically by `order` with zero extra sort keys and zero Z-fighting; true 3D `z₁ ≠ z₂` preserves D6 occlusion), translucent/blended primitives (`opacity < 1.0` or `blend ≠ Normal`) disable `DepthWrite` while keeping `DepthTest = LessEqual` and blend strictly in `order` pre-order (no OIT or dynamic polygon splitting), and any non-default `Scope` (`opacity < 1.0 || blend ≠ Normal || clip.is_some()`) acts as an **offscreen flattening isolation barrier** (aligned with W3C Stacking Context) before compositing back at its own `order`;
 3. **Evaluation**: the DAG is evaluated in parallel by layers — independent `Map { target, expr: PureExpr }` operators within the same
-   layer run in parallel; whole-column `Map` updates (`self.rest_pos` / `self.u`) execute as parallel per-knot SIMD / WGSL Compute passes (D36);
+   layer run in parallel (`Map` & `Solve` in native `Vec3`, while `Gen` locks strictly to local 2D XY planes and `Fold` `overlap`/hit-testing locks strictly to 2D projected-plane intersections under D11/D37); whole-column `Map` updates (`self.rest_pos` / `self.u`) execute as parallel per-knot SIMD / WGSL Compute passes (D36);
 4. **Simulation**: particles = numeric SoA (`SigmaSlot::ParticlePool`) integrated on 240 Hz WGSL Compute via `FoldKernel::Integrate` (when uncoupled from cross-clock `overlap`), then lazily projected by `Slice` into directed-segment `DerivedPaths` for instanced rendering; springs/constraints = PBD-style parallel solving;
 5. **Skinning/mesh deformation**: binding = vertex blending (`lbs_deform` inside `PureExpr`), which the GPU vertex/compute stage is naturally good at.
 
 **Dual-track discipline** (CPU oracle as deterministic truth + wgpu accelerator):
 the CPU oracle renderer/evaluator is the **deterministic source of truth**, and the GPU implementation =
-an accelerator; the two outputs must be identical (a per-pixel/per-value gate). In the MVP phase we start on
+an accelerator; the two outputs must be identical (a per-pixel/per-value gate, including `RenderNode.order` pre-order + `DepthFunc::LessEqual` tie-breaking and non-default `Scope` offscreen flattening under D37). In the MVP phase we start on
 CPU while the SoA layout keeps the GPU path open (see [mvp.md](mvp.md) §3, key boundaries and trade-offs).
 
 ### 3.1 External reference: BUI's performance design (assessed 2026-11-11 after the owner asked)

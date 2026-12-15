@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "3D 扩展路径:调整什么与现在就做什么"
-description: 3D 扩展的结论——原语全存活(3D 骨骼=线段/骨架=折线/曲面=线网),只调四条语义规则(闭合线填充推广为三角形面/曲面=线网/遮挡变深度测试/相机视锥线框)+三个新关系(投影/瞄准/极向量);六项预防决策(Vec3 从第一天/旋转表示等)现在就做;D11 生效:引擎保留 3D 渲染器/Vec3/三角形面,永不做 3D 创作交互界面与 Phase D,mo2d 名实俱为 2D。
-tags: [3d, extension, vec3, line-net, roadmap-d]
+description: 3D 扩展的结论——原语全存活(3D 骨骼=线段/骨架=折线/曲面=线网),只调四条语义规则(闭合线填充推广为三角形面/曲面=线网/遮挡依 D37 统一为 `RenderNode.order` 前序 + `DepthFunc::LessEqual` 深度测试且零 `is_3d`/`depthMode` 开关与非默认 `Scope` 离屏拍平/相机视锥线框)+三个新关系(投影/瞄准/极向量);六项预防决策(Vec3 从第一天/旋转表示等)现在就做;D11 与 D37 生效:引擎保留单一 `order`+`LessEqual` 3D 渲染器/Vec3/三角形面(`Map`/`Solve` 用 Vec3,`Gen`/`Fold` 锁定 2D),永不做 3D 创作交互界面与 Phase D,mo2d 名实俱为 2D。
+tags: [3d, extension, vec3, line-net, roadmap-d, d6, d11, d37]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T09:39:31Z }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:28:33Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -51,7 +51,7 @@ owner 问:后续扩展到 3D 需要怎么调整。结论:**范式不换——线
    需共面约束或三角化(填充规则加"平面性");
 2. **曲面 = 线网**:2D 位图网格(经纬两组线)概念的推广——曲面=线网,
    双线性/Coons 插值,NURBS 控制网同构;法线/光照=线网的派生属性;
-3. **遮挡**:从归属关系排序参数(zOrder)变为**深度测试**(渲染属性);
+3. **遮挡**:依 **D37** 统一为 **`RenderNode.order` 前序提交 + 固定硬件 `DepthFunc::LessEqual` (`<=`)** 深度测试（零 `is_3d` / `depthMode` 开关、半透明关 `DepthWrite`、非默认 `Scope` 离屏拍平隔离屏障）;纯 2D（`z ≡ 0`）下 `0 <= 0` 恒真自然退化为 100% 经典画师序，2.5D 共面 `z₁ == z₂` 由 `order` 打破平局消除 Z-fighting;
 4. **相机/变换框**:方框线→视锥线框/线框盒——仍是线。变换通道照 Moho 事实
    (translation/scale 本为 ⟨ch:Vec3⟩、rotation 本为 xyz 三通道[^mohoproj-format])
    ——**Moho 已验证此升级路径**。
@@ -71,13 +71,25 @@ owner 问:后续扩展到 3D 需要怎么调整。结论:**范式不换——线
 - **万向节锁兜底**:mo2d 骨骼的朝向与长度由两端节点的笛卡尔 `Vec3` 位置**派生**(经无向 **`constraint`** 关系沿圆弧/球面保持刚性段长,零极坐标字段、零父子树)而非存储,铰链式动画天然同时躲开弦缩与大部分万向节锁问题;真出现自由翻滚需求,加**可选四元数参数值类型**
   (Vec4+单位约束+q/−q 规范化 w≥0)作为 2D 原生的参数类型扩展——D11 已排除任何独立 3D 阶段——不推翻欧拉。
 
+### 2.2 D37 `order` 与 `z` 正交契约及 L2 算子维度锁定
+
+在 **D37**（📋 设计已定）下，mo2d 维持**零新字段**、**零 `is_3d` / `depthMode` 模式开关**的单一 2.5D 管线：
+
+- **单规则硬件原语（`RenderNode.order` 前序提交 + `DepthFunc::LessEqual`）**：图元恒定按 `RenderNode.order` 前序遍历序提交，并固定使用 `DepthFunc::LessEqual` (`<=`) 深度测试：
+  - 纯 2D（`z ≡ 0`）：`0 <= 0` 恒真，高 `order` 覆盖低 `order`（100% 经典 2D 画师序）。
+  - 2.5D 共面（`z₁ == z₂`）：`LessEqual` 由 `RenderNode.order` 打破平局，零额外排序键且根治共面 Z-fighting。
+  - 真 3D（`z₁ ≠ z₂`）：更近像素写入更小深度并遮挡更远像素（100% 兼容 D6 与 `a1_scene3d_static_frozen`）。
+  - 半透明与混合图元（`opacity < 1.0` 或 `blend ≠ Normal`）：关闭 `DepthWrite`、保持 `DepthTest = LessEqual`（受更近不透明 `z` 剔除），并严格按 `order` 前序混合（绝不引入非确定性 OIT 或动态拆面）。
+- **`Scope` 合成隔离屏障（对齐 W3C Stacking Context）**：默认 `Scope`（`opacity == 1.0 && blend == Normal && clip == None`）为纯逻辑分组，子节点直接参与全局 `(z, order)` 深度测试；任何非默认 `Scope`（`opacity < 1.0`、`blend ≠ Normal` 或 `clip.is_some()`）自动成为**离屏拍平隔离屏障**——子树在隔离缓冲内结算 `(z, order)` 并拍平为单个 2D 图层，再按 `Scope` 自身 `order` 合成回父级。
+- **L2 算子维度锁定（守住 D11）**：`Map` 与 `Solve` 保持原生 `Vec3` 运算（透视卡片、无弦缩骨骼、`box_xform`、`lbs_deform`），而 `Gen`（2D 布尔/描边展开/轮廓派生）严格锁定在局部 2D XY 平面（输入投影至 XY、忽略 `z` 差异，零 3D CSG），`Fold`（`overlap(A, B)` 与表面命中测试）严格锁定在 2D 投影平面/舞台表面求交（零 3D 体积碰撞）。
+
 ## 3. 预防决策(现在就做,几乎零成本,日后免迁移)
 
 | # | 决策 | 落点 |
 |---|---|---|
 | 1 | **节点 position 从第一天存 Vec3**(z≡0) | [file-format.md](file-format.zh-CN.md) 信封、SoA、命令协议 |
 | 2 | 填充域规则写明"3 节点闭合线=三角形面"推广路径 | [line-model.md](line-model.zh-CN.md) §1 注记 |
-| 3 | 渲染器抽象留 **depth 开关**(CPU oracle 2D 期走平面路径) | architecture L3 |
+| 3 | **单一 `RenderNode.order` 前序 + `DepthFunc::LessEqual` (`<=`) 管线**且**零 `is_3d` / `depthMode` 开关**(纯 2D `z ≡ 0` 经 `0 <= 0` 天然走画师序;D37 下非默认 `Scope` 离屏拍平) | [architecture.md](architecture.zh-CN.md) §3 L3、[kernel-spec.md](kernel-spec.zh-CN.md) §2.4 |
 | 4 | 绑定权重公式=点到线段的**投影距离**(2D/3D 同式) | A2 实现选择 |
 | 5 | 相机线节点带 z(透视参数留位) | [line-model.md](line-model.zh-CN.md) §3.1 |
 | 6 | **旋转:格式=欧拉 xyz 逐分量参数(写时归一化);运行时=四元数/矩阵** | 本文档 §2.1 |
@@ -95,8 +107,7 @@ owner 决定"成本很低就直接支持基础 3D"后,3D 分两层入图:
 
 | 层 | 状态 |
 |---|---|
-| **引擎侧基础 3D** | **已入 Phase A([mvp.md](mvp.zh-CN.md) §1;[decisions.md](decisions.zh-CN.md) D6)**:渲染器即 3D(z-buffer/透视/背面剔除/平色无光照,2D 恒 z=0 同管线)、Vec3 节点、三角形面、透视/正交相机、3D 静态场景哈希门;AI 经命令流即可搭 z≠0 场景(headless) |
-| 3D 交互与深化 | **永不建设(D11,2026-11-18)**:没有 Phase D、没有 3D 创作与交互界面——轨道导航、工作平面画线、深度拾取、灯光/材质/阴影与 glTF 等 3D 原生特性全部不做。引擎只保留 3D 渲染器/Vec3/三角形面;原清单转为小型 2D 原生切片(见 roadmap) |
+| **引擎侧基础 3D** | **已入 Phase A([mvp.md](mvp.zh-CN.md) §1;[decisions.md](decisions.zh-CN.md) D6/D37)**:单一管线即 3D(z-buffer / `DepthFunc::LessEqual` + `RenderNode.order` 前序提交且零 `is_3d`/`depthMode` 开关/透视/背面剔除/平色无光照,2D 恒 `z=0` 同管线)、`Vec3` 节点、三角形面、透视/正交相机、`a1_scene3d_static_frozen` 静态场景哈希门(`LessEqual` 共面破平局与 D37 非默认 `Scope` 离屏拍平随 v2/ECS 渲染重构落地);AI 经命令流即可搭 `z≠0` 场景(headless) |
+| 3D 交互与深化 | **永不建设(D11,2026-11-18)**:没有 Phase D、没有 3D 创作与交互界面——轨道导航、工作平面画线、深度拾取、灯光/材质/阴影与 glTF 等 3D 原生特性全部不做。引擎只保留 3D 渲染器/Vec3/三角形面(`Gen`/`Fold` 在 D37 下严格锁定 2D 投影平面);原清单转为小型 2D 原生切片(见 roadmap) |
 
-> **D11 生效**:引擎保留 3D 渲染器/Vec3/三角形面,但永不做 3D 创作与交互界面、没有 Phase D
-> ——mo2d 名实俱为 2D,更名议题作废。
+> **D11 与 D37 生效**:引擎保留单一 `order`+`LessEqual` 3D 渲染器/`Vec3`/三角形面(`Map`/`Solve` 用 `Vec3`、`Gen`/`Fold` 锁定 2D),但永不做 3D 创作与交互界面、没有 Phase D——mo2d 名实俱为 2D,更名议题作废。

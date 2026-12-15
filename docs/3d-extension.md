@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "3D Extension Path: What to Adjust and What to Do Now"
-description: Conclusions of the 3D extension — all primitives survive (3D bone = line segment / skeleton = polyline / surface = line net); only four semantic rules are adjusted (closed-line fill generalized to triangular faces / surface = line net / occlusion becomes depth testing / camera = frustum wireframe) plus three new relations (projection/aim/pole vector); six preemptive decisions (Vec3 from day one, rotation representation, etc.) are made now; D11 is in force: the engine keeps its 3D renderer / Vec3 / triangular faces, but there is never a 3D authoring or interaction surface and no Phase D; mo2d is 2D in name and in fact.
-tags: [3d, extension, vec3, line-net, roadmap-d]
+description: Conclusions of the 3D extension — all primitives survive (3D bone = line segment / skeleton = polyline / surface = line net); only four semantic rules are adjusted (closed-line fill generalized to triangular faces / surface = line net / occlusion unified via D37 `RenderNode.order` pre-order + `DepthFunc::LessEqual` with zero `is_3d`/`depthMode` switches & non-default `Scope` offscreen flattening / camera = frustum wireframe) plus three new relations (projection/aim/pole vector); six preemptive decisions (Vec3 from day one, rotation representation, etc.) are made now; D11 & D37 are in force: the engine keeps its single `order`+`LessEqual` 3D renderer / `Vec3` / triangular faces (`Map`/`Solve` in `Vec3`, `Gen`/`Fold` locked to 2D), with zero 3D authoring UI and no Phase D; mo2d is 2D in name and in fact.
+tags: [3d, extension, vec3, line-net, roadmap-d, d6, d11, d37]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-08T09:39:31Z }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:28:33Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -55,7 +55,7 @@ The owner asked: what needs adjusting to extend to 3D later. Conclusion: **the p
    need a coplanarity constraint or triangulation (the fill rule gains "planarity");
 2. **Surface = line net**: a generalization of the 2D bitmap-mesh (two sets of warp/weft lines) concept — surface = line net,
    bilinear/Coons interpolation, isomorphic to a NURBS control net; normals/lighting = derived attributes of the line net;
-3. **Occlusion**: from the ownership relation's ordering parameter (zOrder) to **depth testing** (a rendering attribute);
+3. **Occlusion**: unified under **D37** — `RenderNode.order` deterministic pre-order submission + fixed hardware **`DepthFunc::LessEqual` (`<=`)** depth testing (with zero `is_3d` / `depthMode` switches, translucent `DepthWrite` off, and non-default `Scope` offscreen flattening barriers); in pure 2D (`z ≡ 0`), `0 <= 0` naturally degrades 100% to classical painter's order, while coplanar `z₁ == z₂` breaks ties deterministically by `order` with zero Z-fighting;
 4. **Camera/transform box**: box lines → frustum wireframes/wireframe boxes — still lines. Transform channels follow the Moho facts
    (translation/scale were already ⟨ch:Vec3⟩, rotation was already three xyz channels [^mohoproj-format])
    — **Moho has already validated this upgrade path**.
@@ -78,13 +78,25 @@ aim, and pole vector (a 3D IK supplement).
   value type** (Vec4 + unit constraint + q/−q canonicalization with w≥0) as a 2D-native
   parameter-type extension — D11 rules out any separate 3D phase — without overturning Euler.
 
+### 2.2 D37 Orthogonal `order` & `z` Contract and L2 Operator Dimensionality Floor
+
+Under **D37** (📋 design decided), mo2d maintains a single 2.5D pipeline with **zero new fields** and **zero `is_3d` / `depthMode` switches**:
+
+- **Single-rule hardware primitive (`RenderNode.order` pre-order + `DepthFunc::LessEqual`)**: primitives are always submitted in `RenderNode.order` pre-order traversal and tested with `DepthFunc::LessEqual` (`<=`):
+  - Pure 2D (`z ≡ 0`): `0 <= 0` always passes, so higher `order` overwrites lower `order` (classical 2D painter's order).
+  - 2.5D coplanar (`z₁ == z₂`): `LessEqual` breaks ties by `RenderNode.order` with zero extra sort keys and zero Z-fighting.
+  - True 3D (`z₁ ≠ z₂`): nearer pixels write smaller depth and occlude farther ones (100% compatible with D6 and `a1_scene3d_static_frozen`).
+  - Translucent / blended primitives (`opacity < 1.0` or `blend ≠ Normal`): disable `DepthWrite`, keep `DepthTest = LessEqual` (culled by nearer opaque `z`), and blend strictly in `order` pre-order (no non-deterministic OIT or dynamic polygon splitting).
+- **`Scope` compositing isolation barrier (aligned with W3C Stacking Context)**: default `Scope` (`opacity == 1.0 && blend == Normal && clip == None`) is pure logical grouping whose children join global `(z, order)` depth testing; any non-default `Scope` (`opacity < 1.0`, `blend ≠ Normal`, or `clip.is_some()`) automatically acts as an offscreen flattening barrier resolving `(z, order)` into an isolated buffer and compositing back as one 2D layer at the `Scope`'s own `order`.
+- **L2 operator dimensionality lock (preserving D11)**: `Map` and `Solve` operate in native `Vec3` (perspective cards, chord-shrinkage-free bones, `box_xform`, `lbs_deform`), whereas `Gen` (2D booleans / stroke expand / contour derivation) locks strictly to the local 2D XY plane (projecting inputs to XY, ignoring `z` differences, zero 3D CSG) and `Fold` (`overlap(A, B)` & surface hit-testing) locks strictly to 2D projected-plane / stage-surface intersection (zero 3D volumetric collision).
+
 ## 3. Preventive decisions (do them now, nearly zero cost, no migration later)
 
 | # | Decision | Where it lands |
 |---|---|---|
 | 1 | **Node position stored as Vec3 from day one** (z≡0) | [file-format.md](file-format.md) envelope, SoA, command protocol |
 | 2 | The fill-region rule states the "3-node closed line = triangular face" generalization path | [line-model.md](line-model.md) §1 note |
-| 3 | The renderer abstraction keeps a **depth switch** (the CPU oracle takes the planar path during the 2D period) | architecture L3 |
+| 3 | **Single `RenderNode.order` pre-order + `DepthFunc::LessEqual` (`<=`) pipeline** with **zero `is_3d` / `depthMode` switches** (pure 2D `z ≡ 0` naturally evaluates via `0 <= 0` painter's order; non-default `Scope` flattens offscreen under D37) | [architecture.md](architecture.md) §3 L3, [kernel-spec.md](kernel-spec.md) §2.4 |
 | 4 | The bind weight formula = **projected distance** from point to segment (same formula in 2D/3D) | A2 implementation choice |
 | 5 | Camera-line nodes carry z (placeholders for perspective parameters) | [line-model.md](line-model.md) §3.1 |
 | 6 | **Rotation: format = Euler xyz per-component parameters (normalized on write); runtime = quaternion/matrix** | This document §2.1 |
@@ -103,9 +115,7 @@ After the owner decided to "directly support basic 3D since the cost is low," 3D
 
 | Layer | Status |
 |---|---|
-| **Engine-side basic 3D** | **In Phase A ([mvp.md](mvp.md) §1; [decisions.md](decisions.md) D6)**: the renderer is 3D (z-buffer/perspective/back-face culling/flat color with no lighting, 2D always z=0 through the same pipeline), Vec3 nodes, triangular faces, perspective/orthographic cameras, the 3D static-scene hash gate; the AI can build z≠0 scenes via the command stream alone (headless) |
-| 3D interaction & deepening | **Never built (D11, 2026-11-18)**: no Phase D and no 3D authoring/interaction surface — orbit navigation, work-plane drawing, depth picking, lights/materials/shadows and glTF as 3D-native features are all out of scope. The engine keeps only the 3D renderer / Vec3 / triangular faces; what was on that list converts into small 2D-native slices (see roadmap) |
+| **Engine-side basic 3D** | **In Phase A ([mvp.md](mvp.md) §1; [decisions.md](decisions.md) D6/D37)**: the single pipeline is 3D (`z-buffer` / `DepthFunc::LessEqual` + `RenderNode.order` pre-order submission with zero `is_3d`/`depthMode` switches / perspective / back-face culling / flat color with no lighting; 2D always `z=0` through the same pipeline), `Vec3` nodes, triangular faces, perspective/orthographic cameras, and the `a1_scene3d_static_frozen` static-scene hash gate (`LessEqual` coplanar tie-breaking & D37 non-default `Scope` offscreen flattening land with the v2/ECS render refactor); the AI can build `z≠0` scenes via the command stream alone (headless) |
+| 3D interaction & deepening | **Never built (D11, 2026-11-18)**: no Phase D and no 3D authoring/interaction surface — orbit navigation, work-plane drawing, depth picking, lights/materials/shadows and glTF as 3D-native features are all out of scope. The engine keeps only the 3D renderer / Vec3 / triangular faces (`Gen`/`Fold` stay strictly locked to 2D projected planes under D37); what was on that list converts into small 2D-native slices (see roadmap) |
 
-> **D11 in force**: the engine keeps its 3D renderer / Vec3 / triangular faces, but there is never a
-> 3D authoring or interaction surface and no Phase D — mo2d is 2D in name and in fact; the renaming
-> question is moot.
+> **D11 & D37 in force**: the engine keeps its single `order`-plus-`LessEqual` 3D-capable renderer / `Vec3` / triangular faces (`Map`/`Solve` in `Vec3`, `Gen`/`Fold` locked to 2D), but there is never a 3D authoring or interaction surface and no Phase D — mo2d is 2D in name and in fact; the renaming question is moot.
