@@ -4,7 +4,7 @@ title: "Vision: A 2D engine for humans and AI as first-class users (bootstrapped
 description: mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an entity, every entity is visualizable, hence everything is lines). The AI-era engine's six components; four core ideas with the GPU argument scoped to the render layer; division of labor; success criteria; open decision items.
 tags: [vision, positioning, ai-native, engine-definition, novice-gates]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:20:13Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-15T06:15:32Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -33,7 +33,7 @@ There is exactly **one truth**, with two isomorphic faces:
 
 | Face | For whom | Substrate | Guarantee |
 |---|---|---|---|
-| **Truth layer** | AI + runtime | flecs-style bootstrapped ECS: everything is an entity (Entity + Component + Operator); truth converges to **3 orthogonal core components** — a single pure-geometry **1D manifold (`LineCore` / `Manifold`)** (D14/D16), a recursive render-tree **`RenderNode`** (D30 unifying `Group` + `RenderBind`), and an orthogonal **`Paint`** component (D30 ordinary ECS composition) — plus **4 pure computational operators** (`Map` / `Gen` / `Solve` / `Fold`, D15/D31); component definitions, operator types, validator rules and registries are entities too. Only a minimal native seed never self-hosts: the Tick clock, SoA storage, DAG scheduling, command dispatch, parsing and rasterization | structured, queryable, statically analyzable, byte-level deterministic |
+| **Truth layer** | AI + runtime | flecs-style bootstrapped ECS: everything is an entity (Entity + Component + Operator); truth converges to **3 orthogonal core components** — a single pure-geometry **1D manifold (`LineCore` / `Manifold`)** (D14/D16), a recursive render-tree **`RenderNode`** (D30 unifying `Group` + `RenderBind`), and an orthogonal **`Paint`** component (D30 ordinary ECS composition) — plus **4 pure computational operators** (`Map` unified via capability-free `Pure Expr AST` under D34 / `Gen` / `Solve` / `Fold`, D15/D31/D34); component definitions, operator types, validator rules and registries are entities too. Only a minimal native seed never self-hosts: the Tick clock, SoA storage, DAG scheduling, command dispatch, parsing and rasterization | structured, queryable, statically analyzable, byte-level deterministic |
 | **View / interaction layer** | Human | **Bidirectional Lenses (Lens)** rendered with mo2d's own 0D/1D/2D primitives (D14) via explicit render argument `lens_mask` (D17): every entity projects to a human-friendly 2D visualization — query-modify unified and bidirectionally bound | dragging a 2D lens writes a component; AI reads/writes of code or data are reflected on the stage in real time |
 
 Because everything is an entity, and every entity can be visualized, **everything is lines** — a
@@ -67,8 +67,8 @@ ideas (§3), its hardware fit (§4), its kernel (§5) and the AI/engine division
 
 | Pillar | mo2d's answer | Where it lives |
 |---|---|---|
-| **Few primitives** — comprehension cost | Truth layer = **Entity + orthogonal Components + Computational Operators** (plus the global read-only `AssetRef { uri, kind }` boundary for out-of-document payloads, D27): **3 orthogonal core components** — a pure-geometry **1D manifold** (`LineCore`, D14/D16), a recursive render-tree node **`RenderNode`** (D30 unifying `Group` + `RenderBind`), and an orthogonal **`Paint`** component (D30 ordinary ECS composition) — plus **4 computational operators** (`Map` / `Gen` / `Solve` / `Fold`, D15/D31); **Bidirectional Lens** is the human-facing 2D view/edit protocol controlled by explicit `lens_mask` (D17), not a truth primitive; extensions compose existing primitives or add custom `Map` functions | §0 (this document), [architecture.md](architecture.md) §2.2, [line-projection.md](line-projection.md) §1–§4, [relations.md](relations.md) §1; the novice concept budget (N5) |
-| **Flexible extensibility** | Features are AI's output: custom `Map` operators (restricted IR + determinism gate), every new capability compiled into data | §6; roadmap C1 |
+| **Few primitives** — comprehension cost | Truth layer = **Entity + orthogonal Components + Computational Operators** (plus the global read-only `AssetRef { uri, kind }` boundary for out-of-document payloads, D27): **3 orthogonal core components** — a pure-geometry **1D manifold** (`LineCore`, D14/D16), a recursive render-tree node **`RenderNode`** (D30 unifying `Group` + `RenderBind`), and an orthogonal **`Paint`** component (D30 ordinary ECS composition) — plus **4 computational operators** (`Map` / `Gen` / `Solve` / `Fold`, D15/D31/D34, where built-in Map variants collapse into standard-library `Pure Expr AST` templates); **Bidirectional Lens** is the human-facing 2D view/edit protocol controlled by explicit `lens_mask` (D17), not a truth primitive; extensions compose existing primitives or add custom `Map` functions | §0 (this document), [architecture.md](architecture.md) §2.2, [line-projection.md](line-projection.md) §1–§4, [relations.md](relations.md) §1; the novice concept budget (N5) |
+| **Flexible extensibility** | Features are AI's output: custom `Map` operators sharing the exact same **capability-free `Pure Expr AST`** (D20/D34 + determinism gate) as standard-library templates, every new capability compiled into data | §6; roadmap C1 |
 | **Human-friendly 2D manipulation** | The stage is the interface: five operations (draw / drag / connect / scrub / tap), perform-record, everything is a command | [ai-interaction.md](ai-interaction.md); A6 / D8 |
 | **Integrated inspect-and-edit** | Display = edit: multiple clients of one rendering core, no edit-mode/playback-mode pair, overlays are Bidirectional Lenses controlled by `lens_mask` | [ai-interaction.md](ai-interaction.md) §1.5 |
 | **An AI that understands people** | The everyday-word dictionary (≤25 roots) + dual-channel equivalence + propose-confirm checkpoints; AI does the terminology work, people speak life | [vernacular.md](vernacular.md); novice gates N1–N5 |
@@ -181,13 +181,13 @@ The direction holds, made precise: **the engine holds "performance + determinism
 |---|---|
 | Deterministic evaluation (CPU oracle, byte-identical command replay) | Auto-rigging, in-between, lip sync |
 | Semantic language (lines/nodes/segments/relations/parameters = AI's compilation target) | Motion synthesis, retargeting, stylized brushes |
-| Hot paths built in (skinning/simulation solving/track sampling/rendering) | Control generation (controls are lines), format understanding and conversion |
+| 4 operator kernels built in (`Pure Expr AST` for `Map` / `Gen` kernels / `Solve` / `Fold` / rendering) | Control generation (controls are lines), format understanding and conversion |
 | Truth and validation (document state/schema/acceptance gates) | Natural language → command translation (existing) |
 | AOT multi-target compiler & Effect-as-Data contract (D20/D21: capability-free Pure Expr AST → `svg`/`wgsl`/`wasm`, zero runtime sandbox) | All "how to do it" knowledge |
 
 **One-vote veto**: calling AI per frame at runtime — determinism/performance/cost/reproducibility all collapse.
 **Architecture landing** (see [architecture.md](architecture.md) §2.1): the built-in kernel shrinks to
-a hot-path core + AOT compiler; AI-generated `Map` bodies live as capability-free Pure Expr ASTs and pass the determinism gate before admission.
+the 4-operator core + AOT compiler; standard-library `Map` templates and AI-generated `Map` bodies both lower to capability-free `Pure Expr AST`s and pass the determinism gate before admission (D34).
 
 **6.1 Precision vs expressiveness — the AI-render reading done right** (owner, 2026-11-19):
 
@@ -204,7 +204,7 @@ principle then decomposes exactly:
   containment guarantee);
 - **Expressiveness lives in AI's empirical generation**, accepted only when compiled into lines:
   motion → track keys, in-betweens → curve keys (the stroke-geometric branch), style → style
-  templates, organic dynamics → custom relations (C1 sandboxed IR);
+  templates, organic dynamics → custom `Map` operators (C1 capability-free `Pure Expr AST`, D20/D34);
 - **Seeds make "empirical" reproducible**: randomness is an explicit parameter (the splitmix64
   precedent) — the same seed reproduces the same expressiveness. Empiricism becomes *replayable*
   empiricism;

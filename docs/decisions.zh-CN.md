@@ -1,10 +1,10 @@
 ---
 type: Reference
-title: "架构决策注册表(D1–D33)"
-description: mo2d 全项目唯一冻结架构决策索引——D1–D33 按语义分组并逐项标注落地状态,含 D14(1D 流形真值 + 双向透镜视图)、D15(渲染树 + 计算算子)、D16(废除三级属性回退模型、改用正交 ECS 组件)、D17(显式 lens_mask 渲染参数)、D18(废除 Anchor 实体提升,统一 `(LineId, u)` 寻址与显式 `Map`/`Solve` 共享)、D19(将 D13 命令式运行时自举降维为静态 Schema 虚拟 Query ECS 视图)、D20(AOT 多目标编译与无沙箱 Pure Expr AST)、D21(现实副作用的 Effect-as-Data 纯核+宿主处理器模型)、D22(类型化 1D 流形 `Manifold<Domain, T>`)、D23(纯化 `Map`/`Solve` 边界——闭式蒙皮 `bind` 与多源合成归入 `Map`)、D24(解耦渲染作用域 `Group` 与叶子图元 `RenderBind`)、D25(严格分离内存真值模型与线编解码层)、D26(统一流形段插值核 `SegmentKernel<T>` 并剥离仅渲染段可见性与跨区 `closed`)、D27(分离全局非视觉 `AssetRef` 边界)、D28(零裸线隐式图形与 `Fold` 输入流形)、D29(透镜同构铁律)、D30(以单一递归 `RenderNode` 统一 `Group` + `RenderBind`,并将 `Paint` 升格为一等正交 ECS 组件、淘汰 `EntityRef<Paint>` 特例)、D31(将 `Map` 沿编译期可内联性一分为二：`Map` 保拓扑纯函数 vs `Gen` 变长拓扑派生)、D32(收窄 D29 交互同构——渲染守单一图元管线,交互在 L4 直出 `Command` 并废除写回 `Map`),以及 D33(明确区分 `Gen` / `Fold(particles)` 输出为非寻址几何流 `DerivedPaths`,闭合静态 `(EntityId, Component, FieldPath?, u?)` 寻址模型)。
-tags: [decisions, architecture, registry, d1-d33, ecs, lens, aot, effects, manifold, d30, d31, d32, d33]
+title: "架构决策注册表(D1–D34)"
+description: mo2d 全项目唯一冻结架构决策索引——D1–D34 按语义分组并逐项标注落地状态,含 D14(1D 流形真值 + 双向透镜视图)、D15(渲染树 + 计算算子)、D16(废除三级属性回退模型、改用正交 ECS 组件)、D17(显式 lens_mask 渲染参数)、D18(废除 Anchor 实体提升,统一 `(LineId, u)` 寻址与显式 `Map`/`Solve` 共享)、D19(将 D13 命令式运行时自举降维为静态 Schema 虚拟 Query ECS 视图)、D20(AOT 多目标编译与无沙箱 Pure Expr AST)、D21(现实副作用的 Effect-as-Data 纯核+宿主处理器模型)、D22(类型化 1D 流形 `Manifold<Domain, T>`)、D23(纯化 `Map`/`Solve` 边界——闭式蒙皮 `bind` 与多源合成归入 `Map`)、D24(解耦渲染作用域 `Group` 与叶子图元 `RenderBind`)、D25(严格分离内存真值模型与线编解码层)、D26(统一流形段插值核 `SegmentKernel<T>` 并剥离仅渲染段可见性与跨区 `closed`)、D27(分离全局非视觉 `AssetRef` 边界)、D28(零裸线隐式图形与 `Fold` 输入流形)、D29(透镜同构铁律)、D30(以单一递归 `RenderNode` 统一 `Group` + `RenderBind`,并将 `Paint` 升格为一等正交 ECS 组件、淘汰 `EntityRef<Paint>` 特例)、D31(将 `Map` 沿编译期可内联性一分为二：`Map` 保拓扑纯函数 vs `Gen` 变长拓扑派生)、D32(收窄 D29 交互同构——渲染守单一图元管线,交互在 L4 直出 `Command` 并废除写回 `Map`),D33(明确区分 `Gen` / `Fold(particles)` 输出为非寻址几何流 `DerivedPaths`,闭合静态 `(EntityId, Component, FieldPath?, u?)` 寻址模型),以及 D34(用无权限 `Pure Expr AST` 吞并内置 `Map` 变体,使内核算子真正收敛为 4 个)。
+tags: [decisions, architecture, registry, d1-d34, ecs, lens, aot, effects, manifold, d30, d31, d32, d33, d34]
 status: stable
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T15:12:19Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-15T06:15:32Z" }
 sources:
   - id: mvp-doc
     resource: /mvp.zh-CN.md
@@ -28,7 +28,7 @@ sources:
 
 [English](decisions.md) | **简体中文**
 
-# 架构决策注册表(D1–D33)
+# 架构决策注册表(D1–D34)
 
 本文档是 mo2d 冻结架构决策的**全项目唯一索引**。D1–D13 清单于 2026-12-05 从
 [mvp.md](mvp.zh-CN.md) 原先的冻结决策节逐字迁出[^log-doc]:`mvp.md` 现为 Phase A 已完成里程碑归档,不再承载任何
@@ -68,7 +68,7 @@ as-built 引擎仍是旧形态;📋 **设计已定**——决议生效,实现尚
 | D8 | 最小舞台提前为 A6,**五操作**——画 / 拖 / 连 / scrub / **tap**(暂停点按 = 选中检视;播放点按 = 可逆 `event.fire`;`--no-save` = 纯观众播放器宿主;仍零按钮、零面板) | ✅ 已落地(`a6_stage_five_operations_all_commands`、`a6_stage_undo_and_player_no_save_policy`) | owner 决定 B1 提前;第五操作随 C7 与走停分流统一落地(路线图)[^roadmap-doc] |
 | D9 | 演示物含闭合吸盘(填充验收物)+ z≠0 静态场景(3D 验收物) | ✅ 已落地(tentacle + scene3d 冻结演示物) | P0-3 / D6 |
 
-## 3. 架构演进(D10–D33)
+## 3. 架构演进(D10–D34)
 
 | # | 决策 | 状态 | 出处 |
 |---|---|---|---|
@@ -96,10 +96,11 @@ as-built 引擎仍是旧形态;📋 **设计已定**——决议生效,实现尚
 | D31 | **将 `Map` 沿编译期可内联性一分为二：`Map`（保拓扑纯函数）vs `Gen`（变长拓扑派生）**(细化 D15/D20/D23/D27):按输出拓扑与 SoA 缓冲形状是否在编译期固定，将纯计算算子清晰拆分为 **4 种计算算子（`Map`、`Gen`、`Solve`、`Fold`）**：① **`Map`** = 保拓扑无状态闭式每帧纯函数 `f(inputs) → target`（输出节点/曲线数量与 SoA 缓冲布局编译期固定；无分支且可直接内联进 `Pure Expr AST` 与 AOT `--target wgsl` 着色器、零动态内存分配：含 `bind` 蒙皮、`transformBox`、`track`、`oscillate`、`propagate`、`gradient`、`share`、1D 画笔剖面、多源混合，以及 C1 自定义 `Pure Expr AST`）；② **`Gen`** = 无状态确定性变长拓扑派生 `Gen(inputs) → Manifold[]`（输出节点/曲线/实体数量随输入变化——作为显式 DAG 动态分配与几何核边界，在 CPU Oracle、AOT `--target wasm` / `--target svg` 或 GPU pre-pass 执行，而非混入固定缓冲着色器内联：吸收 `derive`——参数化图形及其快照烘焙、2D 布尔 `union`/`subtract`/`intersect`/`xor`、`Font` `AssetRef` 文本→字形轮廓生成[将 D27 的 `Font → Map.derive` 修订为 `Font → Gen`]、描边展开、放样与视觉壳轮廓派生；区别于跨步持状态的 `Fold`/`particles`）([kernel-spec.md](kernel-spec.zh-CN.md) §2、[relations.md](relations.zh-CN.md) §1B) | ✅ `D15Role::OperatorGen`、`D15Role::{is_aot_inlinable, preserves_topology}`、`AssetKind::primary_consumer`、`query(kind="relations")` 可内联标志与四算子虚拟 Schema（`mo2d/operator/Map\|Gen\|Solve\|Fold`）已在 v1 引擎落地；完整 v2 `Gen` 几何核 DAG 节点与 AOT 降维待随 v1 → v2/ECS 迁移 | owner 于 2026-12-14 采纳第一性原理简化方案(建议 2)(log)[^log-doc] |
 | D32 | **收窄 D29 的"交互同构"要求——渲染守单一图元管线,交互在 L4 直出 `Command`（废除写回 `Map`）**(细化 D14/D17/D29/D30):将渲染层同构与交互写入路径正交拆开:① **渲染侧坚持单一图元管线**——一切在 `lens_mask = Inspect(...)` 下呈现的临时检视透镜仍严格降维为瞬态 `LineCore + RenderNode + Paint` 图元（附带轻量只读 `LensTarget` 目标元数据），只在 `Render(doc, tick, camera, lens_mask)` 期间生成，绝不进 `.mo2d` 与撤销栈，绝不允许逐透镜特化 Rust/WGSL 绘制路径或第二套 GUI 控件框架；② **交互侧直接在 L4 翻译为普通协议 `Command` 或原子事务 `tx { intent, cmds }`**（`node.set`、`shape.set`、`style.set`、`knot.upsert`、`relation.create`/`delete`），**废除 D29 原先"反向写回 `Map` 绑定"的要求**——彻底消除临时 DAG 污染、写回环与单写者冲突（拖动已被轨道驱动的节点可直接走 `node.set { atTick }` 自动打关键帧），天然支持离散与结构操作（`order`、枚举胶囊、删线/改绑），并完整守住手/AI 100% 命令流等价（D8/A6）；仅用户显式放入文档并在 `lens_mask = None` 渲染的文档内控件按普通真值实体连入文档 `Map`/`Fold` 算子（[line-projection.md](line-projection.zh-CN.md) §2.1、[kernel-spec.md](kernel-spec.zh-CN.md) §3） | ✅ `render.rs` `LensOverlay`/`LensTarget`/`build_lens_overlays_with_targets`、`command.rs` `LensGesture`/`command_from_lens_gesture` 与门 `slice1_d32_lens_interaction_emits_direct_commands_without_writeback_map` 已落地；全类透镜完整 v2 `RenderNode + Paint` 降维待随 v1 → v2/ECS 迁移 | owner 于 2026-12-14 采纳第一性原理简化方案(建议 3)(log)[^log-doc] |
 | D33 | **明确区分变长算子 `Gen` / `Fold(particles)` 的输出为“非寻址几何流（`DerivedPaths`）”，闭合静态寻址模型**(细化 D18/D20/D30/D31):① **静态 `EntityId` 闭合**:所有 `EntityId` 仅由 L4 `Command` 增删（L2 求值永不运行时新建或销毁 `EntityId`）,一切静态地址 `(EntityId, Component, FieldPath?, u?)`（D18）严格仅指涉持久化的静态实体、组件与节点,确保编译期 DAG 调度、单写者校验、`inval.rs`、SoA 内存布局与 AOT 降维完全静态闭合;② **瞬态非寻址几何流 `DerivedPaths`**:`Gen(inputs) → DerivedPaths` 与发射器模式下的 `Fold(particles)` 在求值期输出瞬态不可内部寻址的几何流 `{ producer: EntityId, paths: [DerivedPath { closed, points, kernels }] }`（**不是**第 4 个持久化 ECS 组件——持久化真值仍严格守住 `LineCore`、`RenderNode`、`Paint` 三组件）,其子路径与顶点既无 `EntityId` 也无 `u: i64` 主键;`Map`、`Solve` 与 `RenderNode.intervals` 不得寻址 `DerivedPaths` 内部、生产者流 ID 或运行期合成粒子 ID（由静态校验器拒绝）;③ **整块消费与 L4 显式烘焙**:`RenderNode` 新增 `derived: Option<EntityId>` 配合普通 `Paint`/`clip`/`order`/`opacity`/`blend` 整块消费该几何流,下游 `Gen` 可整块串接上游生产者产出的 `DerivedPaths`（守住 §1.0.2 整体中间变量组合自由）,而将某帧 `DerivedPaths` 快照转为可节点级编辑的 `LineCore` 实体必须经显式 L4 `Command` / `tx` 烘焙([kernel-spec.md](kernel-spec.zh-CN.md) §1–§2、[relations.md](relations.zh-CN.md) §0.1、§1) | ✅ `DerivedPath`/`DerivedPaths`、`RenderNode.derived`、`D15Role::{can_emit_derived_paths, output_kind}`、`EvalFrame.derived_streams`、`validate.rs` D33 寻址闭合校验、`query(kind="derivedStreams")` 与虚拟 Schema（`mo2d/stream/DerivedPaths`、`mo2d/validator/static-addressing`）已落地；v2 `Gen` DAG 求值与 L4 `bake` 命令待随 v1 → v2/ECS 迁移 | owner 于 2026-12-14 采纳第一性原理优化建议 3(log)[^log-doc] |
+| D34 | **用无权限 `Pure Expr AST` 吞并内置 `Map` 变体，使内核算子真正收敛为 4 个（`Map`/`Gen`/`Solve`/`Fold`）**(细化 D15/D20/D23/D24/D31):① **单一统一 `Map` 表示 `{ reads, writes, body: PureExpr }`**:采用无权限、零分配、无无界循环的纯表达式语法（标量/`Vec3`/RGBA 算术、三角、`dot`/`cross`/`lerp`、全定义 `select`、词法 `let`、有界 1D 流形采样 `Step\|Linear\|CubicBezier` 与定长色带采样；零指针、零 IO、零无界循环、零动态分配）；② **原内置 `Map` 变体退化为标准库 `Pure Expr AST` 模板**:原先的 `bind` 蒙皮、`transformBox`、`track`、`oscillate`、`propagate`、`gradient`、`share`、1D 画笔剖面与多源混合均只是命名标准库 `Pure Expr AST` 模板 / v1 线格式糖，不再是独立内核算子原语，与 C1 自定义 `Map` 算子走完全同一条求值与分析路径；③ **单一 IR 贯通基准与 AOT**:同一份 `PureExpr` 同时驱动 CPU Oracle 求值、DAG 静态读写提取、语法级安全保证与 AOT `--target wgsl` / `--target wasm` / `--target svg` 直接内联（退役旧版“关系 IR → Wasm 沙箱缓存”表述）([kernel-spec.md](kernel-spec.zh-CN.md) §1–§2、[relations.md](relations.zh-CN.md) §1B、§3) | ✅ `engine/src/expr.rs`（`PureExpr`、`MapTemplate`、`MapProgram`，确定性求值器及 `bind`/`share`/`track`/`gradient`/`oscillate`/`transformBox` 降维且与 `eval::evaluate` 严格等价）、`RelationKind::{map_template, lowers_to_pure_expr}`、`D15Role::body_kind`、`query(kind="mapPrograms")`、`relations` `bodyKind`/`exprLowerable`/`mapTemplate`、虚拟 Schema `mo2d/ast/PureExpr` 与更新后的 `mo2d/operator/Map` 已落地；v2 `.mo2d` 原生 `PureExpr` 序列化与 AOT 后端待随 v1 → v2/ECS 迁移 | owner 采纳第一性原理优化建议 2(log)[^log-doc] |
 
 ## 4. 阅读指针
 
-- 决策编号为 D1–D33,永不重编号;补充=新增决策,不改旧决策(D2)。本注册表是唯一列示决策之处;
+- 决策编号为 D1–D34,永不重编号;补充=新增决策,不改旧决策(D2)。本注册表是唯一列示决策之处;
   [mvp.md](mvp.zh-CN.md)(Phase A 归档)、[roadmap.md](roadmap.zh-CN.md)(阶段排期)与
   [architecture.md](architecture.zh-CN.md)(设计细则)一律指向此处、不再复述[^mvp-doc]。
 - Query ECS 两步落地与 C1 前置件排期:[architecture.md](architecture.zh-CN.md) §2.3、

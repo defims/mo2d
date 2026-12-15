@@ -4,7 +4,7 @@ title: "愿景:人和 AI 同为一等用户的 2D 引擎（自举 ECS 真值，2
 description: mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。AI 时代引擎六部件;四条核心理念(GPU 论证限于渲染层);分工原则;成功判据;待定决策项。
 tags: [vision, positioning, ai-native, engine-definition, novice-gates]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:20:13Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-15T06:15:32Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -31,7 +31,7 @@ sources:
 
 | 面 | 面向 | 基底 | 保证 |
 |---|---|---|---|
-| **真值层** | AI + 运行时 | flecs 式自举 ECS:一切皆实体(实体 + 正交组件 + 计算算子);真值收敛为 **3 种正交核心组件**——单一纯几何 **1D 流形组件(`LineCore` / `Manifold`)**(D14/D16)、递归渲染树节点 **`RenderNode`**(D30 统一原 `Group` 与 `RenderBind`)与独立 **`Paint`** 组件(D30 取代样式引用和类型特例)——加 **4 种纯计算算子**(`Map` 保拓扑可内联 / `Gen` 变长拓扑派生 / `Solve` / `Fold`,D15/D31);连组件定义、算子类型、校验规则、注册表等元信息本身也是实体;仅保留极小原生种子永不自举:Tick 时钟、SoA 存储、DAG 调度、命令分发、解析、光栅化 | 结构化、可查询、可静态分析、字节级确定性 |
+| **真值层** | AI + 运行时 | flecs 式自举 ECS:一切皆实体(实体 + 正交组件 + 计算算子);真值收敛为 **3 种正交核心组件**——单一纯几何 **1D 流形组件(`LineCore` / `Manifold`)**(D14/D16)、递归渲染树节点 **`RenderNode`**(D30 统一原 `Group` 与 `RenderBind`)与独立 **`Paint`** 组件(D30 取代样式引用和类型特例)——加 **4 种纯计算算子**(`Map` 在 D34 下由无权限 `Pure Expr AST` 统一 / `Gen` 变长拓扑派生 / `Solve` / `Fold`,D15/D31/D34);连组件定义、算子类型、校验规则、注册表等元信息本身也是实体;仅保留极小原生种子永不自举:Tick 时钟、SoA 存储、DAG 调度、命令分发、解析、光栅化 | 结构化、可查询、可静态分析、字节级确定性 |
 | **可视化 / 交互层** | 人 | 经显式渲染参数 `lens_mask`(D17) 驱动、复用 mo2d 自身 0D/1D/2D 原语的**双向透镜(Bidirectional Lens)**(D14):每个实体都能投影为对人友好的 2D 可视化,查改一体、双向绑定 | 人拖 2D 透镜即写组件;AI 读写代码/数据即实时反映到舞台上 |
 
 因为一切皆实体,而实体皆可可视化,所以**一切皆线**——这是关于人的看/改层的命题,
@@ -59,8 +59,8 @@ AI/引擎分工(§6)的推论。
 
 | 支柱 | mo2d 的回答 | 落点 |
 |---|---|---|
-| **少量原语**——降低理解成本 | 真值层 = **实体(Entity)+ 正交组件(Component)+ 计算算子(Operator)**(另加全局只读 `AssetRef { uri, kind }` 边界承载的文档外资产,D27/D31):3 种正交核心组件——单一纯几何 **1D 流形**组件(`LineCore`,D14/D16)、递归渲染树节点 **`RenderNode`**(D30 统一原 `Group` 与 `RenderBind`)与独立 **`Paint`** 组件(D30 取代样式引用特例)——与 **4 种计算算子**(`Map` / `Gen` / `Solve` / `Fold`,D15/D31);**双向透镜(Lens)**是受显式 `lens_mask`(D17) 控制的面向人的 2D 看/改协议,不是真值原语;扩展只组合现有原语或新增自定义 `Map`/`Gen` 算子 | §0(本文)、[architecture.md](architecture.zh-CN.md) §2.2、[line-projection.md](line-projection.zh-CN.md) §1–§4、[relations.md](relations.zh-CN.md) §1;小白概念预算(N5) |
-| **灵活扩展能力** | 特性是 AI 的产出物:自定义 `Map` 算子(受限 IR+确定性门),新能力一律编译为数据 | §6;路线图 C1 |
+| **少量原语**——降低理解成本 | 真值层 = **实体(Entity)+ 正交组件(Component)+ 计算算子(Operator)**(另加全局只读 `AssetRef { uri, kind }` 边界承载的文档外资产,D27/D31):3 种正交核心组件——单一纯几何 **1D 流形**组件(`LineCore`,D14/D16)、递归渲染树节点 **`RenderNode`**(D30 统一原 `Group` 与 `RenderBind`)与独立 **`Paint`** 组件(D30 取代样式引用特例)——与 **4 种计算算子**(`Map` / `Gen` / `Solve` / `Fold`,D15/D31/D34,其中原内置 Map 变体全部收口为标准库 `Pure Expr AST` 模板);**双向透镜(Lens)**是受显式 `lens_mask`(D17) 控制的面向人的 2D 看/改协议,不是真值原语;扩展只组合现有原语或新增自定义 `Map`/`Gen` 算子 | §0(本文)、[architecture.md](architecture.zh-CN.md) §2.2、[line-projection.md](line-projection.zh-CN.md) §1–§4、[relations.md](relations.zh-CN.md) §1;小白概念预算(N5) |
+| **灵活扩展能力** | 特性是 AI 的产出物:自定义 `Map` 算子与标准库模板共用同一套**无权限 `Pure Expr AST`**(D20/D34 + 确定性门),新能力一律编译为数据 | §6;路线图 C1 |
 | **人友好的 2D 操控** | 舞台即界面:五操作(画/拖/连/scrub/点),表演录制,一切操作皆命令 | [ai-interaction.md](ai-interaction.zh-CN.md);A6/D8 |
 | **直观的查改一体** | 展示=编辑:同一渲染核心的多个客户端,无编辑态/播放态两套表示,叠加物都是受 `lens_mask` 控制的双向透镜 | [ai-interaction.md](ai-interaction.zh-CN.md) §1.5 |
 | **懂人的 AI** | 生活词字典(≤25 词根)+双通道等价+提案-确认检查点;AI 干术语活,人只说生活话 | [vernacular.md](vernacular.zh-CN.md);小白门 N1–N5 |
@@ -163,13 +163,13 @@ owner:"既然有了 AI,是不是可以将更多的能力交给 AI,而引擎只�
 |---|---|
 | 确定性求值(CPU oracle、命令重放字节相等) | 自动绑骨、in-between、口型同步 |
 | 语义语言(线/节点/段/关系/参数 = AI 的编译目标) | 运动合成、重定向、风格化笔触 |
-| 热路径内置(蒙皮/模拟求解/轨道采样/渲染) | 控件生成(控件即线)、格式理解与转换 |
+| 4 算子核内置(`Map` 的 `Pure Expr AST` / `Gen` 核 / `Solve` / `Fold` / 渲染) | 控件生成(控件即线)、格式理解与转换 |
 | 真值与校验(文档状态/schema/验收门) | 自然语言 → 命令翻译(既有) |
 | AOT 多目标编译器与 Effect-as-Data 契约(D20/D21:无权限 Pure Expr AST → `svg`/`wgsl`/`wasm`,零运行时沙箱) | 一切"怎么做"的知识 |
 
 **一票否决**:运行时逐帧调 AI——确定性/性能/成本/可复现性全崩。
 **架构落地**(见 [architecture.md](architecture.zh-CN.md) §2.1):内置内核收缩为
-热路径核 + AOT 编译器;AI 生成的 `Map` 函数体存为无权限 `Pure Expr AST`,入库前过确定性门。
+4 算子核心 + AOT 编译器;标准库 `Map` 模板与 AI 生成的 `Map` 函数体统一降维为无权限 `Pure Expr AST`,入库前过确定性门(D34)。
 
 **6.1 精度与表现力——"AI 渲染"的正确读法**(owner,2026-11-19):
 
@@ -178,7 +178,7 @@ owner:"既然有了 AI,是不是可以将更多的能力交给 AI,而引擎只�
 保住一票否决的读法:**"AI 渲染"=AI 在授权时间渲染表现层,产出编译为线**——绝不是运行时逐帧推理。原理恰好分解为:
 
 - **精度在线代数里**:求值是纯函数,参考线(骨架/轨道/手势泳道/引导线)精确且逐字节可复现——已经挣到(贝塞尔固定 48 步二分、sim 240Hz 种子重放、hull 构造性包含保证);
-- **表现力在 AI 的经验型生成里**,且只在编译为线时被接受:动作→轨道关键帧、中间帧→曲线关键帧(线条几何派)、风格→样式模板、有机动态→自定义关系(C1 沙箱 IR);
+- **表现力在 AI 的经验型生成里**,且只在编译为线时被接受:动作→轨道关键帧、中间帧→曲线关键帧(线条几何派)、风格→样式模板、有机动态→自定义 `Map` 算子(C1 无权限 `Pure Expr AST`,D20/D34);
 - **种子让"经验型"可复现**:随机性是显式参数(splitmix64 先例)——同种子复现同表现力。"经验型"由此变成*可回放*的经验型;
 - **参考线是轨道**:AI 生成被关在引导线里(hull 探针的雕走量界、Mixamo 的标记确认、C8 手势泳道)——不精确被关在选择点(F13),绝不漏进播放。
 

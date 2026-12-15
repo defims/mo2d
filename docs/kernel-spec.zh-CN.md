@@ -1,14 +1,14 @@
 ---
 type: Reference
-title: "mo2d 内核规范(一页纸权威速查,D1–D33)"
-description: 面向 AI 编译器与人类贡献者的一页纸规范内核速查——3 种严格正交的 ECS 组件(类型化 1D 流形 `LineCore` / `Manifold<Domain, T>` 与统一 `SegmentKernel<T>`,D22/D25/D26;以单一递归渲染树组件 `RenderNode` 统一 `Group` 与 `RenderBind` 并整块消费 `DerivedPaths`,D24/D26/D30/D33;正交 `Paint` 组件淘汰 `EntityRef<Paint>`,D27/D30)、4 种纯计算算子(`Map` 编译期可内联保拓扑 / `Gen` 变长非寻址 `DerivedPaths` 派生 / `Solve` / `Fold`,D23/D24/D31/D33 纯化边界)、全局只读 `AssetRef` 边界(D27/D31)、静态 `EntityId` 寻址闭合与非寻址 `DerivedPaths` 几何流(D18/D33)、真值模型与线编解码严格分离(D25)、渲染同构+交互直出命令与 lens_mask 的双向透镜(D17/D29/D32)、AOT 多目标降维编译与 Effect-as-Data 副作用模型。
-tags: [kernel-spec, reference, ecs, aot, effects, lens, ai-native, manifold, d25, d26, d27, d28, d29, d30, d31, d32, d33]
+title: "mo2d 内核规范(一页纸权威速查,D1–D34)"
+description: 面向 AI 编译器与人类贡献者的一页纸规范内核速查——3 种严格正交的 ECS 组件(类型化 1D 流形 `LineCore` / `Manifold<Domain, T>` 与统一 `SegmentKernel<T>`,D22/D25/D26;以单一递归渲染树组件 `RenderNode` 统一 `Group` 与 `RenderBind` 并整块消费 `DerivedPaths`,D24/D26/D30/D33;正交 `Paint` 组件淘汰 `EntityRef<Paint>`,D27/D30)、4 种纯计算算子(`Map` 由无权限 `Pure Expr AST` 统一并吞并全部原内置变体模板 / `Gen` 变长非寻址 `DerivedPaths` 派生 / `Solve` / `Fold`,D23/D24/D31/D33/D34)、全局只读 `AssetRef` 边界(D27/D31)、静态 `EntityId` 寻址闭合与非寻址 `DerivedPaths` 几何流(D18/D33)、真值模型与线编解码严格分离(D25)、渲染同构+交互直出命令与 lens_mask 的双向透镜(D17/D29/D32)、AOT 多目标降维编译与 Effect-as-Data 副作用模型。
+tags: [kernel-spec, reference, ecs, aot, effects, lens, ai-native, manifold, d25, d26, d27, d28, d29, d30, d31, d32, d33, d34]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T15:12:19Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-15T06:15:32Z" }
 sources:
   - id: decisions-doc
     resource: /decisions.zh-CN.md
-    title: "本 bundle:架构决策注册表(D1–D33)"
+    title: "本 bundle:架构决策注册表(D1–D34)"
   - id: architecture-doc
     resource: /architecture.zh-CN.md
     title: "本 bundle:架构草案"
@@ -27,7 +27,7 @@ sources:
 
 # mo2d 内核规范(一页纸速查)
 
-> **本页是 AI 的最小编译目标与人类贡献者的快速入口**（汇总自 [decisions.md](decisions.zh-CN.md) D1–D33[^decisions-doc]）。
+> **本页是 AI 的最小编译目标与人类贡献者的快速入口**（汇总自 [decisions.md](decisions.zh-CN.md) D1–D34[^decisions-doc]）。
 > 详细设计论证与领域映射见 [architecture.md](architecture.zh-CN.md)[^architecture-doc]、[relations.md](relations.zh-CN.md)[^relations-doc]、
 > [line-model.md](line-model.zh-CN.md)[^line-model-doc] 与 [line-projection.md](line-projection.zh-CN.md)[^line-projection-doc]。
 
@@ -35,6 +35,7 @@ sources:
 
 ```text
 Frame   = Render(doc, tick, camera, lens_mask)            # 纯函数,零隐藏会话态 (D17)
+target  = Map(PureExpr, inputs)                           # 无权限 Pure Expr AST (D20/D34)
 (Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u))          # 因果步进 + 纯数据 IO 意图 (D21)
 DerivedPaths         = Gen(inputs)                              # 瞬态非寻址几何流 (D31/D33)
 ```
@@ -52,7 +53,7 @@ DerivedPaths         = Gen(inputs)                              # 瞬态非寻�
 | **组件** | **`LineCore` (`Manifold<Domain, T>`)** *(D14/D16/D18/D22/D25/D26)* | 类型化 1D 分段函数 `u: i64 ↦ T`（`Domain ∈ {Space(Open\|Loop), Time}`，`T ∈ {Vec3, Scalar, Color, Event}`，内存中 `u: i64` 恒实参物化，废除 `NodePos::Tick` 与 `Node.value`；无画笔、无三层回退、零节点手柄、零仅渲染段 `visible`、时间域无 `closed`）：`domain`、`knots(u, payload: T)`、`kernels(Step \| Linear \| CubicBezier)` |
 | **组件** | **`RenderNode`** *(D12/D15/D24/D26/D28/D30/D33)* | 统一递归渲染树节点（严格不进 DAG，合并 `Group` 与 `RenderBind`）：`{ children, intervals, derived?, fillRule, paint?, order, clip?, visible, opacity, blend }`——`children` 非空即渲染作用域，`intervals` `[(curve, from: u, to: u, dir: ±1)]` 非空即绘制静态区间（吸收逐段描边可见性与复合闭合轮廓），或经 `derived: Option<EntityId>` 整块消费非寻址 `DerivedPaths` 几何流（D33），有边界无 `Paint` 即纯裁剪遮罩；任意节点可直接持 `clip`/`opacity`/`blend`，无需包裹 `Group`；局部 `order`（v1 别名 `zOrder`）定义确定性前序绘制序；`paint: Option<EntityId>` 走普通 ECS 查找 `(paint.unwrap_or(self), Paint)` |
 | **组件** | **`Paint`** *(D27/D30)* | 正交纯视觉外观组件（淘汰 `EntityRef<Paint>` 和类型与 v2/ECS 写时拷贝 `Style` 模板）：`{ stroke?: StrokeSpec(width, color, widthProfile, colorProfile), fill?: FillSource::Solid \| Media(AssetRef) }`——可经普通 ECS 组合直接挂在绘制实体上（`RenderNode + Paint`），也可挂在独立共享实体上由 `RenderNode.paint`（v1 为 `paintRef`）引用；不含任何非视觉资产 |
-| **算子** | **`Map`** *(D15/D20/D23/D24/D31)* | DAG 内保拓扑无状态闭式每帧纯映射 `f(inputs) → target`（输出拓扑与缓冲形状固定、无分支、可编译期内联进 `Pure Expr AST` 与 AOT `--target wgsl` 着色器、零动态内存分配）：`bind`（闭式蒙皮）、`transformBox`（相似/仿射变换框求值）、轨道（`im = 0\|3\|9`）、`oscillate`、`propagate`、`gradient`、1D 画笔剖面、多源混合，以及 C1 自定义 `Pure Expr AST` |
+| **算子** | **`Map`** *(D15/D20/D23/D24/D31/D34)* | DAG 内唯一保拓扑无状态闭式每帧纯映射 `f(inputs) → target`，其函数体统一为无权限 **`Pure Expr AST`** `{ reads, writes, body: PureExpr }`（输出拓扑与缓冲形状固定、无分支、可编译期内联进 AOT `--target wgsl` 着色器、零动态分配；内核不再内置独立 Map 子原语）：原 `bind`（蒙皮）、`transformBox`、轨道（`im = 0\|3\|9`）、`oscillate`、`propagate`、`gradient`、`share`、1D 画笔剖面、多源混合均退化为标准库 `Pure Expr AST` 模板/语法糖，与 C1 自定义 `Map` 算子走同一条路 |
 | **算子** | **`Gen`** *(D20/D27/D31/D33)* | DAG 内无状态确定性变长拓扑派生 `Gen(inputs) → DerivedPaths`（输出路径/顶点数量随运行期输入变化——显式 DAG 动态分配与几何核边界，运行于 CPU Oracle、AOT `--target wasm`/`--target svg` 或 GPU pre-pass，不混入固定缓冲着色器内联；输出零内部 `EntityId`/`u` 的非寻址几何流 `DerivedPaths`，由 `RenderNode.derived` 或下游 `Gen` 整块消费，经 L4 命令才可烘焙为 `LineCore`）：`derive`（参数化图形、2D 布尔、`Font` `AssetRef` 文本→字形轮廓生成、描边展开、放样与视觉壳轮廓派生） |
 | **算子** | **`Solve`** *(D15/D18/D23)* | 保拓扑帧内迭代几何不动点投影 `x_{k+1} = Proj(x_k)`：无向笛卡尔 `constraint`（`Pin < Driven < Free`、静止段长、转角限位、双向重合共享） |
 | **算子** | **`Fold`** *(D15/D21/D27/D28/D33)* | 跨帧因果步进 `(Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u))`：`simulate`（240 Hz Verlet）、显式种子 `particles`（发射器模式除推进因果态外输出非寻址 `DerivedPaths` 几何流）、带守卫事件 `respond` + `Effects[]` 发件箱（含消费 `Audio` `AssetRef` 的 `audio.play`） |
@@ -69,13 +70,13 @@ DerivedPaths         = Gen(inputs)                              # 瞬态非寻�
 
 ## 4. 编译、执行与副作用(AOT + Effect-as-Data)
 
-1. **创作期预览与黄金基准**：零依赖 Rust **CPU Oracle** 直接对 `Pure Expr AST`、`Gen` 几何核与 `Solve`/`Fold` 零延迟求值（`demo/frozen.json` 字节确定性门禁）。
-2. **AOT 多目标降维编译(`mo2d compile`, D20/D31/D33)**：`.mo2d` 是静态类型数据流图，`Map` 体为无权限 `Pure Expr AST`（零指针、零 IO、零无界循环 → **无需二级 Wasm 沙箱**）。AOT 编译器直接降维输出零通用运行时产物：`--target svg`、`--target wgsl`（将保拓扑 `Map` 直接内联进静态 SoA 缓冲上的着色器；变长 `Gen` 留于 CPU Oracle、`--target wasm`/`--target svg` 或 GPU pre-pass 输出 `DerivedPaths`）、`--target wasm`（独立自包含状态机 + 几何核）。
+1. **创作期预览与黄金基准**：零依赖 Rust **CPU Oracle** 直接对 `Pure Expr AST`（`Map`）、`Gen` 几何核与 `Solve`/`Fold` 零延迟求值（`demo/frozen.json` 字节确定性门禁）。
+2. **AOT 多目标降维编译(`mo2d compile`, D20/D31/D33/D34)**：`.mo2d` 是静态类型数据流图，全部 `Map`（标准库模板与 C1 自定义 `Map`）共享同一无权限 `Pure Expr AST`（零指针、零 IO、零无界循环 → **无需二级 Wasm 沙箱**）。AOT 编译器直接降维输出零通用运行时产物：`--target svg`、`--target wgsl`（将保拓扑 `Map` `Pure Expr AST` 直接内联进静态 SoA 缓冲上的着色器；变长 `Gen` 留于 CPU Oracle、`--target wasm`/`--target svg` 或 GPU pre-pass 输出 `DerivedPaths`）、`--target wasm`（独立自包含状态机 + 几何核）。
 3. **现实副作用(D21)**：`Fold` 仅发射纯数据 `Effects[]` 意图；外部 **Host Effect Handler**（浏览器 JS、原生宿主，或回放时的 Mock/Log Handler）按白名单执行真实 IO，并将异步结果作为 knot 写回文档 `Manifold<Time, Event>` 输入流形。
 
-> **当前实现状态**：v1 引擎（`engine/src/model.rs`）基于扁平 `Line`/`Node`/`RelationKind`/`Document.events` 已通过全部 47+ 测试与冻结门，并已率先落地 D25 实参 `Node.u: i64` 与线编解码层隔离、D26 `ManifoldDomain` / `SegmentKernel` 查询投影、D27 `AssetRef` / `paintRef` / `style.set` 与 `query(kind="assets")`、D28 `StrictRenderBindOnly` 与 `InputManifold`、D30 统一 `RenderNode` + 正交 `Paint` ECS 投影（`Document::{render_nodes, paint_component}`、`D15Role::StructuralRenderNode`、`query(kind="renderNodes")` 与三组件虚拟 Schema `LineCore`/`RenderNode`/`Paint`，退役 `PaintBinding`）、D31 `Map`/`Gen` 拆分（`D15Role::OperatorGen`、`D15Role::{is_aot_inlinable, preserves_topology}`、`AssetKind::primary_consumer`、`query(kind="relations")` 可内联标志与四算子虚拟 Schema `Map`/`Gen`/`Solve`/`Fold`）、D32 透镜渲染单管线同构与 L4 交互直出命令（`render.rs` `LensOverlay`/`LensTarget`、`command.rs` `LensGesture`/`command_from_lens_gesture`），以及 D33 非寻址 `DerivedPaths` 寻址闭合（`DerivedPath`/`DerivedPaths`、`RenderNode.derived`、`D15Role::{can_emit_derived_paths, output_kind}`、`EvalFrame.derived_streams`、`validate.rs` D33 寻址闭合校验、`query(kind="derivedStreams")` 与 `mo2d/stream/DerivedPaths` + `mo2d/validator/static-addressing` 虚拟 Schema）；D10 与 D12–D33 定义了目标 v2/ECS 架构及确定性 v1 → v2 迁移路径（v2/ECS 中退役独立写时拷贝 `Style` 模板）。
+> **当前实现状态**：v1 引擎（`engine/src/model.rs`）基于扁平 `Line`/`Node`/`RelationKind`/`Document.events` 已通过全部 47+ 测试与冻结门，并已率先落地 D25 实参 `Node.u: i64` 与线编解码层隔离、D26 `ManifoldDomain` / `SegmentKernel` 查询投影、D27 `AssetRef` / `paintRef` / `style.set` 与 `query(kind="assets")`、D28 `StrictRenderBindOnly` 与 `InputManifold`、D30 统一 `RenderNode` + 正交 `Paint` ECS 投影（`Document::{render_nodes, paint_component}`、`D15Role::StructuralRenderNode`、`query(kind="renderNodes")` 与三组件虚拟 Schema `LineCore`/`RenderNode`/`Paint`，退役 `PaintBinding`）、D31 `Map`/`Gen` 拆分（`D15Role::OperatorGen`、`D15Role::{is_aot_inlinable, preserves_topology}`、`AssetKind::primary_consumer`、`query(kind="relations")` 可内联标志与四算子虚拟 Schema `Map`/`Gen`/`Solve`/`Fold`）、D32 透镜渲染单管线同构与 L4 交互直出命令（`render.rs` `LensOverlay`/`LensTarget`、`command.rs` `LensGesture`/`command_from_lens_gesture`）、D33 非寻址 `DerivedPaths` 寻址闭合（`DerivedPath`/`DerivedPaths`、`RenderNode.derived`、`D15Role::{can_emit_derived_paths, output_kind}`、`EvalFrame.derived_streams`、`validate.rs` D33 寻址闭合校验、`query(kind="derivedStreams")` 与 `mo2d/stream/DerivedPaths` + `mo2d/validator/static-addressing` 虚拟 Schema），以及 D34 `Pure Expr AST` 统一融合（`engine/src/expr.rs` 将 `bind`/`share`/`track`/`gradient`/`oscillate`/`transformBox` 确定性降维为 `MapProgram`/`PureExpr` 且与 `eval::evaluate` 严格等价、`RelationKind::{map_template, lowers_to_pure_expr}`、`D15Role::body_kind`、`query(kind="mapPrograms")` 与虚拟 Schema `mo2d/ast/PureExpr`）；D10 与 D12–D34 定义了目标 v2/ECS 架构及确定性 v1 → v2 迁移路径（v2/ECS 中退役独立写时拷贝 `Style` 模板）。
 
-[^decisions-doc]: 本 bundle:decisions.zh-CN.md——架构决策注册表(D1–D33)。
+[^decisions-doc]: 本 bundle:decisions.zh-CN.md——架构决策注册表(D1–D34)。
 [^architecture-doc]: 本 bundle:architecture.zh-CN.md——分层、AOT 降维、虚拟 Query ECS 与存储格式。
 [^relations-doc]: 本 bundle:relations.zh-CN.md——统一寻址、结构绑定与计算算子。
 [^line-model-doc]: 本 bundle:line-model.zh-CN.md——`LineCore` (`Manifold<Domain, T>`) 与正交 ECS 组件。

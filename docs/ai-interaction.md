@@ -2,9 +2,9 @@
 type: Design Document
 title: "AI-Native Interaction: The Stage Is the Interface"
 description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + MCP with apply/list/screenshot + first-class Query ECS read); unified undo/history.
-tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32]
+tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32, d34]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:41:06Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-15T06:15:32Z" }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -126,7 +126,7 @@ Per [line-projection.md](line-projection.md) §4 and [line-model.md](line-model.
 
 ## 6. Security and permissions
 
-Custom `Map` operator bodies are **capability-free Pure Expr ASTs** (D20 — zero pointers, zero IO,
+All `Map` operator bodies (standard-library templates such as `bind`/`transformBox`/`track`/`oscillate`/`gradient`/`share` and user/AI C1 custom `Map` operators alike) are **capability-free Pure Expr ASTs** (D20/D34 — zero pointers, zero IO,
 zero unbounded loops), so safety is guaranteed by syntax with no secondary Wasm sandbox. Real-world
 side effects are emitted strictly as pure-data **`Effects[]`** intents (D21) and executed only by an
 external **Host Effect Handler** under the host's explicit capability whitelist. AI-generated command

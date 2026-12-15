@@ -2,9 +2,9 @@
 type: Design Document
 title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format Principles"
 description: The truth layer's engineering — ECS as the single truth layer with 3 strictly orthogonal core components (`LineCore`, recursive `RenderNode`, orthogonal `Paint`) and static-schema virtual `mo2d/*` Query ECS metadata views (D13/D19/D30, zero runtime bootstrap script replay), L0–L4 layering, the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu), and storage-format principles.
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33]
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T15:12:19Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-15T06:15:32Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -61,37 +61,39 @@ Key differences from the existing projects:
 | L3 rendering and compute | CPU oracle reference renderer + GPU (wgpu/WebGPU), `Frame = Render(doc, tick, camera, lens_mask)` (D17) | variable-width-line triangle strips, closed-line fill tessellation, binding vertex blending, compute simulation / parallel evaluation |
 | L4 interaction | command registry, JSON command stream, MCP server, AI host | every operation is a command ([ai-interaction.md](ai-interaction.md)) |
 
-### 2.1 The division of labor made concrete: AOT multi-target compilation + Pure Expr AST (D20 / D31)
+### 2.1 The division of labor made concrete: AOT multi-target compilation + Pure Expr AST (D20 / D31 / D34)
 
 The boundary of "more capability to AI, engine focused on performance" lands in engineering as three items:
 
-1. **A slimmer built-in hot-path kernel**: the engine keeps built-in implementations only for the
-   **per-frame hot loop** — iterative constraints (`Solve`), causal stepping (`Fold`), topology-preserving
-   closed-form skinning/track/profile sampling (`Map`), variable-length geometry kernels (`Gen`), and
-   rendering; domain "features" are not written into the engine — they are carried by **AI-generated
-   operator graphs** (auto-rigging / lip sync / follow etc. = operator networks compiled at creation
-   time, stored as data);
-2. **Pure Expr AST (capability-free, zero secondary sandbox, D20 / D31)**: instead of a three-layer stack
-   (`JSON → Relation IR → Wasm sandbox cache`), a custom topology-preserving `Map` operator body lives directly in `.mo2d`
-   as a compact, capability-free **Pure Expr AST** (arithmetic, trig, vector/color ops, interpolation,
-   `select`; zero pointers, zero IO, zero unbounded loops, zero dynamic allocation). The AST *is* the IR: read/write sets are
+1. **A minimal 4-operator kernel**: the engine keeps built-in execution kernels only for the
+   **4 operators + rendering** — iterative constraints (`Solve`), causal stepping (`Fold`), variable-length
+   `DerivedPaths` kernels (`Gen`), and **one `Pure Expr AST` evaluator/inliner (`Map`)**; former built-in
+   `Map` variants (`bind`, `transformBox`, `track`, `oscillate`, `propagate`, `gradient`, `share`, 1D paint
+   profiles) are named standard-library `Pure Expr AST` templates rather than distinct kernel primitives,
+   and domain "features" live in **AI-generated operator graphs** (auto-rigging / lip sync / follow etc. =
+   operator networks compiled at creation time, stored as data);
+2. **Pure Expr AST (capability-free, zero secondary sandbox, D20 / D31 / D34)**: instead of a three-layer stack
+   (`JSON → Relation IR → Wasm sandbox cache`), **all** `Map` operator bodies (standard-library templates
+   and C1 custom `Map` operators alike) share one compact, capability-free **`Pure Expr AST`** in `.mo2d`
+   (scalar/vector/color math, trig, interpolation, bounded 1D manifold/ramp sampling, total `select`; zero
+   pointers, zero IO, zero unbounded loops, zero dynamic allocation). The AST *is* the IR: read/write sets are
    statically extracted in $O(1)$ for DAG scheduling, syntax itself guarantees safety (no secondary
    Wasm sandbox needed), and AI/humans can diff it directly; **AI generates → passes the determinism
    gate (byte-equal command replay) → only then stored**;
 3. **The runtime never calls AI** (a veto, see [vision.md](vision.md) §6); offline playback and
    exported artifacts run with zero AI dependency.
 
-### 2.1.1 AOT multi-target lowering & Effect-as-Data (D20 / D21 / D31 / D33)
+### 2.1.1 AOT multi-target lowering & Effect-as-Data (D20 / D21 / D31 / D33 / D34)
 
 Because a `.mo2d` document is a **static typed dataflow graph** (`LineCore` + `RenderNode`/`Paint` +
-`Map`/`Gen`/`Solve`/`Fold`) with statically known `EntityId`s, DAG dependencies, capability-free `Map` Pure Expr ASTs, and explicit `Gen` non-addressable `DerivedPaths` allocation boundaries (D31/D33), complexity
+`Map`/`Gen`/`Solve`/`Fold`) with statically known `EntityId`s, DAG dependencies, capability-free `Map` Pure Expr ASTs, and explicit `Gen` non-addressable `DerivedPaths` allocation boundaries (D31/D33/D34), complexity
 moves to **compile time (AOT)** rather than shipping a generic runtime + sandbox:
 
 1. **Truth layer = `.mo2d` JSON** (1D manifolds + bindings + operators + Pure Expr AST bodies) —
    AI-readable, diffable, schema-validatable, byte-deterministic. Never replaced by binary Wasm
    (storing binary Wasm as the source format would destroy AI readability, canonical diff/hashing,
    DAG visibility, and field-level editing);
-2. **AOT multi-target lowering (zero generic runtime in deliverables, D20 / D31 / D33)**: the AOT compiler
+2. **AOT multi-target lowering (zero generic runtime in deliverables, D20 / D31 / D33 / D34)**: the AOT compiler
    statically validates, unrolls the DAG, inlines topology-preserving `Map` Pure Expr ASTs over closed static `EntityId` / SoA layouts, isolates variable-length `Gen` geometry kernels emitting non-addressable `DerivedPaths`, and lowers directly to target
    artifacts:
    - **`--target svg`**: evaluates at a given `tick` (or lowers pure tracks to declarative SVG/CSS
@@ -212,7 +214,7 @@ virtual read-only `mo2d/*` view**:
 
 | Layer | What it covers | Lifecycle & mutability |
 |---|---|---|
-| **Engine built-in static schema (`mo2d/*` virtual view)** | component schemas (`LineCore`, `RenderNode`, `Paint`), asset boundary (`mo2d/boundary/AssetRef`), non-addressable stream (`mo2d/stream/DerivedPaths`), validator rule (`mo2d/validator/static-addressing`), operator signatures (`Map`/`Gen`/`Solve`/`Fold`), core validator rules, built-in fill kinds, core namespaces | **compile-time static Rust registry exposed on demand as a virtual read-only `mo2d/*` view via `Query ECS` (D19/D27/D30/D31/D33)** — zero startup script replay, zero runtime ECS memory, impossible to mutate or leak into `.mo2d` or the default stage, and 100% immune to metadata-vs-execution drift |
+| **Engine built-in static schema (`mo2d/*` virtual view)** | component schemas (`LineCore`, `RenderNode`, `Paint`), asset boundary (`mo2d/boundary/AssetRef`), non-addressable stream (`mo2d/stream/DerivedPaths`), `Pure Expr AST` grammar (`mo2d/ast/PureExpr`), validator rule (`mo2d/validator/static-addressing`), operator signatures (`Map`/`Gen`/`Solve`/`Fold`), core validator rules, built-in fill kinds, core namespaces | **compile-time static Rust registry exposed on demand as a virtual read-only `mo2d/*` view via `Query ECS` (D19/D27/D30/D31/D33/D34)** — zero startup script replay, zero runtime ECS memory, impossible to mutate or leak into `.mo2d` or the default stage, and 100% immune to metadata-vs-execution drift |
 | **User/AI extension entities** | custom `Map` operators (C1), shared `Paint` entities (v1 `styles` + `style.set`, D27), scene content, parametric intent controllers, user-defined fill kinds | **mutable & persisted with the document** as ordinary ECS entities; composite multi-step edits group under a generic atomic transaction envelope `tx { intent, cmds }` (single undo boundary, retiring ad-hoc `@undo` hacks) |
 | **Native seed (never self-hosts)** | Tick clock, SoA storage, DAG scheduler, command dispatch, JSON parse, tessellation/rasterizer, skinning math, GPU backend | pure native Rust; external media, fonts, and audio stay outside ECS behind the global read-only `AssetRef { uri, kind }` boundary (`query_doc(kind="assets")`) |
 

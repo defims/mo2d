@@ -2,9 +2,9 @@
 type: Design Document
 title: "架构草案:分层、文档模型、GPU 策略与格式原则"
 description: 真值层的工程化——ECS 单一真值层与 3 种严格正交核心组件(`LineCore`、递归 `RenderNode`、正交 `Paint`)和静态 Schema 虚拟 `mo2d/*` Query ECS 元数据视图(D13/D19/D30,废除启动命令脚本回放)、L0–L4 分层、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33]
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T15:12:19Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-15T06:15:32Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -57,27 +57,28 @@ sources:
 | L3 渲染与计算 | CPU oracle 参考渲染器 + GPU(wgpu/WebGPU),`Frame = Render(doc, tick, camera, lens_mask)`(D17) | 变宽线三角带、闭合线填充细分、绑定顶点混合、compute 模拟/并行求值 |
 | L4 交互 | 命令注册表、JSON 命令流、MCP server、AI 宿主 | 一切操作皆命令([ai-interaction.md](ai-interaction.zh-CN.md)) |
 
-### 2.1 分工落地:AOT 多目标编译 + 无沙箱 Pure Expr AST(D20 / D31)
+### 2.1 分工落地:AOT 多目标编译 + 无沙箱 Pure Expr AST(D20 / D31 / D34)
 
 "更多能力交给 AI、引擎专注性能"的边界在工程上落地为三条:
 
-1. **内置热路径核收缩**:引擎只保留**每帧热循环**的内置实现——迭代约束求解(`Solve`)、
-   因果步进(`Fold`)、保拓扑闭式蒙皮/轨道/剖面采样(`Map`)、变长几何派生核(`Gen`)、渲染;其余"特性"不再写入引擎,
+1. **收缩为 4 算子极简内核**:引擎只保留 **4 种算子与渲染**的内置执行核——迭代约束求解(`Solve`)、
+   因果步进(`Fold`)、变长 `DerivedPaths` 几何派生核(`Gen`)与**单一 `Pure Expr AST` 求值/内联器(`Map`)**;原内置
+   `Map` 变体(`bind`、`transformBox`、`track`、`oscillate`、`propagate`、`gradient`、`share`、1D 画笔剖面)均只是命名标准库 `Pure Expr AST` 模板,不再是独立内核原语;其余"特性"不再写入引擎,
    改由 **AI 生成的算子图**承载(自动绑骨/口型同步/跟随等 = AI 在创作时编译出的算子网络,固化为数据);
-2. **`Pure Expr AST`(语法即安全、零二级沙箱,D20 / D31)**:不再叠床维护 `JSON → 关系 IR → Wasm 沙箱缓存` 三层栈,
-   自定义保拓扑 `Map` 算子函数体在 `.mo2d` 中直接存为紧凑、无权限的 **`Pure Expr AST`**(算术/三角/向量/颜色/插值/`select`,
+2. **`Pure Expr AST`(语法即安全、零二级沙箱,D20 / D31 / D34)**:不再叠床维护 `JSON → 关系 IR → Wasm 沙箱缓存` 三层栈,
+   **所有** `Map` 算子函数体(无论标准库模板或 C1 自定义 `Map`)在 `.mo2d` 中均共用同一紧凑、无权限的 **`Pure Expr AST`**(标量/向量/颜色算术、三角、插值、有界 1D 流形/色带采样、全定义 `select`,
    零指针、零 IO、零无界循环、零动态内存分配)。AST 即 IR:$O(1)$ 静态提取读写集进入 DAG 调度、语法本身即安全(无需二级 Wasm 沙箱)、
    人机直接 diff;**AI 生成 → 过确定性门(命令重放字节相等)→ 才入库**;
 3. **运行时永不调 AI**(一票否决,见 [vision.md](vision.zh-CN.md) §6);离线播放与导出产物完全脱离 AI。
 
-### 2.1.1 AOT 多目标降维编译与现实副作用 `Effect-as-Data`(D20 / D21 / D31 / D33)
+### 2.1.1 AOT 多目标降维编译与现实副作用 `Effect-as-Data`(D20 / D21 / D31 / D33 / D34)
 
 因为 `.mo2d` 文档本质是一张**静态类型数据流图**(`LineCore` + `RenderNode`/`Paint` + `Map`/`Gen`/`Solve`/`Fold`),
-静态 `EntityId` 集合、DAG 依赖、无权限 `Map` `Pure Expr AST` 与显式 `Gen` 非寻址 `DerivedPaths` 动态分配边界在编译期 100% 已知(D31/D33),因此将复杂度全部前移至**编译期(AOT)**,交付端零通用运行时、零二级沙箱:
+静态 `EntityId` 集合、DAG 依赖、无权限 `Map` `Pure Expr AST` 与显式 `Gen` 非寻址 `DerivedPaths` 动态分配边界在编译期 100% 已知(D31/D33/D34),因此将复杂度全部前移至**编译期(AOT)**,交付端零通用运行时、零二级沙箱:
 
 1. **真值层 = `.mo2d` JSON**(1D 流形 + 绑定 + 算子 + Pure Expr AST)——AI 可读、可 diff、可 schema 校验、
    字节确定,永不替换为二进制 Wasm(以二进制 Wasm 作源文件会摧毁 AI 可读性、规范哈希、DAG 可见性与字段级编辑);
-2. **AOT 多目标降维编译(交付物零通用运行时,D20 / D31 / D33)**:AOT 编译器在编译期完成静态校验、DAG 展开、闭合静态 `EntityId`/固定 SoA 缓冲上的保拓扑 `Map` `Pure Expr AST` 内联特化与发射非寻址 `DerivedPaths` 的变长 `Gen` 几何核隔离,直接输出各平台原生/标准产物:
+2. **AOT 多目标降维编译(交付物零通用运行时,D20 / D31 / D33 / D34)**:AOT 编译器在编译期完成静态校验、DAG 展开、闭合静态 `EntityId`/固定 SoA 缓冲上的保拓扑 `Map` `Pure Expr AST` 内联特化与发射非寻址 `DerivedPaths` 的变长 `Gen` 几何核隔离,直接输出各平台原生/标准产物:
    - **`--target svg`**:编译期求值指定 `tick`(或将纯轨道降维为声明式 SVG/CSS 动画),将 `RenderNode` 树、`Paint`、`Gen` 派生的 `DerivedPaths` 路径与 1D
      画笔剖面烘焙为标准 `.svg`(0 JS、0 运行时);
    - **`--target wgsl`**:将保拓扑 `Map` 表达式 AST 直接翻译并内联进 WGSL Compute/Vertex Shader,`LineCore` 打包为静态
@@ -151,7 +152,7 @@ v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移�
 
 | 层 | 覆盖什么 | 生命周期与可变性 |
 |---|---|---|
-| **引擎内置静态 Schema(`mo2d/*` 虚拟视图)** | 组件 Schema（含 `LineCore` / `RenderNode` / `Paint`）、资产边界（`mo2d/boundary/AssetRef`）、非寻址派生流（`mo2d/stream/DerivedPaths`）、静态寻址校验规则（`mo2d/validator/static-addressing`）、算子签名(`Map`/`Gen`/`Solve`/`Fold`)、核心校验规则、内置填充类型、核心命名空间 | **编译期静态 Rust 注册表经 `Query ECS` 按需投影为虚拟只读 `mo2d/*` 视图(D19/D27/D30/D31/D33)**——零启动脚本回放、零运行期 ECS 内存开销、天然不可能被误写或泄漏进 `.mo2d` 与默认舞台,且元数据与 Rust 执行逻辑 100% 永不漂移 |
+| **引擎内置静态 Schema(`mo2d/*` 虚拟视图)** | 组件 Schema（含 `LineCore` / `RenderNode` / `Paint`）、资产边界（`mo2d/boundary/AssetRef`）、非寻址派生流（`mo2d/stream/DerivedPaths`）、`Pure Expr AST` 语法（`mo2d/ast/PureExpr`）、静态寻址校验规则（`mo2d/validator/static-addressing`）、算子签名(`Map`/`Gen`/`Solve`/`Fold`)、核心校验规则、内置填充类型、核心命名空间 | **编译期静态 Rust 注册表经 `Query ECS` 按需投影为虚拟只读 `mo2d/*` 视图(D19/D27/D30/D31/D33/D34)**——零启动脚本回放、零运行期 ECS 内存开销、天然不可能被误写或泄漏进 `.mo2d` 与默认舞台,且元数据与 Rust 执行逻辑 100% 永不漂移 |
 | **用户/AI 扩展实体** | 自定义 `Map` 算子(C1)、共享 `Paint` 实体(v1 `styles` + `style.set`,D27/D30)、场景内容、参数化意图控制实体、用户自定义填充类型 | **可写且随文档持久化**,即普通 ECS 实体;多步复合构建统一走通用原子事务信封 `tx { intent, cmds }`(单一撤销边界,淘汰逐命令手写 `@undo` 特例) |
 | **原生种子(永不自举)** | Tick 时钟、SoA 存储、DAG 调度、命令分发、JSON 解析、细分/光栅化、蒙皮数学、GPU 后端 | 纯原生 Rust;文档外媒体与字体/音频经全局只读 `AssetRef { uri, kind }` 边界(`query_doc(kind="assets")`)留在 ECS 外部并按种类分流 |
 

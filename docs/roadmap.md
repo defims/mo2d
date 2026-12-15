@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Roadmap: Three-Phase Advance (2026-11-11 v4, stage pulled forward into the MVP)"
-description: Phase A = MVP tentacle v4 (AI compiles, engine executes + A6 minimal stage = first example of a generatable view); Phase B = performance and vocabulary rollout (rendering & invalidation formalization / brush strokes / gradients / layers & groups / bitmap mesh / simulation / format formalization); Phase C = AI ecosystem (relation IR / controls-as-lines / import / audio / collaboration / wasm); six-components → phase mapping and performance metrics.
-tags: [roadmap, phases, mvp, long-term, interactivity]
+description: Phase A = MVP tentacle v4 (AI compiles, engine executes + A6 minimal stage = first example of a generatable view); Phase B = performance and vocabulary rollout (rendering & invalidation formalization / brush strokes / gradients / layers & groups / bitmap mesh / simulation / format formalization); Phase C = AI ecosystem (Pure Expr AST custom Map / controls-as-lines / import / audio / collaboration / wasm); six-components → phase mapping and performance metrics.
+tags: [roadmap, phases, mvp, long-term, interactivity, d20, d34]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-15T06:15:32Z" }
 sources:
   - id: mvp-doc
     resource: /mvp.md
@@ -14,7 +14,7 @@ sources:
     title: "本 bundle:愿景(§2 六部件、§6 分工)"
   - id: architecture-doc
     resource: /architecture.md
-    title: "本 bundle:架构草案(§2.1 热路径内核+关系 IR、§3.1 BUI 借鉴)"
+    title: "本 bundle:架构草案(§2.1 4 算子极简核+Pure Expr AST、§3.1 BUI 借鉴)"
   - id: file-format-doc
     resource: /file-format.md
     title: "本 bundle:文件格式(八条细则)"
@@ -36,7 +36,7 @@ no passing the gate, no next step. v4 is resequenced per the six-components engi
 | 1 Semantic language | A (minimal vocabulary) → B4–B7 (vocabulary rollout) → C7 (interaction vocabulary: respond/oscillate/step) → C8 (gesture timelines) |
 | 2 Deterministic runtime | A (core) → B2 (invalidation & parallelization) |
 | 3 Command protocol | A (three commands + command stream) → C (ecosystem scale-up) |
-| 4 Validator | A (schema + determinism gate) → C1 (gate for the relation IR) |
+| 4 Validator | A (schema + determinism gate) → C1 (gate for capability-free `Pure Expr AST`, D20/D34) |
 | 5 Performance machine | B1 (GPU workhorse + damage rendering) |
 | 6 Generatable view | **A6 (MVP minimal stage, owner decided on 2026-11-11 to pull it forward)** → C2 (controls as lines) |
 
@@ -79,7 +79,7 @@ Dependencies: B1 depends on A's SoA layout; B2–B6 are mutually independent and
 
 | Item | Content | Acceptance demo |
 |---|---|---|
-| C1 **Relation IR + custom relation generation** | Natural language → relation IR (restricted intermediate representation, sandboxed); **generate → pass the determinism gate → freeze into the library** (architecture §2.1) | "Make the tentacle follow the cursor" — one sentence becomes an animation; playable offline once frozen into the library |
+| C1 **`Pure Expr AST` + custom `Map` generation** | Natural language → capability-free `Pure Expr AST` (D20/D34, unified on one path with standard-library `Map` templates — zero secondary sandbox); **generate → pass the determinism gate → freeze into the library** (architecture §2.1) | "Make the tentacle follow the cursor" — one sentence becomes an animation; playable offline once frozen into the library |
 | C2 Controls as lines | Ephemeral control system (slider = track line + cursor line; color picker strip = control bar; transform box = box) | The AI generates controls on demand, discarded after use |
 | C3 Importers/interchange | **Bidirectional SVG**: frame-level export (a natural byproduct of display-edit unification) + geometry import ([file-format.md](file-format.md) §4 three-layer format); .moho as a long-term option ([moho-mapping.md](moho-mapping.md) is a ready-made mapping table; acceptance via the 84-project tutorial corpus) — **geometry import landed (2026-11-22)**: `svg.import` command + stage drag-drop → editable cubic lines as one layer (gate_svg + the svg_face frozen demo); frame-level export still pending | Exported frame SVG viewable in any tool; import real SVG/tutorial projects |
 | C4 Audio | Audio-track layer: media payload + level/jump tracks; Tick dividing 44.1k/48k evenly exists exactly for this | Lip-sync/beat-driven animation |
