@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "1D 流形与双向透镜(D14 / D17)"
-description: 第一性原理的"人"这一半(D14/D17/D29/D30/D32/D34)——真值层统一为单一 1D 流形组件(`LineCore` / `Manifold`,取消"几何线/控制线"本体划分),所有派生 2D 检视与编辑图元统一收口为由显式纯渲染参数 `lens_mask` 控制的双向透镜(`Frame = Render(doc, tick, camera, lens_mask)`,渲染走单一图元管线、交互在 L4 直出 `Command` 并废除写回 `Map`,零隐藏会话态);全实体原语映射(采用正交和类型 `RenderNode` + `PaintSource` + 正交 `Paint`)、渲染层 GPU 范围与单一 per-tick 调度。
-tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17, d26, d27, d29, d30, d31, d32, d33, d34]
+description: 第一性原理的"人"这一半(D14/D17/D29/D30/D32/D34/D36)——真值层统一为单一 1D 流形组件(`LineCore` / `Manifold`,取消"几何线/控制线"本体划分),所有派生 2D 检视与编辑图元统一收口为由显式纯渲染参数 `lens_mask` 控制的双向透镜(`Frame = Render(doc, tick, camera, lens_mask)`,渲染走单一图元管线、交互在 L4 直出 `Command` 并废除写回 `Map`,零隐藏会话态,D36 下无损识别 `sample(track_id, tick)` 等规范 `PureExpr` 模式);全实体原语映射(采用正交和类型 `RenderNode` + `PaintSource` + 正交 `Paint` 含 L3 采样剖面/渐变)、渲染层 GPU 范围与单一 per-tick 调度。
+tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17, d26, d27, d29, d30, d31, d32, d33, d34, d36]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-15T09:23:44Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:00:36Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.zh-CN.md
@@ -66,15 +66,15 @@ D14 通过把**数据存储**与**看/改投影**严格切分为两层来解除"
 
 | 层级 | 是否落文档 | 数据流 | 例子 |
 |---|---|---|---|
-| **类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`)** | **是**——真值实体 | 分段函数 `u: i64 ↦ payload: T`(`Domain ∈ {Space(Open), Space(Loop), Time}`,`T ∈ {Vec3, Scalar, Color, Event}`,统一段插值核 `SegmentKernel<T>: Step \| Linear \| CubicBezier`,D22/D26)。经 `RenderNode` + `Paint` 按有向区间渲染(吸收逐段可见性);被算子当作输入读取即可拖动驱动目标——**不再区分"几何线"与"控制线"两种实体类别** | 轮廓线/骨骼/群组变换框(`Manifold<Space, Vec3>`)、渐变棒(`Manifold<Space, Color>`)、轨道线(`Manifold<Time, T>`)、1D 画笔剖面(`Manifold<Space, Scalar\|Color>`)、输入事件流(`Manifold<Time, Event>`) |
+| **类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`)** | **是**——真值实体 | 分段函数 `u: i64 ↦ payload: T`(`Domain ∈ {Space(Open), Space(Loop), Time}`,`T ∈ {Vec3, Scalar, Color, Event}`,统一段插值核 `SegmentKernel<T>: Step \| Linear \| CubicBezier`,D22/D26)。经 `RenderNode` + `Paint` 按有向区间渲染(吸收逐段可见性)、由 `Paint` 在 L3 渲染期连续采样(`width_profile`/`color_profile`/`FillSource::Gradient(EntityId)`,D36)、或被算子(`Map`/`Gen`/`Solve`/`Fold`)当作输入读取即可拖动驱动目标——**不再区分"几何线"与"控制线"两种实体类别** | 轮廓线/骨骼/群组变换框(`Manifold<Space, Vec3>`)、渐变色带(`Manifold<Space, Color>`)、轨道线(`Manifold<Time, T>`)、1D 画笔剖面(`Manifold<Space, Scalar\|Color>`)、输入事件流(`Manifold<Time, Event>`) |
 | **双向透镜(Bidirectional Lens)** | **由组件派生**(受显式 `lens_mask` 控制,D17) | 读:实体组件 → 渲染为 mo2d 0D/1D/2D 原语;写:拖 → 派发组件写命令 → 重新投影;经 `lens_mask = Inspect(...)` 按需临时投影 | 0D 端口与开关点、zOrder 序线、opacity 滑块线、2D 色盘/向量盘图形、文字胶囊、算子有向连线、手势相位泳道、样本/原型图元 |
 
 两条推论(保留 2026-12-04 无环不变量):
 
-- **群组变换框是作为变换 `Map` 算子(D24;v1:`group` 关系)输入的落盘 `Manifold<Space, Vec3>`,不是成员包围盒的透镜**。若由包围盒派生,拖框 → 成员动 → 包围盒变
+- **群组变换框是作为 `Map` 算子(`box_xform`、L4 宏 `transformBox`,D24/D36;v1:`group` 关系)输入的落盘 `Manifold<Space, Vec3>`,不是成员包围盒的透镜**。若由包围盒派生,拖框 → 成员动 → 包围盒变
   → 框再变即成环。`architecture.zh-CN.md` §2.2 的"群组包围 = 成员派生线"是只读**透镜**,不是方框[^arch-doc]。
 - **所有节点载荷统一为 `Manifold<Domain, T>` 上的 `payload: T`(D22)**。由于 `u: i64` 永远是自变量坐标、
-  `payload: T` 永远是因变量值,曲线位置(`Vec3`)、渐变色标(`Color`)、轨道关键帧值(`T`)与 1D 画笔剖面
+  `payload: T` 永远是因变量值,曲线位置(`Vec3`)、渐变色标(`Color`)、轨道关键帧值(`T`)与 L3 采样的 1D 画笔剖面
   (`Scalar`/`Color`)遵循同一套零例外 Schema([relations.zh-CN.md](relations.zh-CN.md) §1.0.1)。
 
 一切皆实体是基底;**双向透镜(Lens)**是面向人的**查改协议**。落盘点列统一为 1D 流形;舞台上一切派生图元均经显式 `lens_mask` 渲染参数控制(§4)。
@@ -95,7 +95,7 @@ D14 通过把**数据存储**与**看/改投影**严格切分为两层来解除"
    | **1D 标量 / 全序** | **线(1D 滑块线 / 竖直序线)** | `opacity` 3 节点滑块线、`zOrder` 竖直序线、`width`、`z` 深度 |
    | **2D 平面耦合量** | **图形(闭合边界 + 填充 + 游标节点)** | `fillColor` 2D 色盘图形(带色彩渐变填充 + 游标节点,保留 `fillColor.h` 等子端口)、`gravity` / `dir` 2D 极坐标向量盘图形(圆底盘 + 圆心到游标线段)、变换框 |
    | **离散枚举 / 标签** | **紧凑锚定文字胶囊(Label Capsule)** | `blend`、`cap`、`fillRule`、`tags`(直接显示可读标签,免去冗长档位线) |
-   | **时间演化(任意维度)** | **1D `track` 流形** | 任意端口打关键帧即展开为落文档的 1D 流形并接入 `Map` 算子;删空关键帧即折叠回去 |
+   | **时间演化(任意维度)** | **1D `track` 流形** | 任意端口打关键帧即经 L4 `track` 宏展开为落文档的 1D 流形并写入 `Map { target, expr: sample(track_id, tick) }`（D36 下双向透镜无损识别为时间轴/滑块视图）;删空关键帧即折叠回去 |
 
    §0 中 owner 的两条逐字形态(`zOrder` 竖直序线、`opacity` 3 节点横滑块线)正是 1D 行的确切实例。
    因为 0D 点、1D 线、2D 图形全员都是 mo2d 自身的图元,所有双向透镜依然压平进同一条 2D 渲染管线(§5),
@@ -109,17 +109,17 @@ D14 通过把**数据存储**与**看/改投影**严格切分为两层来解除"
 双向透镜只在**渲染侧坚持单一图元管线同构**,而在交互侧于 L4 直接发出普通命令(D32 对 D29 作出收窄):
 
 - **渲染侧(单一图元管线)**:一切双向透镜——0D 端口、开关芯片、1D 滑块线、序线、2D 色盘、极坐标向量盘、文字胶囊、有向连线、手势泳道、样本线、标签——必须能降维为瞬态 `LineCore + RenderNode + Paint` 渲染图元(附带轻量只读 `LensTarget` 目标元数据)。这些图元只在 `Render(doc, tick, camera, lens_mask)` 期间生成,绝不进 `.mo2d`、绝不进撤销栈,也绝不允许任何透镜拥有特化的 Rust/WGSL 绘制路径或在 `lens_mask = Inspect(...)` 背后长出第二套 GUI 控件框架。
-- **交互侧(L4 直出 `Command`,废除写回 `Map`)**:用户操作检视透镜时,**不再**向文档 DAG 注入任何写回 `Map` 绑定,而是直接在 L4 将 `LensTarget` 上的手势翻译为普通协议 `Command` 或原子事务 `tx { intent, cmds }`(`node.set`、`shape.set`、`style.set`、`knot.upsert`、`relation.create`/`delete`)。拖动已由轨道驱动的节点时直接走 `node.set { atTick }` 自动打关键帧(零单写者冲突),离散枚举/序线/删线天然直出对应命令,手工与 AI 操作继续保持 100% 命令流等价(D8/A6);仅用户显式放入文档并在 `lens_mask = None` 渲染的文档内交互控件,才按普通真值实体连入文档 `Map`/`Fold` 算子。
+- **交互侧(L4 直出 `Command`,废除写回 `Map`)**:用户操作检视透镜时,**不再**向文档 DAG 注入任何写回 `Map` 绑定,而是直接在 L4 将 `LensTarget` 上的手势翻译为普通协议 `Command` 或原子事务 `tx { intent, cmds }`(`node.set`、`shape.set`、`style.set`、`knot.upsert`、`relation.create`/`delete`)。拖动已由轨道驱动的节点时直接走 `node.set { atTick }`（对应 D36 透镜无损识别的规范模式 `Map { target, expr: sample(track_id, tick) }`，自动打关键帧且零单写者冲突）,离散枚举/序线/删线天然直出对应命令,手工与 AI 操作继续保持 100% 命令流等价(D8/A6);仅用户显式放入文档并在 `lens_mask = None` 渲染的文档内交互控件,才按普通真值实体连入文档 `Map { target, expr: PureExpr }` / `Fold` 算子。
 
 ## 3. 全实体 → 2D 原语映射
 
 | 实体 | 2D 可视化原语 | 层级 |
 |---|---|---|
 | 曲线 / 轮廓 / 骨骼 / 骨架 / 碰撞体 / 粒子 | 曲线、线段或折线自身(跨线分支由显式 `Map`/`Solve` 重合连线表达) | 1D 流形(真值) |
-| 群组变换框、渐变控制棒、相机框 | 作为结构绑定/算子输入的无漆面方框 / 棒线 | 1D 流形(真值) |
-| 轨道(关键帧)、时间映射轨道、1D 画笔剖面 | `u` 流形上带关键帧/停靠点的无漆面直线 | 1D 流形(真值) |
+| 群组变换框、渐变色带、相机框 | 作为算子(`box_xform`)或 L3 `Paint`(`FillSource::Gradient(EntityId)`,D36)只读输入的无漆面方框 / 棒线 | 1D 流形(真值) |
+| 轨道(关键帧)、时间映射轨道、L3 采样 1D 画笔剖面 | `u` 流形上带关键帧/停靠点的无漆面直线（由 `Map` `sample(...)` 或 `Paint` `width_profile`/`color_profile` 只读引用） | 1D 流形(真值) |
 | 渲染树节点(`RenderNode`,D12/D15/D24/D30/D33/D34:`content: RenderContent(Scope \| Intervals \| Derived)` + `order`/`clip?`/`visible`/`opacity`/`blend` + `PaintSource`) | 边界 = `RenderContent::Intervals` 流形区间或经 `RenderContent::Derived` 整块消费的非寻址 `DerivedPaths` 流（`Scope` 为纯容器）;`RenderNode` / `Paint` 暴露 0D 端口 + 双向透镜:`order`(v1 别名 `zOrder`)竖直序线 / `opacity` 3 节点滑块线 / `fillColor` 2D 色盘图形(带子端口)或渐变棒 / `blend` 文字胶囊 / `fillOn`、`strokeOn` 0D 开关点 | 双向透镜(视图) |
-| 渲染树 / 计算算子实例(`RenderNode` / `Map` / `Gen` / `Solve` / `Fold`) | 0D 端口间的有向连线(源 → 目标);多输入 `Map` 汇入同一算子透镜 | 双向透镜(视图) |
+| 渲染树 / 计算算子实例(`RenderNode` / `Map { target, expr: PureExpr }` / `Gen` / `Solve` / `Fold`) | 0D 端口间的有向连线(源 → 目标);静态遍历 `PureExpr` 提取读集并将源端口汇入同一 `Map` 算子透镜（D36 下并无损识别 `sample(track_id, tick)` 等规范模式） | 双向透镜(视图) |
 | 派生几何流（`Gen` / `Fold(particles)` 产出的 `DerivedPaths`，D33） | 经 `RenderContent::Derived` 整块渲染的非寻址求值流——派生子路径上**零内部节点端口或值透镜**（舞台仅投影生产者实体的算子参数端口与整块预览；仅经显式 L4 `Command` 烘焙/快照进普通 `LineCore` 实体后才开启逐节点直接编辑） | 瞬态几何流（无节点透镜） |
 | 参数(静态布尔/标量/枚举/2D 向量/颜色) | 0D 端口 + 按维度适配的值透镜;打关键帧后 → 落盘 1D 轨道流形 | 透镜 → 1D 流形 |
 | 输入/事件流(v2:输入流形;v1:`Document.events`) | 输入事件流形:水平时间直线,每节点 = 一次可逆事件发生(位置 = tick,载荷 = 事件类型/目标/坐标;可撤销、可删节点、可清空);连向目标的有向连线 = `Fold`/`respond`;步进(im=3)相位泳道 `gesture/<target>` 为纯只读透镜 | 1D 流形(真值)+ 透镜(相位泳道) |

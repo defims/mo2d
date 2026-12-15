@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "文件格式:设计建议与参照"
-description: mo2d 原生格式设计——三层格式架构(.mo2d 单文件交付包=交付即工程/可选工程目录形态/SVG 帧视图)、尾部 BLOB 区、Tick 整数时间、字节级确定性、扩展命名空间、JSON Schema 校验与版本迁移纪律;v1(已落地扁平 lines + relations 信封)与目标 v2(ECS entities/components，含 D34 `RenderNode` 显式 `"kind"` / `"paint"` 判别式编码)的分野、确定性 MIGRATIONS 升级与旧 v1 永可读;参照表覆盖 glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada,各注明取什么与避什么。
-tags: [file-format, storage, reference, gltf, ticks, svg-view, d25, d26, d27, d30, d34]
+description: mo2d 原生格式设计——三层格式架构(.mo2d 单文件交付包=交付即工程/可选工程目录形态/SVG 帧视图)、尾部 BLOB 区、Tick 整数时间、字节级确定性、扩展命名空间、JSON Schema 校验与版本迁移纪律;v1(已落地扁平 lines + relations 信封)与目标 v2(ECS entities/components，含 D34 `RenderNode` 显式 `"kind"` / `"paint"` 判别式编码与 D36 单一 `PureExpr` `Map` + `Paint` L3 剖面/渐变引用)的分野、确定性 MIGRATIONS 升级与旧 v1 永可读;参照表覆盖 glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada,各注明取什么与避什么。
+tags: [file-format, storage, reference, gltf, ticks, svg-view, d25, d26, d27, d30, d34, d36]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-15T09:23:44Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:00:36Z" }
 sources:
   - id: gltf
     resource: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
@@ -101,8 +101,7 @@ mo2d 因尾部 BLOB 设计,包比 ZIP 更 git/AI 友好)[^mohoproj-format]。
    **恒为实参物化**——当一条曲线全部节点位于等距网格时 JSON 省略 `"u"` 属于**严格留在 `format.rs`
    线编解码层内部的紧凑编码优化**(加载时立即水化为 `k * 2^32`,真值模型零 `Option` 哨兵与惰性规范化遍;
    D25——保持对既有文档零字节开销与零冻结哈希漂移)。v2/ECS 下直接以 `(LineId, u)` 作为唯一稳定节点地址
-   (D18;v1 `"anchor": "<name>"` 仅作遗留过渡字段保留),可变描边画笔经 `"widthProfile"` / `"colorProfile"`
-   引用 1D 剖面轨道线;
+   (D18;v1 `"anchor": "<name>"` 仅作遗留过渡字段保留),可变描边剖面（`width_profile` / `color_profile`；v1 `"widthProfile"` / `"colorProfile"`）与面填充渐变色带（`FillSource::Gradient(EntityId)`）为 `Paint` 持有的只读 `LineCore` 引用并在 L3 连续采样（D36）;
 2. **尾部 BLOB 区**(vectorcraft 式):JSON 头之后接魔数与字节区,载荷条目写
    `"blob": [offset, length]` 而非 base64;小额(阈值 INLINE_MAX)仍内嵌——
    vectorcraft 是 MIT/Apache,**连代码都可合法参照**[^vc-format];
@@ -138,7 +137,7 @@ Schema;history 入文件仍属后续。
 **v1(已落地) vs v2(ECS,目标)**:v1 即上文描述的扁平文档——`lines` / `relations` / `styles` /
 `events` / `root` / `refs` + 尾部 `--BLOBS--` 区,是历史 MVP 的 `lines + relations` 模型。
 目标 v2 信封收敛到 ECS 真值层:顶层 `entities` + `components` + `relations` + `events` +
-`assets/blobs`([architecture.md](architecture.zh-CN.md) §2.2、[vision.md](vision.zh-CN.md) §0),独立 `Style` 写时拷贝模板退役并收口为正交 `Paint` 组件（含共享 `Paint` 实体）与全局只读 `AssetRef` 边界(D27/D30),紧凑省字节编码与外来未知键旁表严格留在编解码层(D25)。在 v2 `.mo2d` 中，`RenderNode` 组件按 **D34** 规范序列化显式判别式标签（`"kind": "scope" | "intervals" | "derived"` 与 `"paint": "self" | { "shared": "<EntityId>" } | "clipOnly"`，编解码层同时向后兼容旧版 v1 与 D34 前扁平编码；**D34** 当前为设计已定，待 `model.rs`/`format.rs`/`validate.rs` 实施重构）：
+`assets/blobs`([architecture.md](architecture.zh-CN.md) §2.2、[vision.md](vision.zh-CN.md) §0),独立 `Style` 写时拷贝模板退役并收口为正交 `Paint` 组件（含共享 `Paint` 实体与 L3 采样 `width_profile`/`color_profile`/`FillSource::Gradient(EntityId)`）与全局只读 `AssetRef` 边界(D27/D30/D36),紧凑省字节编码与外来未知键旁表严格留在编解码层(D25)。在 v2 `.mo2d` 中，`RenderNode` 组件按 **D34** 规范序列化显式判别式标签（`"kind": "scope" | "intervals" | "derived"` 与 `"paint": "self" | { "shared": "<EntityId>" } | "clipOnly"`），且全部 `Map` 算子按 **D36** 统一序列化为 `{ target, expr: PureExpr }`（取消预定义枚举与自定义 AST 二分），编解码层同时向后兼容旧版 v1 关系类型与 D34 前扁平编码（**D34–D36** 当前为设计已定，待 `model.rs`/`format.rs`/`validate.rs` 实施重构）：
 
 ```jsonc
 // v2 RenderNode 线编码（D34；显式判别式与画笔来源）

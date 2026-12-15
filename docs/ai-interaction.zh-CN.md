@@ -2,9 +2,9 @@
 type: Design Document
 title: "AI 原生交互:舞台即界面"
 description: mo2d 交互模型——两个一等用户(人的舞台、AI 的协议);展示编辑一体(同一渲染核心的多个客户端);双通道(直接操纵+自然语言);控件即线(临时控件由 AI 按需生成);一切操作皆命令(JSON 命令流 + MCP:apply/list/screenshot + 一等 Query ECS 只读查询);撤销/历史统一。
-tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32]
+tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32, d36]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:41:06Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:00:36Z" }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -107,7 +107,7 @@ AI 生成控件 = AI 绘制原生 2D 图元。每个可驱动属性暴露统一�
 
 ## 6. 安全与权限
 
-自定义 `Map` 算子的函数体是**无权限的 `Pure Expr AST`**(D20——零指针、零 IO、零无界循环),
+所有 `Map` 算子的函数体(无论直接编写还是由 L4 创作宏确定性展开)统统是**无权限的 `PureExpr`**(D20/D36——零指针、零 IO、零无界循环,彻底取消预定义枚举与自定义 AST 二分),
 语法本身即安全,无需二级 Wasm 沙箱。现实副作用仅以纯数据 **`Effects[]`** 意图发射(D21),
 由外部 **Host Effect Handler** 按宿主显式白名单执行。AI 生成的命令流在应用前仍可预览(diff)。
 

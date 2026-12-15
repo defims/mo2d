@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "1D Manifolds & Bidirectional Lenses (D14 / D17)"
-description: The human-facing half of the first principle (D14/D17/D29/D30/D32/D34) — truth stores a single unified 1D manifold component (`LineCore` / `Manifold`, abolishing the geometry-line vs control-line split), while all derived 2D inspection/editing visuals unify under Bidirectional Lenses gated by the explicit pure render parameter `lens_mask` (`Frame = Render(doc, tick, camera, lens_mask)`, single primitive render pipeline + direct L4 `Command` dispatch on interaction, zero write-back `Map`, zero hidden session state); complete entity-to-lens mapping (using orthogonal sum-type `RenderNode` + `PaintSource` + orthogonal `Paint`), render-layer GPU scope, and one per-tick schedule.
-tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17, d26, d27, d29, d30, d31, d32, d33, d34]
+description: The human-facing half of the first principle (D14/D17/D29/D30/D32/D34/D36) — truth stores a single unified 1D manifold component (`LineCore` / `Manifold`, abolishing the geometry-line vs control-line split), while all derived 2D inspection/editing visuals unify under Bidirectional Lenses gated by the explicit pure render parameter `lens_mask` (`Frame = Render(doc, tick, camera, lens_mask)`, single primitive render pipeline + direct L4 `Command` dispatch on interaction, zero write-back `Map`, zero hidden session state, lossless canonical `PureExpr` recognition such as `sample(track_id, tick)` under D36); complete entity-to-lens mapping (using orthogonal sum-type `RenderNode` + `PaintSource` + orthogonal `Paint` with L3-sampled profiles/gradients), render-layer GPU scope, and one per-tick schedule.
+tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17, d26, d27, d29, d30, d31, d32, d33, d34, d36]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-15T09:23:44Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:00:36Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -84,18 +84,18 @@ projection line" split):
 
 | Layer | Stored in the document? | Data flow | Examples |
 |---|---|---|---|
-| **Typed 1D Manifold (`LineCore` / `Manifold<Domain, T>`)** | **Yes** — truth entity | Piecewise function `u: i64 ↦ payload: T` (`Domain ∈ {Space(Open), Space(Loop), Time}`, `T ∈ {Vec3, Scalar, Color, Event}`, unified `SegmentKernel<T>: Step \| Linear \| CubicBezier`, D22/D26). Referenced by `RenderNode` + `Paint` to render oriented intervals (absorbing segment visibility); read as an operator input to drive targets — **no separate "geometry line" vs. "control line" entity class** | Outlines/bones/transform boxes (`Manifold<Space, Vec3>`), gradient bars (`Manifold<Space, Color>`), tracks (`Manifold<Time, T>`), 1D paint profiles (`Manifold<Space, Scalar\|Color>`), input event streams (`Manifold<Time, Event>`) |
+| **Typed 1D Manifold (`LineCore` / `Manifold<Domain, T>`)** | **Yes** — truth entity | Piecewise function `u: i64 ↦ payload: T` (`Domain ∈ {Space(Open), Space(Loop), Time}`, `T ∈ {Vec3, Scalar, Color, Event}`, unified `SegmentKernel<T>: Step \| Linear \| CubicBezier`, D22/D26). Referenced by `RenderNode` + `Paint` to render oriented intervals (absorbing segment visibility), referenced read-only by `Paint` (`width_profile`/`color_profile`/`FillSource::Gradient(EntityId)`) for L3 continuous sampling (D36), or read as an operator input (`Map`/`Gen`/`Solve`/`Fold`) — **no separate "geometry line" vs. "control line" entity class** | Outlines/bones/transform boxes (`Manifold<Space, Vec3>`), gradient color ramps (`Manifold<Space, Color>`), tracks (`Manifold<Time, T>`), 1D paint profiles (`Manifold<Space, Scalar\|Color>`), input event streams (`Manifold<Time, Event>`) |
 | **Bidirectional Lens (Lens)** | **Derived from components** (gated by explicit `lens_mask`, D17) | Read: entity component → render as mo2d 0D/1D/2D primitive; write: drag → dispatch component write command → re-project; transient when projected via `lens_mask = Inspect(...)` | 0D ports & toggles, zOrder order line, opacity slider line, 2D color/vector discs, label capsules, directed operator wires, gesture phase lanes, sample/prototype visuals |
 
 Two consequences (preserving the 2026-12-04 non-cyclic invariant):
 
-- **A group transform box is a stored `Manifold<Space, Vec3>` input to a transform `Map` operator (D24; v1: `group` relation), not a lens over member bounds.**
+- **A group transform box is a stored `Manifold<Space, Vec3>` input to a `Map` operator (`box_xform`, L4 macro `transformBox`, D24/D36; v1: `group` relation), not a lens over member bounds.**
   If it were a lens derived from member bounds, dragging the box → members move → bounds change →
   box changes would be a cycle. `architecture.md` §2.2's "a group's bounds = a derived line over
   members" is a read-only **lens**, never the transform box[^arch-doc].
 - **Every knot payload is uniformly `payload: T` on `Manifold<Domain, T>` (D22).** Because `u: i64`
   is always the independent coordinate and `payload: T` is always the dependent value, curve
-  positions (`Vec3`), gradient stops (`Color`), keyframe values (`T`), and 1D paint profiles
+  positions (`Vec3`), gradient stops (`Color`), keyframe values (`T`), and L3-sampled 1D paint profiles
   (`Scalar`/`Color`) follow one zero-exception schema ([relations.md](relations.md) §1.0.1).
 
 Everything-is-entities is the substrate; **Bidirectional Lenses** are the human **query-modify
@@ -120,7 +120,7 @@ Connectability and editing geometry are **two orthogonal concerns**[^line-model-
    | **1D scalar / total order** | **Line (1D slider line / vertical order line)** | `opacity` 3-node slider line, `zOrder` vertical order line, `width`, `z` depth |
    | **2D coupled quantity** | **Shape (closed boundary + fill + cursor node)** | `fillColor` 2D color disc/square (gradient-filled shape + cursor, with sub-ports like `fillColor.h`), `gravity` / `dir` 2D polar vector disc (circle shape + centre-to-cursor segment), transform box |
    | **Discrete enum / label** | **Compact anchored label capsule** | `blend`, `cap`, `fillRule`, `tags` (readable labels without sprawling detent lines) |
-   | **Time evolution (any dimension)** | **1D `track` manifold** | Keyframing any port expands it into a stored 1D manifold fed into a `Map` operator; deleting all keys collapses it back |
+   | **Time evolution (any dimension)** | **1D `track` manifold** | Keyframing any port expands via L4 `track` macro into a stored 1D manifold wired to `Map { target, expr: sample(track_id, tick) }` (recognized losslessly as a timeline/slider lens under D36); deleting all keys collapses it back |
 
    The owner's two verbatim forms in §0 (`zOrder` vertical order line, `opacity` 3-node horizontal
    slider line) are exact instances of the 1D row. Because 0D points, 1D lines and 2D shapes are
@@ -138,17 +138,17 @@ Connectability and editing geometry are **two orthogonal concerns**[^line-model-
 Bidirectional Lenses keep **single-pipeline isomorphism strictly on the render side** while translating interaction directly in L4 (narrowing D29):
 
 - **Render side (single primitive pipeline)**: every Bidirectional Lens — 0D port, switch chip, 1D slider line, order line, 2D color disc, polar vector disc, label capsule, directed wire, gesture lane, sample line, tag — lowers strictly to transient `LineCore + RenderNode + Paint` primitives (paired with lightweight read-only `LensTarget` metadata). These primitives are generated only inside `Render(doc, tick, camera, lens_mask)`, never enter `.mo2d`, never enter the undo stack, and never create a bespoke per-lens Rust/WGSL render path or a second GUI widget framework behind `lens_mask = Inspect(...)`.
-- **Interaction side (direct L4 `Command` dispatch, zero write-back `Map`)**: interacting with a rendered inspection lens does **not** allocate or wire any write-back `Map` binding in the document DAG. Instead, L4 translates user gestures on a `LensTarget` directly into ordinary protocol `Command`s or atomic `tx { intent, cmds }` batches (`node.set`, `shape.set`, `style.set`, `knot.upsert`, `relation.create`/`delete`). Dragging a track-driven knot with a playhead tick emits `node.set { atTick }` (auto-keying cleanly without Single-Writer conflicts), discrete/structural edits dispatch `shape.set` / `relation.delete` directly, and hand manipulation remains 100% command-equivalent to AI calls (D8/A6). Persisted in-document controls rendered under `lens_mask = None` remain ordinary document entities wired with standard `Map`/`Fold` operators.
+- **Interaction side (direct L4 `Command` dispatch, zero write-back `Map`)**: interacting with a rendered inspection lens does **not** allocate or wire any write-back `Map` binding in the document DAG. Instead, L4 translates user gestures on a `LensTarget` directly into ordinary protocol `Command`s or atomic `tx { intent, cmds }` batches (`node.set`, `shape.set`, `style.set`, `knot.upsert`, `relation.create`/`delete`). Dragging a track-driven knot with a playhead tick emits `node.set { atTick }` (targeting canonical `Map { target, expr: sample(track_id, tick) }` recognized by the Lens under D36 — auto-keying cleanly without Single-Writer conflicts), discrete/structural edits dispatch `shape.set` / `relation.delete` directly, and hand manipulation remains 100% command-equivalent to AI calls (D8/A6). Persisted in-document controls rendered under `lens_mask = None` remain ordinary document entities wired with standard `Map { target, expr: PureExpr }` / `Fold` operators.
 
 ## 3. Complete entity → 2D primitive mapping
 
 | Entity | 2D visual primitive | Layer |
 |---|---|---|
 | Curve / outline / bone / skeleton / collider / particle | The curve, segment, or polyline itself (cross-line branching via explicit `Map`/`Solve` coincident wiring) | 1D Manifold (truth) |
-| Group transform box, gradient bar, camera box | Unpainted 4-node box / 2-node bar read as structural/operator input | 1D Manifold (truth) |
-| Track (keyframes), time-remap track, 1D paint profiles | Unpainted straight manifold with knot stops on 1D `u` | 1D Manifold (truth) |
+| Group transform box, gradient color ramp, camera box | Unpainted 4-node box / 2-node bar read as structural/operator input (`box_xform`) or by `Paint` (`FillSource::Gradient(EntityId)`) at L3 (D36) | 1D Manifold (truth) |
+| Track (keyframes), time-remap track, L3-sampled 1D paint profiles | Unpainted straight manifold with knot stops on 1D `u` (referenced by `Map` `sample(...)` or `Paint` `width_profile`/`color_profile`) | 1D Manifold (truth) |
 | Render Tree node (`RenderNode`, D12/D15/D24/D30/D33/D34: `content: RenderContent(Scope \| Intervals \| Derived)` + `order`/`clip?`/`visible`/`opacity`/`blend` + `PaintSource`) | Boundary = `RenderContent::Intervals` manifold intervals or whole non-addressable `DerivedPaths` stream via `RenderContent::Derived` (while `Scope` is a pure container); `RenderNode` / `Paint` expose 0D ports + lenses: `order` (v1 alias `zOrder`) vertical order line / `opacity` 3-node slider line / `fillColor` 2D color-disc shape (with sub-ports) or gradient bar / `blend` label capsule / `fillOn`/`strokeOn` 0D toggle points | Bidirectional Lens (view) |
-| Render Tree / operator instance (`RenderNode` / `Map` / `Gen` / `Solve` / `Fold`) | Directed wire between 0D ports (source → target); multi-input `Map` fans in to one operator lens | Bidirectional Lens (view) |
+| Render Tree / operator instance (`RenderNode` / `Map { target, expr: PureExpr }` / `Gen` / `Solve` / `Fold`) | Directed wire between 0D ports (source → target); `PureExpr` read traversal fans sources into one `Map` operator lens (and recognizes canonical patterns like `sample(track_id, tick)` losslessly under D36) | Bidirectional Lens (view) |
 | Derived geometry stream (`DerivedPaths` from `Gen` / `Fold(particles)`, D33) | Non-addressable evaluated stream rendered whole via `RenderContent::Derived` — **zero internal knot ports or lenses** on generated sub-paths (the producer entity exposes its operator parameter ports on stage; knot-level direct editing happens only after an explicit L4 `Command` bake/snapshot into ordinary `LineCore` entities) | Ephemeral Geometry Stream (no knot lens) |
 | Parameter (static bool / scalar / enum / 2D vec / color) | 0D port + dimension-matched value lens; keyframed → stored 1D track manifold | Lens → 1D Manifold |
 | Input / event stream (v2: input manifold; v1: `Document.events`) | Input event manifold: horizontal time line, each knot = one reversible event occurrence (position = tick, payload = event type/target/coords; undoable, deletable, clearable); wire to target = `Fold`/`respond`; step (im=3) phase lane `gesture/<target>` is a pure read-only lens | 1D Manifold (truth) + Lens (phase lane) |

@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Everything is Lines: The Unified Model of Lines, Nodes, and Relations"
-description: mo2d core concept document — typed 1D manifolds (`LineCore` / `Manifold<Domain, T>`: `Domain ∈ {Space(Open), Space(Loop), Time}`, independent coordinate `u: i64` ↦ typed payload `T`, unified `SegmentKernel<T>`, retiring `NodePos::Tick`, `Node.value`, per-knot handles, render-only segment `visible`, and legacy three-level fallback under D16/D22/D26); bones/skeletons/timelines/gradients/layers/meshes/simulation as projections of lines; 3 strictly orthogonal ECS components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint`, D15/D27/D30/D34) + 4 pure computational operators (`Map`/`Gen`/`Solve`/`Fold`, with per-entity `CausalStore`/`SigmaSlot` & dual-clock `FoldKernel` under D31/D35); global read-only `AssetRef { uri, kind }` boundary (D27/D31); plus a Moho concept mapping and absorption table.
-tags: [line-model, node, segment, attribute, core-concepts, d16, d22, d25, d26, d27, d30, d31, d33, d34, d35]
+description: mo2d core concept document — typed 1D manifolds (`LineCore` / `Manifold<Domain, T>`: `Domain ∈ {Space(Open), Space(Loop), Time}`, independent coordinate `u: i64` ↦ typed payload `T`, unified `SegmentKernel<T>`, retiring `NodePos::Tick`, `Node.value`, per-knot handles, render-only segment `visible`, and legacy three-level fallback under D16/D22/D26); bones/skeletons/timelines/gradients/layers/meshes/simulation as projections of lines; 3 strictly orthogonal ECS components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint` holding L3-sampled `width_profile`/`color_profile`/`FillSource::Gradient`, D15/D27/D30/D34/D36) + 4 pure computational operators (`Map { target, expr: PureExpr }` with 3 intrinsics `sample`/`box_xform`/`lbs_deform` & L4 authoring macros/`Gen`/`Solve`/`Fold`, with per-entity `CausalStore`/`SigmaSlot` & dual-clock `FoldKernel` under D31/D35/D36); global read-only `AssetRef { uri, kind }` boundary (D27/D31); plus a Moho concept mapping and absorption table.
+tags: [line-model, node, segment, attribute, core-concepts, d16, d22, d25, d26, d27, d30, d31, d33, d34, d35, d36]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T11:57:18Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:00:36Z" }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -100,18 +100,17 @@ sources:
   **Generalization note**: a 3-node `Space(Loop)` line = a triangular face — the natural entry into
   3D surface representation ([3d-extension.md](3d-extension.md) §2).
 
-**Orthogonal ECS components retire the legacy three-level attribute fallback (D16 / D30)**: under D12,
+**Orthogonal ECS components retire the legacy three-level attribute fallback (D16 / D30 / D36)**: under D12,
 D14 and D30, paint no longer lives on geometry lines, and the historical "line-level default → node-level
 interpolated override → segment-level direct state" fallback cascade is **retired** in the target
 ECS architecture. Data with distinct lifecycles and interpolation semantics live in **3 strictly
-orthogonal components** (plus 1D `Map` paint profiles):
+orthogonal components** (with 1D paint profiles and gradient ramps held as read-only `LineCore` references on `Paint` for L3 sampling under D36):
 
 | Component | Pure responsibility | Contents |
 |---|---|---|
 | **`LineCore` (`Manifold<Domain, T>`)** *(D14/D16/D22/D25/D26)* | Typed 1D piecewise function `u: i64 ↦ T` — concrete `u: i64` in memory, zero paint defaults, zero fallback cascade, zero `NodePos::Tick` / `Node.value` split, zero per-knot handles or render-only `visible`, zero `closed` on `Time` | `domain ∈ {Space(Open\|Loop), Time}`, `knots(u, payload: T)`, `kernels(Step \| Linear \| CubicBezier)` |
 | **`RenderNode`** *(Orthogonal Sum-Type Render Tree Node, D12/D15/D24/D26/D30/D33/D34)* | Orthogonal recursive Render Tree node (outside DAG): `{ content: RenderContent, order, clip?, visible, opacity, blend }` with mutually exclusive `RenderContent` ∈ `{ Scope { children }, Intervals { intervals, fill_rule, paint }, Derived { producer, fill_rule, paint } }` and explicit `PaintSource` ∈ `{ SelfPaint, Shared(EntityId), ClipOnly }` | `Scope { children }` (pure container, zero geometry), `Intervals { intervals[(curve, from: u, to: u, dir: ±1)], fill_rule, paint }` (oriented curve drawables), `Derived { producer: EntityId, fill_rule, paint }` (whole non-addressable `DerivedPaths` consumer, D33), `order` (v1 alias `zOrder`), `clip`, `visible`, `opacity`, `blend` |
-| **`Paint`** *(Orthogonal Appearance Component, D27/D30/D34)* | Pure-visual fill & stroke specification (ordinary ECS component attached on `self` via `PaintSource::SelfPaint` or on a shared entity via `PaintSource::Shared(EntityId)` — retiring `EntityRef<Paint>` sum type and standalone copy-on-apply `Style` templates) | `stroke?: StrokeSpec(width, color, widthProfile, colorProfile)`, `fill?: FillSource::Solid \| Media(AssetRef)` |
-| **1D `Map` Paint Profiles** *(topology-invariant variation)* | Variable stroke width / color sampled over curve parameter `u` | `widthProfile: Manifold<Space, Scalar>`, `colorProfile: Manifold<Space, Color>` (adding/deleting curve knots never distorts paint) |
+| **`Paint`** *(Orthogonal Appearance Component, D27/D30/D34/D36)* | Pure-visual fill & stroke specification (ordinary ECS component attached on `self` via `PaintSource::SelfPaint` or on a shared entity via `PaintSource::Shared(EntityId)` — retiring `EntityRef<Paint>` sum type and standalone copy-on-apply `Style` templates; holds read-only `LineCore` references for `width_profile`, `color_profile`, and `FillSource::Gradient(EntityId)` sampled continuously at L3 rasterization/tessellation with zero L2 DAG execution and pure `LineCore → RenderNode` dirty edges in `inval.rs`, D36) | `stroke?: StrokeSpec(width, color, width_profile: Option<EntityId>, color_profile: Option<EntityId>)`, `fill?: FillSource::Solid \| Gradient(EntityId) \| Media(AssetRef)` |
 
 - *Zero-exception payload rule (D22)*: because every manifold's knot stores its own typed `payload: T`,
   there is no special-case exception between "painted boundary manifolds" and "unpainted input
@@ -119,12 +118,12 @@ orthogonal components** (plus 1D `Map` paint profiles):
   all uniformly `payload: T` on their respective `Manifold<Domain, T>`.
 - *Engine status (as-built v1)*: the current v1 `model.rs` lands D25 concrete `Node.u: i64` (with
   uniform-grid `"u"` omission isolated strictly inside `format.rs`), D26 `ManifoldDomain` /
-  `SegmentKernel` query projection (`query.rs`), D27 `AssetRef` / `paint_ref` / `style.set` live shared paint resolution, D30 unified `RenderNode` + orthogonal `Paint` ECS projection (`Document::{render_nodes, paint_component}`, `query(kind="renderNodes")`, 3-component virtual schema `LineCore`/`RenderNode`/`Paint`, retiring `PaintBinding`), and D33 non-addressable `DerivedPaths` closure (`DerivedPath`/`DerivedPaths`, `RenderNode.derived`, `EvalFrame.derived_streams`, `validate.rs` D33 addressing closure, `query(kind="derivedStreams")`), while **D34** (`RenderContent` sum-type + explicit `PaintSource` decomposition & strict `SelfPaint` validation) is design-decided (`model.rs`/`query.rs`/`validate.rs` currently still project flat D30/D33 `RenderNode`) and v1 still retains `line.closed`,
+  `SegmentKernel` query projection (`query.rs`), D27 `AssetRef` / `paint_ref` / `style.set` live shared paint resolution, D30 unified `RenderNode` + orthogonal `Paint` ECS projection (`Document::{render_nodes, paint_component}`, `query(kind="renderNodes")`, 3-component virtual schema `LineCore`/`RenderNode`/`Paint`, retiring `PaintBinding`), and D33 non-addressable `DerivedPaths` closure (`DerivedPath`/`DerivedPaths`, `RenderNode.derived`, `EvalFrame.derived_streams`, `validate.rs` D33 addressing closure, `query(kind="derivedStreams")`), while **D34** (`RenderContent` sum-type + explicit `PaintSource` decomposition & strict `SelfPaint` validation), **D35** (per-entity `CausalStore` + `FoldKernel`), and **D36** (L3-sampled `Paint` profiles/gradients + collapsed `Map { target, expr: PureExpr }`) are design-decided (`model.rs`/`query.rs`/`validate.rs` currently still project flat D30/D33 `RenderNode` and v1 `RelationKind` variants) and v1 still retains `line.closed`,
   `fill_on`/`stroke_on`/`brush`, per-node `width`/`color`/`pressure`/`handle_in`/`handle_out`,
   `segs(seg_type, visible, interp)`, and `NodePos::Geom|Tick` + `Node.value: Option<Value>` during
-  the v1 → v2/ECS transition; retiring those fields is part of the D12/D16/D22/D26/D30/D34 ECS refactor
+  the v1 → v2/ECS transition; retiring those fields is part of the D12/D16/D22/D26/D30/D34/D36 ECS refactor
   (with `format.rs` preserving v1 `.mo2d` wire compatibility).
-- **`Paint` entities via ordinary ECS composition (D27/D30/D34)** replace copy-on-apply **style
+- **`Paint` entities via ordinary ECS composition (D27/D30/D34/D36)** replace copy-on-apply **style
   templates** (`style.apply`, B2) and special `EntityRef<Paint>` wrappers in v2/ECS: a drawable
   `RenderContent::Intervals` or `Derived` declares `PaintSource::SelfPaint` (requiring `(self, Paint)`),
   `PaintSource::Shared(EntityId)` (referencing a standalone entity carrying `Paint`, `paintRef` + `style.set` in v1), or `PaintSource::ClipOnly` (explicit geometric mask) without duplicating paint packs.
@@ -133,17 +132,16 @@ orthogonal components** (plus 1D `Map` paint profiles):
 segment/curve/shape buffer and go through one instanced pipeline ([line-projection.md](line-projection.md)
 §5, [architecture.md](architecture.md) §3). Storage and evaluation stay split into orthogonal ECS
 component tables (SoA): `LineCore` holds typed 1D manifolds (`Manifold<Domain, T>`), while tree
-scopes/bindings and appearance live on `RenderNode` / `Paint` / 1D `Map` — none of them is
+scopes/bindings and appearance live on `RenderNode` / `Paint` / DAG operators — none of them is
 flattened in the truth layer.
 
-## 2. Render Tree & Computational Operators (D15 / D24 / D30 / D31 / D34 / D35)
+## 2. Render Tree & Computational Operators (D15 / D24 / D30 / D31 / D34 / D35 / D36)
 
-Under D15/D24/D30/D31/D34/D35 ([relations.md](relations.md) §1), the 16+ legacy domain relations separate along
+Under D15/D24/D30/D31/D34/D35/D36 ([relations.md](relations.md) §1), the 16+ legacy domain relations separate along
 their first-principles axis into **Render Tree & Appearance components** (strictly outside the DAG
 numeric scheduler: orthogonal sum-type **`RenderNode`** separating `RenderContent::Scope` containers from `Intervals` / `Derived` leaves with `clip` and
-local `order` + explicit `PaintSource`, plus orthogonal **`Paint`**) and **4 pure computational operators** (entering the DAG
-evaluation scheduler: **`Map`** for topology-preserving compile-time inlinable pure functions including
-`bind`, `transformBox`, tracks, and C1 custom operators, **`Gen`** for stateless variable-length
+local `order` + explicit `PaintSource`, plus orthogonal **`Paint`** holding L3-sampled `width_profile`/`color_profile`/`FillSource::Gradient(EntityId)`) and **4 pure computational operators** (entering the DAG
+evaluation scheduler: **`Map { target: Addr, expr: PureExpr }`** — single topology-preserving pure mapping with 3 irreducible intrinsics `sample`/`box_xform`/`lbs_deform` and read-only `self.rest_pos`/`self.u` for whole-column `LineCore` SIMD/WGSL updates, absorbing legacy domain nouns `track`/`oscillate`/`propagate`/`share`/`bind`/`transformBox` as L4 authoring macros, **`Gen`** for stateless variable-length
 topology derivation including `derive` booleans/glyphs/parametric shapes, **`Solve`** for iterative
 intra-step geometric constraint projection, and **`Fold`** for per-entity partitioned `CausalStore`/`SigmaSlot` & dual-clock `FoldKernel::{Discrete, Integrate}` causal stepping).
 
@@ -158,7 +156,7 @@ Each traditional concept = a projection of lines (or relations). The first four 
 | 3 | Skeleton | **A polyline**; bone chains connect end to end; branching (e.g. two arms) = multiple polylines **sharing nodes**; forward/backward FK, IK and closed linkages emerge from `constraint` 3-tier compliance (`Pin < Driven < Free`) without a hierarchy tree | Normative statement; **landed**: `share` + `constraint` |
 | 4 | Timeline | **Multiple straight lines containing multiple nodes**; each straight line = a track, **node = keyframe** (position = tick, value = node-level attribute); **interpolation/easing = segment-level attribute** (per-component handles); the track predefined relation = wiring the track line to the attribute being animated for reference/sampling; the (t,v) easing curve = a derived view of the track | Normative statement + resolved ([decisions.md](decisions.md) D1) |
 | 5 | Bitmap mesh | **Two interwoven sets of warp and weft lines**; nodes are texture anchors; [derived] crossing points are nodes shared by the warp and weft lines; deformation = the lines move and the texture follows | Derived; **landed (B5)**: line `texture` ref (blob area or document-relative) + node `uv` anchors; textured patches bound to a skeleton deform with it — the mesh demo freezes both container forms |
-| 6 | Gradient | **Control bar = segment** (2 nodes); color stops = nodes on the bar (position parameter = stop position, color parameter = stop color); [derived] nodes are animatable ⇒ gradients are naturally animatable | Normative statement + derived; **landed (B3)**: `gradient` relation + color tracks |
+| 6 | Gradient | **Control bar = segment** (2 nodes); color stops = nodes on the bar (position parameter = stop position, color parameter = stop color); [derived] nodes are animatable ⇒ gradients are naturally animatable; under **D36**, surface fill gradient ramps live on `Paint` as `FillSource::Gradient(EntityId)` sampled continuously at L3 (zero L2 DAG execution), while numeric gradient LUTs unify into `PureExpr` `sample(manifold_id, u_expr)` | Normative statement + derived; **landed (B3)**: v1 `gradient` relation + color tracks; **D36** L3 `FillSource::Gradient` & `PureExpr` `sample` design decided |
 | 7 | Layer/group | **A set of lines** (predefined relation); nesting/parent-child = relation mapping; depth/occlusion = ordering parameters on the relation | Normative statement; **landed (B4)**: `group` relation with transform-box line + visibility |
 | 8 | Layer transform | **Box = a 4-node closed line**; [derived] dragging the box's nodes/edges applies scaling and rotation — the transform is an operation on the box line | Normative statement + derived; **landed (B4)**: `group` relation + transform-box line |
 | 9 | Simulation | **Dynamic relations between lines** (springs/forces/collisions/particles); `FoldKernel::Integrate` steps numeric `ParticleDynamicsSoA` inside `SigmaSlot::ParticlePool` (zero path geometry during history folding), and `Slice` lazily materializes surviving particles at target `t` into a non-addressable **`DerivedPaths`** Geometry Stream consumed whole by `RenderContent::Derived` (**D33 / D35**, zero runtime `LineCore` entity spawning; legacy v1 synthetic `<emitter>#p<k>` IDs are non-addressable) | Normative statement; **landed (B6 / D33)**: `sim` (Verlet chain, 240 Hz substeps, replay-from-seed) + seeded `particles` (`EvalFrame.derived_streams`); **D35** lazy `Slice` materialization design decided |

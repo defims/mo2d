@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "File Format: Design Recommendations and References"
-description: Design of the mo2d native format — three-layer format architecture (.mo2d single-file deliverable package = delivery equals project / optional project-directory (unpacked) form / SVG frame view), trailing BLOB area, Tick integer time, byte-level determinism, extension namespaces, JSON Schema validation and version-migration discipline; v1 (landed flat lines + relations envelope) vs the target v2 (ECS entities/components with D34 explicit `"kind"` / `"paint"` discriminants on `RenderNode`) with a deterministic MIGRATIONS upgrade and permanent v1 readability; the reference table covers glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada, each annotated with what to take and what to avoid.
-tags: [file-format, storage, reference, gltf, ticks, svg-view, d25, d26, d27, d30, d34]
+description: Design of the mo2d native format — three-layer format architecture (.mo2d single-file deliverable package = delivery equals project / optional project-directory (unpacked) form / SVG frame view), trailing BLOB area, Tick integer time, byte-level determinism, extension namespaces, JSON Schema validation and version-migration discipline; v1 (landed flat lines + relations envelope) vs the target v2 (ECS entities/components with D34 explicit `"kind"` / `"paint"` discriminants on `RenderNode` and D36 single `PureExpr` `Map` + `Paint` L3 profile/gradient refs) with a deterministic MIGRATIONS upgrade and permanent v1 readability; the reference table covers glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada, each annotated with what to take and what to avoid.
+tags: [file-format, storage, reference, gltf, ticks, svg-view, d25, d26, d27, d30, d34, d36]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-15T09:23:44Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:00:36Z" }
 sources:
   - id: gltf
     resource: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
@@ -112,8 +112,9 @@ Eight rules:
    (hydrated immediately to `k * 2^32` on load, zero `Option` sentinels or normalization passes in the
    truth model; D25 — preserving zero overhead and zero frozen-hash drift on existing documents).
    `(LineId, u)` serves as the sole stable knot address in v2/ECS (D18; v1 `"anchor": "<name>"` is
-   retained as legacy transition data only), and variable stroke paint references 1D profile track lines
-   via `"widthProfile"` / `"colorProfile"`;
+   retained as legacy transition data only), while variable stroke paint (`width_profile` / `color_profile`;
+   v1 `"widthProfile"` / `"colorProfile"`) and surface fill gradient ramps (`FillSource::Gradient(EntityId)`)
+   are read-only `LineCore` references held by `Paint` and sampled continuously at L3 (D36);
 2. **Trailing BLOB area** (vectorcraft-style): after the JSON header come a magic number and byte areas;
    payload entries write `"blob": [offset, length]` instead of base64; small items (below the INLINE_MAX
    threshold) stay inline — vectorcraft is MIT/Apache, so **even its code can legally be referenced**[^vc-format];
@@ -173,8 +174,7 @@ MVP's `lines + relations` model. The target v2 envelope converges on the ECS tru
 `Style` templates into orthogonal `Paint` components (including shared `Paint` entities) and the global `AssetRef`
 boundary (D27/D30), with wire compactness and foreign unknown-key side-tables isolated strictly inside
 the codec (D25). In v2 `.mo2d`, `RenderNode` components serialize with explicit **D34** discriminant tags
-(`"kind": "scope" | "intervals" | "derived"` and `"paint": "self" | { "shared": "<EntityId>" } | "clipOnly"`,
-while the codec preserves backward compatibility with legacy v1 and pre-D34 flat shapes; **D34** is
+(`"kind": "scope" | "intervals" | "derived"` and `"paint": "self" | { "shared": "<EntityId>" } | "clipOnly"`), `Paint` carries L3-sampled `width_profile`/`color_profile`/`FillSource::Gradient(EntityId)` refs, and all `Map` operators serialize uniformly as `{ target, expr: PureExpr }` without a predefined-enum vs. custom-AST split (**D36**; while the codec preserves backward compatibility with legacy v1 relation types and pre-D34 flat shapes; **D34–D36** are
 currently design-decided pending implementation in `model.rs`/`format.rs`/`validate.rs`):
 
 ```jsonc

@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format Principles"
-description: The truth layer's engineering — ECS as the single truth layer with 3 strictly orthogonal core components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint`, D30/D34) + 4 pure operators (`Map`/`Gen`/`Solve`/`Fold`, with per-entity `CausalStore`/`SigmaSlot` & dual-clock `FoldKernel`, D31/D35) and static-schema virtual `mo2d/*` Query ECS metadata views (D13/D19/D30, zero runtime bootstrap script replay), L0–L4 layering, the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu), and storage-format principles.
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35]
+description: The truth layer's engineering — ECS as the single truth layer with 3 strictly orthogonal core components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint` holding L3-sampled `width_profile`/`color_profile` & `FillSource::Gradient(EntityId)`, D30/D34/D36) + 4 pure operators (`Map { target, expr: PureExpr }` collapsed to a single `PureExpr` + 3 intrinsics `sample`/`box_xform`/`lbs_deform` retiring dual enum-vs-custom lowering/`Gen`/`Solve`/`Fold` with per-entity `CausalStore`/`SigmaSlot` & dual-clock `FoldKernel`, D31/D35/D36) and static-schema virtual `mo2d/*` Query ECS metadata views (D13/D19/D30, zero runtime bootstrap script replay), L0–L4 layering, the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu), and storage-format principles.
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35, d36]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T11:57:18Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:00:36Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -61,49 +61,54 @@ Key differences from the existing projects:
 | L3 rendering and compute | CPU oracle reference renderer + GPU (wgpu/WebGPU), `Frame = Render(doc, tick, camera, lens_mask)` (D17) | variable-width-line triangle strips, closed-line fill tessellation, binding vertex blending, compute simulation / parallel evaluation |
 | L4 interaction | command registry, JSON command stream, MCP server, AI host | every operation is a command ([ai-interaction.md](ai-interaction.md)) |
 
-### 2.1 The division of labor made concrete: AOT multi-target compilation + Pure Expr AST (D20 / D31)
+### 2.1 The division of labor made concrete: AOT multi-target compilation + unified `PureExpr` (D20 / D31 / D36)
 
 The boundary of "more capability to AI, engine focused on performance" lands in engineering as three items:
 
 1. **A slimmer built-in hot-path kernel**: the engine keeps built-in implementations only for the
-   **per-frame hot loop** — iterative constraints (`Solve`), causal stepping (`Fold`), topology-preserving
-   closed-form skinning/track/profile sampling (`Map`), variable-length geometry kernels (`Gen`), and
-   rendering; domain "features" are not written into the engine — they are carried by **AI-generated
-   operator graphs** (auto-rigging / lip sync / follow etc. = operator networks compiled at creation
-   time, stored as data);
-2. **Pure Expr AST (capability-free, zero secondary sandbox, D20 / D31)**: instead of a three-layer stack
-   (`JSON → Relation IR → Wasm sandbox cache`), a custom topology-preserving `Map` operator body lives directly in `.mo2d`
-   as a compact, capability-free **Pure Expr AST** (arithmetic, trig, vector/color ops, interpolation,
-   `select`; zero pointers, zero IO, zero unbounded loops, zero dynamic allocation). The AST *is* the IR: read/write sets are
-   statically extracted in $O(1)$ for DAG scheduling, syntax itself guarantees safety (no secondary
-   Wasm sandbox needed), and AI/humans can diff it directly; **AI generates → passes the determinism
-   gate (byte-equal command replay) → only then stored**;
+   **per-frame hot loop** — iterative constraints (`Solve`), causal stepping (`Fold`), unified `PureExpr`
+   topology-preserving `Map` evaluation (with only 3 mathematical intrinsics `sample`, `box_xform`,
+   `lbs_deform` plus `self.rest_pos`/`self.u`), variable-length geometry kernels (`Gen`), and L3
+   rendering (including continuous L3 sampling of `Paint` `width_profile`/`color_profile` and
+   `FillSource::Gradient(EntityId)` with zero L2 DAG execution, D36); domain "features" (`track`,
+   `oscillate`, `propagate`, `share`, `bind`, `transformBox`, auto-rigging, lip sync) are not separate
+   kernel branches — they expand at L4 (`tx { intent, cmds }`) or AI authoring time into standard
+   `Map { target, expr: PureExpr }` operator graphs stored as data;
+2. **Single `PureExpr` IR (zero predefined-enum vs. custom-AST split, zero secondary sandbox, D20 / D31 / D36)**:
+   instead of maintaining a three-layer stack (`JSON → Relation IR → Wasm sandbox cache`) or dual AOT
+   lowering codepaths ("hardcoded enum branches + custom AST"), every `Map` operator body in `.mo2d`
+   lives as a single capability-free **`PureExpr`** (arithmetic, trig, vector/color ops, `lerp`, `select`,
+   read-only `self.rest_pos`/`self.u`, and only 3 mathematical intrinsics: `sample`, `box_xform`,
+   `lbs_deform`; zero pointers, zero IO, zero unbounded loops, zero dynamic allocation). `PureExpr` *is*
+   the IR: complete read sets are extracted statically by AST traversal for DAG scheduling and `inval.rs`,
+   syntax itself guarantees safety (no secondary Wasm sandbox needed), and AI/humans can diff it
+   directly; **AI generates → passes the determinism gate (byte-equal command replay) → only then stored**;
 3. **The runtime never calls AI** (a veto, see [vision.md](vision.md) §6); offline playback and
    exported artifacts run with zero AI dependency.
 
-### 2.1.1 AOT multi-target lowering & Effect-as-Data (D20 / D21 / D31 / D33 / D35)
+### 2.1.1 AOT multi-target lowering & Effect-as-Data (D20 / D21 / D31 / D33 / D35 / D36)
 
 Because a `.mo2d` document is a **static typed dataflow graph** (`LineCore` + `RenderNode`/`Paint` +
-`Map`/`Gen`/`Solve`/`Fold`) with statically known `EntityId`s, DAG dependencies, capability-free `Map` Pure Expr ASTs, explicit `Gen` non-addressable `DerivedPaths` allocation boundaries (D31/D33), and dual-clock `FoldKernel::{Discrete, Integrate}` causal partitioning (D35), complexity
+`Map`/`Gen`/`Solve`/`Fold`) with statically known `EntityId`s, DAG dependencies extracted statically from `Map` `PureExpr`s, capability-free single-IR `PureExpr` bodies (eliminating parallel enum-vs-AST lowering codepaths, D36), explicit `Gen` non-addressable `DerivedPaths` allocation boundaries (D31/D33), and dual-clock `FoldKernel::{Discrete, Integrate}` causal partitioning (D35), complexity
 moves to **compile time (AOT)** rather than shipping a generic runtime + sandbox:
 
-1. **Truth layer = `.mo2d` JSON** (1D manifolds + bindings + operators + Pure Expr AST bodies) —
+1. **Truth layer = `.mo2d` JSON** (1D manifolds + bindings + operators + `PureExpr` bodies) —
    AI-readable, diffable, schema-validatable, byte-deterministic. Never replaced by binary Wasm
    (storing binary Wasm as the source format would destroy AI readability, canonical diff/hashing,
    DAG visibility, and field-level editing);
-2. **AOT multi-target lowering (zero generic runtime in deliverables, D20 / D31 / D33 / D35)**: the AOT compiler
-   statically validates, unrolls the DAG, inlines topology-preserving `Map` Pure Expr ASTs over closed static `EntityId` / SoA layouts, isolates variable-length `Gen` geometry kernels emitting non-addressable `DerivedPaths`, separates `FoldKernel::Discrete` from uncoupled 240 Hz `FoldKernel::Integrate` loops, and lowers directly to target
+2. **AOT multi-target lowering (zero generic runtime in deliverables, D20 / D31 / D33 / D35 / D36)**: the AOT compiler
+   statically validates, unrolls the DAG, lowers every `Map { target, expr: PureExpr }` through **one unified path** (inlining `PureExpr` + `sample`/`box_xform`/`lbs_deform` over closed static `EntityId` / SoA layouts and `self.rest_pos`/`self.u`), isolates variable-length `Gen` geometry kernels emitting non-addressable `DerivedPaths`, separates `FoldKernel::Discrete` from uncoupled 240 Hz `FoldKernel::Integrate` loops, and lowers directly to target
    artifacts:
-   - **`--target svg`**: evaluates at a given `tick` (or lowers pure tracks to declarative SVG/CSS
-     animation) and bakes the `RenderNode` tree + `Paint` + `Gen` / `Slice`-materialized `DerivedPaths` + 1D profiles into standard `.svg` (zero JS,
+   - **`--target svg`**: evaluates at a given `tick` (or lowers canonical `sample(track_id, tick)` `Map`s to declarative SVG/CSS
+     animation) and bakes the `RenderNode` tree + `Paint` (incl. `width_profile`/`color_profile` and `FillSource::Gradient(EntityId)`) + `Gen` / `Slice`-materialized `DerivedPaths` into standard `.svg` (zero JS,
      zero runtime);
-   - **`--target wgsl`**: translates and inlines topology-preserving `Map` Expr ASTs and uncoupled `FoldKernel::Integrate` 240 Hz Verlet/particle numeric SoA loops directly into WGSL Compute/Vertex
-     shaders and packs `LineCore` / `SigmaSlot` into static SoA storage buffers (pure GPU execution with zero dynamic allocation and zero runtime entity minting; variable-length `Gen` and `Slice`-time `particles` `DerivedPaths` materialization run on CPU Oracle, `--target wasm`, or a dedicated GPU pre-pass);
+   - **`--target wgsl`**: translates and inlines unified `Map` `PureExpr`s (incl. whole-column updates via `self.rest_pos`/`self.u`) and uncoupled `FoldKernel::Integrate` 240 Hz Verlet/particle numeric SoA loops directly into WGSL Compute/Vertex
+     shaders and packs `LineCore` / `SigmaSlot` into static SoA storage buffers while L3 fragment/stroke shaders sample `Paint` profile/gradient `LineCore`s directly (pure GPU execution with zero dynamic allocation and zero runtime entity minting; variable-length `Gen` and `Slice`-time `particles` `DerivedPaths` materialization run on CPU Oracle, `--target wasm`, or a dedicated GPU pre-pass);
    - **`--target wasm`**: specializes the document's `FoldKernel::{Discrete, Integrate}` causal slots, `Solve` iterations, `Gen` / `Slice` `DerivedPaths` materializers, and
-     `Map` expressions into a standalone `.wasm` module exporting minimal `step(dt, event)` /
+     unified `Map` `PureExpr` expressions into a standalone `.wasm` module exporting minimal `step(dt, event)` /
      `render()` — pure compiled math with **no embedded mo2d parser or secondary sandbox**;
 3. **Authoring preview = zero-dependency CPU Oracle**: during live editing/dragging, the native
-   Rust CPU Oracle evaluates `Pure Expr AST`, `Gen` `DerivedPaths` kernels, and `Solve`/`Fold` directly with zero compile latency
+   Rust CPU Oracle evaluates unified `PureExpr`, `Gen` `DerivedPaths` kernels, and `Solve`/`Fold` directly with zero compile latency
    and serves as the byte-determinism golden reference (`demo/frozen.json`) for all AOT backends;
 4. **Real-world side effects = Effect-as-Data (`Functional Core, Imperative Shell`, D21 / D35)**:
    executing IO is impure, but **describing a side-effect intent as pure data is 100% pure**.
@@ -137,8 +142,8 @@ documents stay readable forever through the MIGRATIONS chain.
 - **Relation = declared access set + pure function**: `relation bind { read: Bone.WorldXform, write: Node.Position }`
   — the scheduler derives topological order, intra-layer parallelism, and invalidation from declarations
   (Bevy-style scheduling; relations.md §2.1's "declared effects" is this);
-- **Change detection replaces reverse-dependency bookkeeping**: per-column version counters; relations subscribe to
-  columns (`inval.rs` keeps its behavior, gains a simpler model);
+- **Change detection replaces reverse-dependency bookkeeping (D36)**: per-column version counters; operators subscribe to
+  columns statically extracted from `PureExpr` / `Gen` / `Solve` / `Fold` (`inval.rs` keeps its behavior, gains a simpler model); for L3-sampled `Paint` profiles (`width_profile`, `color_profile`) and `FillSource::Gradient(EntityId)`, `inval.rs` establishes pure invalidation edges (*profile/gradient `LineCore` change → mark referencing `RenderNode` render-dirty*) with **zero L2 DAG execution**;
 - **Dynamic-relation state becomes explicit partitioned ECS slots (`CausalStore = BTreeMap<EntityId, SigmaSlot>`, D35)**: velocity/Verlet/particle SoA (`ParticlePool`) and discrete channels (`Discrete`) live in per-`Fold`-entity `SigmaSlot` columns; checkpoints `(tick, σ_e)` settle per causal connected component;
 - **Zero dependencies, hand-rolled**: no bevy/flecs — at 10–100k rows, sorted SoA tables + version counters suffice
   (AGENTS CPU-oracle rule); deterministic iteration (sorted entity ids), deterministic merge order — all
@@ -160,8 +165,8 @@ gradient bars as `Manifold<Space(Open), Color>`, 1D paint profiles as `Manifold<
 input event streams as `Manifold<Time, Event>`) is an entity carrying the same typed `LineCore` /
 `Manifold<Domain, T>` component `{domain ∈ {Space(Open), Space(Loop), Time}, knots(concrete u: i64 ↦ payload: T), kernels(Step | Linear | CubicBezier)}` (retiring
 `NodePos::Tick`, `Node.value`, per-knot handles, render-only `segs.visible`, and `closed` on `Time` under D22/D26; `u: i64` is always concrete in memory under D25); whether it renders
-as painted geometry (`RenderNode` oriented intervals + `Paint`, absorbing per-segment stroke visibility & compound contour closure) or acts as a relation input (`Map`/`Gen`/`Solve`/`Fold`) is determined
-purely by attached components and relations, never by entity subclasses. Consequences:
+as painted geometry (`RenderNode` oriented intervals + `Paint`), is sampled continuously at L3 by `Paint` (`width_profile`/`color_profile`/`FillSource::Gradient(EntityId)`, D36), or acts as a DAG operator input (`Map`/`Gen`/`Solve`/`Fold`) is determined
+purely by attached components and operators, never by entity subclasses. Consequences:
 
 - **Universal manifold functions apply to all `LineCore` entities**: hit test, bounds, spatial
   index, tessellation, export, upload — systems querying `LineCore` only, no per-type dispatch;
@@ -212,7 +217,7 @@ virtual read-only `mo2d/*` view**:
 | Layer | What it covers | Lifecycle & mutability |
 |---|---|---|
 | **Engine built-in static schema (`mo2d/*` virtual view)** | component schemas (`LineCore`, `RenderNode` / `RenderContent` / `PaintSource`, `Paint`), asset boundary (`mo2d/boundary/AssetRef`), non-addressable stream (`mo2d/stream/DerivedPaths`), validator rule (`mo2d/validator/static-addressing`), operator signatures (`Map`/`Gen`/`Solve`/`Fold`), core validator rules, built-in fill kinds, core namespaces | **compile-time static Rust registry exposed on demand as a virtual read-only `mo2d/*` view via `Query ECS` (D19/D27/D30/D31/D33/D34)** — zero startup script replay, zero runtime ECS memory, impossible to mutate or leak into `.mo2d` or the default stage, and 100% immune to metadata-vs-execution drift |
-| **User/AI extension entities** | custom `Map` operators (C1), shared `Paint` entities (v1 `styles` + `style.set`, D27), scene content, parametric intent controllers, user-defined fill kinds | **mutable & persisted with the document** as ordinary ECS entities; composite multi-step edits group under a generic atomic transaction envelope `tx { intent, cmds }` (single undo boundary, retiring ad-hoc `@undo` hacks) |
+| **User/AI extension entities** | custom `Map { target, expr: PureExpr }` operators (authored directly or expanded from L4 macros, C1/D36), shared `Paint` entities (v1 `styles` + `style.set`, D27), scene content, parametric intent controllers, user-defined fill kinds | **mutable & persisted with the document** as ordinary ECS entities; composite multi-step edits group under a generic atomic transaction envelope `tx { intent, cmds }` (single undo boundary, retiring ad-hoc `@undo` hacks) |
 | **Native seed (never self-hosts)** | Tick clock, SoA storage, DAG scheduler, command dispatch, JSON parse, tessellation/rasterizer, skinning math, GPU backend | pure native Rust; external media, fonts, and audio stay outside ECS behind the global read-only `AssetRef { uri, kind }` boundary (`query_doc(kind="assets")`) |
 
 **The structural guarantee behind 查改一体**: the stage view is a **Bidirectional Lens projection,
@@ -290,10 +295,10 @@ nothing forces them into a single `LineCore` struct. See [line-projection.md](li
 2. **Rendering**: variable-width lines → unified triangle-strip expansion; closed lines → fill tessellation;
    isomorphic data = very few draw calls, zero pipeline-state switching (versus traditional software toggling
    back and forth among heterogeneous bitmap/vector/text objects);
-3. **Evaluation**: the relation DAG is evaluated in parallel by layers — independent relations within the same
-   layer run in parallel; node-level parameter sampling is a parallel map;
+3. **Evaluation**: the DAG is evaluated in parallel by layers — independent `Map { target, expr: PureExpr }` operators within the same
+   layer run in parallel; whole-column `Map` updates (`self.rest_pos` / `self.u`) execute as parallel per-knot SIMD / WGSL Compute passes (D36);
 4. **Simulation**: particles = numeric SoA (`SigmaSlot::ParticlePool`) integrated on 240 Hz WGSL Compute via `FoldKernel::Integrate` (when uncoupled from cross-clock `overlap`), then lazily projected by `Slice` into directed-segment `DerivedPaths` for instanced rendering; springs/constraints = PBD-style parallel solving;
-5. **Skinning/mesh deformation**: binding = vertex blending, which the GPU vertex stage is naturally good at.
+5. **Skinning/mesh deformation**: binding = vertex blending (`lbs_deform` inside `PureExpr`), which the GPU vertex/compute stage is naturally good at.
 
 **Dual-track discipline** (CPU oracle as deterministic truth + wgpu accelerator):
 the CPU oracle renderer/evaluator is the **deterministic source of truth**, and the GPU implementation =
@@ -308,9 +313,9 @@ UI, GPL-3.0) is highly isomorphic to mo2d's; five points of **clean-room borrowi
 1. **Damage rendering**: a change marks only its own rectangle dirty (merge cap of 24);
    sleeps when nothing is dirty (0% CPU when idle); the CPU rasterizer compares 64×32 tiles against the
    previous frame, and only damaged tiles go to screen — mo2d's editing-viewport presentation layer follows
-   this; **the evaluation-side analogue = reverse-dependency invalidation of the relation DAG**:
+   this; **the evaluation-side analogue = reverse-dependency invalidation of the DAG**:
    a parameter change recomputes only the dependent subgraph (BUI's single-node signal update is the same idea,
-   "parameter = signal");
+   "parameter = signal"), while a `Paint` profile or `FillSource::Gradient(EntityId)` `LineCore` edit marks only referencing `RenderNode`s render-dirty in `inval.rs` with zero L2 DAG work (D36);
 2. **Instanced uber-shader**: each primitive = one 128-byte instance of a single shader, and a whole frame
    needs only a few instanced draw calls — the **concrete implementation shape** of "everything is lines ⇒
    isomorphic data ⇒ few draw calls": segment/node patches = instances, fitting the SoA layout exactly;
