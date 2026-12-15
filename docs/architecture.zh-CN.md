@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "架构草案:分层、文档模型、GPU 策略与格式原则"
-description: 真值层的工程化——ECS 单一真值层与 3 种严格正交核心组件(`LineCore`、含 `RenderContent` 与 `PaintSource` 的正交和类型 `RenderNode`、正交 `Paint`,D30/D34)和静态 Schema 虚拟 `mo2d/*` Query ECS 元数据视图(D13/D19/D30,废除启动命令脚本回放)、L0–L4 分层、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34]
+description: 真值层的工程化——ECS 单一真值层与 3 种严格正交核心组件(`LineCore`、含 `RenderContent` 与 `PaintSource` 的正交和类型 `RenderNode`、正交 `Paint`,D30/D34) + 4 种纯计算算子(`Map`/`Gen`/`Solve`/`Fold`,含按实体分片 `CausalStore`/`SigmaSlot` 与双时钟 `FoldKernel`,D31/D35)和静态 Schema 虚拟 `mo2d/*` Query ECS 元数据视图(D13/D19/D30,废除启动命令脚本回放)、L0–L4 分层、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-15T09:23:44Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T11:57:18Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -70,30 +70,30 @@ sources:
    人机直接 diff;**AI 生成 → 过确定性门(命令重放字节相等)→ 才入库**;
 3. **运行时永不调 AI**(一票否决,见 [vision.md](vision.zh-CN.md) §6);离线播放与导出产物完全脱离 AI。
 
-### 2.1.1 AOT 多目标降维编译与现实副作用 `Effect-as-Data`(D20 / D21 / D31 / D33)
+### 2.1.1 AOT 多目标降维编译与现实副作用 `Effect-as-Data`(D20 / D21 / D31 / D33 / D35)
 
 因为 `.mo2d` 文档本质是一张**静态类型数据流图**(`LineCore` + `RenderNode`/`Paint` + `Map`/`Gen`/`Solve`/`Fold`),
-静态 `EntityId` 集合、DAG 依赖、无权限 `Map` `Pure Expr AST` 与显式 `Gen` 非寻址 `DerivedPaths` 动态分配边界在编译期 100% 已知(D31/D33),因此将复杂度全部前移至**编译期(AOT)**,交付端零通用运行时、零二级沙箱:
+静态 `EntityId` 集合、DAG 依赖、无权限 `Map` `Pure Expr AST`、显式 `Gen` 非寻址 `DerivedPaths` 动态分配边界(D31/D33)与双时钟 `FoldKernel::{Discrete, Integrate}` 因果分片(D35)在编译期 100% 已知,因此将复杂度全部前移至**编译期(AOT)**,交付端零通用运行时、零二级沙箱:
 
 1. **真值层 = `.mo2d` JSON**(1D 流形 + 绑定 + 算子 + Pure Expr AST)——AI 可读、可 diff、可 schema 校验、
    字节确定,永不替换为二进制 Wasm(以二进制 Wasm 作源文件会摧毁 AI 可读性、规范哈希、DAG 可见性与字段级编辑);
-2. **AOT 多目标降维编译(交付物零通用运行时,D20 / D31 / D33)**:AOT 编译器在编译期完成静态校验、DAG 展开、闭合静态 `EntityId`/固定 SoA 缓冲上的保拓扑 `Map` `Pure Expr AST` 内联特化与发射非寻址 `DerivedPaths` 的变长 `Gen` 几何核隔离,直接输出各平台原生/标准产物:
-   - **`--target svg`**:编译期求值指定 `tick`(或将纯轨道降维为声明式 SVG/CSS 动画),将 `RenderNode` 树、`Paint`、`Gen` 派生的 `DerivedPaths` 路径与 1D
+2. **AOT 多目标降维编译(交付物零通用运行时,D20 / D31 / D33 / D35)**:AOT 编译器在编译期完成静态校验、DAG 展开、闭合静态 `EntityId`/固定 SoA 缓冲上的保拓扑 `Map` `Pure Expr AST` 内联特化、发射非寻址 `DerivedPaths` 的变长 `Gen` 几何核隔离以及 `FoldKernel::Discrete` 与无跨时钟耦合 `FoldKernel::Integrate` 的时钟分流,直接输出各平台原生/标准产物:
+   - **`--target svg`**:编译期求值指定 `tick`(或将纯轨道降维为声明式 SVG/CSS 动画),将 `RenderNode` 树、`Paint`、`Gen` / `Slice` 物化的 `DerivedPaths` 路径与 1D
      画笔剖面烘焙为标准 `.svg`(0 JS、0 运行时);
-   - **`--target wgsl`**:将保拓扑 `Map` 表达式 AST 直接翻译并内联进 WGSL Compute/Vertex Shader,`LineCore` 打包为静态
-     SoA Storage Buffer(纯 GPU 硬件执行、零动态分配且零运行期派生实体;发射 `DerivedPaths` 的变长 `Gen` 核留在 CPU Oracle、`--target wasm` 或专用 GPU pre-pass);
-   - **`--target wasm`**:将文档的 `Fold` 状态机、`Solve` 迭代、`Gen` `DerivedPaths` 几何核与 `Map` 表达式特化编译为单个自包含 `.wasm`
+   - **`--target wgsl`**:将保拓扑 `Map` 表达式 AST 及无跨时钟连线的 `FoldKernel::Integrate` 240Hz Verlet/粒子数值 SoA 循环直接翻译并内联进 WGSL Compute/Vertex Shader,`LineCore` / `SigmaSlot` 打包为静态
+     SoA Storage Buffer(纯 GPU 硬件执行、零动态分配且零运行期派生实体;发射 `DerivedPaths` 的变长 `Gen` 核与 `Slice` 阶段粒子路径物化留在 CPU Oracle、`--target wasm` 或专用 GPU pre-pass);
+   - **`--target wasm`**:将文档的 `FoldKernel::{Discrete, Integrate}` 因果槽位、`Solve` 迭代、`Gen` / `Slice` `DerivedPaths` 物化核与 `Map` 表达式特化编译为单个自包含 `.wasm`
      (导出极简 `step(dt, event)` / `render()`),纯编译机器码,**不含 mo2d 通用解析器或二级沙箱**;
 3. **创作期预览 = 零依赖 CPU Oracle**:人类拖拽与 AI 实时编辑阶段,由纯 Rust 零依赖 CPU Oracle 直接对
    `Pure Expr AST`、`Gen` `DerivedPaths` 几何核与 `Solve`/`Fold` 零延迟求值,并作为所有 AOT 后端的字节确定性黄金基准(`demo/frozen.json`);
-4. **现实副作用 = `Effect-as-Data`(函数式纯核 + 命令式宿主外壳,D21)**:执行副作用是不纯的,但**把副作用意图描述为
+4. **现实副作用 = `Effect-as-Data`(函数式纯核 + 命令式宿主外壳,D21 / D35)**:执行副作用是不纯的,但**把副作用意图描述为
    纯数据是 100% 纯的**。`Fold` 签名升级为:
 
    ```text
-   Fold: (Σ_t, dt, InputManifold(u)) → (Σ_{t+1}, Effects[])
+   Fold: (CausalStore_t, dt, InputManifold(u)) → (CausalStore_{t+1}, Effects[])
    ```
 
-   算子内部永不直接碰 IO,仅发射结构化纯数据意图(如 `Effect { kind: "http.post" | "audio.play" | "gpio.write", ... }`)。
+   在 **D35** 下,`FoldKernel::Discrete` 是**唯一允许发射 `Effects[]` 的算子变体**(`FoldKernel::Integrate` 零 `Effects[]`)。算子内部永不直接碰 IO,仅发射结构化纯数据意图(如 `Effect { kind: "http.post" | "audio.play" | "gpio.write", ... }`)。
    外部 **Host Effect Handler**(浏览器 JS、原生宿主,或创作期/冻结门回放时挂载的 Mock/Log Handler)按白名单执行真实副作用,
    并将异步返回封装为下一帧 knot 写回文档 `Manifold<Time, Event>` 输入流形。画面像素与发射的 `Effects[]` 序列双双保持 100% 字节级确定、安全可撤销且无需沙箱。
 
@@ -112,7 +112,7 @@ v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移�
 - **关系 = 声明访问集 + 纯函数**:`relation bind { read: Bone.WorldXform, write: Node.Position }`——调度器
   从声明派生拓扑序、层内并行与失效(Bevy 式调度;relations.md §2.1 的"声明效应"即此);
 - **变更检测替换反向依赖簿记**:每列版本计数,关系订阅列(`inval.rs` 行为不变、模型更简);
-- **动态关系状态显式组件化**(速度/相位成列;检查点=列快照);
+- **动态关系状态显式按实体分列为 ECS 因果槽(`CausalStore = BTreeMap<EntityId, SigmaSlot>`,D35)**:速度/Verlet/粒子纯数值 SoA(`ParticlePool`)与离散状态通道(`Discrete`)按 `Fold` 算子实体各自落入 `SigmaSlot` 列;检查点 `(tick, σ_e)` 按因果连通分量独立结算;
 - **零依赖手写**:不引 bevy/flecs——10–100k 行级,排序 SoA 表+版本计数足够(AGENTS CPU-oracle 红线);
   确定性遍历(按实体 id 排序)、确定性合并序——全部过冻结门;
 - **未知键透传与热 SoA 真值列解耦(D25)**:目标 v2/ECS 下,外来未知键存入按 `(EntityId, Component, u?)` 索引的稀疏编解码旁表,
@@ -198,7 +198,7 @@ owner:"线和线关系其实就可以最大化地利用 GPU,概念契合,提高�
 2. **渲染**:变宽线 → 统一三角带展开;闭合线 → 填充细分;同构数据 =
    极少 draw call、零管线状态切换(对比传统软件位图/矢量/文本异构对象来回切换);
 3. **求值**:关系 DAG 分层并行——同层独立关系并行,节点级参数采样是并行 map;
-4. **模拟**:粒子 = 有向线段 = 实例化渲染 + compute 积分;弹簧/约束 = PBD 式并行求解;
+4. **模拟**:粒子 = 经 `FoldKernel::Integrate` 在 240Hz WGSL Compute 积分的纯数值 SoA(`SigmaSlot::ParticlePool`),再由 `Slice` 惰性物化为有向线段 `DerivedPaths` 交由实例化渲染;弹簧/约束 = PBD 式并行求解;
 5. **蒙皮/网格变形**:绑定 = 顶点混合,GPU 顶点阶段天然擅长。
 
 **双轨纪律**(CPU oracle 作确定性真值 + wgpu 加速路径):
@@ -249,29 +249,28 @@ wgpu/WebGPU 但代码不可;BUI 是控件级 UI 工具包,mo2d"舞台即界面"�
 **格式影响:零改造——三个既有选型恰好已预付**:
 Tick 整数(任意帧独立重求值,scrub/seek 无漂移)、字节级确定性(断点续流=重放即一致)、
 头部 JSON+尾部 BLOB 的 offset/length 布局(静态服务器 + HTTP Range 即可先取头、按需懒取
-BLOB——渐进打开);工程目录形态(B7)再给文件粒度懒加载。运行时标配**增量求值游标
-`EvalCursor { tick, Σ, docHash }` + 周期因果状态检查点 `(tick, Σ)`**:连续播放沿游标以
-O(Δt) 增量折叠,向后 seek 或撤销 `t_e` 处事件时仅作废 `tick ≥ t_e` 的快照并从最近检查点续算
+BLOB——渐进打开);工程目录形态(B7)再给文件粒度懒加载。运行时标配**按因果连通分量独立的增量求值游标 `EvalCursor { component_id, tick, σ_e, docHash }` + 周期局部因果状态检查点 `(tick, σ_e)`(D35)**:连续播放沿游标以
+O(Δt) 增量折叠,向后 seek 或撤销 `t_e` 处事件时仅作废受影响因果连通分量中 `tick ≥ t_e` 的快照(绝不连坐失效无关物理/粒子快照)并从最近检查点续算
 (与从 tick 0 重放 `Fold(0 → t)` 逐字节一致);若另行持久化可选 cache 节,它同样属于派生数据、
 可重生成、读端可忽略、**不计入规范哈希**(与 preview 同类)。
 
 **原理流程**:打开只解析 JSON 头(BLOB 惰性取)→
-**帧流=惰性迭代器(pull 式)**:①因果折叠 `Σ(t) = Fold(0 → t)` 跑稀疏混合时钟(纯静态/关键帧文档 0 步;含 `sim`、存活 `particles` 或连续运动 `overlap` 对时将离散事件/`timePoint` tick 与规范 240Hz 子步并集,子步与命中测试仅对最小上游依赖锥 `Cone(Q)` 切片)→ ②整帧拓扑切片 `Slice(doc, Σ(t), t, All)`(失效检查:与上帧 diff,没变直接吐缓存帧)→ ③本帧几何 → ④渲染编码(实例流 SoA 打包,
+**帧流=惰性迭代器(pull 式)**:①因果折叠 `CausalStore(t) = Fold(0 → t)` 跑双时钟混合调度(纯静态/关键帧文档 0 步;`FoldKernel::Discrete` 响应离散事件/`timePoint` tick、`FoldKernel::Integrate` 推进 240Hz 子步,仅当 `Discrete` 订阅了上游含 `Integrate` 实体的 `overlap(A, B)` 时在最小锥 `Cone({A, B})` 锁步采样——无跨时钟连线的 `Integrate` 算子可异步批处理或上 WGSL Compute)→ ②整帧拓扑切片 `Slice(doc, CausalStore(t), t, All)` 并惰性将存活 `ParticlePool` 槽物化为 `DerivedPaths`(失效检查:与上帧 diff,没变直接吐缓存帧)→ ③本帧几何 → ④渲染编码(实例流 SoA 打包,
 双缓冲:编码帧 n+1 时 GPU 画帧 n)→ ⑤输出适配(像素流→导出/录制/AI 截帧;显示
 列表流→远端舞台 WebSocket 下行)。**五原理**:拉取模型(不拉不算,空闲 0% CPU);
 单一真值流(播放/scrub/导出/AI 验证/远端舞台喝同一条流);时空增量(时间×空间,
 `inval.rs`+舞台渲染缓存即流式缓存层);双缓冲流水线;seek 两路(纯静态/关键帧 O(1) 单次切片,
-含状态文档从 tick 0 或 `(tick, Σ)` 检查点折叠)。远端变体=双向通道:命令流上行、帧流下行。
+含状态文档对受影响因果连通分量从 tick 0 或 `(tick, σ_e)` 检查点折叠)。远端变体=双向通道:命令流上行、帧流下行。
 
 落位:Phase A 不动;归 **B2 × C6 交界**(B2 出空间增量,C6 出传输通道,流式是"时间
 增量"这第三块拼图)。
 
-### 3.3 事件驱动与动态因果求值(`Slice ∘ Fold`)
+### 3.3 事件驱动与动态因果求值(`Slice ∘ Fold`,D35)
 
 全景调研的交互最小模型(`姿势 = f(参数)`,`参数 = g(输入, 时间, 物理)`;landscape F11)
 加 owner 的小白愿景,使文件内交互成为本质能力。引擎以统一的拉取式复合 `Frame(t) = Slice(doc, Fold(0 → t), t, All)` 合流事件折叠与动态模拟:
 
-- **求值正交分解为 `Fold` + `Slice`**——`Fold(0 → tick)` 沿稀疏混合时钟 `M ⊆ [0, tick]` 推进统一因果状态 `Σ = {channels, overlapping, simStates, aliveParticles}`,`Slice(doc, Σ(tick), tick, All)` 再把 `Σ(tick)` 投影过无状态拓扑 DAG([relations.zh-CN.md](relations.zh-CN.md) §4、§1.2)。子步积分与命中测试中的局部查询仅对最小上游依赖锥 `Cone(Q)` 切片,使任意多级链路(`track`/`oscillate`/`respond` → `constraint` → `bind`/`group` → `sim` → `bind` → `sim` → `particles`)与运动碰撞体逐子步精确组合,同时完全隔离无关重型网格。空事件前缀恒等退化为纯时间驱动 `f(doc, tick)`——**一切既有门与冻结哈希原样不动**;
+- **求值正交分解为按实体分片 `Fold` + 惰性 `Slice`(D35)**——`Fold(0 → tick)` 经双时钟内核 `FoldKernel::{Discrete, Integrate}` 推进按 `Fold` 实体分片的 ECS 存储 `CausalStore = BTreeMap<EntityId, SigmaSlot>`(`Discrete`、`VerletChain`、`ParticlePool` 纯数值 SoA——`Discrete` 稀疏唤醒且是 `Effects[]` 唯一出口,`Integrate` 纯 240Hz 数值推进且零中间几何),`Slice(doc, CausalStore(tick), tick, All)` 再把 `CausalStore(tick)` 投影过无状态拓扑 DAG 并惰性将存活 `ParticlePool` 槽物化为非寻址 `DerivedPaths`([relations.zh-CN.md](relations.zh-CN.md) §4、§1.2)。子步积分与命中测试中的局部查询仅折叠并切片最小上游依赖锥 `Cone(Q)` 内的 `Fold` 槽位,使任意多级链路(`track`/`oscillate`/`respond` → `constraint` → `bind`/`group` → `sim` → `bind` → `sim` → `particles`)与运动碰撞体逐子步精确组合,同时完全隔离无关重型网格与无关连通分量。空事件前缀恒等退化为纯时间驱动 `f(doc, tick)`——**一切既有门与冻结哈希原样不动**;
 - **单一求值调度(2026-12-05 重申)**:引擎内部一切关系都是此签名内的纯
   函数——确定性、不调 AI、不读前后帧(一票否决)。AI 分析(如参考视频→白模)是
   **创作期 AI 工具链/命令生产者**:它把命令写进文档;它不是关系
@@ -280,19 +279,19 @@ O(Δt) 增量折叠,向后 seek 或撤销 `t_e` 处事件时仅作废 `tick ≥ 
   `Tick` 节点)——重放包含行为,且因求值 `f(doc, tick, 事件前缀)` 为纯函数,`event.fire` 具备精确逆命令
   (误点直接 `Undo`;`event.delete` / `event.clear` 可删改或清空整条输入线以重置交互历史,零模态重置按钮);
 - **状态机与因果表面命中测试**:状态机即离散参数(step 插值,im=3——Moho `INTERP_STEP` 码)+
-  带守卫的 respond 关系;监听器=目标线上的 respond 关系。在每条事件 `e`(按 `(tick, seq)` 全序)到达时,表面命中测试(闭合填充多边形 `closed && fillOn` 走 2D 奇偶内部包含;拍平贝塞尔与直线描边在 `max(radius, halfStrokeWidth)` 内命中)与守卫(可读取 `gesture/*`、任意轨道线或几何线的当前求值线宽)均对**严格先前的因果状态 `Σ(e⁻)`** 求值后再跃迁到 `Σ(e⁺)`——严格无环且零帧延迟。`overlap(A, B)` 在求值后几何上测 2D 表面相交,只要 `Cone({A, B})` 含连续位置驱动(`track`/`oscillate`/`sim`)便自动接入 240Hz 因果时钟检测上升沿;
+  带守卫的 respond 关系;监听器=目标线上的 respond 关系。在每条事件 `e`(按 `(tick, seq)` 全序)到达时,表面命中测试(闭合填充多边形 `closed && fillOn` 走 2D 奇偶内部包含;拍平贝塞尔与直线描边在 `max(radius, halfStrokeWidth)` 内命中)与守卫(可读取 `gesture/*`、任意轨道线或几何线的当前求值线宽)均对**严格先前的因果状态 `CausalStore(e⁻)`** 求值后再跃迁 `σ_e(e⁻) → σ_e(e⁺)`——严格无环且零帧延迟。`overlap(A, B)` 在求值后几何上测 2D 表面相交,仅当 `FoldKernel::Discrete` 显式订阅了上游含 `Integrate`(或连续位置驱动)实体的 `overlap(A, B)` 时才在最小锥 `Cone({A, B})` 上按 240Hz 因果时钟锁步检测上升沿;
 - **单写者纪律照旧**:respond 关系是*条件写者*;其动作目标(线+属性)不得被任何
   无条件写者认领(校验器强制);合成模式="respond 写专用控制参数,时间驱动的关系消费它";
-- **增量求值游标、检查点与状态机局部相对时钟(2026-12-13 设计定案;*引擎实现待做*)**:运行时标配派生增量游标
-  `EvalCursor { tick, Σ, docHash }` + 周期 `(tick, Σ)` 检查点(不计入规范哈希),将连续播放降为
-  `O(Δt)` 增量折叠,回退或撤销 `t_e` 处事件仅作废 `tick ≥ t_e` 快照(与 `Fold(0 → tick)` 逐字节一致);
-  `Σ` 同步记录各状态通道最近一次跃迁时刻 `entered_at`,供 `track` / `oscillate` 选配
-  `clock: global | state(channel)` 在纯 `Slice ∘ Fold` 内按 `t_local = tick - Σ.entered_at(channel)` 采样;
+- **按连通分量的增量游标、检查点与状态机局部相对时钟(D35;*引擎实现待做*)**:运行时按 `Fold` 实体因果连通分量独立维护派生增量游标
+  `EvalCursor { component_id, tick, σ_e, docHash }` + 周期 `(tick, σ_e)` 检查点(不计入规范哈希),将连续播放降为
+  `O(Δt)` 增量折叠,回退或撤销 `t_e` 处事件仅作废受影响因果连通分量中 `tick ≥ t_e` 的快照(绝不连坐作废无关物理/粒子快照;与 `Fold(0 → tick)` 逐字节一致);
+  `SigmaSlot::Discrete` 同步记录各自状态通道最近一次跃迁时刻 `entered_at`,供 `track` / `oscillate` 选配
+  `clock: global | state(channel)` 在纯 `Slice ∘ Fold` 内按 `t_local = tick - slot.entered_at` 采样;
 - **舞台与播放器宿主**:tap 手势加入 draw/drag/connect/scrub 成为**第五操作**(MVP D8——
   仍零按钮、零面板,每个手势都是命令),由时间走停自然分流:停表点按为选中检视(零文档写入),
   走表点按在当前 tick 记录 `event.fire`。创作/调试态(默认保存)保留完整可逆输入事件线;长时运行的
-  纯观众播放器(`--no-save`)在内存跑同一份真值与 `Slice ∘ Fold` 求值器,并支持**滚动地平线结算**
-  (定期把已完成旧事件 `t < t_horizon` 折叠进基准快照 `Σ_base` 后裁剪旧记录,仅保留未配对 `press` 以供
+  纯观众播放器(`--no-save`)在内存跑同一份真值与 `Slice ∘ Fold` 求值器,并支持**按连通分量滚动地平线结算**
+  (定期把已完成旧事件 `t < t_horizon` 按因果连通分量分别折叠进基准快照 `σ_base` 后裁剪旧记录,仅保留未配对 `press` 以供
   时长检测)以维持 `O(1)` 内存,绝不拆出 `session.event` 影子状态 ⇒ N3 门("点它就跳",无 AI 无代码)经同一命令流回放;
 - **手势时间线是输入事件流的投影(C8——line-model §0 规范表述、relations §1.2、
   [decisions.md](decisions.zh-CN.md) D10;2026-12-05 重申)**:输入事件控制线(v1:`Document.events`)是唯一事件真值;

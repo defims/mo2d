@@ -2,9 +2,9 @@
 type: Design Document
 title: "线到底：空间、时间、生成、流"
 description: vision §0 第一性原理之下的**时间与流算子专题**(fold / slice)——两个普适算子、确定性即可走性、每条陈述在已交付门上的落点;描述性综合,不是与顶层本体论竞争的并行主张,也不是协议改动;为候选的生成关系切片铺概念地基(编号未定——C8 已被手势时间线占用)。
-tags: [lines, ontology, timeline, fold, slice, streaming, events, generation]
+tags: [lines, ontology, timeline, fold, slice, streaming, events, generation, d35]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-09T03:40:09Z }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T11:57:18Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -79,18 +79,18 @@ sources:
 
 | fold 实例 | 已落地 |
 |---|---|
-| 统一因果折叠(`0 → t`)→ `Σ(t)` | 运行时(`eval.rs`):事件前缀通道、重叠边沿、240Hz `sim` Verlet 链与存活 `particles` 在同一稀疏混合时钟上同步推进[^relations-doc] |
+| 按实体分片因果折叠(`0 → t`)→ `CausalStore(t)`（D35） | 运行时(`eval.rs`):事件前缀通道与重叠边沿(`FoldKernel::Discrete` → `SigmaSlot::Discrete`)与 240Hz `sim` Verlet 链/`particles` 纯数值 SoA(`FoldKernel::Integrate` → `SigmaSlot::VerletChain` / `ParticlePool`,`Fold` 内零中间渲染几何)沿双时钟调度推进,仅在存在订阅了 `Integrate` 上游的 `overlap` 边时按需锁步[^relations-doc] |
 | 整条时间线 fold → hull 工件 | hull 探针:`lift` 把 12 帧剪影雕成切片堆栈[^log-doc] |
 
 **slice**——横切一族;降维(包络→线):
 
 | slice 实例 | 已落地 |
 |---|---|
-| 时间线在 `(Σ(t), t, Cone(Q))` 处 → 帧 / 依赖锥 | `evaluate(doc, tick)`(`All`)及面向子步积分、表面命中测试与动态 `overlap` 的最小上游 `ConeSpec` 切片(子步余数走 `C⁰` 只读前瞻) |
+| 时间线在 `(CausalStore(t), t, Cone(Q))` 处 → 帧 / 依赖锥 | `evaluate(doc, tick)`(`All`)及面向子步积分、表面命中测试、动态 `overlap` 与 `ParticlePool` 惰性 `DerivedPaths` 物化的最小上游 `ConeSpec` 切片(子步余数走 `C⁰` 只读前瞻) |
 | 实体在姿态处 → 派生时间线 | hull 探针:三条姿态轨迹下的 `view`[^log-doc] |
 | 三视图 | 特例切片(同一次转面的 n=3 帧) |
 
-视觉外壳探针、物理模拟与事件交互在运行时已彻底合流为同一架构:**`Frame(t) = Slice(doc, Fold(0 → t), t, All)`**。经济性由复合直接给出——沿稀疏混合时钟折叠因果状态 `Σ`(静态文档 0 步,可由单一 `(tick, Σ)` 检查点表统一缓存),按需对最小上游锥 `Cone(Q)` 惰性切片而不触碰无关网格。这与 §3.2 的惰性帧流、损伤渲染的缓存层是同一个缓存结构
+视觉外壳探针、物理模拟与事件交互在运行时已彻底合流为同一架构:**`Frame(t) = Slice(doc, Fold(0 → t), t, All)`**。经济性由复合直接给出——在双时钟调度上将因果状态分片存储于按实体划分的 `CausalStore` 槽(`SigmaSlot`)(静态文档 0 步,按因果连通分量在各自 `(tick, σ_e)` 检查点表独立缓存),仅折叠 `Cone(Q)` 内的 `Fold` 槽位并对最小上游锥 `Cone(Q)` 按需惰性切片/物化 `DerivedPaths` 而不触碰无关网格或无关分量。这与 §3.2 的惰性帧流、损伤渲染的缓存层是同一个缓存结构
 [^architecture-doc]:派生时间线就是实体的懒视图,从不整体物化。
 
 ## 4. 概念预算

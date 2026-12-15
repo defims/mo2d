@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "万物皆线:线、节点与关系的统一模型"
-description: mo2d 核心概念文档——类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`:`Domain ∈ {Space(Open), Space(Loop), Time}`,自变量坐标 `u: i64` ↦ 类型化载荷 `T`,统一段插值核 `SegmentKernel<T>`,D16/D22/D26 废除 `NodePos::Tick`、`Node.value`、逐节点手柄、仅渲染段 `visible` 与旧三级属性回退模型);骨骼/骨架/时间轴/渐变/层/网格/模拟皆为线的投影;3 种严格正交 ECS 组件(`LineCore`、正交和类型 `RenderNode` 含 `RenderContent` 与 `PaintSource`、正交 `Paint`,D15/D27/D30/D34) + 4 种纯计算算子(`Map`/`Gen`/`Solve`/`Fold`,D31);全局只读 `AssetRef { uri, kind }` 边界(D27/D31);附 Moho 概念对照吸收表。
-tags: [line-model, node, segment, attribute, core-concepts, d16, d22, d25, d26, d27, d30, d31, d33, d34]
+description: mo2d 核心概念文档——类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`:`Domain ∈ {Space(Open), Space(Loop), Time}`,自变量坐标 `u: i64` ↦ 类型化载荷 `T`,统一段插值核 `SegmentKernel<T>`,D16/D22/D26 废除 `NodePos::Tick`、`Node.value`、逐节点手柄、仅渲染段 `visible` 与旧三级属性回退模型);骨骼/骨架/时间轴/渐变/层/网格/模拟皆为线的投影;3 种严格正交 ECS 组件(`LineCore`、正交和类型 `RenderNode` 含 `RenderContent` 与 `PaintSource`、正交 `Paint`,D15/D27/D30/D34) + 4 种纯计算算子(`Map`/`Gen`/`Solve`/`Fold`,D31/D35 含按实体分片 `CausalStore`/`SigmaSlot` 与双时钟 `FoldKernel`);全局只读 `AssetRef { uri, kind }` 边界(D27/D31);附 Moho 概念对照吸收表。
+tags: [line-model, node, segment, attribute, core-concepts, d16, d22, d25, d26, d27, d30, d31, d33, d34, d35]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-15T09:23:44Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T11:57:18Z" }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -83,12 +83,12 @@ sources:
 [architecture.md](architecture.zh-CN.md) §3)。存储与求值层仍按正交 ECS 组件分表(SoA):
 `LineCore` 存类型化 1D 流形(`Manifold<Domain, T>`),树作用域/绑定与外观归 `RenderNode` / `Paint` / 1D `Map`——真值层从不把它们拍平。
 
-## 2. 渲染树与计算算子(D15 / D24 / D30 / D31 / D34)
+## 2. 渲染树与计算算子(D15 / D24 / D30 / D31 / D34 / D35)
 
-在 D15/D24/D30/D31/D34 下([relations.md](relations.zh-CN.md) §1),16+ 种旧领域关系按第一性原理拆分为 **渲染树与外观组件**
+在 D15/D24/D30/D31/D34/D35 下([relations.md](relations.zh-CN.md) §1),16+ 种旧领域关系按第一性原理拆分为 **渲染树与外观组件**
 (严格不进 DAG 数值调度:正交和类型 **`RenderNode`** 互斥隔离 `RenderContent::Scope` 容器与 `Intervals` / `Derived` 图元叶子并持 `clip`、局部 `order` 与显式 `PaintSource`,外加正交 **`Paint`**)以及
 **4 种纯计算算子**(进入 DAG 求值调度:**`Map`** 保拓扑编译期可内联纯映射含 `bind`、`transformBox`、轨道与 C1 自定义算子、**`Gen`** 变长拓扑派生含 `derive` 布尔/字形/参数图形、**`Solve`** 帧内迭代几何约束投影、
-**`Fold`** 跨帧因果状态步进)。
+**`Fold`** 按实体分片 `CausalStore`/`SigmaSlot` 与双时钟 `FoldKernel::{Discrete, Integrate}` 因果步进)。
 
 ## 3. 十大映射
 
@@ -104,7 +104,7 @@ sources:
 | 6 | 渐变 | **控制棒=线段**(2 节点);色标=棒上节点(位置参数=色标位置,颜色参数=色标颜色);[推导] 节点可动画 ⇒ 渐变自然可动画 | 规范表述 + 推导;**已落地(B3)**:`gradient` 关系 + 颜色轨道 |
 | 7 | 层/群组 | **线的集合**(预定义关系);嵌套/父子=关系映射;深度/遮挡=关系上的排序参数 | 规范表述;**已落地(B4)**:`group` 关系 + 变换框线 + 可见性 |
 | 8 | 层变换 | **方框=4 节点闭合线**;[推导] 拖方框的节点/边即施加缩放旋转,变换是对方框这条线的操作 | 规范表述 + 推导;**已落地(B4)**:`group` 关系 + 变换框线 |
-| 9 | 模拟 | **线与线的动态关系**(弹簧/力/碰撞/粒子);粒子=发射入非寻址 **`DerivedPaths`** 几何流并由 `RenderContent::Derived` 整块消费的有向短线段（**D33**，零运行期 `LineCore` 实体生成；旧版 v1 `<emitter>#p<k>` ID 不可寻址） | 规范表述;**已落地(B6 / D33)**:`sim`(Verlet 链,240Hz 子步,种子重放)+ 显式种子 `particles`（`EvalFrame.derived_streams`） |
+| 9 | 模拟 | **线与线的动态关系**(弹簧/力/碰撞/粒子);`FoldKernel::Integrate` 仅在 `SigmaSlot::ParticlePool` 内推进纯数值 `ParticleDynamicsSoA`（折叠期零路径几何构造），再由 `Slice` 在目标时刻 `t` 将存活粒子惰性物化为供 `RenderContent::Derived` 整块消费的非寻址 **`DerivedPaths`** 几何流（**D33 / D35**，零运行期 `LineCore` 实体生成；旧版 v1 `<emitter>#p<k>` ID 不可寻址） | 规范表述;**已落地(B6 / D33)**:`sim`(Verlet 链,240Hz 子步,种子重放)+ 显式种子 `particles`（`EvalFrame.derived_streams`）；**D35** `Slice` 惰性物化设计已定 |
 | 10 | 交互事件(点击等) | **输入事件控制线 + 纯投影手势泳道**:事件流归约为普通的可逆输入控制线(`Tick` 节点;`event.fire` 可逆撤销,支持 `event.delete`/`event.clear` 删改清空);一次手势的相位边沿(悬停/按下/抬起/移出)在视图时刻确定性派生为**步进轨道线(`gesture/<target>`,im=3;广播落 `gesture/pointer`)**上的相位键,不双写落盘;手势的时长=按下段的长度;离线渲染跳过 | 规范表述(2026-11-17);2026-12-08 统一为可逆输入线+纯投影([relations.md](relations.zh-CN.md) §1.2);*事件可逆已落地,ECS 输入线重构待做* |
 
 ### 3.1 看似不是线、其实归约自然

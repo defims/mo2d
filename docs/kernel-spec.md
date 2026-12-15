@@ -1,14 +1,14 @@
 ---
 type: Reference
-title: "mo2d Kernel Spec (One-Page Authoritative Summary, D1–D34)"
-description: The single-page normative kernel specification for AI compilers and human contributors — 3 strictly orthogonal ECS components (`LineCore` / `Manifold<Domain, T>` with unified `SegmentKernel<T>`, D22/D25/D26; orthogonal sum-type Render Tree component `RenderNode` decomposed into common compositing fields + mutually exclusive `RenderContent` (`Scope` / `Intervals` / `Derived`) + explicit `PaintSource` (`SelfPaint` / `Shared` / `ClipOnly`), D24/D26/D30/D33/D34; orthogonal `Paint` component replacing `EntityRef<Paint>`, D27/D30), 4 pure computational operators (`Map` compile-time inlinable topology-preserving / `Gen` variable-length `DerivedPaths` derivation / `Solve` / `Fold`, purified under D23/D24/D31/D33), global read-only `AssetRef` boundary (D27/D31), static `EntityId` addressing closure + non-addressable `DerivedPaths` Geometry Stream (D18/D33), strict Truth-vs-Codec separation (D25/D34), render-isomorphic Bidirectional Lenses with direct L4 `Command` dispatch and `lens_mask` (D17/D29/D32), AOT multi-target lowering, and Effect-as-Data.
-tags: [kernel-spec, reference, ecs, aot, effects, lens, ai-native, manifold, d25, d26, d27, d28, d29, d30, d31, d32, d33, d34]
+title: "mo2d Kernel Spec (One-Page Authoritative Summary, D1–D35)"
+description: The single-page normative kernel specification for AI compilers and human contributors — 3 strictly orthogonal ECS components (`LineCore` / `Manifold<Domain, T>` with unified `SegmentKernel<T>`, D22/D25/D26; orthogonal sum-type Render Tree component `RenderNode` decomposed into common compositing fields + mutually exclusive `RenderContent` (`Scope` / `Intervals` / `Derived`) + explicit `PaintSource` (`SelfPaint` / `Shared` / `ClipOnly`), D24/D26/D30/D33/D34; orthogonal `Paint` component replacing `EntityRef<Paint>`, D27/D30), 4 pure computational operators (`Map` compile-time inlinable topology-preserving / `Gen` variable-length `DerivedPaths` derivation / `Solve` / `Fold` partitioned by entity into `CausalStore` with dual-clock `FoldKernel::{Discrete, Integrate}`, purified under D23/D24/D31/D33/D35), global read-only `AssetRef` boundary (D27/D31), static `EntityId` addressing closure + non-addressable `DerivedPaths` Geometry Stream (D18/D33/D35), strict Truth-vs-Codec separation (D25/D34), render-isomorphic Bidirectional Lenses with direct L4 `Command` dispatch and `lens_mask` (D17/D29/D32), AOT multi-target lowering, and Effect-as-Data.
+tags: [kernel-spec, reference, ecs, aot, effects, lens, ai-native, manifold, d25, d26, d27, d28, d29, d30, d31, d32, d33, d34, d35]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-15T09:23:44Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T11:57:18Z" }
 sources:
   - id: decisions-doc
     resource: /decisions.md
-    title: "This bundle: Architecture Decision Register (D1–D34)"
+    title: "This bundle: Architecture Decision Register (D1–D35)"
   - id: architecture-doc
     resource: /architecture.md
     title: "This bundle: Architecture Draft"
@@ -28,22 +28,22 @@ sources:
 # mo2d Kernel Spec (One-Page Summary)
 
 > **This page is the minimal compilation target for AI and the fast-start reference for humans**
-> (consolidated from [decisions.md](decisions.md) D1–D34[^decisions-doc]). For rationale and domain
+> (consolidated from [decisions.md](decisions.md) D1–D35[^decisions-doc]). For rationale and domain
 > mappings see [architecture.md](architecture.md)[^architecture-doc], [relations.md](relations.md)[^relations-doc],
 > [line-model.md](line-model.md)[^line-model-doc], and [line-projection.md](line-projection.md)[^line-projection-doc].
 
 ## 1. Core Equations & Invariants
 
 ```text
-Frame   = Render(doc, tick, camera, lens_mask)            # Pure, zero hidden session state (D17)
-(Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u))          # Causal step + pure-data IO intents (D21)
-DerivedPaths         = Gen(inputs)                              # Ephemeral non-addressable Geometry Stream (D31/D33)
+Frame   = Render(doc, tick, camera, lens_mask)                          # Pure, zero hidden session state (D17)
+(CausalStore', Effects[]) = Fold(CausalStore, dt, InputManifold(u))     # Per-entity causal step + pure-data IO intents (D21/D35)
+DerivedPaths              = Gen(inputs) | Slice.project(ParticlePool)   # Ephemeral non-addressable Geometry Stream (D31/D33/D35)
 ```
 
 - **Time (`Tick`)**: `i64` raw ticks (`254,016,000,000 / s`, D7).
 - **1D Coordinate (`u`)**: concrete `i64` monotone independent knot key always materialized in memory (`u = tick` in `Time` domain; `k * 2^32` midpoint subdivision in `Space` domain, D18/D22/D25); uniform-grid `"u"` omission lives strictly in the `.mo2d` wire codec.
 - **Single-Writer Rule (zero exceptions, D23)**: every target address `(EntityId, Component, FieldPath?, u?)` has at most one writer; multi-source blending is simply an explicit `Map` operator (e.g. `a + b` or `lerp(a, b, w)`), with no special implicit composition node.
-- **Static `EntityId` Closure & Non-Addressable `DerivedPaths` (D18/D33)**: all `EntityId`s are created/deleted exclusively by L4 `Command`s (L2 evaluation never spawns runtime entities). Variable-length outputs (`Gen` and `Fold(particles)`) emit an ephemeral **`DerivedPaths`** Geometry Stream `{ producer: EntityId, paths: [DerivedPath { closed, points, kernels }] }` (**not** a 4th persisted ECS component) with zero sub-path `EntityId` and zero `u: i64` keys, keeping static addressing, DAG scheduling, `inval.rs`, SoA buffers, and AOT lowering closed; `RenderContent::Derived { producer, .. }` or downstream `Gen` consumes the whole stream, and L4 `Command`s bake snapshots into editable `LineCore` entities.
+- **Static `EntityId` Closure & Non-Addressable `DerivedPaths` (D18/D33/D35)**: all `EntityId`s are created/deleted exclusively by L4 `Command`s (L2 evaluation never spawns runtime entities). Variable-length outputs (`Gen` and `Slice`-projected `Fold(particles)`) emit an ephemeral **`DerivedPaths`** Geometry Stream `{ producer: EntityId, paths: [DerivedPath { closed, points, kernels }] }` (**not** a 4th persisted ECS component) with zero sub-path `EntityId` and zero `u: i64` keys, keeping static addressing, DAG scheduling, `inval.rs`, SoA buffers, and AOT lowering closed; under **D35**, `Fold(0 → t)` steps pure numeric `ParticlePool(ParticleDynamicsSoA)` state only and `Slice` materializes `particles` `DerivedPaths` once lazily at target `t`. `RenderContent::Derived { producer, .. }` or downstream `Gen` consumes the whole stream, and L4 `Command`s bake snapshots into editable `LineCore` entities.
 - **Truth Model vs. Wire Codec (D25/D34)**: the in-memory truth layer stores complete canonical typed values only (zero byte-saving `Option` sentinels, lazy normalization passes, or ambiguous all-optional polymorphic structs); wire compactness (`"u"` omission, empty optional arrays, default fields, sparse unknown-key side-tables, `"kind"`/`"paint"` discriminant serialization, and legacy v1/pre-D34 compatibility mapping) lives strictly in the codec.
 
 ## 2. Truth Layer (3 Components + 4 Operators + 1 Boundary)
@@ -56,7 +56,7 @@ DerivedPaths         = Gen(inputs)                              # Ephemeral non-
 | **Operator** | **`Map`** *(D15/D20/D23/D24/D31)* | Topology-preserving stateless closed-form per-tick pure function `f(inputs) → target` in DAG (fixed knot/buffer shape, branch-free & compile-time inlinable into `Pure Expr AST` and AOT `--target wgsl` shaders with zero dynamic allocation): `bind` (closed-form skinning), `transformBox` (similarity/affine box transform), tracks (`im = 0\|3\|9`), `oscillate`, `propagate`, `gradient`, 1D paint profiles, multi-source blending, and C1 custom `Pure Expr AST` |
 | **Operator** | **`Gen`** *(D20/D27/D31/D33)* | Stateless deterministic variable-length topology derivation `Gen(inputs) → DerivedPaths` in DAG (output path/vertex count depends on runtime inputs — explicit DAG allocation & geometry-kernel boundary executed on CPU Oracle, AOT `--target wasm`/`--target svg`, or GPU pre-pass rather than branch-free shader inlining; emits non-addressable Geometry Stream `DerivedPaths` with zero runtime `EntityId`/`u`, consumed whole by `RenderContent::Derived` or downstream `Gen`, baked to `LineCore` only via L4 `Command`): `derive` (parametric shapes, 2D booleans, `Font` `AssetRef` text→glyph contours, stroke expand, loft, visual-hull derivation) |
 | **Operator** | **`Solve`** *(D15/D18/D23)* | Topology-preserving iterative intra-step geometric fixed-point projection `x_{k+1} = Proj(x_k)`: undirected Cartesian `constraint` (`Pin < Driven < Free`, rest-length, angle limits, bidirectional coincident sharing) |
-| **Operator** | **`Fold`** *(D15/D21/D27/D28/D33)* | Inter-step causal stepping `(Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u))`: `simulate` (240 Hz Verlet), seeded `particles` (spawner mode emitting non-addressable `DerivedPaths` Geometry Streams alongside causal state), guarded `respond` + `Effects[]` outbox (incl. `audio.play` consuming `Audio` `AssetRef`) |
+| **Operator** | **`Fold`** *(D15/D21/D27/D28/D33/D35)* | Inter-step causal stepping partitioned by entity into `CausalStore = BTreeMap<EntityId, SigmaSlot>` (`Discrete` / `VerletChain` / `ParticlePool`) via dual-clock `FoldKernel::{Discrete(RespondSpec), Integrate(IntegrateSpec)}`: `Discrete` (sparse event/edge-triggered `respond`) is the sole emitter of pure-data `Effects[]` (incl. `audio.play` consuming `Audio` `AssetRef`), while `Integrate` (240 Hz symplectic grid `k · Δ_sim` for `simulate` Verlet chains & seeded `particles` numeric `ParticleDynamicsSoA`) evolves pure numeric dynamics with zero `Effects[]` and zero intermediate `DerivedPaths` construction — `Slice` lazily materializes `particles` `DerivedPaths` once at target `t` (§2.2) |
 | **Boundary** | **`AssetRef { uri, kind }`** *(D27/D31)* | Only non-entity global read-only boundary: external / tail-`--BLOBS--` payloads routed strictly by `AssetKind` — `Bitmap`/`Video` → `FillSource::Media(AssetRef)` inside `Paint`; `Font` → `Gen` variable-length glyph contour derivation; `Audio` → `Fold` (`audio.play`) or `Map` (never enters `RenderNode` or Render Tree) |
 
 - **Addressing (D18/D33/D34)**: `(EntityId, Component, FieldPath?, u?)` — zero array-index slots, zero `Anchor` entity promotion, and static `EntityId` closure (non-addressable `DerivedPaths` interiors cannot be targeted by `Map`, `Solve`, or `RenderContent::Intervals`). Cross-line sharing uses explicit `Map` (master→slave identity) or `Solve` (bidirectional coincident).
@@ -96,6 +96,37 @@ pub enum PaintSource {
 { "kind": "intervals", "intervals": [{"curve": "mask_c", "from": 0, "to": 4294967296, "dir": 1}], "fillRule": "evenOdd", "paint": "clipOnly", "order": 0 }
 ```
 
+### 2.2 `Fold` Causal Partitioning & Dual-Clock Kernel (D35)
+
+```rust
+pub type CausalStore = BTreeMap<EntityId, SigmaSlot>;
+
+pub enum SigmaSlot {
+    /// Discrete state slot (tiny footprint; snapshotted on event/edge transitions, near-O(1) rewind)
+    Discrete {
+        channel_value: Scalar,
+        entered_at: Tick,
+        overlapping: BTreeSet<(EntityId, EntityId)>,
+    },
+    /// 240 Hz Verlet chain physics slot (fixed-length positions / previous positions)
+    VerletChain(VerletChainState),
+    /// 240 Hz pure point-mass particle dynamics pool (pos/vel/age/seed numeric SoA only; zero render geometry)
+    ParticlePool(ParticleDynamicsSoA),
+}
+
+pub enum FoldKernel {
+    /// Sparse event/edge-triggered (formerly `respond`): sole emitter of external pure-data Effects[]
+    Discrete(RespondSpec),
+    /// Fixed 240 Hz symplectic grid (k * Delta_sim) stepping (formerly `simulate` / `particles`): pure numeric, zero Effects[]
+    Integrate(IntegrateSpec),
+}
+```
+
+- **Three boundary axioms (D35)**:
+  1. **Component-scoped checkpoints & Horizon Compaction**: `EvalCursor` `(tick, σ_e)` checkpoints, event-undo invalidation (`tick ≥ t_e`), and `--no-save` rolling Horizon Compaction settle independently per `Fold` entity's Causal Connected Component — editing UI events never invalidates unrelated physics/particle snapshots, and `Slice(doc, CausalStore, t, Cone(Q))` folds only `Fold` slots inside `Cone(Q)`.
+  2. **On-demand `overlap` cross-clock lockstep coupling**: 240 Hz lockstep sampling over minimal `Cone({A, B})` activates **only** when a `FoldKernel::Discrete` subscribes to `overlap(A, B)` whose upstream contains an `Integrate` entity; uncoupled `Integrate` kernels batch asynchronously or lower via AOT `--target wgsl` to GPU Compute.
+  3. **Fold steps state, Slice materializes geometry**: `Fold(0 → t)` steps numeric `ParticleDynamicsSoA` state only (zero `DerivedPaths` assembly across unobserved substeps); non-addressable `particles` `DerivedPaths` geometry is materialized once lazily at target `t` during `Slice` from surviving `SigmaSlot::ParticlePool` slots into `RenderContent::Derived`.
+
 ## 3. Dual First-Class User Interfaces
 
 | User | Interface | Primitives & Operations |
@@ -106,12 +137,12 @@ pub enum PaintSource {
 ## 4. Compilation, Execution & Side Effects (AOT + Effect-as-Data)
 
 1. **Authoring & Golden Oracle**: zero-dependency Rust **CPU Oracle** evaluates `Pure Expr AST`, `Gen` geometry kernels, and `Solve`/`Fold` directly at zero compile latency (`demo/frozen.json` byte-determinism gate).
-2. **AOT Multi-Target Lowering (`mo2d compile`, D20/D31/D33)**: `.mo2d` is a static typed dataflow graph with capability-free `Pure Expr AST`s for `Map` (no pointers, no IO, no unbounded loops → **no secondary Wasm sandbox**). The AOT compiler lowers directly to zero-runtime deliverables: `--target svg`, `--target wgsl` (`Map` inlined directly into compute/vertex shaders over static SoA buffers; `Gen` stays on CPU Oracle, `--target wasm`/`--target svg`, or GPU pre-pass emitting `DerivedPaths`), and `--target wasm` (standalone compiled state machine + geometry kernels).
-3. **Real-World Side Effects (D21)**: `Fold` emits pure-data `Effects[]` intents; external **Host Effect Handlers** (browser JS, native host, or Mock/Log handler during replay) execute whitelisted IO and feed async results back as knots on the document `Manifold<Time, Event>`.
+2. **AOT Multi-Target Lowering (`mo2d compile`, D20/D31/D33/D35)**: `.mo2d` is a static typed dataflow graph with capability-free `Pure Expr AST`s for `Map` (no pointers, no IO, no unbounded loops → **no secondary Wasm sandbox**). The AOT compiler lowers directly to zero-runtime deliverables: `--target svg`, `--target wgsl` (`Map` and uncoupled `FoldKernel::Integrate` physics/particle dynamics lower into compute/vertex shaders over static SoA buffers while `Gen` / `Slice` project `DerivedPaths` on CPU Oracle, `--target wasm`/`--target svg`, or GPU pre-pass), and `--target wasm` (standalone compiled `FoldKernel` state/integrator kernels + `Gen` geometry kernels).
+3. **Real-World Side Effects (D21/D35)**: only `FoldKernel::Discrete` emits pure-data `Effects[]` intents (`FoldKernel::Integrate` emits zero `Effects[]`); external **Host Effect Handlers** (browser JS, native host, or Mock/Log handler during replay) execute whitelisted IO and feed async results back as knots on the document `Manifold<Time, Event>`.
 
-> **As-built status**: the v1 engine (`engine/src/model.rs`) passes all 47+ tests and frozen gates on flat `Line`/`Node`/`RelationKind`/`Document.events`, with D25 concrete `Node.u: i64` + wire-codec isolation, D26 `ManifoldDomain` / `SegmentKernel` projection, D27 `AssetRef` / `paintRef` / `style.set` & `query(kind="assets")`, D28 `StrictRenderBindOnly` & `InputManifold`, D30 unified `RenderNode` + orthogonal `Paint` ECS projection (`Document::{render_nodes, paint_component}`, `D15Role::StructuralRenderNode`, `query(kind="renderNodes")`, and 3-component virtual schema `LineCore`/`RenderNode`/`Paint`, retiring `PaintBinding`), D31 `Map`/`Gen` split (`D15Role::OperatorGen`, `D15Role::{is_aot_inlinable, preserves_topology}`, `AssetKind::primary_consumer`, `query(kind="relations")` inlinability flags, and 4-operator virtual schema `Map`/`Gen`/`Solve`/`Fold`), D32 render-side lens isomorphism + direct L4 `Command` dispatch (`LensOverlay`/`LensTarget` in `render.rs`, `LensGesture`/`command_from_lens_gesture` in `command.rs`), and D33 non-addressable `DerivedPaths` closure (`DerivedPath`/`DerivedPaths`, `RenderNode.derived`, `D15Role::{can_emit_derived_paths, output_kind}`, `EvalFrame.derived_streams`, `validate.rs` D33 addressing closure, `query(kind="derivedStreams")`, and `mo2d/stream/DerivedPaths` + `mo2d/validator/static-addressing` virtual schema) already landed; **D34** (`RenderContent` sum-type + explicit `PaintSource` decomposition & strict `SelfPaint` validation) is design-decided (as-built `model.rs`/`query.rs`/`validate.rs` still project flat D30/D33 `RenderNode` pending D34 refactor); D10 and D12–D34 define the target v2/ECS architecture with deterministic v1 → v2 migration (retiring standalone copy-on-apply `Style` templates in v2/ECS).
+> **As-built status**: the v1 engine (`engine/src/model.rs`) passes all 47+ tests and frozen gates on flat `Line`/`Node`/`RelationKind`/`Document.events`, with D25 concrete `Node.u: i64` + wire-codec isolation, D26 `ManifoldDomain` / `SegmentKernel` projection, D27 `AssetRef` / `paintRef` / `style.set` & `query(kind="assets")`, D28 `StrictRenderBindOnly` & `InputManifold`, D30 unified `RenderNode` + orthogonal `Paint` ECS projection (`Document::{render_nodes, paint_component}`, `D15Role::StructuralRenderNode`, `query(kind="renderNodes")`, and 3-component virtual schema `LineCore`/`RenderNode`/`Paint`, retiring `PaintBinding`), D31 `Map`/`Gen` split (`D15Role::OperatorGen`, `D15Role::{is_aot_inlinable, preserves_topology}`, `AssetKind::primary_consumer`, `query(kind="relations")` inlinability flags, and 4-operator virtual schema `Map`/`Gen`/`Solve`/`Fold`), D32 render-side lens isomorphism + direct L4 `Command` dispatch (`LensOverlay`/`LensTarget` in `render.rs`, `LensGesture`/`command_from_lens_gesture` in `command.rs`), and D33 non-addressable `DerivedPaths` closure (`DerivedPath`/`DerivedPaths`, `RenderNode.derived`, `D15Role::{can_emit_derived_paths, output_kind}`, `EvalFrame.derived_streams`, `validate.rs` D33 addressing closure, `query(kind="derivedStreams")`, and `mo2d/stream/DerivedPaths` + `mo2d/validator/static-addressing` virtual schema) already landed; **D34** (`RenderContent` sum-type + explicit `PaintSource` decomposition & strict `SelfPaint` validation) and **D35** (`CausalStore`/`SigmaSlot`/`FoldKernel` per-entity causal partitioning, component-scoped checkpoints, on-demand `overlap` lockstep, and lazy `Slice` materialization of `particles` `DerivedPaths`) are design-decided (as-built `model.rs`/`query.rs`/`validate.rs`/`eval.rs` still project flat D30/D33 `RenderNode` and single `CausalState` pending D34/D35 refactors); D10 and D12–D35 define the target v2/ECS architecture with deterministic v1 → v2 migration (retiring standalone copy-on-apply `Style` templates in v2/ECS).
 
-[^decisions-doc]: This bundle: decisions.md — Architecture Decision Register (D1–D34).
+[^decisions-doc]: This bundle: decisions.md — Architecture Decision Register (D1–D35).
 [^architecture-doc]: This bundle: architecture.md — Layering, AOT lowering, virtual Query ECS, and storage format.
 [^relations-doc]: This bundle: relations.md — Addressing, structural bindings, and computational operators.
 [^line-model-doc]: This bundle: line-model.md — `LineCore` (`Manifold<Domain, T>`) and orthogonal ECS components.

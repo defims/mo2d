@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Everything is Lines: The Unified Model of Lines, Nodes, and Relations"
-description: mo2d core concept document — typed 1D manifolds (`LineCore` / `Manifold<Domain, T>`: `Domain ∈ {Space(Open), Space(Loop), Time}`, independent coordinate `u: i64` ↦ typed payload `T`, unified `SegmentKernel<T>`, retiring `NodePos::Tick`, `Node.value`, per-knot handles, render-only segment `visible`, and legacy three-level fallback under D16/D22/D26); bones/skeletons/timelines/gradients/layers/meshes/simulation as projections of lines; 3 strictly orthogonal ECS components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint`, D15/D27/D30/D34) + 4 pure computational operators (`Map`/`Gen`/`Solve`/`Fold`, D31); global read-only `AssetRef { uri, kind }` boundary (D27/D31); plus a Moho concept mapping and absorption table.
-tags: [line-model, node, segment, attribute, core-concepts, d16, d22, d25, d26, d27, d30, d31, d33, d34]
+description: mo2d core concept document — typed 1D manifolds (`LineCore` / `Manifold<Domain, T>`: `Domain ∈ {Space(Open), Space(Loop), Time}`, independent coordinate `u: i64` ↦ typed payload `T`, unified `SegmentKernel<T>`, retiring `NodePos::Tick`, `Node.value`, per-knot handles, render-only segment `visible`, and legacy three-level fallback under D16/D22/D26); bones/skeletons/timelines/gradients/layers/meshes/simulation as projections of lines; 3 strictly orthogonal ECS components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint`, D15/D27/D30/D34) + 4 pure computational operators (`Map`/`Gen`/`Solve`/`Fold`, with per-entity `CausalStore`/`SigmaSlot` & dual-clock `FoldKernel` under D31/D35); global read-only `AssetRef { uri, kind }` boundary (D27/D31); plus a Moho concept mapping and absorption table.
+tags: [line-model, node, segment, attribute, core-concepts, d16, d22, d25, d26, d27, d30, d31, d33, d34, d35]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-15T09:23:44Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T11:57:18Z" }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -136,16 +136,16 @@ component tables (SoA): `LineCore` holds typed 1D manifolds (`Manifold<Domain, T
 scopes/bindings and appearance live on `RenderNode` / `Paint` / 1D `Map` — none of them is
 flattened in the truth layer.
 
-## 2. Render Tree & Computational Operators (D15 / D24 / D30 / D31 / D34)
+## 2. Render Tree & Computational Operators (D15 / D24 / D30 / D31 / D34 / D35)
 
-Under D15/D24/D30/D31/D34 ([relations.md](relations.md) §1), the 16+ legacy domain relations separate along
+Under D15/D24/D30/D31/D34/D35 ([relations.md](relations.md) §1), the 16+ legacy domain relations separate along
 their first-principles axis into **Render Tree & Appearance components** (strictly outside the DAG
 numeric scheduler: orthogonal sum-type **`RenderNode`** separating `RenderContent::Scope` containers from `Intervals` / `Derived` leaves with `clip` and
 local `order` + explicit `PaintSource`, plus orthogonal **`Paint`**) and **4 pure computational operators** (entering the DAG
 evaluation scheduler: **`Map`** for topology-preserving compile-time inlinable pure functions including
 `bind`, `transformBox`, tracks, and C1 custom operators, **`Gen`** for stateless variable-length
 topology derivation including `derive` booleans/glyphs/parametric shapes, **`Solve`** for iterative
-intra-step geometric constraint projection, and **`Fold`** for inter-step causal state stepping).
+intra-step geometric constraint projection, and **`Fold`** for per-entity partitioned `CausalStore`/`SigmaSlot` & dual-clock `FoldKernel::{Discrete, Integrate}` causal stepping).
 
 ## 3. The Ten Mappings
 
@@ -161,7 +161,7 @@ Each traditional concept = a projection of lines (or relations). The first four 
 | 6 | Gradient | **Control bar = segment** (2 nodes); color stops = nodes on the bar (position parameter = stop position, color parameter = stop color); [derived] nodes are animatable ⇒ gradients are naturally animatable | Normative statement + derived; **landed (B3)**: `gradient` relation + color tracks |
 | 7 | Layer/group | **A set of lines** (predefined relation); nesting/parent-child = relation mapping; depth/occlusion = ordering parameters on the relation | Normative statement; **landed (B4)**: `group` relation with transform-box line + visibility |
 | 8 | Layer transform | **Box = a 4-node closed line**; [derived] dragging the box's nodes/edges applies scaling and rotation — the transform is an operation on the box line | Normative statement + derived; **landed (B4)**: `group` relation + transform-box line |
-| 9 | Simulation | **Dynamic relations between lines** (springs/forces/collisions/particles); a particle = a short directed segment emitted inside a non-addressable **`DerivedPaths`** Geometry Stream consumed whole by `RenderContent::Derived` (**D33**, zero runtime `LineCore` entity spawning; legacy v1 synthetic `<emitter>#p<k>` IDs are non-addressable) | Normative statement; **landed (B6 / D33)**: `sim` (Verlet chain, 240 Hz substeps, replay-from-seed) + seeded `particles` (`EvalFrame.derived_streams`) |
+| 9 | Simulation | **Dynamic relations between lines** (springs/forces/collisions/particles); `FoldKernel::Integrate` steps numeric `ParticleDynamicsSoA` inside `SigmaSlot::ParticlePool` (zero path geometry during history folding), and `Slice` lazily materializes surviving particles at target `t` into a non-addressable **`DerivedPaths`** Geometry Stream consumed whole by `RenderContent::Derived` (**D33 / D35**, zero runtime `LineCore` entity spawning; legacy v1 synthetic `<emitter>#p<k>` IDs are non-addressable) | Normative statement; **landed (B6 / D33)**: `sim` (Verlet chain, 240 Hz substeps, replay-from-seed) + seeded `particles` (`EvalFrame.derived_streams`); **D35** lazy `Slice` materialization design decided |
 | 10 | Interactive event (a click etc.) | An **input event control line + pure-projection gesture lane**: the event stream reduces to an ordinary reversible input control line (`Tick` nodes; `event.fire` undoable, editable/clearable via `event.delete`/`event.clear`); a gesture's phase edges (hover/press/release/leave) project at view time as keyframes on a **step track line (`gesture/<target>`, im=3; broadcast → `gesture/pointer`)**, never dual-written; the gesture's duration = the pressed segment's length; skipped by the offline renderer | Normative statement (2026-11-17); unified 2026-12-08 as reversible input line + pure projection ([relations.md](relations.md) §1.2); *reversible events landed; ECS input-line refactor pending* |
 
 ### 3.1 Things That Don't Look Like Lines but Reduce Naturally

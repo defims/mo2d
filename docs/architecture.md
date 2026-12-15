@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format Principles"
-description: The truth layer's engineering — ECS as the single truth layer with 3 strictly orthogonal core components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint`, D30/D34) and static-schema virtual `mo2d/*` Query ECS metadata views (D13/D19/D30, zero runtime bootstrap script replay), L0–L4 layering, the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu), and storage-format principles.
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34]
+description: The truth layer's engineering — ECS as the single truth layer with 3 strictly orthogonal core components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint`, D30/D34) + 4 pure operators (`Map`/`Gen`/`Solve`/`Fold`, with per-entity `CausalStore`/`SigmaSlot` & dual-clock `FoldKernel`, D31/D35) and static-schema virtual `mo2d/*` Query ECS metadata views (D13/D19/D30, zero runtime bootstrap script replay), L0–L4 layering, the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu), and storage-format principles.
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-15T09:23:44Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T11:57:18Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -81,39 +81,39 @@ The boundary of "more capability to AI, engine focused on performance" lands in 
 3. **The runtime never calls AI** (a veto, see [vision.md](vision.md) §6); offline playback and
    exported artifacts run with zero AI dependency.
 
-### 2.1.1 AOT multi-target lowering & Effect-as-Data (D20 / D21 / D31 / D33)
+### 2.1.1 AOT multi-target lowering & Effect-as-Data (D20 / D21 / D31 / D33 / D35)
 
 Because a `.mo2d` document is a **static typed dataflow graph** (`LineCore` + `RenderNode`/`Paint` +
-`Map`/`Gen`/`Solve`/`Fold`) with statically known `EntityId`s, DAG dependencies, capability-free `Map` Pure Expr ASTs, and explicit `Gen` non-addressable `DerivedPaths` allocation boundaries (D31/D33), complexity
+`Map`/`Gen`/`Solve`/`Fold`) with statically known `EntityId`s, DAG dependencies, capability-free `Map` Pure Expr ASTs, explicit `Gen` non-addressable `DerivedPaths` allocation boundaries (D31/D33), and dual-clock `FoldKernel::{Discrete, Integrate}` causal partitioning (D35), complexity
 moves to **compile time (AOT)** rather than shipping a generic runtime + sandbox:
 
 1. **Truth layer = `.mo2d` JSON** (1D manifolds + bindings + operators + Pure Expr AST bodies) —
    AI-readable, diffable, schema-validatable, byte-deterministic. Never replaced by binary Wasm
    (storing binary Wasm as the source format would destroy AI readability, canonical diff/hashing,
    DAG visibility, and field-level editing);
-2. **AOT multi-target lowering (zero generic runtime in deliverables, D20 / D31 / D33)**: the AOT compiler
-   statically validates, unrolls the DAG, inlines topology-preserving `Map` Pure Expr ASTs over closed static `EntityId` / SoA layouts, isolates variable-length `Gen` geometry kernels emitting non-addressable `DerivedPaths`, and lowers directly to target
+2. **AOT multi-target lowering (zero generic runtime in deliverables, D20 / D31 / D33 / D35)**: the AOT compiler
+   statically validates, unrolls the DAG, inlines topology-preserving `Map` Pure Expr ASTs over closed static `EntityId` / SoA layouts, isolates variable-length `Gen` geometry kernels emitting non-addressable `DerivedPaths`, separates `FoldKernel::Discrete` from uncoupled 240 Hz `FoldKernel::Integrate` loops, and lowers directly to target
    artifacts:
    - **`--target svg`**: evaluates at a given `tick` (or lowers pure tracks to declarative SVG/CSS
-     animation) and bakes the `RenderNode` tree + `Paint` + `Gen` `DerivedPaths` + 1D profiles into standard `.svg` (zero JS,
+     animation) and bakes the `RenderNode` tree + `Paint` + `Gen` / `Slice`-materialized `DerivedPaths` + 1D profiles into standard `.svg` (zero JS,
      zero runtime);
-   - **`--target wgsl`**: translates and inlines topology-preserving `Map` Expr ASTs directly into WGSL compute/vertex
-     shaders and packs `LineCore` into static SoA storage buffers (pure GPU execution with zero dynamic allocation and zero runtime entity minting; variable-length `Gen` kernels emit `DerivedPaths` on CPU Oracle, `--target wasm`, or a dedicated GPU pre-pass);
-   - **`--target wasm`**: specializes the document's `Fold` state machine, `Solve` iterations, `Gen` `DerivedPaths` kernels, and
+   - **`--target wgsl`**: translates and inlines topology-preserving `Map` Expr ASTs and uncoupled `FoldKernel::Integrate` 240 Hz Verlet/particle numeric SoA loops directly into WGSL Compute/Vertex
+     shaders and packs `LineCore` / `SigmaSlot` into static SoA storage buffers (pure GPU execution with zero dynamic allocation and zero runtime entity minting; variable-length `Gen` and `Slice`-time `particles` `DerivedPaths` materialization run on CPU Oracle, `--target wasm`, or a dedicated GPU pre-pass);
+   - **`--target wasm`**: specializes the document's `FoldKernel::{Discrete, Integrate}` causal slots, `Solve` iterations, `Gen` / `Slice` `DerivedPaths` materializers, and
      `Map` expressions into a standalone `.wasm` module exporting minimal `step(dt, event)` /
      `render()` — pure compiled math with **no embedded mo2d parser or secondary sandbox**;
 3. **Authoring preview = zero-dependency CPU Oracle**: during live editing/dragging, the native
    Rust CPU Oracle evaluates `Pure Expr AST`, `Gen` `DerivedPaths` kernels, and `Solve`/`Fold` directly with zero compile latency
    and serves as the byte-determinism golden reference (`demo/frozen.json`) for all AOT backends;
-4. **Real-world side effects = Effect-as-Data (`Functional Core, Imperative Shell`, D21)**:
+4. **Real-world side effects = Effect-as-Data (`Functional Core, Imperative Shell`, D21 / D35)**:
    executing IO is impure, but **describing a side-effect intent as pure data is 100% pure**.
    `Fold` upgrades to:
 
    ```text
-   Fold: (Σ_t, dt, InputManifold(u)) → (Σ_{t+1}, Effects[])
+   Fold: (CausalStore_t, dt, InputManifold(u)) → (CausalStore_{t+1}, Effects[])
    ```
 
-   Operators never perform IO directly; they only emit structured pure-data intents (e.g.,
+   Under **D35**, `FoldKernel::Discrete` is the **sole operator variant allowed to emit `Effects[]`** (`FoldKernel::Integrate` emits zero `Effects[]`). Operators never perform IO directly; they only emit structured pure-data intents (e.g.,
    `Effect { kind: "http.post" | "audio.play" | "gpio.write", ... }`). External **Host Effect
    Handlers** (browser JS, native host, or a Mock/Log Handler during authoring & frozen-gate tests)
    execute whitelisted real-world effects and feed async responses back as knots on the document's `Manifold<Time, Event>` input manifold. Both rendered pixels and the emitted `Effects[]` sequence remain 100%
@@ -139,7 +139,7 @@ documents stay readable forever through the MIGRATIONS chain.
   (Bevy-style scheduling; relations.md §2.1's "declared effects" is this);
 - **Change detection replaces reverse-dependency bookkeeping**: per-column version counters; relations subscribe to
   columns (`inval.rs` keeps its behavior, gains a simpler model);
-- **Dynamic-relation state becomes explicit components** (velocity/phase as columns; checkpoints = column snapshots);
+- **Dynamic-relation state becomes explicit partitioned ECS slots (`CausalStore = BTreeMap<EntityId, SigmaSlot>`, D35)**: velocity/Verlet/particle SoA (`ParticlePool`) and discrete channels (`Discrete`) live in per-`Fold`-entity `SigmaSlot` columns; checkpoints `(tick, σ_e)` settle per causal connected component;
 - **Zero dependencies, hand-rolled**: no bevy/flecs — at 10–100k rows, sorted SoA tables + version counters suffice
   (AGENTS CPU-oracle rule); deterministic iteration (sorted entity ids), deterministic merge order — all
   frozen-gate-tested;
@@ -292,8 +292,7 @@ nothing forces them into a single `LineCore` struct. See [line-projection.md](li
    back and forth among heterogeneous bitmap/vector/text objects);
 3. **Evaluation**: the relation DAG is evaluated in parallel by layers — independent relations within the same
    layer run in parallel; node-level parameter sampling is a parallel map;
-4. **Simulation**: particles = directed segments = instanced rendering + compute integration;
-   springs/constraints = PBD-style parallel solving;
+4. **Simulation**: particles = numeric SoA (`SigmaSlot::ParticlePool`) integrated on 240 Hz WGSL Compute via `FoldKernel::Integrate` (when uncoupled from cross-clock `overlap`), then lazily projected by `Slice` into directed-segment `DerivedPaths` for instanced rendering; springs/constraints = PBD-style parallel solving;
 5. **Skinning/mesh deformation**: binding = vertex blending, which the GPU vertex stage is naturally good at.
 
 **Dual-track discipline** (CPU oracle as deterministic truth + wgpu accelerator):
@@ -359,19 +358,17 @@ paid for it**: integer Ticks (any frame re-evaluates independently; scrub/seek w
 byte-level determinism (resuming a stream = replaying it), and the JSON-head + tail-BLOB
 offset/length layout (a static server + HTTP Range requests fetch the head first and BLOBs on
 demand — progressive open); the project-directory form (B7) adds file-granularity lazy loading.
-The runtime keeps an **incremental evaluation cursor `EvalCursor { tick, Σ, docHash }` + periodic
-causal-state checkpoints `(tick, Σ)`** as a standard mechanism: forward playback folds
+The runtime keeps a **component-scoped incremental evaluation cursor `EvalCursor { component_id, tick, σ_e, docHash }` + periodic
+per-component causal-state checkpoints `(tick, σ_e)` (D35)** as a standard mechanism: forward playback folds
 incrementally in O(Δt), while seeking backward or undoing an event at `t_e` invalidates only
-checkpoints at `tick ≥ t_e` and resumes from the nearest prior snapshot (byte-identical to
+checkpoints at `tick ≥ t_e` within affected causal components (never evicting unrelated physics/particle snapshots) and resumes from the nearest prior snapshot (byte-identical to
 `Fold(0 → t)`). Any optional serialized checkpoint cache section stays derived, regenerable,
 ignorable by readers, and **excluded from the canonical hash** (same class as preview).
 
 **Principle & flow**: on open, parse only the
 JSON head (BLOBs fetched lazily) → **the frame stream = a lazy iterator (pull-based)**:
-(1) causal fold `Σ(t) = Fold(0 → t)` over the sparse hybrid clock (0 steps on pure static/keyframe
-docs; discrete event/`timePoint` ticks unioned with canonical 240 Hz substeps when `sim`, alive
-`particles`, or continuously moving `overlap` pairs are active, slicing only minimal upstream
-dependency cones `Cone(Q)`) → (2) full-frame slice `Slice(doc, Σ(t), t, All)` in topological order
+(1) causal fold `CausalStore(t) = Fold(0 → t)` over the dual-clock hybrid schedule (0 steps on pure static/keyframe
+docs; discrete event/`timePoint` ticks in `FoldKernel::Discrete`, 240 Hz substeps in `FoldKernel::Integrate`, and 240 Hz lockstep over minimal `Cone({A, B})` only when a `Discrete` kernel subscribes to `overlap(A, B)` over an `Integrate` upstream — uncoupled `Integrate` batches asynchronously or on WGSL Compute) → (2) full-frame slice `Slice(doc, CausalStore(t), t, All)` in topological order, lazily materializing surviving `ParticlePool` slots into `DerivedPaths`
 (invalidation check: diff against the last frame, emit the cached frame when unchanged) →
 (3) this frame's geometry → (4) render encoding (SoA instance stream; double buffering:
 encode frame n+1 while the GPU draws frame n) → (5) output adaptation (pixel stream →
@@ -380,29 +377,32 @@ downstream). **Five principles**: pull model (nothing pulled, nothing evaluated 
 0% CPU); one stream of truth (playback/scrub/export/AI verification/remote stage all drink
 the same stream); space-time increment (temporal × spatial — `inval.rs` + the stage render
 cache are exactly the stream's cache layer); double-buffered pipeline; two seek paths
-(pure static/keyframe docs slice any tick in O(1), stateful docs fold `Σ` from tick 0 or a
-`(tick, Σ)` checkpoint).
+(pure static/keyframe docs slice any tick in O(1), stateful docs fold affected causal components from tick 0 or a
+`(tick, σ_e)` checkpoint).
 The remote variant is bidirectional: commands upstream, frames downstream.
 
 Placement: Phase A untouched; it lands at the B2 × C6 junction (B2 supplies spatial increment,
 C6 the transport; streaming is the third, temporal piece).
 
-### 3.3 Event-driven & dynamic causal evaluation (`Slice ∘ Fold`)
+### 3.3 Event-driven & dynamic causal evaluation (`Slice ∘ Fold`, D35)
 
 The landscape survey's minimal interactive model (`pose = f(params)`,
 `params = g(inputs, time, physics)`; landscape F11) plus the owner's novice vision make
 in-file interactivity essential. The engine unifies event folding and dynamic simulation under a
 single pull-based composition `Frame(t) = Slice(doc, Fold(0 → t), t, All)`:
 
-- **Evaluation decomposes cleanly into `Fold` + `Slice`** — `Fold(0 → tick)` steps the unified
-  causal state `Σ = {channels, overlapping, simStates, aliveParticles}` across the sparse hybrid
-  clock `M ⊆ [0, tick]`, and `Slice(doc, Σ(tick), tick, All)` projects `Σ(tick)` through the
-  stateless topological DAG ([relations.md](relations.md) §4, §1.2). Partial queries during substeps
-  or hit tests slice only the minimal upstream dependency cone `Cone(Q)`, so arbitrary chains
-  (`track`/`oscillate`/`respond` → `constraint` → `bind`/`group` → `sim` → `bind` → `sim` →
-  `particles`) and moving colliders compose at every substep without touching unrelated meshes. The
-  empty event prefix reduces identically to pure time-driven `f(doc, tick)` — **every existing gate
-  and frozen hash is untouched**;
+- **Evaluation decomposes cleanly into per-entity partitioned `Fold` + lazy `Slice` (D35)** — `Fold(0 → tick)`
+  advances the per-`Fold`-entity partitioned ECS store `CausalStore = BTreeMap<EntityId, SigmaSlot>`
+  (`Discrete`, `VerletChain`, `ParticlePool` numeric SoA only) via `FoldKernel::{Discrete, Integrate}`
+  (keeping `Discrete` sparse and sole emitter of `Effects[]`, and `Integrate` pure 240 Hz numeric
+  with zero path geometry), and `Slice(doc, CausalStore(tick), tick, All)` projects `CausalStore(tick)`
+  through the stateless topological DAG while lazily materializing surviving `ParticlePool` slots into
+  non-addressable `DerivedPaths` once at `tick` ([relations.md](relations.md) §4, §1.2). Partial queries
+  during substeps or hit tests fold only `Fold` slots inside `Cone(Q)` and slice only the minimal upstream
+  dependency cone `Cone(Q)`, so arbitrary chains (`track`/`oscillate`/`respond` → `constraint` →
+  `bind`/`group` → `sim` → `bind` → `sim` → `particles`) and moving colliders compose at every substep
+  without touching unrelated meshes or components. The empty event prefix reduces identically to pure
+  time-driven `f(doc, tick)` — **every existing gate and frozen hash is untouched**;
 - **One evaluation schedule (respecified 2026-12-05)**: every engine-internal relation is a
   pure function inside `f(doc, tick, eventPrefix)` — deterministic, no AI, no neighbouring-frame
   reads (the one-vote veto). AI analysis such as reference-video → white-model is an
@@ -419,32 +419,33 @@ single pull-based composition `Frame(t) = Slice(doc, Fold(0 → t), t, All)`:
   (closed filled polygons `closed && fillOn` via 2D even-odd interior containment; flattened Bézier
   and straight strokes within `max(radius, halfStrokeWidth)`) and guards (reading `gesture/*`,
   arbitrary track lines, or evaluated geometric widths) evaluate against the **strictly prior
-  causal state `Σ(e⁻)`** before transitioning to `Σ(e⁺)` — cycle-free with zero one-frame lag.
-  `overlap(A, B)` tests 2D surface intersection on evaluated geometry, automatically joining the
-  240 Hz causal clock whenever `Cone({A, B})` contains a continuous position driver
-  (`track`/`oscillate`/`sim`);
+  causal state `CausalStore(e⁻)`** before transitioning `σ_e(e⁻) → σ_e(e⁺)` — cycle-free with zero
+  one-frame lag. `overlap(A, B)` tests 2D surface intersection on evaluated geometry, joining the 240 Hz
+  causal lockstep over minimal `Cone({A, B})` **only** when a `FoldKernel::Discrete` explicitly subscribes
+  to an `overlap(A, B)` whose upstream contains an `Integrate` (or continuous position) entity;
 - **Single-writer discipline holds**: a respond relation is a *conditional* writer; its action
   target (line+attr) must not be claimed by any unconditional writer (validator-enforced);
   the composition pattern is "respond writes a dedicated control channel, time-driven
   relations consume it";
-- **Incremental cursor, checkpoints & local state clock (design decided 2026-12-13; *engine
-  implementation pending*)**: the runtime maintains a derived incremental cursor
-  `EvalCursor { tick, Σ, docHash }` + periodic `(tick, Σ)` checkpoints (excluded from the canonical
-  hash), turning forward playback into `O(Δt)` incremental folding and bounding rewind/undo at `t_e`
-  to invalidating only `tick ≥ t_e` snapshots (byte-identical to `Fold(0 → tick)`). `Σ` also
-  records each state channel's last transition tick `entered_at`, so `track` / `oscillate` can
-  select `clock: global | state(channel)` and sample at `t_local = tick - Σ.entered_at(channel)`
+- **Component-scoped cursor, checkpoints & local state clock (D35; *engine
+  implementation pending*)**: the runtime maintains a derived per-component incremental cursor
+  `EvalCursor { component_id, tick, σ_e, docHash }` + periodic `(tick, σ_e)` checkpoints (excluded
+  from the canonical hash), turning forward playback into `O(Δt)` incremental folding and bounding
+  rewind/undo at `t_e` to invalidating only `tick ≥ t_e` snapshots in affected causal connected
+  components (never invalidating unrelated physics/particle snapshots; byte-identical to `Fold(0 → tick)`).
+  Each `SigmaSlot::Discrete` also records its channel's last transition tick `entered_at`, so `track` /
+  `oscillate` can select `clock: global | state(channel)` and sample at `t_local = tick - slot.entered_at`
   inside pure `Slice ∘ Fold`;
 - **Stage & player host**: the tap gesture joins draw/drag/connect/scrub as the **fifth operation**
   (MVP D8 — still zero buttons, zero panels, every gesture a command), disambiguated by playhead
   motion: paused tap selects for inspection (zero document write), playing tap fires
   `event.fire` at the current tick. Authoring/debugging (default save) retains the full reversible
   input event line; a long-running viewer-only player (`--no-save`) runs the identical single truth
-  and `Slice ∘ Fold` evaluator in memory with optional **rolling horizon compaction** (folding
-  settled events `t < t_horizon` into a base snapshot `Σ_base` and trimming old event records while
-  keeping unpaired `press` entries for hold detection) for `O(1)` memory, never splitting a shadow
-  `session.event` state → the N3 gate ("tap it and it jumps" with no AI, no code) replays through
-  the same command stream;
+  and `Slice ∘ Fold` evaluator in memory with optional **component-scoped rolling horizon compaction**
+  (folding settled events `t < t_horizon` per causal component into base snapshots `σ_base` and
+  trimming old event records while keeping unpaired `press` entries for hold detection) for `O(1)`
+  memory, never splitting a shadow `session.event` state → the N3 gate ("tap it and it jumps" with
+  no AI, no code) replays through the same command stream;
 - **Gesture timelines are projections of the input event stream (C8 — line-model §0 statement,
   relations §1.2, [decisions.md](decisions.md) D10; respecified 2026-12-05)**: the input event
   control line (v1: `Document.events`) is the single event truth; the phase lane `gesture/<target>`
