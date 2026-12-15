@@ -1,14 +1,14 @@
 ---
 type: Reference
-title: "mo2d 内核规范(一页纸权威速查,D1–D37)"
-description: 面向 AI 编译器与人类贡献者的一页纸规范内核速查——3 种严格正交的 ECS 组件(类型化 1D 流形 `LineCore` / `Manifold<Domain, T>` 与统一 `SegmentKernel<T>`,D22/D25/D26;正交和类型分解后的渲染树组件 `RenderNode`:公共合成属性 + 互斥内容枚举 `RenderContent` (`Scope`/`Intervals`/`Derived`) + 显式 `PaintSource` (`SelfPaint`/`Shared`/`ClipOnly`) 与零 `is_3d`/`depthMode` 开关 `order` 前序 + `DepthFunc::LessEqual` 2.5D 契约及非默认 `Scope` 拍平屏障,D24/D26/D30/D33/D34/D37;正交 `Paint` 组件持有 L3 只读流形采样 `width_profile`/`color_profile` 与 `FillSource::Gradient(EntityId)` 并淘汰 `EntityRef<Paint>`,D27/D30/D36)、4 种纯计算算子(原生 `Vec3` `Map { target, expr: PureExpr }` 收敛为单一 `PureExpr` + 3 内置原语 `sample`/`box_xform`/`lbs_deform` 并降级旧领域名词为 L4 创作宏 / 局部 2D XY 锁定 `Gen` 变长非寻址 `DerivedPaths` 派生 / 原生 `Vec3` `Solve` / `Fold` 按实体分片至 `CausalStore` 与双时钟 `FoldKernel::{Discrete, Integrate}` 及 2D 投影平面锁定 `overlap`,D23/D24/D31/D33/D35/D36/D37 纯化边界)、全局只读 `AssetRef` 边界(D27/D31)、静态 `EntityId` 寻址闭合与非寻址 `DerivedPaths` 几何流(D18/D33/D35)、真值模型与线编解码严格分离(D25/D34)、渲染同构+交互直出命令+规范 `PureExpr` 模式识别与 lens_mask 的双向透镜(D17/D29/D32/D36)、AOT 单一 IR 多目标降维编译与 Effect-as-Data 副作用模型。
-tags: [kernel-spec, reference, ecs, aot, effects, lens, ai-native, manifold, d25, d26, d27, d28, d29, d30, d31, d32, d33, d34, d35, d36, d37]
+title: "mo2d 内核规范(一页纸权威速查,D1–D38)"
+description: 面向 AI 编译器与人类贡献者的一页纸规范内核速查——3 种严格正交的 ECS 组件(类型化 1D 流形 `LineCore` / `Manifold<Domain, T>` 与统一 `SegmentKernel<T>`,D22/D25/D26;正交和类型分解后的渲染树组件 `RenderNode`:公共合成属性 + 互斥内容枚举 `RenderContent` (`Scope`/`Intervals`/`Derived`) + 显式 `PaintSource` (`SelfPaint`/`Shared`/`ClipOnly`) 与零 `is_3d`/`depthMode` 开关 `order` 前序 + `DepthFunc::LessEqual` 2.5D 契约及非默认 `Scope` 拍平屏障,D24/D26/D30/D33/D34/D37;正交 `Paint` 组件持有 L3 只读流形采样 `width_profile`/`color_profile` 与 `FillSource::Gradient(EntityId)` 并淘汰 `EntityRef<Paint>`,D27/D30/D36)、4 种纯计算算子(原生 `Vec3` `Map { target, expr: PureExpr }` 收敛为单一 `PureExpr` + 3 内置原语 `sample`/`box_xform`/`lbs_deform` 并降级旧领域名词为 L4 创作宏 / 局部 2D XY 锁定 `Gen` 变长非寻址 `DerivedPaths` 派生 / 原生 `Vec3` `Solve` / `Fold` 按实体分片至 `CausalStore` 与双时钟 `FoldKernel::{Discrete, Integrate}` 及 2D 投影平面锁定 `overlap`,D23/D24/D31/D33/D35/D36/D37 纯化边界)、全局只读 `AssetRef` 边界(D27/D31)、静态 `EntityId` 寻址闭合与非寻址 `DerivedPaths` 几何流(D18/D33/D35)、真值模型与线编解码严格分离(D25/D34)、渲染同构+交互直出命令+规范 `PureExpr` 模式识别与 lens_mask 的双向透镜(D17/D29/D32/D36)、L4 声明式无状态语义宏(`Macro -> tx { intent, cmds }` 只展开不落盘、4 类正交基与 `mo2d/macro/*` D19 虚拟自描述,D38)、AOT 单一 IR 多目标降维编译与 Effect-as-Data 副作用模型。
+tags: [kernel-spec, reference, ecs, aot, effects, lens, ai-native, manifold, d25, d26, d27, d28, d29, d30, d31, d32, d33, d34, d35, d36, d37, d38]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:28:33Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T15:26:36Z" }
 sources:
   - id: decisions-doc
     resource: /decisions.zh-CN.md
-    title: "本 bundle:架构决策注册表(D1–D37)"
+    title: "本 bundle:架构决策注册表(D1–D38)"
   - id: architecture-doc
     resource: /architecture.zh-CN.md
     title: "本 bundle:架构草案"
@@ -27,7 +27,7 @@ sources:
 
 # mo2d 内核规范(一页纸速查)
 
-> **本页是 AI 的最小编译目标与人类贡献者的快速入口**（汇总自 [decisions.md](decisions.zh-CN.md) D1–D37[^decisions-doc]）。
+> **本页是 AI 的最小编译目标与人类贡献者的快速入口**（汇总自 [decisions.md](decisions.zh-CN.md) D1–D38[^decisions-doc]）。
 > 详细设计论证与领域映射见 [architecture.md](architecture.zh-CN.md)[^architecture-doc]、[relations.md](relations.zh-CN.md)[^relations-doc]、
 > [line-model.md](line-model.zh-CN.md)[^line-model-doc] 与 [line-projection.md](line-projection.zh-CN.md)[^line-projection-doc]。
 
@@ -170,7 +170,23 @@ pub enum Intrinsic {
 | 用户 | 界面 | 原语与操作 |
 |---|---|---|
 | **人类** | **2D 舞台 + 双向透镜(`Bidirectional Lens`)** *(D8/D14/D17/D36)* | `lens_mask = None` 纯净渲染文档几何与显式舞台控件；`lens_mask = Inspect(...)` 按需投影 0D 端口/开关、1D 滑块/序线、2D 色盘/向量盘、文字胶囊、算子连线与只读 `gesture/*` 相位轨（无损识别规范 `PureExpr` 模式如顶层 `sample(track_id, tick)` 投影为时间轴与滑杆控件，D36）。**渲染同构 + 交互直出命令(D29/D30/D32)**：渲染端仅经单一图元管线降维为瞬态 `LineCore + RenderNode + Paint` 图元（配只读 `LensTarget`），不入真值；交互端在 L4 直接发出普通 `Command` / `tx` 事务，零写回 `Map`。**5 个操作**：`draw`、`drag`、`connect`、`scrub`、`tap` |
-| **AI** | **命令协议 + `Query ECS`** *(D2/D13/D19)* | 经版本化 JSON 命令写入（`MCP apply/list/screenshot`、原子事务 `tx { intent, cmds }` 将 L4 创作宏 `track`/`oscillate`/`propagate`/`share`/`bind`/`transformBox` 展开为标准 `Map { target, expr }`，D36）；直接查询活实体与编译期静态 Rust Schema 映射的**虚拟只读 `mo2d/*` 视图**（D19，零启动回放） |
+| **AI** | **命令协议 + `Query ECS`** *(D2/D13/D19/D38)* | 经版本化 JSON 命令写入（`MCP apply/list/screenshot`、原子事务 `tx { intent, cmds }` 将 L4 无状态声明式语义宏——§3.1——确定性展开为标准 `LineCore`/`RenderNode`/`Paint`/`Map`/`Solve`/`Fold` 原子命令，D36/D38）；直接查询活实体与编译期静态 Rust Schema（含 `mo2d/macro/*`）映射的**虚拟只读 `mo2d/*` 视图**（D19，零启动回放） |
+
+### 3.1 L4 声明式无状态语义宏与协议边界（D38）
+
+真值层严守**内核原语零增长**（`3 组件 + 4 算子 + 1 边界` 不变）。**L4 语义宏**严格定位于 L4 编译期无状态纯展开函数：
+
+```text
+Macro(intent_args, read_only_snapshot) -> tx { intent, cmds: [Atomic_L1_Cmds] }
+```
+
+1. **“只展开、不落盘”的零污染铁律**：宏在进入 L1 真值层前瞬间确定性展开为原子 L1 命令并自我湮灭——L1（`LineCore`/`RenderNode`/`Paint`）、L2（`Map`/`Gen`/`Solve`/`Fold`）、L3 单管线渲染器、AOT（`--target svg/wgsl/wasm`）与 `.mo2d` 落盘文件中**绝不存在**“宏实体”、宏组件或隐藏宏标记。单次调用固定展开为一个 `tx` 原子事务（`validate` 全成或全败、Undo/Redo 按单一 `tx` 原子回滚）；辅助实体按显式根 ID 确定性拼接（`<root_id>/box`、`<root_id>/bg`、`<target_id>/track_<field>`，对齐 C5，零随机数）；双向透镜靠规范结构模式（如 `Scope + box_xform`、顶层 `sample(track_id, tick)`）无损反向识别；人类舞台复合手势与 AI MCP 调用共用同一套 L4 展开器（守住 A6/D8/D32 100% 同构）。
+2. **4 类最小正交宏基（按“AI 易错不变量”划界）**：仅当单次创作意图同时跨越 `≥ 3` 个实体/组件配对或涉及连续三角几何与大整数 `u = k * 2^32` / `Tick`（`254,016,000,000 / 秒`）换算时设立：
+   - `macro.draw_shape` / `macro.framed_scope`：精确计算定点 `u = k * 2^32` 节点与圆弧/矩形贝塞尔切线并一次性配齐 `LineCore + Paint + RenderNode` 或 `Scope + bg Intervals + 4 点框 + box_xform`（消解 D28/D34 多步组合税）。
+   - `macro.rig_chain`：将极坐标 `(root_pos, [(len, angle_deg, limits?)])` 精确展开为笛卡尔 `LineCore` + `Solve(constraint)` 刚性段长/转角限位/分叉重合 + `Map(lbs_deform)`。
+   - `macro.animate` / `macro.oscillate` / `macro.propagate`：秒/拍换算为 D7 `Tick`、生活感觉词（`bounce`/`crisp`/`heavy` 等）查表展开 `CubicBezier`，自动建时间域 `Manifold<Time, T>` + `Map { target, expr }`（若目标已有写者，支持显式 `Add | Lerp` 合成策略合并进同一表达式，严守 D23 单写者纪律）。
+   - `macro.on_interact`：将 `trigger(tap|hold|overlap) + guard + motion_keys + effect` 一次性展开为 `FoldKernel::Discrete` 状态槽、左极限因果守卫、局部相对时钟 `tick - entered_at` 轨道与纯数据 `Effects[]`（D35）。
+3. **D19 自描述、幂等 Upsert 调和与透明回执**：静态宏参数 Schema 与展开契约直接暴露在 `Query ECS` 的 `mo2d/macro/*` 虚拟只读视图下（零运行时实体、零漂移）；重复调用按确定性派生 ID 执行 **Upsert-by-deterministic-ID**（宏管拓扑存在与连线、用户/后续命令管数值，绝不暴力删重建破坏下游引用）；MCP `apply` 透明回传展开后 `tx` 摘要与确定性派生 `EntityId` 映射表（如 `{ scope, box, bg }`），方便直接做外科手术级原子微调。
 
 ## 4. 编译、执行与副作用(AOT + Effect-as-Data)
 
@@ -178,9 +194,9 @@ pub enum Intrinsic {
 2. **AOT 多目标降维编译(`mo2d compile`, D20/D31/D33/D35/D36)**：`.mo2d` 是静态类型数据流图，全部 `Map` 体统一为无权限 **`PureExpr`**（零指针、零 IO、零无界循环 → **无需二级 Wasm 沙箱**，并彻底消灭“硬编码枚举 + 自定义 AST”两套并行降维逻辑）。AOT 编译器直接降维输出零通用运行时产物：`--target svg`、`--target wgsl`（将基于 `self.rest_pos`/`self.u` 的 `Map` `PureExpr` 与无跨时钟耦合的 `FoldKernel::Integrate` 物理/粒子动力学直接降维进静态 SoA 缓冲上的着色器，同时 `Paint` 在 L3 采样只读剖面/渐变 `LineCore`；变长 `Gen` 与 `Slice` 粒子投影留于 CPU Oracle、`--target wasm`/`--target svg` 或 GPU pre-pass 输出 `DerivedPaths`）、`--target wasm`（独立自包含 `FoldKernel` 状态机/积分核 + 几何核）。
 3. **现实副作用(D21/D35)**：仅 `FoldKernel::Discrete` 发射纯数据 `Effects[]` 意图（`FoldKernel::Integrate` 零 `Effects[]`）；外部 **Host Effect Handler**（浏览器 JS、原生宿主，或回放时的 Mock/Log Handler）按白名单执行真实 IO，并将异步结果作为 knot 写回文档 `Manifold<Time, Event>` 输入流形。
 
-> **当前实现状态**：v1 引擎（`engine/src/model.rs`）基于扁平 `Line`/`Node`/`RelationKind`/`Document.events` 已通过全部 47+ 测试与冻结门，并已率先落地 D25 实参 `Node.u: i64` 与线编解码层隔离、D26 `ManifoldDomain` / `SegmentKernel` 查询投影、D27 `AssetRef` / `paintRef` / `style.set` 与 `query(kind="assets")`、D28 `StrictRenderBindOnly` 与 `InputManifold`、D30 统一 `RenderNode` + 正交 `Paint` ECS 投影（`Document::{render_nodes, paint_component}`, `D15Role::StructuralRenderNode`, `query(kind="renderNodes")` 与三组件虚拟 Schema `LineCore`/`RenderNode`/`Paint`，退役 `PaintBinding`）、D31 `Map`/`Gen` 拆分（`D15Role::OperatorGen`、`D15Role::{is_aot_inlinable, preserves_topology}`、`AssetKind::primary_consumer`、`query(kind="relations")` 可内联标志与四算子虚拟 Schema `Map`/`Gen`/`Solve`/`Fold`）、D32 透镜渲染单管线同构与 L4 交互直出命令（`render.rs` `LensOverlay`/`LensTarget`、`command.rs` `LensGesture`/`command_from_lens_gesture`），以及 D33 非寻址 `DerivedPaths` 寻址闭合（`DerivedPath`/`DerivedPaths`、`RenderNode.derived`、`D15Role::{can_emit_derived_paths, output_kind}`、`EvalFrame.derived_streams`、`validate.rs` D33 寻址闭合校验、`query(kind="derivedStreams")` 与 `mo2d/stream/DerivedPaths` + `mo2d/validator/static-addressing` 虚拟 Schema）；**D34**（`RenderContent` 互斥枚举与显式 `PaintSource` 正交分解及 `SelfPaint` 显式报错校验）、**D35**（`CausalStore`/`SigmaSlot`/`FoldKernel` 按实体因果分片、按连通分量独立检查点、按需 `overlap` 锁步与粒子 `DerivedPaths` 在 `Slice` 阶段惰性物化）、**D36**（`Paint` 持有 L3 只读剖面 `width_profile`/`color_profile` 与 `FillSource::Gradient(EntityId)`、`Map` 坍缩为单一 `PureExpr` + 3 内置原语 `sample`/`box_xform`/`lbs_deform` 及 L4 创作宏展开）与 **D37**（零 `is_3d`/`depthMode` 开关 `RenderNode.order` 前序 + `DepthFunc::LessEqual`、非默认 `Scope` 离屏拍平屏障及 `Gen`/`Fold` 2D 锁定 vs `Map`/`Solve` 原生 `Vec3`）已设计定案（现有 CPU Oracle 与 wgpu `z-buffer` 基础 3D 门 `a1_scene3d_static_frozen` 保持兼容；`LessEqual` 共面破平局细节、非默认 `Scope` 拍平、v1 `RelationKind` 枚举、扁平 D30/D33 `RenderNode` 与单包 `CausalState` 待随 v1 → v2/ECS 重构收口）；D10 与 D12–D37 定义了目标 v2/ECS 架构及确定性 v1 → v2 迁移路径（v2/ECS 中退役独立写时拷贝 `Style` 模板）。
+> **当前实现状态**：v1 引擎（`engine/src/model.rs`）基于扁平 `Line`/`Node`/`RelationKind`/`Document.events` 已通过全部 47+ 测试与冻结门，并已率先落地 D25 实参 `Node.u: i64` 与线编解码层隔离、D26 `ManifoldDomain` / `SegmentKernel` 查询投影、D27 `AssetRef` / `paintRef` / `style.set` 与 `query(kind="assets")`、D28 `StrictRenderBindOnly` 与 `InputManifold`、D30 统一 `RenderNode` + 正交 `Paint` ECS 投影（`Document::{render_nodes, paint_component}`, `D15Role::StructuralRenderNode`, `query(kind="renderNodes")` 与三组件虚拟 Schema `LineCore`/`RenderNode`/`Paint`，退役 `PaintBinding`）、D31 `Map`/`Gen` 拆分（`D15Role::OperatorGen`、`D15Role::{is_aot_inlinable, preserves_topology}`、`AssetKind::primary_consumer`、`query(kind="relations")` 可内联标志与四算子虚拟 Schema `Map`/`Gen`/`Solve`/`Fold`）、D32 透镜渲染单管线同构与 L4 交互直出命令（`render.rs` `LensOverlay`/`LensTarget`、`command.rs` `LensGesture`/`command_from_lens_gesture`），以及 D33 非寻址 `DerivedPaths` 寻址闭合（`DerivedPath`/`DerivedPaths`、`RenderNode.derived`、`D15Role::{can_emit_derived_paths, output_kind}`、`EvalFrame.derived_streams`、`validate.rs` D33 寻址闭合校验、`query(kind="derivedStreams")` 与 `mo2d/stream/DerivedPaths` + `mo2d/validator/static-addressing` 虚拟 Schema）；**D34**（`RenderContent` 互斥枚举与显式 `PaintSource` 正交分解及 `SelfPaint` 显式报错校验）、**D35**（`CausalStore`/`SigmaSlot`/`FoldKernel` 按实体因果分片、按连通分量独立检查点、按需 `overlap` 锁步与粒子 `DerivedPaths` 在 `Slice` 阶段惰性物化）、**D36**（`Paint` 持有 L3 只读剖面 `width_profile`/`color_profile` 与 `FillSource::Gradient(EntityId)`、`Map` 坍缩为单一 `PureExpr` + 3 内置原语 `sample`/`box_xform`/`lbs_deform` 及 L4 创作宏展开）、**D37**（零 `is_3d`/`depthMode` 开关 `RenderNode.order` 前序 + `DepthFunc::LessEqual`、非默认 `Scope` 离屏拍平屏障及 `Gen`/`Fold` 2D 锁定 vs `Map`/`Solve` 原生 `Vec3`）与 **D38**（`Macro -> tx { intent, cmds }` L4 声明式无状态语义宏只展开不落盘、4 类最小正交基、`mo2d/macro/*` D19 虚拟视图与幂等 Upsert 调和）已设计定案（`tx { intent, cmds }` 原子事务信封与生活词映射表已就绪，`mo2d/macro/*` 虚拟视图与 L4 宏展开器随 Phase C AI 界面层及 v2/ECS 命令入口落地；现有 CPU Oracle 与 wgpu `z-buffer` 基础 3D 门 `a1_scene3d_static_frozen` 保持兼容，`LessEqual` 共面破平局细节、非默认 `Scope` 拍平、v1 `RelationKind` 枚举、扁平 D30/D33 `RenderNode` 与单包 `CausalState` 待随 v1 → v2/ECS 重构收口）；D10 与 D12–D38 定义了目标 v2/ECS 架构及确定性 v1 → v2 迁移路径（v2/ECS 中退役独立写时拷贝 `Style` 模板）。
 
-[^decisions-doc]: 本 bundle:decisions.zh-CN.md——架构决策注册表(D1–D37)。
+[^decisions-doc]: 本 bundle:decisions.zh-CN.md——架构决策注册表(D1–D38)。
 [^architecture-doc]: 本 bundle:architecture.zh-CN.md——分层、AOT 降维、虚拟 Query ECS 与存储格式。
 [^relations-doc]: 本 bundle:relations.zh-CN.md——统一寻址、结构绑定与计算算子。
 [^line-model-doc]: 本 bundle:line-model.zh-CN.md——`LineCore` (`Manifold<Domain, T>`) 与正交 ECS 组件。

@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "架构草案:分层、文档模型、GPU 策略与格式原则"
-description: 真值层的工程化——ECS 单一真值层与 3 种严格正交核心组件(`LineCore`、含 `RenderContent` 与 `PaintSource` 的正交和类型 `RenderNode`、持有 L3 只读采样 `width_profile`/`color_profile` 与 `FillSource::Gradient(EntityId)` 的正交 `Paint`,D30/D34/D36) + 4 种纯计算算子(原生 `Vec3` 下的坍缩 `Map` 与 `Solve`、锁定局部 2D XY 的 `Gen`、按实体分片 `CausalStore`/`SigmaSlot` 与双时钟 `FoldKernel` 及 2D 投影平面 `overlap`/命中测试 `Fold`,D31/D35/D36/D37)和静态 Schema 虚拟 `mo2d/*` Query ECS 元数据视图(D13/D19/D30,废除启动命令脚本回放)、L0–L4 分层、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu 遵循 D37 零 `is_3d`/`depthMode` 开关单一 `RenderNode.order` 前序 + `DepthFunc::LessEqual` 管线与非默认 `Scope` 离屏拍平屏障)、存储格式原则。
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35, d36, d37]
+description: 真值层的工程化——ECS 单一真值层与 3 种严格正交核心组件(`LineCore`、含 `RenderContent` 与 `PaintSource` 的正交和类型 `RenderNode`、持有 L3 只读采样 `width_profile`/`color_profile` 与 `FillSource::Gradient(EntityId)` 的正交 `Paint`,D30/D34/D36) + 4 种纯计算算子(原生 `Vec3` 下的坍缩 `Map` 与 `Solve`、锁定局部 2D XY 的 `Gen`、按实体分片 `CausalStore`/`SigmaSlot` 与双时钟 `FoldKernel` 及 2D 投影平面 `overlap`/命中测试 `Fold`,D31/D35/D36/D37)和静态 Schema 虚拟 `mo2d/*` Query ECS 元数据视图(含 `mo2d/macro/*`,D13/D19/D30/D38,废除启动命令脚本回放)、L0–L4 分层(含 D38 L4 无状态只展开不落盘语义宏展开为 `tx { intent, cmds }` 并在进 L1 前自我湮灭)、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu 遵循 D37 零 `is_3d`/`depthMode` 开关单一 `RenderNode.order` 前序 + `DepthFunc::LessEqual` 管线与非默认 `Scope` 离屏拍平屏障)、存储格式原则。
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35, d36, d37, d38]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:28:33Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T15:26:36Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -55,14 +55,14 @@ sources:
 | L1 文档 | 实体/组件表(`LineCore`、含 `RenderContent` 与 `PaintSource` 的正交和类型 `RenderNode` 与走普通 ECS 组合的正交 `Paint` 组件,D16/D27/D30/D34)、计算算子图(`Map`/`Gen`/`Solve`/`Fold`,D31)、全局只读 `AssetRef { uri, kind }` 边界(分流至 `Paint`、`Gen`、`Fold`) | 文档模型本体 |
 | L2 求值引擎 | 计算算子 DAG 拓扑序求值、时间采样、动态积分 | 确定性核心;分层并行 |
 | L3 渲染与计算 | CPU oracle 参考渲染器 + GPU(wgpu/WebGPU),`Frame = Render(doc, tick, camera, lens_mask)`(D17),单一 `RenderNode.order` 前序 + `DepthFunc::LessEqual` (`<=`) 管线与非默认 `Scope` 离屏拍平隔离屏障(D37,零 `is_3d`/`depthMode` 开关) | 变宽线三角带、闭合线填充细分、绑定顶点混合、compute 模拟/并行求值 |
-| L4 交互 | 命令注册表、JSON 命令流、MCP server、AI 宿主 | 一切操作皆命令([ai-interaction.md](ai-interaction.zh-CN.md)) |
+| L4 交互 | 命令注册表、无状态声明式语义宏（D38：4 类正交宏基确定性展开为 `tx { intent, cmds }`，L1/L2/L3/AOT/`.mo2d` 零痕迹）、JSON 命令流、MCP server、AI 宿主 | 一切操作皆命令([ai-interaction.md](ai-interaction.zh-CN.md)) |
 
 ### 2.1 分工落地:AOT 多目标编译 + 统一 `PureExpr`(D20 / D31 / D36)
 
 "更多能力交给 AI、引擎专注性能"的边界在工程上落地为三条:
 
 1. **内置热路径核收缩**:引擎只保留**每帧热循环**的内置实现——迭代约束求解(`Solve`)、
-   因果步进(`Fold`)、统一 `PureExpr` 保拓扑 `Map` 求值（仅含 3 个内置数学原语 `sample`/`box_xform`/`lbs_deform` 及 `self.rest_pos`/`self.u`）、变长几何派生核(`Gen`)、以及 L3 渲染（含 `Paint` `width_profile`/`color_profile` 与 `FillSource::Gradient(EntityId)` 的 L3 连续采样，L2 DAG 零执行，D36）；其余"特性"（`track`/`oscillate`/`propagate`/`share`/`bind`/`transformBox`、自动绑骨、口型同步等）不再分立进引擎枚举分支，而是作为 **L4 创作宏**或 AI 编译结果，展开为标准 `Map { target, expr: PureExpr }` 算子图固化为数据;
+   因果步进(`Fold`)、统一 `PureExpr` 保拓扑 `Map` 求值（仅含 3 个内置数学原语 `sample`/`box_xform`/`lbs_deform` 及 `self.rest_pos`/`self.u`）、变长几何派生核(`Gen`)、以及 L3 渲染（含 `Paint` `width_profile`/`color_profile` 与 `FillSource::Gradient(EntityId)` 的 L3 连续采样，L2 DAG 零执行，D36）；其余"特性"（`track`/`oscillate`/`propagate`/`share`/`bind`/`transformBox`、带框容器、极坐标骨骼链、自动绑骨、口型同步等）不再分立进引擎枚举分支，而是严格在 L4 经 D38 无状态声明式语义宏（4 类最小正交宏基：`Macro(intent_args, read_only_snapshot) -> tx { intent, cmds }`，按确定性 ID 幂等 Upsert 调和并在进 L1 前自我湮灭）展开为标准 `LineCore`/`RenderNode`/`Paint` 与 `Map`/`Solve`/`Fold` 图固化为数据（L1/L2/L3/AOT 零宏实体、零宏组件、零宏编译分支）;
 2. **单一 `PureExpr` IR(零枚举/自定义分裂、零二级沙箱,D20 / D31 / D36)**:不再叠床维护 `JSON → 关系 IR → Wasm 沙箱缓存` 三层栈，也不再维护“硬编码枚举 + 自定义 AST”两套并行路径——全部 `Map` 算子函数体在 `.mo2d` 中统一存为紧凑、无权限的 **`PureExpr`**（算术/三角/向量/颜色/`lerp`/`select`、只读 `self.rest_pos`/`self.u`，以及仅有的 3 个数学原语 `sample`/`box_xform`/`lbs_deform`；零指针、零 IO、零无界循环、零动态内存分配）。`PureExpr` 即唯一 IR：静态遍历即可自动提取完整读写集供 DAG 调度与 `inval.rs` 使用、语法本身即安全（无需二级 Wasm 沙箱）、人机直接 diff；**AI 生成 → 过确定性门(命令重放字节相等)→ 才入库**;
 3. **运行时永不调 AI**(一票否决,见 [vision.md](vision.zh-CN.md) §6);离线播放与导出产物完全脱离 AI。
 
@@ -146,7 +146,7 @@ v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移�
 
 | 层 | 覆盖什么 | 生命周期与可变性 |
 |---|---|---|
-| **引擎内置静态 Schema(`mo2d/*` 虚拟视图)** | 组件 Schema（含 `LineCore` / `RenderNode` / `RenderContent` / `PaintSource` / `Paint`）、资产边界（`mo2d/boundary/AssetRef`）、非寻址派生流（`mo2d/stream/DerivedPaths`）、静态寻址校验规则（`mo2d/validator/static-addressing`）、算子签名(`Map`/`Gen`/`Solve`/`Fold`)、核心校验规则、内置填充类型、核心命名空间 | **编译期静态 Rust 注册表经 `Query ECS` 按需投影为虚拟只读 `mo2d/*` 视图(D19/D27/D30/D31/D33/D34)**——零启动脚本回放、零运行期 ECS 内存开销、天然不可能被误写或泄漏进 `.mo2d` 与默认舞台,且元数据与 Rust 执行逻辑 100% 永不漂移 |
+| **引擎内置静态 Schema(`mo2d/*` 虚拟视图)** | 组件 Schema（含 `LineCore` / `RenderNode` / `RenderContent` / `PaintSource` / `Paint`）、资产边界（`mo2d/boundary/AssetRef`）、非寻址派生流（`mo2d/stream/DerivedPaths`）、静态寻址校验规则（`mo2d/validator/static-addressing`）、算子签名(`Map`/`Gen`/`Solve`/`Fold`)、L4 宏参数 Schema 与展开契约（`mo2d/macro/*`，D38）、核心校验规则、内置填充类型、核心命名空间 | **编译期静态 Rust 注册表经 `Query ECS` 按需投影为虚拟只读 `mo2d/*` 视图(D19/D27/D30/D31/D33/D34/D38)**——零启动脚本回放、零运行期 ECS 内存开销、L4 宏零 L1/L2 DAG 与 AOT 落盘负担、天然不可能被误写或泄漏进 `.mo2d` 与默认舞台,且元数据与 Rust 执行逻辑 100% 永不漂移 |
 | **用户/AI 扩展实体** | `Map { target, expr: PureExpr }` 算子(直接编写或由 L4 创作宏确定性展开,C1/D36)、共享 `Paint` 实体(v1 `styles` + `style.set`,D27/D30)、场景内容、参数化意图控制实体、用户自定义填充类型 | **可写且随文档持久化**,即普通 ECS 实体;多步复合构建统一走通用原子事务信封 `tx { intent, cmds }`(单一撤销边界,淘汰逐命令手写 `@undo` 特例) |
 | **原生种子(永不自举)** | Tick 时钟、SoA 存储、DAG 调度、命令分发、JSON 解析、细分/光栅化、蒙皮数学、GPU 后端 | 纯原生 Rust;文档外媒体与字体/音频经全局只读 `AssetRef { uri, kind }` 边界(`query_doc(kind="assets")`)留在 ECS 外部并按种类分流 |
 
@@ -154,11 +154,11 @@ v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移�
 
 **反抽卡链**(AI 为什么不抽卡):AI 编辑 = 经命令的组件写(小、结构化、可审)→ 确定性 → 门验证 → 人经舞台视图微调。mo2d 里只有 AI 的**初始提案**是生成式的;渲染、重放、编辑全部确定性。
 
-**回报(C1 的前置件)**:静态 Schema 虚拟视图是**自描述的**——所有内置组件、算子签名(声明读写集 + 参数 Schema)、内置填充类型与校验规则都在 `mo2d/*` 命名空间下通过**一次 `Query ECS` 调用**可读,并与可写的用户/AI 扩展同处一套查询接口。这以零运行时自举开销拿到了 flecs 的全部回报("内部可查询"),构成 C1 的安全前提。
+**回报(C1 的前置件)**:静态 Schema 虚拟视图是**自描述的**——所有内置组件、算子签名(声明读写集 + 参数 Schema)、L4 宏 Schema 与展开契约(`mo2d/macro/*`,D38)、内置填充类型与校验规则都在 `mo2d/*` 命名空间下通过**一次 `Query ECS` 调用**可读,并与可写的用户/AI 扩展同处一套查询接口。这以零运行时自举开销拿到了 flecs 的全部回报("内部可查询"),构成 C1 的安全前提。
 
 ### 2.3 Query ECS——AI 的一等只读通道
 
-`apply`/`list`/`screenshot` 是写侧与渲染侧;一等读者还需要**直接查询活的 ECS 世界**——按实体、按组件、按算子——并无缝聚合文档实体与**静态 Schema 虚拟 `mo2d/*` 元数据视图**(组件 Schema、算子注册表、校验规则、填充类型;D19)。AI 的舞台视图与人类的 2D 舞台视图完全对等:各自经自己的原生接口(人的 2D 透镜、AI 的结构化查询)读同一个世界。不新增任何运行时存储:查询读的正是渲染管线读的真值加上编译期静态 Rust Schema。
+`apply`/`list`/`screenshot` 是写侧与渲染侧;一等读者还需要**直接查询活的 ECS 世界**——按实体、按组件、按算子——并无缝聚合文档实体与**静态 Schema 虚拟 `mo2d/*` 元数据视图**(组件 Schema、算子注册表、L4 `mo2d/macro/*` 宏 Schema、校验规则、填充类型;D19/D38)。AI 的舞台视图与人类的 2D 舞台视图完全对等:各自经自己的原生接口(人的 2D 透镜、AI 的结构化查询)读同一个世界。不新增任何运行时存储:查询读的正是渲染管线读的真值加上编译期静态 Rust Schema。
 
 **排期——只读通道排在 C1 之前,分两步落地**(§2.2.1 的回报已把该能力定为 C1 的安全前提,若通道只在 C1 之后才存在即成循环依赖):
 

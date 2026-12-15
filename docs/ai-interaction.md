@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "AI-Native Interaction: The Stage Is the Interface"
-description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + MCP with apply/list/screenshot + first-class Query ECS read); unified undo/history.
-tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32, d36]
+description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + L4 stateless declarative semantic macros under D38 expanding deterministically to atomic `tx` + MCP with apply/list/screenshot + first-class Query ECS read incl. `mo2d/macro/*`); unified undo/history.
+tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32, d36, d38]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:00:36Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T15:26:36Z" }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -109,12 +109,51 @@ while its static value lens matches its data dimension (0D toggle / 1D slider & 
 `apply` / `list` / `screenshot` are write- and render-side. A first-class AI user also needs a
 first-class **read** side: direct **Query ECS** over the live world — by entity, by component, by
 operator — unifying document entities with the **virtual static-schema `mo2d/*` metadata view**
-(component schemas, operator registry, validator rules, fill kinds; D19). This is the exact peer
+(component schemas, operator registry, validator rules, fill kinds, and `mo2d/macro/*` L4 macro
+schemas & expansion contracts; D19/D38). This is the exact peer
 of the human's 2D stage view: both users read the same world through their native interface, and
 neither is a second truth. Nothing extra is stored — queries read the truth the render pipeline
 reads plus compile-time Rust schemas ([architecture.md](architecture.md) §2.3). The read channel
 lands **before C1 in two steps**: near-term read-only MCP document queries on the v1 model, then
 full Query ECS with ECS + the static-schema virtual registry as C1's prerequisite.
+
+### 4.2 L4 Declarative Stateless Semantic Macros (D38)
+
+To let both human compound stage gestures and AI intent calls create multi-component rigs, framed
+containers, timed tracks, and interactive state machines in one shot **without growing the kernel or
+creating opaque presets**, **D38** establishes L4 semantic macros as strictly **stateless,
+expand-only compile-time pure functions**:
+
+1. **Expand-only, zero truth footprint**: `Macro(intent_args, read_only_snapshot) -> tx { intent, cmds: [Atomic_L1_Cmds] }`
+   expands deterministically into atomic L1 commands and **vanishes before L1**. L1 (`LineCore` /
+   `RenderNode` / `Paint`), L2 (`Map` / `Gen` / `Solve` / `Fold`), L3 rendering, AOT backends
+   (`--target svg / wgsl / wasm`), and `.mo2d` files contain **zero** macro entities, macro
+   components, or hidden macro tags. Every invocation wraps one atomic `tx` (all-or-nothing
+   validation, single Undo/Redo step), derives auxiliary `EntityId`s deterministically from an
+   explicit root (`<root_id>/box`, `<root_id>/bg`, `<target_id>/track_<field>` per C5, zero
+   randomness), and preserves 100% hand-vs-AI command-stream isomorphism (A6/D8/D32) because human
+   stage compound tools call the exact same L4 expander.
+2. **Four minimal orthogonal macro families (scoped by AI error-prone invariants)**: macros exist
+   only where one intent spans `≥ 3` entity/component wirings or involves LLM-error-prone trig
+   geometry, big-integer `u = k * 2^32`, or `Tick` (`254,016,000,000 / s`) math:
+   - `macro.draw_shape` / `macro.framed_scope`: fixed-point `u` knots & Bézier geometry + D28/D34
+     `LineCore + Paint + RenderNode` or `Scope + bg Intervals + 4-pt box + Map(box_xform)`;
+   - `macro.rig_chain`: polar `(root_pos, [(len, angle_deg, limits?)])` → Cartesian `LineCore` +
+     `Solve(constraint)` + `Map(lbs_deform)`;
+   - `macro.animate` / `macro.oscillate` / `macro.propagate`: seconds/beats → D7 `Tick`,
+     vernacular feel words (`bounce`/`crisp`/`heavy`, etc.) → `CubicBezier`, `Manifold<Time, T>` +
+     `Map { target, expr }` (supporting explicit `Add | Lerp` single-writer merge under D23);
+   - `macro.on_interact`: `trigger(tap|hold|overlap) + guard + motion_keys + effect` →
+     `FoldKernel::Discrete` + left-limit guard + local relative `tick - entered_at` track + pure-data
+     `Effects[]` (D35).
+3. **D19 self-description, idempotent reconciliation & transparent receipts**: static macro parameter
+   schemas and expansion contracts live read-only under `Query ECS` `mo2d/macro/*` (D19); repeated
+   calls reconcile via **Upsert-by-deterministic-ID** (macro owns topology/wiring, while user or
+   subsequent edits keep values intact without destructive delete-recreate); and MCP `apply` returns
+   the expanded `tx` summary plus the deterministic derived `EntityId` map (e.g. `{ scope, box, bg }`)
+   so follow-up edits target individual native primitives directly (while Bidirectional Lenses recognize
+   structural patterns such as `Scope + box_xform` and top-level `sample(track_id, tick)` losslessly;
+   [kernel-spec.md](kernel-spec.md) §3.1).
 
 ## 5. Single truth, explicit `lens_mask` & host-process tooling (no hidden session state)
 

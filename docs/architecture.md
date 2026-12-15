@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format Principles"
-description: The truth layer's engineering — ECS as the single truth layer with 3 strictly orthogonal core components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint` holding L3-sampled `width_profile`/`color_profile` & `FillSource::Gradient(EntityId)`, D30/D34/D36) + 4 pure operators (`Map` & `Solve` in native `Vec3`, `Gen` locked to 2D XY `DerivedPaths`, `Fold` with per-entity `CausalStore`/`SigmaSlot`, dual-clock `FoldKernel` & 2D projected-plane `overlap`/hit-testing, D31/D35/D36/D37) and static-schema virtual `mo2d/*` Query ECS metadata views (D13/D19/D30, zero runtime bootstrap script replay), L0–L4 layering, the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu using D37's single `RenderNode.order` pre-order + `DepthFunc::LessEqual` pipeline, zero `is_3d`/`depthMode` switches, and non-default `Scope` offscreen flattening barriers), and storage-format principles.
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35, d36, d37]
+description: The truth layer's engineering — ECS as the single truth layer with 3 strictly orthogonal core components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint` holding L3-sampled `width_profile`/`color_profile` & `FillSource::Gradient(EntityId)`, D30/D34/D36) + 4 pure operators (`Map` & `Solve` in native `Vec3`, `Gen` locked to 2D XY `DerivedPaths`, `Fold` with per-entity `CausalStore`/`SigmaSlot`, dual-clock `FoldKernel` & 2D projected-plane `overlap`/hit-testing, D31/D35/D36/D37) and static-schema virtual `mo2d/*` Query ECS metadata views (incl. `mo2d/macro/*`, D13/D19/D30/D38, zero runtime bootstrap script replay), L0–L4 layering (with D38 L4 stateless expand-only semantic macros expanding to `tx { intent, cmds }` and vanishing before L1), the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu using D37's single `RenderNode.order` pre-order + `DepthFunc::LessEqual` pipeline, zero `is_3d`/`depthMode` switches, and non-default `Scope` offscreen flattening barriers), and storage-format principles.
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35, d36, d37, d38]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:28:33Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T15:26:36Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -59,7 +59,7 @@ Key differences from the existing projects:
 | L1 document | entity/component tables (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint` via ordinary ECS composition, D16/D27/D30/D34), operator graph (`Map`/`Gen`/`Solve`/`Fold`, D31), global read-only `AssetRef { uri, kind }` boundary (routed to `Paint`, `Gen`, `Fold`) | the document model proper |
 | L2 evaluation engine | topological-order evaluation of the computational operator DAG, time sampling, dynamics integration | deterministic core; layered parallelism |
 | L3 rendering and compute | CPU oracle reference renderer + GPU (wgpu/WebGPU), `Frame = Render(doc, tick, camera, lens_mask)` (D17), single `RenderNode.order` pre-order + `DepthFunc::LessEqual` (`<=`) pipeline & non-default `Scope` offscreen flattening barriers (D37, zero `is_3d`/`depthMode` switches) | variable-width-line triangle strips, closed-line fill tessellation, binding vertex blending, compute simulation / parallel evaluation |
-| L4 interaction | command registry, JSON command stream, MCP server, AI host | every operation is a command ([ai-interaction.md](ai-interaction.md)) |
+| L4 interaction | command registry, stateless declarative semantic macros (D38: 4 orthogonal macro families expanding deterministically to `tx { intent, cmds }` with zero L1/L2/L3/AOT/`.mo2d` footprint), JSON command stream, MCP server, AI host | every operation is a command ([ai-interaction.md](ai-interaction.md)) |
 
 ### 2.1 The division of labor made concrete: AOT multi-target compilation + unified `PureExpr` (D20 / D31 / D36)
 
@@ -71,9 +71,12 @@ The boundary of "more capability to AI, engine focused on performance" lands in 
    `lbs_deform` plus `self.rest_pos`/`self.u`), variable-length geometry kernels (`Gen`), and L3
    rendering (including continuous L3 sampling of `Paint` `width_profile`/`color_profile` and
    `FillSource::Gradient(EntityId)` with zero L2 DAG execution, D36); domain "features" (`track`,
-   `oscillate`, `propagate`, `share`, `bind`, `transformBox`, auto-rigging, lip sync) are not separate
-   kernel branches — they expand at L4 (`tx { intent, cmds }`) or AI authoring time into standard
-   `Map { target, expr: PureExpr }` operator graphs stored as data;
+   `oscillate`, `propagate`, `share`, `bind`, `transformBox`, framed scopes, polar rigs, auto-rigging,
+   lip sync) are not separate kernel branches — they expand strictly at L4 through D38 stateless
+   declarative semantic macros (`Macro(intent_args, read_only_snapshot) -> tx { intent, cmds }` across
+   the 4 minimal orthogonal families, reconciling idempotently via Upsert-by-deterministic-ID and
+   vanishing before L1) into standard `LineCore`/`RenderNode`/`Paint` + `Map`/`Solve`/`Fold` graphs
+   stored as data (zero macro entities, zero macro components, zero AOT macro branches);
 2. **Single `PureExpr` IR (zero predefined-enum vs. custom-AST split, zero secondary sandbox, D20 / D31 / D36)**:
    instead of maintaining a three-layer stack (`JSON → Relation IR → Wasm sandbox cache`) or dual AOT
    lowering codepaths ("hardcoded enum branches + custom AST"), every `Map` operator body in `.mo2d`
@@ -216,7 +219,7 @@ virtual read-only `mo2d/*` view**:
 
 | Layer | What it covers | Lifecycle & mutability |
 |---|---|---|
-| **Engine built-in static schema (`mo2d/*` virtual view)** | component schemas (`LineCore`, `RenderNode` / `RenderContent` / `PaintSource`, `Paint`), asset boundary (`mo2d/boundary/AssetRef`), non-addressable stream (`mo2d/stream/DerivedPaths`), validator rule (`mo2d/validator/static-addressing`), operator signatures (`Map`/`Gen`/`Solve`/`Fold`), core validator rules, built-in fill kinds, core namespaces | **compile-time static Rust registry exposed on demand as a virtual read-only `mo2d/*` view via `Query ECS` (D19/D27/D30/D31/D33/D34)** — zero startup script replay, zero runtime ECS memory, impossible to mutate or leak into `.mo2d` or the default stage, and 100% immune to metadata-vs-execution drift |
+| **Engine built-in static schema (`mo2d/*` virtual view)** | component schemas (`LineCore`, `RenderNode` / `RenderContent` / `PaintSource`, `Paint`), asset boundary (`mo2d/boundary/AssetRef`), non-addressable stream (`mo2d/stream/DerivedPaths`), validator rule (`mo2d/validator/static-addressing`), operator signatures (`Map`/`Gen`/`Solve`/`Fold`), L4 macro parameter schemas & expansion contracts (`mo2d/macro/*`, D38), core validator rules, built-in fill kinds, core namespaces | **compile-time static Rust registry exposed on demand as a virtual read-only `mo2d/*` view via `Query ECS` (D19/D27/D30/D31/D33/D34/D38)** — zero startup script replay, zero runtime ECS memory, zero L1/L2 DAG or AOT footprint for L4 macros, impossible to mutate or leak into `.mo2d` or the default stage, and 100% immune to metadata-vs-execution drift |
 | **User/AI extension entities** | custom `Map { target, expr: PureExpr }` operators (authored directly or expanded from L4 macros, C1/D36), shared `Paint` entities (v1 `styles` + `style.set`, D27), scene content, parametric intent controllers, user-defined fill kinds | **mutable & persisted with the document** as ordinary ECS entities; composite multi-step edits group under a generic atomic transaction envelope `tx { intent, cmds }` (single undo boundary, retiring ad-hoc `@undo` hacks) |
 | **Native seed (never self-hosts)** | Tick clock, SoA storage, DAG scheduler, command dispatch, JSON parse, tessellation/rasterizer, skinning math, GPU backend | pure native Rust; external media, fonts, and audio stay outside ECS behind the global read-only `AssetRef { uri, kind }` boundary (`query_doc(kind="assets")`) |
 
@@ -231,7 +234,8 @@ stage view. Only the AI's *initial proposal* is generative; render, replay, and 
 deterministic.
 
 **Payoff (the C1 prerequisite)**: the static-schema virtual view is **self-describing** — every
-built-in component, operator signature (declared read/write sets + parameter schema), fill kind,
+built-in component, operator signature (declared read/write sets + parameter schema), L4 macro schema
+and expansion contract (`mo2d/macro/*`, D38), fill kind,
 and validator rule is readable under `mo2d/*` through **one `Query ECS` call**, alongside mutable
 user/AI extensions in the same query namespace. This delivers the exact flecs payoff ("internals
 are queryable") as the safety precondition for C1 with zero runtime bootstrap overhead.
@@ -241,7 +245,7 @@ are queryable") as the safety precondition for C1 with zero runtime bootstrap ov
 `apply` / `list` / `screenshot` make the AI a writer and a renderer; a first-class reader needs
 **direct queries over the live ECS world** — by entity, by component, by operator — seamlessly
 unifying document entities with the **virtual static-schema `mo2d/*` metadata view** (component
-schemas, operator registry, validator rules, fill kinds; D19). The AI's stage view is exactly the
+schemas, operator registry, L4 `mo2d/macro/*` schemas, validator rules, fill kinds; D19/D38). The AI's stage view is exactly the
 human's 2D stage view: both read the same world through their native interface (2D lenses for the
 human, structured queries for the AI). Nothing extra is stored: queries read the same truth the
 render pipeline reads plus compile-time Rust schemas.

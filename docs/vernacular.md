@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "The Everyday-Concept Layer: Zero-Jargon Authoring for Novices"
-description: The novice vision made concrete — owner normative statement; first-principles definitions of learning cost / controllability / familiarity; the everyday-word → engine-compilation dictionary (pull/follow/bounce/appear/tap…); the six-step novice interaction loop; ten design rules; progressive disclosure without terminology; five acceptance gates and the concept budget.
-tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction]
+description: The novice vision made concrete — owner normative statement; first-principles definitions of learning cost / controllability / familiarity; the everyday-word → engine-compilation dictionary (pull/follow/bounce/appear/tap… compiled via D38 L4 expand-only stateless semantic macros into atomic `tx` native primitives); the six-step novice interaction loop; ten design rules; progressive disclosure without terminology; five acceptance gates and the concept budget.
+tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction, d38]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:17:19Z }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T15:26:36Z" }
 sources:
   - id: landscape-doc
     resource: /landscape.md
@@ -79,9 +79,13 @@ already applies to determinism and throughput.
 ## 2. The everyday-concept dictionary (life words → engine compilation)
 
 The dictionary is the product of this layer: **users speak life; AI compiles to the command protocol.**
-Every compilation lands in existing kernel vocabulary — track lines/nodes/segment easing (line-model N4),
-relations from the standard library ([relations.md](relations.md) §1), parameters, controls-as-lines
-([ai-interaction.md](ai-interaction.md) §3). Items marked ⓓ were proposals at survey time —
+Under **D38**, everyday phrases (feel words like `bounce`/`crisp`/`heavy`, framed cards, polar
+limbs, "jump when touched") expand at compile time through **L4 stateless declarative semantic macros**
+(`Macro -> tx { intent, cmds }` across the 4 minimal orthogonal macro families — shape/framed scope,
+rig chain, timed animation/oscillation/propagation, and discrete interaction; [ai-interaction.md](ai-interaction.md) §4.2)
+and **vanish before L1** into existing kernel vocabulary — `LineCore` track/geometry manifolds with
+unified `SegmentKernel<T>`, `RenderNode + Paint`, `Map`/`Solve`/`Fold` operators, and controls-as-lines
+([relations.md](relations.md) §1, [ai-interaction.md](ai-interaction.md) §3). Items marked ⓓ were proposals at survey time —
 **the owner confirmed them on 2026-11-17** (the respond family, `oscillate`, step interpolation,
 perform-record; landing as roadmap C7, contract in [relations.md](relations.md) §1.2) — they extend,
 never bend, the model.
@@ -183,9 +187,12 @@ Distilled from landscape §3.4/§3.6/F13 — every trusted AI tool shares this s
 3. **AI proposes; one glance confirms** — structure inference (parts/joints/deformers) lands as ordinary
    lines + bind relations, shown on stage for one-glance correction (Mixamo markers precedent[^mixamo]).
    The checkpoint is where trust is established — and the only pause in the whole loop.
-4. **It lands as the real thing** — generated motion = track lines + keys; generated response = respond
-   relations; generated controls = lines (ai-interaction §3). Nothing is baked, nothing is second-class
-   (Figma Make precedent). The stage now *plays* — display equals edit, no mode switch.
+4. **It lands as the real thing** — per D38's **expand-only, zero-persistence** iron law, generated
+   shapes/cards = ordinary `LineCore + Paint + RenderNode`, generated motion = track lines + `PureExpr`
+   `Map` keys, generated response = `FoldKernel::Discrete` respond relations, and generated controls =
+   lines (ai-interaction §3). **Zero** black-box presets, macro entities, or hidden macro tags ever enter
+   `.mo2d`, so nothing is baked and nothing is second-class (Figma Make precedent). The stage now *plays* —
+   display equals edit, no mode switch.
 5. **Adjust by hand or by word — same truth** — drag a node / stretch a span on the stage, or say
    "bouncier"; both edit the same keys. Direct manipulation and language are one channel pair
    (ai-interaction §2), never rivals (Kling's motion-path gesture kept, its pixels refused).
@@ -245,17 +252,19 @@ convention: every step ships a visible deliverable accepted via the command stre
   plays. Instrument: no professional term appears at any point; total user concepts used ≤ dictionary
   §2.5. Precedent: Animated Drawings works on children's drawings[^animated-drawings].
 - **N2 — Fix one arm** (goal: 调整, the controllability probe): with a finished animation, the user
-  changes exactly one limb's motion — by dragging, or by saying which part; the other 95% does not move.
-  Fails if the only path is re-generating everything (the generative-video dead end).
+  changes exactly one limb's motion — by dragging, or by saying which part (reconciling via D38
+  idempotent Upsert-by-deterministic-ID or direct native `tx` edits without destructive delete-recreate);
+  the other 95% does not move. Fails if the only path is re-generating everything (the generative-video dead end).
 - **N3 — Interactive without code or AI** (goal: 播放交互): "点它就跳一下" plays in the plain offline
   player — respond relations evaluated deterministically, no AI, no scripts (capability-as-data,
   vision rule 3).
 - **N4 — Trust**: same document + same command stream (including AI actions) replays byte-identically;
-  every AI action undoable via inverse commands. Covered by the existing determinism gate, extended to
+  every AI action (expanded to one atomic `tx` envelope per D38) is undoable via inverse commands. Covered by the existing determinism gate, extended to
   respond relations.
 - **N5 — Concept budget**: the entire novice surface (all UI strings, all AI replies, all docs aimed at
-  novices) uses ≤ ~25 everyday roots (dictionary §2), zero professional terms required. Audited like
-  the frozen hash gate: a jargon word leaking into the novice surface is a regression.
+  novices) uses ≤ ~25 everyday roots (dictionary §2), zero professional terms required — D38 L4 macros
+  remain strictly a compiler-side bridge between everyday intent and native ECS truth, never leaking into
+  novice vocabulary. Audited like the frozen hash gate: a jargon word leaking into the novice surface is a regression.
 
 ## 7. Impact on existing docs & roadmap (owner-confirmed 2026-11-17; landing = roadmap C7)
 

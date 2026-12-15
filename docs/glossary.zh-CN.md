@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "术语表(中英对照)"
-description: mo2d 全部术语的一句话定义——实体/正交组件/计算算子优先;3 种正交核心组件(纯几何 1D 流形 `LineCore`、含 `RenderContent`/`PaintSource` 与零开关 `order` 前序 + `DepthFunc::LessEqual` 2.5D 契约及非默认 `Scope` 拍平屏障的正交和类型渲染树 `RenderNode`、独立 `Paint` 持 L3 采样 `width_profile`/`color_profile`/`FillSource::Gradient`,D16/D27/D30/D34/D36/D37) + 4 种计算算子(原生 `Vec3` `Map { target, expr: PureExpr }` 含 3 内置原语与 L4 创作宏 / 局部 2D XY 锁定 `Gen` / 原生 `Vec3` `Solve` / `Fold` 含按实体分片 `CausalStore`/`SigmaSlot`、双时钟 `FoldKernel` 与 2D 投影平面锁定 `overlap`,D15/D31/D35/D36/D37);由显式 `lens_mask` 控制的双向透镜(D14/D17/D29/D32/D36,渲染单管线+L4直出命令,零隐藏会话态);全局只读 `AssetRef` 边界取代裸非视觉资产引用;GPU 范围与命令。
-tags: [glossary, terminology, d27, d29, d30, d31, d32, d33, d34, d35, d36, d37]
+description: mo2d 全部术语的一句话定义——实体/正交组件/计算算子优先;3 种正交核心组件(纯几何 1D 流形 `LineCore`、含 `RenderContent`/`PaintSource` 与零开关 `order` 前序 + `DepthFunc::LessEqual` 2.5D 契约及非默认 `Scope` 拍平屏障的正交和类型渲染树 `RenderNode`、独立 `Paint` 持 L3 采样 `width_profile`/`color_profile`/`FillSource::Gradient`,D16/D27/D30/D34/D36/D37) + 4 种计算算子(原生 `Vec3` `Map { target, expr: PureExpr }` 含 3 内置原语与 D38 L4 无状态语义宏 / 局部 2D XY 锁定 `Gen` / 原生 `Vec3` `Solve` / `Fold` 含按实体分片 `CausalStore`/`SigmaSlot`、双时钟 `FoldKernel` 与 2D 投影平面锁定 `overlap`,D15/D31/D35/D36/D37/D38);由显式 `lens_mask` 控制的双向透镜(D14/D17/D29/D32/D36,渲染单管线+L4直出命令,零隐藏会话态);L4 语义宏与 `mo2d/macro/*` D19 静态自描述;全局只读 `AssetRef` 边界;GPU 范围与命令。
+tags: [glossary, terminology, d27, d29, d30, d31, d32, d33, d34, d35, d36, d37, d38]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:28:33Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T15:26:36Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -136,4 +136,5 @@ sources:
 | 命令流 | Command Stream | 命令的时序记录;可回放=撤销/协作/AI 上下文 |
 | 控件即线 | Controls-as-Lines | 临时控件(滑杆/渐变条/方框)由 AI 生成为线,用后即弃 |
 | MCP | Model Context Protocol | AI 宿主接入引擎的 server 模式协议 |
-| Query ECS | ECS 查询 | AI 的一等只读通道:按实体/组件/关系查询活的 ECS 世界(含注册表实体)——与人类的 2D 舞台视图完全对等 |
+| Query ECS | ECS 查询 | AI 的一等只读通道:按实体/组件/关系查询活的 ECS 世界(含 `mo2d/macro/*` 等虚拟静态 Schema 视图)——与人类的 2D 舞台视图完全对等 |
+| 语义宏（L4） *(D38)* | Semantic Macro (L4) | 严格无状态、只展开不落盘的 L4 编译期纯函数 `Macro(intent_args, read_only_snapshot) -> tx { intent, cmds }`，划为 4 类最小正交基（`draw_shape`/`framed_scope`、`rig_chain`、`animate`/`oscillate`/`propagate`、`on_interact`）：确定性派生 `EntityId`（如 `<root_id>/box`）、按确定性 ID 幂等 Upsert 调和、经 `mo2d/macro/*` 提供 D19 静态自描述，并在进入 L1 前自我湮灭（L1/L2/L3/AOT/`.mo2d` 零实体零开销，[kernel-spec.zh-CN.md](kernel-spec.zh-CN.md) §3.1、[ai-interaction.zh-CN.md](ai-interaction.zh-CN.md) §4.2） |
