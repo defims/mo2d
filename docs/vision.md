@@ -2,9 +2,9 @@
 type: Design Document
 title: "Vision: A 2D engine for humans and AI as first-class users (bootstrapped ECS truth, 2D line visualization)"
 description: mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an entity, every entity is visualizable, hence everything is lines). The AI-era engine's six components; four core ideas with the GPU argument scoped to the render layer; division of labor; success criteria; open decision items.
-tags: [vision, positioning, ai-native, engine-definition, novice-gates]
+tags: [vision, positioning, ai-native, engine-definition, novice-gates, d34]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:20:13Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-15T09:23:44Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -33,7 +33,7 @@ There is exactly **one truth**, with two isomorphic faces:
 
 | Face | For whom | Substrate | Guarantee |
 |---|---|---|---|
-| **Truth layer** | AI + runtime | flecs-style bootstrapped ECS: everything is an entity (Entity + Component + Operator); truth converges to **3 orthogonal core components** — a single pure-geometry **1D manifold (`LineCore` / `Manifold`)** (D14/D16), a recursive render-tree **`RenderNode`** (D30 unifying `Group` + `RenderBind`), and an orthogonal **`Paint`** component (D30 ordinary ECS composition) — plus **4 pure computational operators** (`Map` / `Gen` / `Solve` / `Fold`, D15/D31); component definitions, operator types, validator rules and registries are entities too. Only a minimal native seed never self-hosts: the Tick clock, SoA storage, DAG scheduling, command dispatch, parsing and rasterization | structured, queryable, statically analyzable, byte-level deterministic |
+| **Truth layer** | AI + runtime | flecs-style bootstrapped ECS: everything is an entity (Entity + Component + Operator); truth converges to **3 orthogonal core components** — a single pure-geometry **1D manifold (`LineCore` / `Manifold`)** (D14/D16), an orthogonal sum-type render-tree **`RenderNode`** (`content: RenderContent ∈ { Scope, Intervals, Derived }` + explicit `PaintSource`, D30/D34 separating container scopes from drawable primitives), and an orthogonal **`Paint`** component (D30 ordinary ECS composition) — plus **4 pure computational operators** (`Map` / `Gen` / `Solve` / `Fold`, D15/D31); component definitions, operator types, validator rules and registries are entities too. Only a minimal native seed never self-hosts: the Tick clock, SoA storage, DAG scheduling, command dispatch, parsing and rasterization | structured, queryable, statically analyzable, byte-level deterministic |
 | **View / interaction layer** | Human | **Bidirectional Lenses (Lens)** rendered with mo2d's own 0D/1D/2D primitives (D14) via explicit render argument `lens_mask` (D17): every entity projects to a human-friendly 2D visualization — query-modify unified and bidirectionally bound | dragging a 2D lens writes a component; AI reads/writes of code or data are reflected on the stage in real time |
 
 Because everything is an entity, and every entity can be visualized, **everything is lines** — a
@@ -67,7 +67,7 @@ ideas (§3), its hardware fit (§4), its kernel (§5) and the AI/engine division
 
 | Pillar | mo2d's answer | Where it lives |
 |---|---|---|
-| **Few primitives** — comprehension cost | Truth layer = **Entity + orthogonal Components + Computational Operators** (plus the global read-only `AssetRef { uri, kind }` boundary for out-of-document payloads, D27): **3 orthogonal core components** — a pure-geometry **1D manifold** (`LineCore`, D14/D16), a recursive render-tree node **`RenderNode`** (D30 unifying `Group` + `RenderBind`), and an orthogonal **`Paint`** component (D30 ordinary ECS composition) — plus **4 computational operators** (`Map` / `Gen` / `Solve` / `Fold`, D15/D31); **Bidirectional Lens** is the human-facing 2D view/edit protocol controlled by explicit `lens_mask` (D17), not a truth primitive; extensions compose existing primitives or add custom `Map` functions | §0 (this document), [architecture.md](architecture.md) §2.2, [line-projection.md](line-projection.md) §1–§4, [relations.md](relations.md) §1; the novice concept budget (N5) |
+| **Few primitives** — comprehension cost | Truth layer = **Entity + orthogonal Components + Computational Operators** (plus the global read-only `AssetRef { uri, kind }` boundary for out-of-document payloads, D27): **3 orthogonal core components** — a pure-geometry **1D manifold** (`LineCore`, D14/D16), an orthogonal sum-type render-tree node **`RenderNode`** (`RenderContent` separating `Scope` / `Intervals` / `Derived` + explicit `PaintSource`, D30/D34), and an orthogonal **`Paint`** component (D30 ordinary ECS composition) — plus **4 computational operators** (`Map` / `Gen` / `Solve` / `Fold`, D15/D31); **Bidirectional Lens** is the human-facing 2D view/edit protocol controlled by explicit `lens_mask` (D17), not a truth primitive; extensions compose existing primitives or add custom `Map` functions | §0 (this document), [architecture.md](architecture.md) §2.2, [line-projection.md](line-projection.md) §1–§4, [relations.md](relations.md) §1; the novice concept budget (N5) |
 | **Flexible extensibility** | Features are AI's output: custom `Map` operators (restricted IR + determinism gate), every new capability compiled into data | §6; roadmap C1 |
 | **Human-friendly 2D manipulation** | The stage is the interface: five operations (draw / drag / connect / scrub / tap), perform-record, everything is a command | [ai-interaction.md](ai-interaction.md); A6 / D8 |
 | **Integrated inspect-and-edit** | Display = edit: multiple clients of one rendering core, no edit-mode/playback-mode pair, overlays are Bidirectional Lenses controlled by `lens_mask` | [ai-interaction.md](ai-interaction.md) §1.5 |
@@ -129,7 +129,7 @@ the storage/evaluation layer stays an ECS component-table world (§0, §4).
 
 1. **Everything is Lines** — bones, timelines, vector graphics, bitmap meshes, gradients, layers are, in essence, all
    representation and control of lines ([line-model.md](line-model.md));
-2. **Relations are Functions** — render-tree organization and drawing live in a single recursive `RenderNode` + orthogonal `Paint`, while all dynamic behavior and derivation are pure computational operators (`Map`/`Gen`/`Solve`/`Fold`, [relations.md](relations.md));
+2. **Relations are Functions** — render-tree organization and drawing live in a single orthogonal sum-type `RenderNode` (`RenderContent` + explicit `PaintSource`) + orthogonal `Paint` (D30/D34), while all dynamic behavior and derivation are pure computational operators (`Map`/`Gen`/`Solve`/`Fold`, [relations.md](relations.md));
 3. **The Stage is the Interface** — no standard toolbars/menus; users define lines and linkages directly on the stage,
    and AI performs every operation through the command protocol ([ai-interaction.md](ai-interaction.md));
 4. **Concepts fit the GPU (at the render layer)** — 1D manifolds and visible Bidirectional Lenses
@@ -154,7 +154,7 @@ geometry, not of all entities ([line-projection.md](line-projection.md) §5).
 **Minimal truth primitives: Entity + orthogonal Components + Computational Operators** (plus
 the global read-only `AssetRef { uri, kind }` boundary for out-of-document payloads under D27 — no longer bound directly by render nodes). Truth converges to **3 orthogonal core components**:
 a single pure-geometry **1D manifold component (`LineCore` / `Manifold`)** (D14/D16),
-a single recursive render-tree node **`RenderNode`** (`{ children, intervals, fillRule, paint?, order, clip?, visible, opacity, blend }`, D30 unifying `Group` + `RenderBind`), and an orthogonal **`Paint`** component (D30 ordinary ECS composition), while
+a single orthogonal sum-type render-tree node **`RenderNode`** (`{ content: RenderContent(Scope | Intervals | Derived), order, clip?, visible, opacity, blend }` with explicit `PaintSource ∈ { SelfPaint, Shared(EntityId), ClipOnly }`, D30/D34), and an orthogonal **`Paint`** component (D30 ordinary ECS composition), while
 all per-tick / causal behavior compresses to **4 pure computational operators** (`Map`, `Gen`, `Solve`,
 `Fold`, D15/D31). On the human side a **Bidirectional Lens** protocol turns *any* entity component into
 a 2D visual primitive, gated by the explicit pure render argument `lens_mask` (D17) — lenses are

@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "文件格式:设计建议与参照"
-description: mo2d 原生格式设计——三层格式架构(.mo2d 单文件交付包=交付即工程/可选工程目录形态/SVG 帧视图)、尾部 BLOB 区、Tick 整数时间、字节级确定性、扩展命名空间、JSON Schema 校验与版本迁移纪律;v1(已落地扁平 lines + relations 信封)与目标 v2(ECS entities/components)的分野、确定性 MIGRATIONS 升级与旧 v1 永可读;参照表覆盖 glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada,各注明取什么与避什么。
-tags: [file-format, storage, reference, gltf, ticks, svg-view, d25, d26, d27, d30]
+description: mo2d 原生格式设计——三层格式架构(.mo2d 单文件交付包=交付即工程/可选工程目录形态/SVG 帧视图)、尾部 BLOB 区、Tick 整数时间、字节级确定性、扩展命名空间、JSON Schema 校验与版本迁移纪律;v1(已落地扁平 lines + relations 信封)与目标 v2(ECS entities/components，含 D34 `RenderNode` 显式 `"kind"` / `"paint"` 判别式编码)的分野、确定性 MIGRATIONS 升级与旧 v1 永可读;参照表覆盖 glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada,各注明取什么与避什么。
+tags: [file-format, storage, reference, gltf, ticks, svg-view, d25, d26, d27, d30, d34]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T13:50:45Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-15T09:23:44Z" }
 sources:
   - id: gltf
     resource: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
@@ -108,10 +108,10 @@ mo2d 因尾部 BLOB 设计,包比 ZIP 更 git/AI 友好)[^mohoproj-format]。
    vectorcraft 是 MIT/Apache,**连代码都可合法参照**[^vc-format];
 3. **媒体默认外置**(refs + 相对基准),内嵌可选;preview 缩略图可选、
    保存时再生、**不计入规范哈希**(Moho 的 thumbnail/preview.jpg 同此)[^mohoproj-format];
-4. **字节级确定性与真值/编解码分离(D25 / D26)**:稳定字段序(写入按规范序,不排序不压缩)、正文无时间戳
+4. **字节级确定性与真值/编解码分离(D25 / D26 / D34)**:稳定字段序(写入按规范序,不排序不压缩)、正文无时间戳
    (modified_date 之类只进信封)、原子写(temp + rename)[^vc-format]。一切省字节省略策略
    (等距曲线省略 `"u"`、空可选顶层数组 `shapes`/`styles`/`events` 省略、`dir=1`/`zOrder=0`/`visible=true`
-   等默认值省略)以及历史 v1 ↔ D26 字段映射(将 `ManifoldDomain` / `SegmentKernel<T>` 与 `RenderNode` 区间可见性透明映射到 v1 JSON `line.closed`、`node.hi`/`ho`、`seg.type`、`seg.visible`、`seg.interp`)均**严格隔离在 `format.rs` 线编解码层内部**,永不作为 `Option` 哨兵或惰性规范化遍泄漏进内存真值模型(`model.rs` / 目标 ECS);
+   等默认值省略)、v2 `RenderNode` 显式判别式编码（`"kind": "scope" | "intervals" | "derived"` 与 `"paint": "self" | { "shared": "<EntityId>" } | "clipOnly"`，且 `validate` 对 `"self"` 缺失 `(self, Paint)` 显式报错而非静默降级为遮罩）以及历史 v1 / D34 前扁平形态 ↔ D26/D34 字段映射（将 `ManifoldDomain` / `SegmentKernel<T>` 与 `RenderNode` `RenderContent`/`PaintSource` 透明映射到旧版 JSON `line.closed`、`node.hi`/`ho`、`seg.type`、`seg.visible`、`seg.interp` 及 D34 前扁平渲染节点编码）均**严格隔离在 `format.rs` 线编解码层内部**,永不作为 `Option` 哨兵、多态全可选真值结构体或惰性规范化遍泄漏进内存真值模型(`model.rs` / 目标 ECS);
 5. **未知键透传 + 扩展命名空间**:读端不认识的键原样保留写回(目标 v2/ECS 下剥离出热 SoA 真值组件,
    存入按实体/组件地址索引的**稀疏编解码旁表**,D25);第三方扩展一律进 `extensions.{vendor.feature}`,并像 glTF 一样在
    `extensionsUsed` 声明[^gltf]——吸取 Moho **保存时剥离外来键**的教训:
@@ -138,7 +138,16 @@ Schema;history 入文件仍属后续。
 **v1(已落地) vs v2(ECS,目标)**:v1 即上文描述的扁平文档——`lines` / `relations` / `styles` /
 `events` / `root` / `refs` + 尾部 `--BLOBS--` 区,是历史 MVP 的 `lines + relations` 模型。
 目标 v2 信封收敛到 ECS 真值层:顶层 `entities` + `components` + `relations` + `events` +
-`assets/blobs`([architecture.md](architecture.zh-CN.md) §2.2、[vision.md](vision.zh-CN.md) §0),独立 `Style` 写时拷贝模板退役并收口为正交 `Paint` 组件（含共享 `Paint` 实体）与全局只读 `AssetRef` 边界(D27/D30),紧凑省字节编码与外来未知键旁表严格留在编解码层(D25)。
+`assets/blobs`([architecture.md](architecture.zh-CN.md) §2.2、[vision.md](vision.zh-CN.md) §0),独立 `Style` 写时拷贝模板退役并收口为正交 `Paint` 组件（含共享 `Paint` 实体）与全局只读 `AssetRef` 边界(D27/D30),紧凑省字节编码与外来未知键旁表严格留在编解码层(D25)。在 v2 `.mo2d` 中，`RenderNode` 组件按 **D34** 规范序列化显式判别式标签（`"kind": "scope" | "intervals" | "derived"` 与 `"paint": "self" | { "shared": "<EntityId>" } | "clipOnly"`，编解码层同时向后兼容旧版 v1 与 D34 前扁平编码；**D34** 当前为设计已定，待 `model.rs`/`format.rs`/`validate.rs` 实施重构）：
+
+```jsonc
+// v2 RenderNode 线编码（D34；显式判别式与画笔来源）
+{ "kind": "scope",     "children": ["bg_rect", "arm"], "order": 0, "clip": "mask_a", "visible": true, "opacity": 1.0, "blend": "normal" }
+{ "kind": "intervals", "intervals": [{"curve": "c1", "from": 0, "to": 4294967296, "dir": 1}], "fillRule": "evenOdd", "paint": "self", "order": 1 }
+{ "kind": "derived",   "producer": "bool_gen", "fillRule": "nonZero", "paint": {"shared": "ink_paint"}, "order": 2 }
+{ "kind": "intervals", "intervals": [{"curve": "mask_c", "from": 0, "to": 4294967296, "dir": 1}], "fillRule": "evenOdd", "paint": "clipOnly", "order": 0 }
+```
+
 迁移是在既有 **MIGRATIONS** 链上压入的**显式确定性 v1 → v2** 一步(细则 7):旧 v1 文档永可读、
 更新的版本拒绝而非猜测、冻结门钉住迁移前后哈希。两个版本都不存宿主进程工具状态(撤销栈/缓存/剪贴板)
 与屏幕像素尺寸([line-projection.md](line-projection.zh-CN.md) §4)。

@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "1D Manifolds & Bidirectional Lenses (D14 / D17)"
-description: The human-facing half of the first principle (D14/D17/D29/D30/D32) — truth stores a single unified 1D manifold component (`LineCore` / `Manifold`, abolishing the geometry-line vs control-line split), while all derived 2D inspection/editing visuals unify under Bidirectional Lenses gated by the explicit pure render parameter `lens_mask` (`Frame = Render(doc, tick, camera, lens_mask)`, single primitive render pipeline + direct L4 `Command` dispatch on interaction, zero write-back `Map`, zero hidden session state); complete entity-to-lens mapping (using unified recursive `RenderNode` + orthogonal `Paint`), render-layer GPU scope, and one per-tick schedule.
-tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17, d26, d27, d29, d30, d31, d32, d33]
+description: The human-facing half of the first principle (D14/D17/D29/D30/D32/D34) — truth stores a single unified 1D manifold component (`LineCore` / `Manifold`, abolishing the geometry-line vs control-line split), while all derived 2D inspection/editing visuals unify under Bidirectional Lenses gated by the explicit pure render parameter `lens_mask` (`Frame = Render(doc, tick, camera, lens_mask)`, single primitive render pipeline + direct L4 `Command` dispatch on interaction, zero write-back `Map`, zero hidden session state); complete entity-to-lens mapping (using orthogonal sum-type `RenderNode` + `PaintSource` + orthogonal `Paint`), render-layer GPU scope, and one per-tick schedule.
+tags: [line, manifold, lens, entity, projection, gpu, port, query-modify, d17, d26, d27, d29, d30, d31, d32, d33, d34]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T15:12:19Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-15T09:23:44Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -147,9 +147,9 @@ Bidirectional Lenses keep **single-pipeline isomorphism strictly on the render s
 | Curve / outline / bone / skeleton / collider / particle | The curve, segment, or polyline itself (cross-line branching via explicit `Map`/`Solve` coincident wiring) | 1D Manifold (truth) |
 | Group transform box, gradient bar, camera box | Unpainted 4-node box / 2-node bar read as structural/operator input | 1D Manifold (truth) |
 | Track (keyframes), time-remap track, 1D paint profiles | Unpainted straight manifold with knot stops on 1D `u` | 1D Manifold (truth) |
-| Render Tree node (`RenderNode`, D12/D15/D24/D30/D33: recursive `children` / oriented curve `intervals` / whole `derived?` + `paint?` + `clip?` + local `order`) | Boundary = referenced manifold intervals or whole non-addressable `DerivedPaths` stream (`derived?`); `RenderNode` / `Paint` expose 0D ports + lenses: `order` (v1 alias `zOrder`) vertical order line / `opacity` 3-node slider line / `fillColor` 2D color-disc shape (with sub-ports) or gradient bar / `blend` label capsule / `fillOn`/`strokeOn` 0D toggle points | Bidirectional Lens (view) |
+| Render Tree node (`RenderNode`, D12/D15/D24/D30/D33/D34: `content: RenderContent(Scope \| Intervals \| Derived)` + `order`/`clip?`/`visible`/`opacity`/`blend` + `PaintSource`) | Boundary = `RenderContent::Intervals` manifold intervals or whole non-addressable `DerivedPaths` stream via `RenderContent::Derived` (while `Scope` is a pure container); `RenderNode` / `Paint` expose 0D ports + lenses: `order` (v1 alias `zOrder`) vertical order line / `opacity` 3-node slider line / `fillColor` 2D color-disc shape (with sub-ports) or gradient bar / `blend` label capsule / `fillOn`/`strokeOn` 0D toggle points | Bidirectional Lens (view) |
 | Render Tree / operator instance (`RenderNode` / `Map` / `Gen` / `Solve` / `Fold`) | Directed wire between 0D ports (source → target); multi-input `Map` fans in to one operator lens | Bidirectional Lens (view) |
-| Derived geometry stream (`DerivedPaths` from `Gen` / `Fold(particles)`, D33) | Non-addressable evaluated stream rendered whole via `RenderNode.derived` — **zero internal knot ports or lenses** on generated sub-paths (the producer entity exposes its operator parameter ports on stage; knot-level direct editing happens only after an explicit L4 `Command` bake/snapshot into ordinary `LineCore` entities) | Ephemeral Geometry Stream (no knot lens) |
+| Derived geometry stream (`DerivedPaths` from `Gen` / `Fold(particles)`, D33) | Non-addressable evaluated stream rendered whole via `RenderContent::Derived` — **zero internal knot ports or lenses** on generated sub-paths (the producer entity exposes its operator parameter ports on stage; knot-level direct editing happens only after an explicit L4 `Command` bake/snapshot into ordinary `LineCore` entities) | Ephemeral Geometry Stream (no knot lens) |
 | Parameter (static bool / scalar / enum / 2D vec / color) | 0D port + dimension-matched value lens; keyframed → stored 1D track manifold | Lens → 1D Manifold |
 | Input / event stream (v2: input manifold; v1: `Document.events`) | Input event manifold: horizontal time line, each knot = one reversible event occurrence (position = tick, payload = event type/target/coords; undoable, deletable, clearable); wire to target = `Fold`/`respond`; step (im=3) phase lane `gesture/<target>` is a pure read-only lens | 1D Manifold (truth) + Lens (phase lane) |
 | Shared `Paint` entity (v1 `Style`) | Sample line / shared `Paint` component preview | Bidirectional Lens (view) |
@@ -209,8 +209,8 @@ holds, but only in one layer[^vision-doc]:
   into one segment/curve/shape buffer and go through one instanced pipeline. The "one data shape ⇒
   few draw calls ⇒ zero state switching" dividend is real here.
 - **Does not hold — the storage/evaluation layer**: under "everything is an entity" the document
-  splits into component tables (archetype / SoA). A `RenderNode` holds recursive
-  `children`/`intervals`/`clip`/`order`/`paint`, an event is a timestamped fact, a `Paint`
+  splits into component tables (archetype / SoA). A `RenderNode` holds orthogonal
+  `content: RenderContent(Scope | Intervals | Derived)` plus compositing fields (`order`/`clip`/`visible`/`opacity`/`blend`), an event is a timestamped fact, a `Paint`
   component holds stroke/fill appearance, a registry entry is metadata. They do **not** have one shape of data, they do not enter the geometry buffer, and
   they must not be forced into a single `LineCore` struct. `architecture.md` §2.2 states the
   current truth: `LineCore` belongs to 1D-manifold entities only, and every other entity reaches

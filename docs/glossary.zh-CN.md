@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "术语表(中英对照)"
-description: mo2d 全部术语的一句话定义——实体/正交组件/计算算子优先;3 种正交核心组件(纯几何 1D 流形 `LineCore`、单一递归渲染树 `RenderNode`、独立 `Paint`,D16/D27/D30) + 4 种计算算子(`Map`/`Gen`/`Solve`/`Fold`,D15/D31);由显式 `lens_mask` 控制的双向透镜(D14/D17/D29/D32,渲染单管线+L4直出命令,零隐藏会话态);全局只读 `AssetRef` 边界取代裸非视觉资产引用;GPU 范围与命令。
-tags: [glossary, terminology, d27, d29, d30, d31, d32, d33]
+description: mo2d 全部术语的一句话定义——实体/正交组件/计算算子优先;3 种正交核心组件(纯几何 1D 流形 `LineCore`、含 `RenderContent` 与 `PaintSource` 的正交和类型渲染树 `RenderNode`、独立 `Paint`,D16/D27/D30/D34) + 4 种计算算子(`Map`/`Gen`/`Solve`/`Fold`,D15/D31);由显式 `lens_mask` 控制的双向透镜(D14/D17/D29/D32,渲染单管线+L4直出命令,零隐藏会话态);全局只读 `AssetRef` 边界取代裸非视觉资产引用;GPU 范围与命令。
+tags: [glossary, terminology, d27, d29, d30, d31, d32, d33, d34]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T15:12:19Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-15T09:23:44Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -30,22 +30,24 @@ sources:
 | 段 | Segment | `Manifold<Domain, T>` 上相邻节点之间的区间,在 D26 下统一持有段插值核 `SegmentKernel<T>`(`Step \| Linear \| CubicBezier(out, in)`);仅渲染描边可见性迁入 `RenderNode` 有向区间,不再挂在流形段上 |
 | 笔触 | Brush Stroke | 正交 `Paint` 组件 + 1D `Map` 画笔剖面(`widthProfile`/`colorProfile`,D12/D16/D30) |
 | 压力 | Pressure | 旧版 v1 节点级宽度倍率(`宽度 = 线宽 × 压力`,B2);在 v2/ECS 中由拓扑不变的 `widthProfile: u ↦ width` 取代(D16) |
-| 共享画笔（旧称样式模板） | Shared Paint (`Paint` / legacy `Style`) | 可复用的具名 `Paint` 实体，经普通 `RenderNode.paint: EntityId` 引用（D30 普通 ECS 组合；v1 为 `paintRef` / `style.set`）；独立写时拷贝 `Style` 模板（`style.apply`，B2）在 v2/ECS 中退役（D27/D30） |
+| 共享画笔（旧称样式模板） | Shared Paint (`Paint` / legacy `Style`) | 可复用的具名 `Paint` 实体，经 `PaintSource::Shared(EntityId)` 引用（D30/D34 普通 ECS 组合；v1 为 `paintRef` / `style.set`）；独立写时拷贝 `Style` 模板（`style.apply`，B2）在 v2/ECS 中退役（D27/D30） |
 | 回落（D16 废除） | Fallback *(retired in D16)* | 旧版 v1 三级属性中节点缺省回落线级默认值的规则;在 v2/ECS 中正式废除,改用正交组件(`LineCore` 纯几何 + `RenderNode` + 正交 `Paint` + 1D `Map` 剖面,[line-model.md](line-model.zh-CN.md) §1) |
 | 参数（通道） | Parameter (Channel) | 由纯三元组 `(EntityId, Component, FieldPath?)` 寻址的可驱动组件字段(如 `(shape_a, RenderNode, opacity)`、`(elbow, Point, pos)`)。三个角色分开:元组是它的**地址**;字段值是被驱动的**量**;写值的**映射**是计算算子(`Map`/`Gen`/`Solve`/`Fold`——D1:轨道是数据,算子是导线)。"通道"(Moho/AE 行话)仅作旧称别名保留 |
 | 语义标签 | Semantic Tag | 标在线上的角色标注(bone/skeleton/track/mesh-warp…) |
 
 > **D12/D16 状态**:上表为目标 ECS 词表;已落地 v1 引擎在 v1 → v2/ECS 迁移前暂保留线级 fill/stroke 与逐节点 width/color 回退([line-model.md](line-model.zh-CN.md) §1、[relations.md](relations.zh-CN.md) §1.0.1)。
 
-## 渲染树/画笔组件与计算算子(D15 / D24 / D30 / D31 / D33)
+## 渲染树/画笔组件与计算算子(D15 / D24 / D30 / D31 / D33 / D34)
 
 | 术语 | 英文 | 一句话定义 |
 |---|---|---|
-| 渲染节点 | RenderNode | 单一递归渲染树组件（严格不进 DAG；D15/D24/D30/D33 统一原 `Group` 与 `RenderBind` 并吸收 `layer`/`group`/`ownership`）：`{ children, intervals, derived?, fillRule, paint?: EntityId, order, clip?, visible, opacity, blend }`——可持子 `RenderNode`（作用域）、有向 1D 流形区间（可绘制图元），或经 `derived?: EntityId` 整块消费非寻址 `DerivedPaths` 流（D33），并持局部 `order`、可选 `clip`、可见性、不透明度与混合模式而无需包裹作用域([relations.md](relations.zh-CN.md) §1) |
-| 画笔组件 | Paint | 第 3 个核心正交 ECS 组件（D30 淘汰样式引用和类型；含视觉 `FillSource::Media(AssetRef)` 与 1D 画笔剖面）：独享画笔直接在同实体挂载 `(self, Paint)`，共享画笔则将 `Paint` 挂到独立实体并由普通 `RenderNode.paint: EntityId` 引用（缺省即 `self`；v1 别名 `paintRef` / `styles` + `style.set`） |
+| 渲染节点 | RenderNode | 正交和类型渲染树组件（严格不进 DAG；D15/D24/D30/D33/D34）：`{ content: RenderContent, order, clip?, visible, opacity, blend }`，将互斥的容器与绘制角色隔离到 `RenderContent`，并直接持有局部 `order`、可选 `clip`、可见性、不透明度与混合模式而无需包裹作用域；v2 `.mo2d` 序列化显式 `"kind": "scope" \| "intervals" \| "derived"`([relations.md](relations.zh-CN.md) §1、[kernel-spec.zh-CN.md](kernel-spec.zh-CN.md) §2.1) |
+| 渲染内容枚举 *(D34)* | RenderContent | `RenderNode` 的互斥内容载荷枚举：`Scope { children }`（纯容器，严禁携带几何路径——带背景框容器通过 `Scope` + 首子节点 `Intervals` + `Map(transformBox)` 组合）、`Intervals { intervals, fill_rule, paint: PaintSource }`（有向 1D 流形区间）或 `Derived { producer: EntityId, fill_rule, paint: PaintSource }`（整块消费非寻址 `DerivedPaths` 流，D33） |
+| 画笔来源枚举 *(D34)* | PaintSource | `RenderContent::Intervals` 与 `Derived` 上的显式着色/遮罩声明：`SelfPaint`（显式读取 `(self, Paint)`——缺失时在 `validate` 阶段报错，不再隐式降级为遮罩）、`Shared(EntityId)`（引用共享实体上的 `Paint`）或 `ClipOnly`（显式纯几何裁剪遮罩；线编码为 `"self" \| {"shared": id} \| "clipOnly"`） |
+| 画笔组件 | Paint | 第 3 个核心正交 ECS 组件（D30/D34 淘汰 `EntityRef<Paint>`；含视觉 `FillSource::Media(AssetRef)` 与 1D 画笔剖面）：独享画笔经 `PaintSource::SelfPaint` 读取 `(self, Paint)`，共享画笔则将 `Paint` 挂到独立实体并由 `PaintSource::Shared(EntityId)` 引用（v1 别名 `paintRef` / `styles` + `style.set`） |
 | 纯函数映射（算子） | Map *(operator)* | 进入 DAG 调度的保拓扑无状态闭式每帧计算算子 `f(inputs) → target`（输出拓扑与缓冲形状固定、无分支且可编译期内联进 `Pure Expr AST` 与 `--target wgsl` 着色器；吸收闭式蒙皮 `bind`、变换框坐标映射 `transformBox`、`track`、`oscillate`、`propagate`、`gradient`、`share`、1D 画笔剖面、多源混合与 C1 自定义算子;D23/D24/D31） |
-| 变长拓扑派生（算子） | Gen *(operator, D31 / D33)* | 进入 DAG 调度的无状态确定性变长拓扑派生算子 `Gen(inputs) → DerivedPaths`（输出路径/顶点数随运行期输入变化——作为显式 DAG 动态分配与几何核边界在 CPU Oracle、`--target wasm`/`--target svg` 或 GPU pre-pass 执行，不混入固定缓冲 WGSL 着色器内联；发射非寻址 `DerivedPaths` 几何流且零运行期 `EntityId`/`u`，由 `RenderNode.derived` 或下游 `Gen` 整块消费，仅显式 L4 `Command` 烘焙入 `LineCore`；吸收 `derive` 参数化图形、2D 布尔、`Font` `AssetRef` 文本→字形轮廓生成、描边展开、放样与视觉壳派生;D20/D27/D31/D33） |
-| 派生几何流（非寻址） | DerivedPaths (Geometry Stream) *(D33)* | 由 `Gen` 与 `Fold(particles)` 产出的瞬态求值变长几何流 `{ producer: EntityId, paths: [DerivedPath { closed, points, kernels }] }`（非第 4 个持久化 ECS 组件）——内部无子路径 `EntityId` 亦无 `u: i64` 主键，闭合静态 `(EntityId, Component, FieldPath?, u?)` 寻址模型；仅由 `RenderNode.derived` 或下游 `Gen` 整块消费，并仅经显式 L4 `Command` 烘焙进可编辑 `LineCore` 实体（[kernel-spec.md](kernel-spec.zh-CN.md) §2、[relations.md](relations.zh-CN.md) §0.1） |
+| 变长拓扑派生（算子） | Gen *(operator, D31 / D33)* | 进入 DAG 调度的无状态确定性变长拓扑派生算子 `Gen(inputs) → DerivedPaths`（输出路径/顶点数随运行期输入变化——作为显式 DAG 动态分配与几何核边界在 CPU Oracle、`--target wasm`/`--target svg` 或 GPU pre-pass 执行，不混入固定缓冲 WGSL 着色器内联；发射非寻址 `DerivedPaths` 几何流且零运行期 `EntityId`/`u`，由 `RenderContent::Derived` 或下游 `Gen` 整块消费，仅显式 L4 `Command` 烘焙入 `LineCore`；吸收 `derive` 参数化图形、2D 布尔、`Font` `AssetRef` 文本→字形轮廓生成、描边展开、放样与视觉壳派生;D20/D27/D31/D33） |
+| 派生几何流（非寻址） | DerivedPaths (Geometry Stream) *(D33)* | 由 `Gen` 与 `Fold(particles)` 产出的瞬态求值变长几何流 `{ producer: EntityId, paths: [DerivedPath { closed, points, kernels }] }`（非第 4 个持久化 ECS 组件）——内部无子路径 `EntityId` 亦无 `u: i64` 主键，闭合静态 `(EntityId, Component, FieldPath?, u?)` 寻址模型；仅由 `RenderContent::Derived` 或下游 `Gen` 整块消费，并仅经显式 L4 `Command` 烘焙进可编辑 `LineCore` 实体（[kernel-spec.md](kernel-spec.zh-CN.md) §2、[relations.md](relations.zh-CN.md) §0.1） |
 | 几何约束求解（算子） | Solve *(operator)* | 进入 DAG 调度的保拓扑帧内迭代几何不动点投影 `x_{k+1} = Proj(x_k)`(严格仅保留需要迭代收敛的三档柔度 `Pin < Driven < Free` 无向笛卡尔 `constraint` 与双向重合共享;D23) |
 | 因果状态步进（算子） | Fold *(operator)* | 进入 DAG 调度的跨帧/事件因果状态演化 `(Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u))`(吸收 `simulate`、D33 下在因果态旁发射非寻址 `DerivedPaths` 的 `particles` 与带守卫事件 `respond`;按 D21 以纯数据 `Effects[]` 发射现实副作用意图) |
 | 输入流形 *(D28)* | InputManifold | 文档内的 `Manifold<Time, Event>`:`InputEvent` 并非外部黑盒流,而是稀疏混合时钟上该流形的 knot;`Fold` 只消费这些 knot,宿主/异步事件先经命令写入。 |
@@ -53,7 +55,7 @@ sources:
 | 副作用意图 | Effect *(Effect-as-Data)* | 由 `Fold` 的 `Effects[]` 发件箱产出的纯数据结构体,用于描述现实 IO 意图(`http.post`/`audio.play`/`gpio.write` 等),由外部 **Host Effect Handler** 按白名单执行,确保内核纯净、可 AOT 编译且双字节级确定(D21) |
 | AOT 多目标降维编译 | AOT Lowering | 编译期对 `.mo2d` 真值完成静态校验、DAG 展开、`Map` Expr AST 内联特化与 `Gen` `DerivedPaths` 几何核降维,直接输出零通用运行时产物(`--target svg`、`--target wgsl`、`--target wasm`;D20/D31/D33) |
 | 关键帧 | Keyframe | 1D 轨道流形上的节点:时间位置(`u = tick`)+ 动画值 |
-| 粒子 | Particle | 由 `Fold`/粒子发射器发射入非寻址 `DerivedPaths` 几何流的单条有向短线段路径（位置+速度向量），由 `RenderNode.derived` 整块消费（D33；旧版 v1 合成 `<emitter>#p<k>` ID 同样不可寻址） |
+| 粒子 | Particle | 由 `Fold`/粒子发射器发射入非寻址 `DerivedPaths` 几何流的单条有向短线段路径（位置+速度向量），由 `RenderContent::Derived` 整块消费（D33；旧版 v1 合成 `<emitter>#p<k>` ID 同样不可寻址） |
 
 ## 1D 流形与双向透镜(D14 / D17 / D22 / D26)
 

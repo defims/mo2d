@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "架构草案:分层、文档模型、GPU 策略与格式原则"
-description: 真值层的工程化——ECS 单一真值层与 3 种严格正交核心组件(`LineCore`、递归 `RenderNode`、正交 `Paint`)和静态 Schema 虚拟 `mo2d/*` Query ECS 元数据视图(D13/D19/D30,废除启动命令脚本回放)、L0–L4 分层、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33]
+description: 真值层的工程化——ECS 单一真值层与 3 种严格正交核心组件(`LineCore`、含 `RenderContent` 与 `PaintSource` 的正交和类型 `RenderNode`、正交 `Paint`,D30/D34)和静态 Schema 虚拟 `mo2d/*` Query ECS 元数据视图(D13/D19/D30,废除启动命令脚本回放)、L0–L4 分层、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T15:12:19Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-15T09:23:44Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -32,10 +32,10 @@ sources:
 
 ## 1. 文档模型
 
-**扁平实体/组件存储(`LineCore`、合并 `Group` + `RenderBind` 的统一递归 `RenderNode` 与正交 `Paint` 组件;D27/D30) + 计算算子图(`Map`/`Gen`/`Solve`/`Fold`;D31) + 全局只读 `AssetRef { uri, kind }` 边界(D27/D31)。**
+**扁平实体/组件存储(`LineCore`、含 `RenderContent` 与 `PaintSource` 的正交和类型 `RenderNode` 与正交 `Paint` 组件;D27/D30/D34) + 计算算子图(`Map`/`Gen`/`Solve`/`Fold`;D31) + 全局只读 `AssetRef { uri, kind }` 边界(D27/D31)。**
 
 - 没有 vectorcraft 式的刚性 Node 树:层/群组/图形统一为 DAG 之外的递归 **`RenderNode`**
-  组件,嵌套即 `RenderNode.children` 的递归组合([relations.md](relations.zh-CN.md));
+  组件,嵌套即 `RenderContent::Scope { children }` 的递归组合(在 D24/D34 下与几何图元叶子严格隔离;[relations.md](relations.zh-CN.md));
 - 文档级参数(帧率、色彩空间、舞台尺寸)= **根实体**的组件字段;
 - 数据骨架见 [line-model.md](line-model.zh-CN.md) §5。
 
@@ -52,7 +52,7 @@ sources:
 | 层 | 职责 | 说明 |
 |---|---|---|
 | L0 几何 | 线/节点求值、贝塞尔展平、命中测试 | 纯函数,无文档概念 |
-| L1 文档 | 实体/组件表(`LineCore`、统一递归 `RenderNode` 与走普通 ECS 组合的正交 `Paint` 组件,D16/D27/D30)、计算算子图(`Map`/`Gen`/`Solve`/`Fold`,D31)、全局只读 `AssetRef { uri, kind }` 边界(分流至 `Paint`、`Gen`、`Fold`) | 文档模型本体 |
+| L1 文档 | 实体/组件表(`LineCore`、含 `RenderContent` 与 `PaintSource` 的正交和类型 `RenderNode` 与走普通 ECS 组合的正交 `Paint` 组件,D16/D27/D30/D34)、计算算子图(`Map`/`Gen`/`Solve`/`Fold`,D31)、全局只读 `AssetRef { uri, kind }` 边界(分流至 `Paint`、`Gen`、`Fold`) | 文档模型本体 |
 | L2 求值引擎 | 计算算子 DAG 拓扑序求值、时间采样、动态积分 | 确定性核心;分层并行 |
 | L3 渲染与计算 | CPU oracle 参考渲染器 + GPU(wgpu/WebGPU),`Frame = Render(doc, tick, camera, lens_mask)`(D17) | 变宽线三角带、闭合线填充细分、绑定顶点混合、compute 模拟/并行求值 |
 | L4 交互 | 命令注册表、JSON 命令流、MCP server、AI 宿主 | 一切操作皆命令([ai-interaction.md](ai-interaction.zh-CN.md)) |
@@ -131,8 +131,8 @@ v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移�
 - **集合几何是派生的**:作用域 `RenderNode` 包围 = 成员之上的只读**双向透镜**(惰性/缓存、不落存储、
   不计规范哈希)——它不是变换方框;方框是作为变换 `Map` 算子输入的落盘 1D 流形(D24/D30;
   v1:`group` 关系;拖方框驱动成员,由成员包围反推方框会成环;`RenderNode` 自身严格留在 DAG 之外)——[line-projection.zh-CN.md](line-projection.zh-CN.md) §1;
-- **其余实体一律经双向透镜上舞台**:渲染节点(`RenderNode`,D12/D24/D27/D30/D33 统一作用域与图元的递归渲染树节点:`{ children, intervals, derived?, fillRule, paint?: EntityId, order, clip?, visible, opacity, blend }`,v1 别名 `zOrder` 与 `paintRef`,不含非视觉资产;`derived?: EntityId` 整块消费 `Gen`/`Fold(particles)` 产出的非寻址 `DerivedPaths` 流)、事件(时间戳事实)、
-  正交 `Paint` 组件/共享实体(D30:独享画笔挂载 `(self, Paint)`,共享画笔挂载独立实体并由 `RenderNode.paint: EntityId` 引用,替代写时拷贝样式模板,v1 `styles` + `style.set`)与自举注册表实体(元数据,含暴露外部资产边界与非寻址流的 `mo2d/boundary/AssetRef`、`mo2d/stream/DerivedPaths`、`mo2d/validator/static-addressing` 与 `query_doc(kind="assets"|"derivedStreams")`)各有自己的组件形状;**双向透镜(Lens)**协议把任意
+- **其余实体一律经双向透镜上舞台**:渲染节点(`RenderNode`,D12/D24/D27/D30/D33/D34 正交和类型渲染树节点:`{ content: RenderContent, order, clip?, visible, opacity, blend }`,互斥枚举 `RenderContent` ∈ `{ Scope { children }, Intervals { intervals, fill_rule, paint: PaintSource }, Derived { producer, fill_rule, paint: PaintSource } }`,显式 `PaintSource` ∈ `{ SelfPaint, Shared(EntityId), ClipOnly }`——纯 `Scope` 严禁携带几何、`SelfPaint` 在 `validate` 中严格要求 `(self, Paint)` 而不再静默降级为遮罩、`Derived` 整块消费 `Gen`/`Fold(particles)` 产出的非寻址 `DerivedPaths` 流,v1 别名 `zOrder` 与 `paintRef`,不含非视觉资产)、事件(时间戳事实)、
+  正交 `Paint` 组件/共享实体(D30/D34:独享画笔经 `PaintSource::SelfPaint` 读取 `(self, Paint)`,共享画笔挂载独立实体并由 `PaintSource::Shared(EntityId)` 引用,替代写时拷贝样式模板,v1 `styles` + `style.set`)与自举注册表实体(元数据,含暴露外部资产边界与非寻址流的 `mo2d/boundary/AssetRef`、`mo2d/stream/DerivedPaths`、`mo2d/validator/static-addressing` 与 `query_doc(kind="assets"|"derivedStreams")`)各有自己的组件形状;**双向透镜(Lens)**协议把任意
   组件形状映射为 mo2d 原生 2D 图元([line-projection.zh-CN.md](line-projection.zh-CN.md) §2–3)。因此舞台
   从不"只读 LineCore":它经透镜读整个组件世界。统一几何红利属于**渲染层**(§3):1D 流形与
   舞台上可见的双向透镜在那里拍平成同一种段/曲线/图形缓冲;`LineCore` 绝不强加到非流形实体上。
@@ -151,7 +151,7 @@ v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移�
 
 | 层 | 覆盖什么 | 生命周期与可变性 |
 |---|---|---|
-| **引擎内置静态 Schema(`mo2d/*` 虚拟视图)** | 组件 Schema（含 `LineCore` / `RenderNode` / `Paint`）、资产边界（`mo2d/boundary/AssetRef`）、非寻址派生流（`mo2d/stream/DerivedPaths`）、静态寻址校验规则（`mo2d/validator/static-addressing`）、算子签名(`Map`/`Gen`/`Solve`/`Fold`)、核心校验规则、内置填充类型、核心命名空间 | **编译期静态 Rust 注册表经 `Query ECS` 按需投影为虚拟只读 `mo2d/*` 视图(D19/D27/D30/D31/D33)**——零启动脚本回放、零运行期 ECS 内存开销、天然不可能被误写或泄漏进 `.mo2d` 与默认舞台,且元数据与 Rust 执行逻辑 100% 永不漂移 |
+| **引擎内置静态 Schema(`mo2d/*` 虚拟视图)** | 组件 Schema（含 `LineCore` / `RenderNode` / `RenderContent` / `PaintSource` / `Paint`）、资产边界（`mo2d/boundary/AssetRef`）、非寻址派生流（`mo2d/stream/DerivedPaths`）、静态寻址校验规则（`mo2d/validator/static-addressing`）、算子签名(`Map`/`Gen`/`Solve`/`Fold`)、核心校验规则、内置填充类型、核心命名空间 | **编译期静态 Rust 注册表经 `Query ECS` 按需投影为虚拟只读 `mo2d/*` 视图(D19/D27/D30/D31/D33/D34)**——零启动脚本回放、零运行期 ECS 内存开销、天然不可能被误写或泄漏进 `.mo2d` 与默认舞台,且元数据与 Rust 执行逻辑 100% 永不漂移 |
 | **用户/AI 扩展实体** | 自定义 `Map` 算子(C1)、共享 `Paint` 实体(v1 `styles` + `style.set`,D27/D30)、场景内容、参数化意图控制实体、用户自定义填充类型 | **可写且随文档持久化**,即普通 ECS 实体;多步复合构建统一走通用原子事务信封 `tx { intent, cmds }`(单一撤销边界,淘汰逐命令手写 `@undo` 特例) |
 | **原生种子(永不自举)** | Tick 时钟、SoA 存储、DAG 调度、命令分发、JSON 解析、细分/光栅化、蒙皮数学、GPU 后端 | 纯原生 Rust;文档外媒体与字体/音频经全局只读 `AssetRef { uri, kind }` 边界(`query_doc(kind="assets")`)留在 ECS 外部并按种类分流 |
 
@@ -349,7 +349,7 @@ observers 与瞬态事件(与字节确定性/能力即数据冲突——mo2d 把
 - JSON 信封 + 可选尾部 BLOB 区(大载荷不 base64);**.mo2d 单文件即交付包**(交付即工程);
   可选工程目录形态(解包:document.mo2d.json + assets/)与包等价;
 - **时间 = Tick 裸整数**(每秒 254,016,000,000,maop 实证),fps 只是显示参数;
-- **字节级确定性与真值/编解码分离(D25)**:稳定字段序、正文无时间戳、原子写;一切省字节省略策略(等距 `"u"`、空可选数组、默认值)与外来未知键稀疏旁表严格隔离在 `format.rs`,绝不泄漏进内存真值组件;
+- **字节级确定性与真值/编解码分离(D25 / D34)**:稳定字段序、正文无时间戳、原子写;一切省字节省略策略(等距 `"u"`、空可选数组、默认值)、v2 `RenderNode` 显式 `"kind"`/`"paint"` 判别式编码与 D34 之前旧格式兼容以及外来未知键稀疏旁表严格隔离在 `format.rs`,绝不泄漏进内存真值组件;
 - **未知键透传 + 扩展命名空间**(glTF 式;承诺不剥外来键——Moho 教训);
 - **命令历史内嵌但分离**:document 为真值,history 仅审计/回放;
 - **资产外置引用**:file:// + 相对基准;preview 可选、不计入规范哈希;

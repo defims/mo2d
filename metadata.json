@@ -1,0 +1,5 @@
+{
+  "name": "mo2d",
+  "description": "mo2d 2D engine interactive stage, demo command-stream player, and OKF v0.2 documentation explorer.",
+  "requestFramePermissions": []
+}

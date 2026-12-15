@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "File Format: Design Recommendations and References"
-description: Design of the mo2d native format — three-layer format architecture (.mo2d single-file deliverable package = delivery equals project / optional project-directory (unpacked) form / SVG frame view), trailing BLOB area, Tick integer time, byte-level determinism, extension namespaces, JSON Schema validation and version-migration discipline; v1 (landed flat lines + relations envelope) vs the target v2 (ECS entities/components) with a deterministic MIGRATIONS upgrade and permanent v1 readability; the reference table covers glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada, each annotated with what to take and what to avoid.
-tags: [file-format, storage, reference, gltf, ticks, svg-view, d25, d26, d27, d30]
+description: Design of the mo2d native format — three-layer format architecture (.mo2d single-file deliverable package = delivery equals project / optional project-directory (unpacked) form / SVG frame view), trailing BLOB area, Tick integer time, byte-level determinism, extension namespaces, JSON Schema validation and version-migration discipline; v1 (landed flat lines + relations envelope) vs the target v2 (ECS entities/components with D34 explicit `"kind"` / `"paint"` discriminants on `RenderNode`) with a deterministic MIGRATIONS upgrade and permanent v1 readability; the reference table covers glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada, each annotated with what to take and what to avoid.
+tags: [file-format, storage, reference, gltf, ticks, svg-view, d25, d26, d27, d30, d34]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T13:50:45Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-15T09:23:44Z" }
 sources:
   - id: gltf
     resource: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
@@ -120,15 +120,18 @@ Eight rules:
 3. **Media external by default** (refs + a relative base), embedding optional; preview thumbnails optional,
    regenerated on save, and **excluded from the canonical hash** (the same as Moho's
    thumbnail/preview.jpg)[^mohoproj-format];
-4. **Byte-level determinism & Truth-vs-Codec separation (D25 / D26)**: stable field order (written in canonical
+4. **Byte-level determinism & Truth-vs-Codec separation (D25 / D26 / D34)**: stable field order (written in canonical
    order; no sorting, no compression), no timestamps in the body (modified_date and the like go into the
    envelope only), atomic writes (temp + rename)[^vc-format]. All byte-saving omissions (omitting `"u"`
    on uniform curves, omitting empty optional arrays `shapes`/`styles`/`events`, omitting default scalar
-   values such as `dir=1`/`zOrder=0`/`visible=true`) and legacy v1 ↔ D26 field mappings (mapping
-   `ManifoldDomain` / `SegmentKernel<T>` and `RenderNode` interval visibility cleanly to/from v1 JSON
-   `line.closed`, `node.hi`/`ho`, `seg.type`, `seg.visible`, and `seg.interp`) live **strictly inside
-   the wire codec** (`format.rs`), never as `Option` sentinels or lazy normalization logic inside the
-   in-memory truth model (`model.rs` / target ECS);
+   values such as `dir=1`/`zOrder=0`/`visible=true`), explicit v2 `RenderNode` discriminant tags
+   (`"kind": "scope" | "intervals" | "derived"` and `"paint": "self" | { "shared": "<EntityId>" } | "clipOnly"`,
+   with `validate` rejecting missing `(self, Paint)` on `"self"` instead of silently degrading to a mask),
+   and legacy v1 / pre-D34 flat ↔ D26/D34 field mappings (mapping `ManifoldDomain` / `SegmentKernel<T>`
+   and `RenderNode` `RenderContent`/`PaintSource` cleanly to/from legacy `line.closed`, `node.hi`/`ho`,
+   `seg.type`, `seg.visible`, `seg.interp`, and pre-D34 flat render-node encodings) live **strictly inside
+   the wire codec** (`format.rs`), never as `Option` sentinels, ambiguous all-optional truth structs, or
+   lazy normalization logic inside the in-memory truth model (`model.rs` / target ECS);
 5. **Unknown-key passthrough + extension namespaces**: keys the reader does not recognize are preserved and
    written back as-is (decoupled in v2/ECS into a **sparse codec side-table** keyed by entity/component
    address so foreign key bags never pollute hot SoA truth components, D25); third-party extensions always
@@ -169,7 +172,20 @@ MVP's `lines + relations` model. The target v2 envelope converges on the ECS tru
 ([architecture.md](architecture.md) §2.2, [vision.md](vision.md) §0), retiring standalone copy-on-apply
 `Style` templates into orthogonal `Paint` components (including shared `Paint` entities) and the global `AssetRef`
 boundary (D27/D30), with wire compactness and foreign unknown-key side-tables isolated strictly inside
-the codec (D25). The move is an explicit, deterministic v1 → v2 step pushed onto the existing **MIGRATIONS** chain (rule 7); old v1 documents
+the codec (D25). In v2 `.mo2d`, `RenderNode` components serialize with explicit **D34** discriminant tags
+(`"kind": "scope" | "intervals" | "derived"` and `"paint": "self" | { "shared": "<EntityId>" } | "clipOnly"`,
+while the codec preserves backward compatibility with legacy v1 and pre-D34 flat shapes; **D34** is
+currently design-decided pending implementation in `model.rs`/`format.rs`/`validate.rs`):
+
+```jsonc
+// v2 RenderNode wire encoding (D34; explicit discriminant & paint source)
+{ "kind": "scope",     "children": ["bg_rect", "arm"], "order": 0, "clip": "mask_a", "visible": true, "opacity": 1.0, "blend": "normal" }
+{ "kind": "intervals", "intervals": [{"curve": "c1", "from": 0, "to": 4294967296, "dir": 1}], "fillRule": "evenOdd", "paint": "self", "order": 1 }
+{ "kind": "derived",   "producer": "bool_gen", "fillRule": "nonZero", "paint": {"shared": "ink_paint"}, "order": 2 }
+{ "kind": "intervals", "intervals": [{"curve": "mask_c", "from": 0, "to": 4294967296, "dir": 1}], "fillRule": "evenOdd", "paint": "clipOnly", "order": 0 }
+```
+
+The move is an explicit, deterministic v1 → v2 step pushed onto the existing **MIGRATIONS** chain (rule 7); old v1 documents
 stay readable forever, newer versions are refused rather than guessed, and the frozen gate pins the
 before/after hashes. Neither version stores host-process tooling state (undo stack, caches,
 clipboard) or screen-space projection sizes ([line-projection.md](line-projection.md) §4).

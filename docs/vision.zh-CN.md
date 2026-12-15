@@ -2,9 +2,9 @@
 type: Design Document
 title: "愿景:人和 AI 同为一等用户的 2D 引擎（自举 ECS 真值，2D 线可视化）"
 description: mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。AI 时代引擎六部件;四条核心理念(GPU 论证限于渲染层);分工原则;成功判据;待定决策项。
-tags: [vision, positioning, ai-native, engine-definition, novice-gates]
+tags: [vision, positioning, ai-native, engine-definition, novice-gates, d34]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T14:20:13Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-15T09:23:44Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -31,7 +31,7 @@ sources:
 
 | 面 | 面向 | 基底 | 保证 |
 |---|---|---|---|
-| **真值层** | AI + 运行时 | flecs 式自举 ECS:一切皆实体(实体 + 正交组件 + 计算算子);真值收敛为 **3 种正交核心组件**——单一纯几何 **1D 流形组件(`LineCore` / `Manifold`)**(D14/D16)、递归渲染树节点 **`RenderNode`**(D30 统一原 `Group` 与 `RenderBind`)与独立 **`Paint`** 组件(D30 取代样式引用和类型特例)——加 **4 种纯计算算子**(`Map` 保拓扑可内联 / `Gen` 变长拓扑派生 / `Solve` / `Fold`,D15/D31);连组件定义、算子类型、校验规则、注册表等元信息本身也是实体;仅保留极小原生种子永不自举:Tick 时钟、SoA 存储、DAG 调度、命令分发、解析、光栅化 | 结构化、可查询、可静态分析、字节级确定性 |
+| **真值层** | AI + 运行时 | flecs 式自举 ECS:一切皆实体(实体 + 正交组件 + 计算算子);真值收敛为 **3 种正交核心组件**——单一纯几何 **1D 流形组件(`LineCore` / `Manifold`)**(D14/D16)、正交和类型渲染树节点 **`RenderNode`**(`content: RenderContent ∈ { Scope, Intervals, Derived }` + 显式 `PaintSource`,D30/D34 严格分离容器作用域与绘制图元)与独立 **`Paint`** 组件(D30 取代样式引用和类型特例)——加 **4 种纯计算算子**(`Map` 保拓扑可内联 / `Gen` 变长拓扑派生 / `Solve` / `Fold`,D15/D31);连组件定义、算子类型、校验规则、注册表等元信息本身也是实体;仅保留极小原生种子永不自举:Tick 时钟、SoA 存储、DAG 调度、命令分发、解析、光栅化 | 结构化、可查询、可静态分析、字节级确定性 |
 | **可视化 / 交互层** | 人 | 经显式渲染参数 `lens_mask`(D17) 驱动、复用 mo2d 自身 0D/1D/2D 原语的**双向透镜(Bidirectional Lens)**(D14):每个实体都能投影为对人友好的 2D 可视化,查改一体、双向绑定 | 人拖 2D 透镜即写组件;AI 读写代码/数据即实时反映到舞台上 |
 
 因为一切皆实体,而实体皆可可视化,所以**一切皆线**——这是关于人的看/改层的命题,
@@ -59,7 +59,7 @@ AI/引擎分工(§6)的推论。
 
 | 支柱 | mo2d 的回答 | 落点 |
 |---|---|---|
-| **少量原语**——降低理解成本 | 真值层 = **实体(Entity)+ 正交组件(Component)+ 计算算子(Operator)**(另加全局只读 `AssetRef { uri, kind }` 边界承载的文档外资产,D27/D31):3 种正交核心组件——单一纯几何 **1D 流形**组件(`LineCore`,D14/D16)、递归渲染树节点 **`RenderNode`**(D30 统一原 `Group` 与 `RenderBind`)与独立 **`Paint`** 组件(D30 取代样式引用特例)——与 **4 种计算算子**(`Map` / `Gen` / `Solve` / `Fold`,D15/D31);**双向透镜(Lens)**是受显式 `lens_mask`(D17) 控制的面向人的 2D 看/改协议,不是真值原语;扩展只组合现有原语或新增自定义 `Map`/`Gen` 算子 | §0(本文)、[architecture.md](architecture.zh-CN.md) §2.2、[line-projection.md](line-projection.zh-CN.md) §1–§4、[relations.md](relations.zh-CN.md) §1;小白概念预算(N5) |
+| **少量原语**——降低理解成本 | 真值层 = **实体(Entity)+ 正交组件(Component)+ 计算算子(Operator)**(另加全局只读 `AssetRef { uri, kind }` 边界承载的文档外资产,D27/D31):3 种正交核心组件——单一纯几何 **1D 流形**组件(`LineCore`,D14/D16)、正交和类型渲染树节点 **`RenderNode`**(`RenderContent` 互斥拆分 `Scope` / `Intervals` / `Derived` + 显式 `PaintSource`,D30/D34)与独立 **`Paint`** 组件(D30 取代样式引用特例)——与 **4 种计算算子**(`Map` / `Gen` / `Solve` / `Fold`,D15/D31);**双向透镜(Lens)**是受显式 `lens_mask`(D17) 控制的面向人的 2D 看/改协议,不是真值原语;扩展只组合现有原语或新增自定义 `Map`/`Gen` 算子 | §0(本文)、[architecture.md](architecture.zh-CN.md) §2.2、[line-projection.md](line-projection.zh-CN.md) §1–§4、[relations.md](relations.zh-CN.md) §1;小白概念预算(N5) |
 | **灵活扩展能力** | 特性是 AI 的产出物:自定义 `Map` 算子(受限 IR+确定性门),新能力一律编译为数据 | §6;路线图 C1 |
 | **人友好的 2D 操控** | 舞台即界面:五操作(画/拖/连/scrub/点),表演录制,一切操作皆命令 | [ai-interaction.md](ai-interaction.zh-CN.md);A6/D8 |
 | **直观的查改一体** | 展示=编辑:同一渲染核心的多个客户端,无编辑态/播放态两套表示,叠加物都是受 `lens_mask` 控制的双向透镜 | [ai-interaction.md](ai-interaction.zh-CN.md) §1.5 |
@@ -119,7 +119,7 @@ AI/引擎分工(§6)的推论。
 
 1. **万物皆线**——骨骼、时间轴、矢量图形、位图网格、渐变、层,本质都是线的
    表示与控制([line-model.md](line-model.zh-CN.md));
-2. **关系即函数**——渲染树组织与绘制归属单一递归 `RenderNode` 及其正交 `Paint` 组件,一切动态行为与派生逻辑归属纯计算算子(`Map`/`Gen`/`Solve`/`Fold`,[relations.md](relations.zh-CN.md));
+2. **关系即函数**——渲染树组织与绘制归属单一正交和类型 `RenderNode`(`RenderContent` + 显式 `PaintSource`)及其正交 `Paint` 组件(D30/D34),一切动态行为与派生逻辑归属纯计算算子(`Map`/`Gen`/`Solve`/`Fold`,[relations.md](relations.zh-CN.md));
 3. **舞台即界面**——无标准工具栏/菜单;用户在舞台直接定义线与联动,
    AI 经命令协议完成一切操作([ai-interaction.md](ai-interaction.zh-CN.md));
 4. **概念契合 GPU(渲染层)**——1D 流形与可见的双向透镜在 GPU 上共享一种数据形状:
@@ -140,7 +140,7 @@ AI/引擎分工(§6)的推论。
 
 ## 5. 内核极简
 
-**真值层最小原语:实体 + 正交组件 + 计算算子**(另加全局只读 `AssetRef { uri, kind }` 边界承载的文档外二进制资产,D27——不再挂在渲染节点上)。真值收口为 **3 种正交核心组件**:单一纯几何 **1D 流形组件(`LineCore` / `Manifold`)**(D14/D16)、单一递归渲染树节点 **`RenderNode`**(`{ children, intervals, fillRule, paint?, order, clip?, visible, opacity, blend }`,D30 统一原 `Group` 与 `RenderBind`)与独立 **`Paint`** 组件(D30 用普通 ECS 组合取代样式引用特例),全部每帧/因果行为压缩为 **4 种纯计算算子**(`Map`、`Gen`、`Solve`、`Fold`,D15/D31)。在人这一侧,**双向透镜(Bidirectional Lens)**协议在显式纯渲染参数 `lens_mask`(D17) 控制下把*任意*实体组件投影为 2D 可视化图元——透镜是看/改协议,绝不是真值原语
+**真值层最小原语:实体 + 正交组件 + 计算算子**(另加全局只读 `AssetRef { uri, kind }` 边界承载的文档外二进制资产,D27——不再挂在渲染节点上)。真值收口为 **3 种正交核心组件**:单一纯几何 **1D 流形组件(`LineCore` / `Manifold`)**(D14/D16)、单一正交和类型渲染树节点 **`RenderNode`**(`{ content: RenderContent(Scope | Intervals | Derived), order, clip?, visible, opacity, blend }` 配合显式 `PaintSource ∈ { SelfPaint, Shared(EntityId), ClipOnly }`,D30/D34)与独立 **`Paint`** 组件(D30 用普通 ECS 组合取代样式引用特例),全部每帧/因果行为压缩为 **4 种纯计算算子**(`Map`、`Gen`、`Solve`、`Fold`,D15/D31)。在人这一侧,**双向透镜(Bidirectional Lens)**协议在显式纯渲染参数 `lens_mask`(D17) 控制下把*任意*实体组件投影为 2D 可视化图元——透镜是看/改协议,绝不是真值原语
 ([line-projection.md](line-projection.zh-CN.md) §1–§4)。参数是可驱动的组件字段。不是实体的
 东西诚实地留在全局 `AssetRef { uri, kind }` 边界之外,按数学种类严格分流至 `Paint` / `Gen` / `Fold`(引擎内不设隐藏会话态,[line-model.md](line-model.zh-CN.md) §4、
 [line-projection.md](line-projection.zh-CN.md) §4)。

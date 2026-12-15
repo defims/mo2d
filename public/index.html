@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>mo2d</title>
+  <meta name="description" content="mo2d 2D engine interactive stage, demo command-stream player, and OKF v0.2 documentation explorer." />
+  <meta property="og:title" content="mo2d" />
+  <meta property="og:description" content="mo2d 2D engine interactive stage, demo command-stream player, and OKF v0.2 documentation explorer." />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101014;
+      --surface: #17171d;
+      --border: #2b2b36;
+      --text: #e6e6ee;
+      --muted: #8a8a99;
+      --accent: #7dffb0;
+      --blue: #4dc3ff;
+      --amber: #ffb84d;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      overflow: hidden;
+    }
+    .app {
+      display: grid;
+      grid-template-rows: 44px 1fr;
+      height: 100vh;
+      width: 100vw;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+    .brand span.sub {
+      color: var(--muted);
+      font-weight: 400;
+      font-size: 12px;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    select, button {
+      background: #1f1f27;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button:hover, select:hover {
+      border-color: #454558;
+    }
+    button.active {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .workspace {
+      position: relative;
+      display: flex;
+      min-height: 0;
+      width: 100%;
+      height: 100%;
+    }
+    canvas#stage {
+      flex: 1;
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    aside.drawer {
+      width: 440px;
+      max-width: 48vw;
+      height: 100%;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: none;
+      flex-direction: column;
+      min-height: 0;
+    }
+    aside.drawer.open {
+      display: flex;
+    }
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .drawer-head select {
+      flex: 1;
+      min-width: 0;
+    }
+    .drawer-body {
+      flex: 1;
+      overflow: auto;
+      padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #d4d4e0;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <span>mo2d</span>
+        <span class="sub">Line-Native 2D Engine Stage</span>
+      </div>
+      <div class="controls">
+        <label for="demoSelect" style="color: var(--muted); font-size: 12px;">Demo</label>
+        <select id="demoSelect"></select>
+        <button id="playBtn" type="button">Play</button>
+        <button id="resetBtn" type="button">Reset</button>
+        <button id="undoBtn" type="button">Undo</button>
+        <button id="lensBtn" type="button" class="active">Lenses</button>
+        <button id="docsBtn" type="button">Docs</button>
+        <button id="cmdBtn" type="button">Stream</button>
+      </div>
+    </header>
+    <div class="workspace">
+      <canvas id="stage"></canvas>
+      <aside id="drawer" class="drawer">
+        <div class="drawer-head">
+          <select id="docSelect"></select>
+          <button id="closeDrawerBtn" type="button">Close</button>
+        </div>
+        <pre id="drawerBody" class="drawer-body"></pre>
+      </aside>
+    </div>
+  </div>
+  <script type="module" src="/stage.js"></script>
+</body>
+</html>

@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format Principles"
-description: The truth layer's engineering — ECS as the single truth layer with 3 strictly orthogonal core components (`LineCore`, recursive `RenderNode`, orthogonal `Paint`) and static-schema virtual `mo2d/*` Query ECS metadata views (D13/D19/D30, zero runtime bootstrap script replay), L0–L4 layering, the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu), and storage-format principles.
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33]
+description: The truth layer's engineering — ECS as the single truth layer with 3 strictly orthogonal core components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint`, D30/D34) and static-schema virtual `mo2d/*` Query ECS metadata views (D13/D19/D30, zero runtime bootstrap script replay), L0–L4 layering, the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu), and storage-format principles.
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-14T15:12:19Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-15T09:23:44Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -35,11 +35,11 @@ sources:
 
 ## 1. Document model
 
-**A flat entity/component store (`LineCore`, unified recursive `RenderNode` collapsing `Group` + `RenderBind`, and orthogonal `Paint` component; D27/D30) + computational operator graph (`Map`/`Gen`/`Solve`/`Fold`; D31) + global read-only `AssetRef { uri, kind }` boundary (D27/D31).**
+**A flat entity/component store (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, and orthogonal `Paint` component; D27/D30/D34) + computational operator graph (`Map`/`Gen`/`Solve`/`Fold`; D31) + global read-only `AssetRef { uri, kind }` boundary (D27/D31).**
 
 - No vectorcraft-style rigid Node tree: layers/groups/shapes are unified into recursive
-  **`RenderNode`** components outside the DAG, and nesting is recursive `RenderNode.children`
-  composition ([relations.md](relations.md));
+  **`RenderNode`** components outside the DAG, and nesting is recursive `RenderContent::Scope { children }`
+  composition (strictly separated from geometry leaves under D24/D34; [relations.md](relations.md));
 - Document-level parameters (frame rate, color space, stage size) = component fields on the **root entity**;
 - For the data skeleton see [line-model.md](line-model.md) §5.
 
@@ -56,7 +56,7 @@ Key differences from the existing projects:
 | Layer | Responsibility | Notes |
 |---|---|---|
 | L0 geometry | line/node evaluation, Bézier flattening, hit testing | pure functions, no document concepts |
-| L1 document | entity/component tables (`LineCore`, unified recursive `RenderNode`, orthogonal `Paint` via ordinary ECS composition, D16/D27/D30), operator graph (`Map`/`Gen`/`Solve`/`Fold`, D31), global read-only `AssetRef { uri, kind }` boundary (routed to `Paint`, `Gen`, `Fold`) | the document model proper |
+| L1 document | entity/component tables (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint` via ordinary ECS composition, D16/D27/D30/D34), operator graph (`Map`/`Gen`/`Solve`/`Fold`, D31), global read-only `AssetRef { uri, kind }` boundary (routed to `Paint`, `Gen`, `Fold`) | the document model proper |
 | L2 evaluation engine | topological-order evaluation of the computational operator DAG, time sampling, dynamics integration | deterministic core; layered parallelism |
 | L3 rendering and compute | CPU oracle reference renderer + GPU (wgpu/WebGPU), `Frame = Render(doc, tick, camera, lens_mask)` (D17) | variable-width-line triangle strips, closed-line fill tessellation, binding vertex blending, compute simulation / parallel evaluation |
 | L4 interaction | command registry, JSON command stream, MCP server, AI host | every operation is a command ([ai-interaction.md](ai-interaction.md)) |
@@ -173,10 +173,9 @@ purely by attached components and relations, never by entity subclasses. Consequ
   which is a stored 1D manifold feeding a transform `Map` operator (D24/D30; v1: `group` relation;
   dragging the box drives members, whereas deriving the box from member bounds would be a cycle;
   `RenderNode` itself stays strictly outside the DAG) — [line-projection.md](line-projection.md) §1;
-- **Every other entity reaches the stage through Bidirectional Lenses**: render nodes (`RenderNode`, D12/D24/D27/D30/D33
-  recursive Render Tree node unifying scope & drawable: `{ children, intervals, derived?, fillRule, paint?: EntityId, order, clip?, visible, opacity, blend }`,
-  v1 alias `zOrder` + `paintRef`, no non-visual assets; `derived?: EntityId` consumes a whole non-addressable `DerivedPaths` stream emitted by `Gen`/`Fold(particles)`), events (timestamped facts), orthogonal `Paint`
-  components/shared entities (D30: dedicated `(self, Paint)` or live `RenderNode.paint: EntityId`;
+- **Every other entity reaches the stage through Bidirectional Lenses**: render nodes (`RenderNode`, D12/D24/D27/D30/D33/D34
+  orthogonal sum-type Render Tree node: `{ content: RenderContent, order, clip?, visible, opacity, blend }`, where mutually exclusive `RenderContent` ∈ `{ Scope { children }, Intervals { intervals, fill_rule, paint: PaintSource }, Derived { producer, fill_rule, paint: PaintSource } }` and explicit `PaintSource` ∈ `{ SelfPaint, Shared(EntityId), ClipOnly }` — pure `Scope` forbids geometry, `SelfPaint` requires `(self, Paint)` in `validate` without silent mask fallback, `Derived` consumes a whole non-addressable `DerivedPaths` stream emitted by `Gen`/`Fold(particles)`, v1 aliases `zOrder` + `paintRef`, zero non-visual assets), events (timestamped facts), orthogonal `Paint`
+  components/shared entities (D30/D34: `(self, Paint)` via `PaintSource::SelfPaint` or shared entity via `PaintSource::Shared(EntityId)`;
   replacing copy-on-apply style templates in v2/ECS) and bootstrapped registry entries (metadata, incl. virtual `mo2d/boundary/AssetRef`, `mo2d/stream/DerivedPaths`, `mo2d/validator/static-addressing`
   & `query_doc(kind="assets"|"derivedStreams")` for out-of-document payloads and derived geometry streams) have their own shapes; the
   **Bidirectional Lens** protocol maps any component shape to a 2D mo2d primitive
@@ -212,7 +211,7 @@ virtual read-only `mo2d/*` view**:
 
 | Layer | What it covers | Lifecycle & mutability |
 |---|---|---|
-| **Engine built-in static schema (`mo2d/*` virtual view)** | component schemas (`LineCore`, `RenderNode`, `Paint`), asset boundary (`mo2d/boundary/AssetRef`), non-addressable stream (`mo2d/stream/DerivedPaths`), validator rule (`mo2d/validator/static-addressing`), operator signatures (`Map`/`Gen`/`Solve`/`Fold`), core validator rules, built-in fill kinds, core namespaces | **compile-time static Rust registry exposed on demand as a virtual read-only `mo2d/*` view via `Query ECS` (D19/D27/D30/D31/D33)** — zero startup script replay, zero runtime ECS memory, impossible to mutate or leak into `.mo2d` or the default stage, and 100% immune to metadata-vs-execution drift |
+| **Engine built-in static schema (`mo2d/*` virtual view)** | component schemas (`LineCore`, `RenderNode` / `RenderContent` / `PaintSource`, `Paint`), asset boundary (`mo2d/boundary/AssetRef`), non-addressable stream (`mo2d/stream/DerivedPaths`), validator rule (`mo2d/validator/static-addressing`), operator signatures (`Map`/`Gen`/`Solve`/`Fold`), core validator rules, built-in fill kinds, core namespaces | **compile-time static Rust registry exposed on demand as a virtual read-only `mo2d/*` view via `Query ECS` (D19/D27/D30/D31/D33/D34)** — zero startup script replay, zero runtime ECS memory, impossible to mutate or leak into `.mo2d` or the default stage, and 100% immune to metadata-vs-execution drift |
 | **User/AI extension entities** | custom `Map` operators (C1), shared `Paint` entities (v1 `styles` + `style.set`, D27), scene content, parametric intent controllers, user-defined fill kinds | **mutable & persisted with the document** as ordinary ECS entities; composite multi-step edits group under a generic atomic transaction envelope `tx { intent, cmds }` (single undo boundary, retiring ad-hoc `@undo` hacks) |
 | **Native seed (never self-hosts)** | Tick clock, SoA storage, DAG scheduler, command dispatch, JSON parse, tessellation/rasterizer, skinning math, GPU backend | pure native Rust; external media, fonts, and audio stay outside ECS behind the global read-only `AssetRef { uri, kind }` boundary (`query_doc(kind="assets")`) |
 
@@ -522,9 +521,9 @@ section keeps a summary of the principles):
   (document.mo2d.json + assets/) is equivalent to the package;
 - **Time = bare Tick integers** (254,016,000,000 per second, empirically verified by maop); fps is only a
   display parameter;
-- **Byte-level determinism & Truth-vs-Codec separation (D25)**: stable field order, no timestamps in
+- **Byte-level determinism & Truth-vs-Codec separation (D25 / D34)**: stable field order, no timestamps in
   the body, atomic writes; all wire byte-saving omissions (uniform `"u"`, empty optional arrays, default
-  fields) and sparse foreign unknown-key side-tables stay isolated inside `format.rs` rather than
+  fields), explicit v2 `RenderNode` `"kind"` / `"paint"` discriminant encoding + pre-D34 backward compatibility, and sparse foreign unknown-key side-tables stay isolated inside `format.rs` rather than
   leaking into in-memory truth components;
 - **Unknown-key passthrough + extension namespaces** (glTF-style; a promise not to strip foreign keys — the
   Moho lesson);
