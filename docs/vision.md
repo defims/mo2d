@@ -4,7 +4,7 @@ title: "Vision: A 2D engine for humans and AI as first-class users (bootstrapped
 description: mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an entity, every entity is visualizable, hence everything is lines). The AI-era engine's six components; four core ideas with the GPU argument scoped to the render layer; division of labor; success criteria; open decision items.
 tags: [vision, positioning, ai-native, engine-definition, novice-gates, d34, d36, d41, d42, d44, d45]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T07:32:19Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-16T08:02:38Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -56,6 +56,8 @@ manifolds and all visible Bidirectional Lenses flatten into one segment/curve/sh
 instanced pipeline. At the storage/evaluation layer everything is an entity split across component
 tables (SoA); shapes, events, styles and registry entries have their own component shapes and are
 never forced into a single `LineCore` struct ([line-projection.md](line-projection.md) §5).
+
+For the formal first-principles mathematical derivation across category theory, 1-manifolds, operator coalgebras, and bidirectional lenses (reconciled with D1–D46), see [math-foundations.md](math-foundations.md).
 
 The rest of this document states what that principle implies for the engine's shape (§2), its core
 ideas (§3), its hardware fit (§4), its kernel (§5) and the AI/engine division of labor (§6).
