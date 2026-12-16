@@ -4,7 +4,7 @@ title: "数学基础：从参数化一维流形、算子余代数到双向透镜
 description: mo2d 架构的第一性原理数学推导——以范畴论参数化一维流形与纯态射有向无环图（DAG）/ 余代数（Coalgebra）为数学内核，收口为五条互不重叠的原子公理（自举反身图真值、一维流形“一切皆线”、`LineCore`/`Paint`/`RenderNode` 正交分解、闭合算子代数 `Map`/`Gen`/`Solve`/`Fold` + `Slice` 与人机共轭双向透镜对偶）以及由此导出的 `L0`–`L4` 闭环分层栈（`L0` 真值、`L1/L2` 纯计算与演化、`L3` 光栅合成、`L4` 人机共轭接口）。
 tags: [mathematics, first-principles, manifold, coalgebra, category-theory, bidirectional-lens, ecs, d14, d15, d19, d30, d34, d35, d36, d37, d38, d39, d40, d41, d42, d43, d44, d45, d46]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-16T09:38:58Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-16T12:05:57Z" }
 sources:
   - id: decisions-doc
     resource: /decisions.zh-CN.md
@@ -55,10 +55,18 @@ sources:
 
 如果*"一切皆实体，实体皆可可视化，一切皆线"*[^vision-doc]，引擎内就不允许存在特设（ad-hoc）的对象类型、不可见黑盒配置或特权 UI 对象：
 
-- **唯一状态空间**：世界状态在任意时刻是一个有限有向超图 / 稀疏组件张量：
-  $$\mathcal{W} = (E, C) = \prod_{k} \bigl(E \rightharpoonup C_k\bigr)$$
-  其中 $E \subset \mathbb{N}$ 是纯身份标识（`EntityId`），每个组件 $C_k: E \rightharpoonup V_k$ 是从实体到类型化值域的偏函数。
-- **只读虚拟反身嵌入（D13 / D19）**：自举性要求组件 Schema、算子契约（`mo2d/component/*`、`mo2d/operator/*`、`mo2d/macro/*`）乃至视口相机与辅助线均可在同一实体集合 $E$ 中被统一查询，不存在类继承树或硬编码暗箱。在 **D19** 规范下，内建 `mo2d/*` 元数据以**只读虚拟静态视图** $\text{Schema}(\mathcal{W}) \hookrightarrow \mathcal{W}$ 的形式由 `Query ECS` 按需投影（零启动脚本回放、零运行时可变槽位、零 `.mo2d` 持久化泄漏），而用户/AI 扩展（`Map`、共享 `Paint`、场景控制实体）作为普通可变实体持久化在 $E$ 中[^architecture-doc][^decisions-doc]；仅 Tick 时钟、SoA 存储、DAG 调度、命令分发、编解码与光栅化等最小原生种子永不自举。AI 读取工程无需解析复杂的类继承树，只需查询扁平关系表。
+- **闭合唯一真值状态空间（$\mathcal{W}$）**：在任意时刻，文档的完整持久化真值状态是定义在静态闭合实体集 $E \subset \mathbb{N}$（`EntityId`，内含唯一区分出的根实体 $e_{\text{root}} \in E$）上的单一有限有向超图 / 稀疏组件张量：
+  $$\mathcal{W} = \bigl(E,\; C_{\text{core}},\; C_{\text{op}},\; C_{\text{root}}\bigr) = \Bigl(\prod_{k \in \mathcal{K}_{\text{core}}} (E \rightharpoonup V_k)\Bigr) \times \Bigl(\prod_{m \in \mathcal{K}_{\text{op}}} (E \rightharpoonup O_m)\Bigr) \times \Bigl(\{e_{\text{root}}\} \rightharpoonup C_{\text{root}}\Bigr)$$
+  其中：
+  - $C_{\text{core}}$ 覆盖 **3 个正交核心组件** $\mathcal{K}_{\text{core}} = \{\text{LineCore}, \text{RenderNode}, \text{Paint}\}$；
+  - $C_{\text{op}}$ 覆盖挂载在算子实体上的 **4 个计算算子组件** $\mathcal{K}_{\text{op}} = \{\text{Map}, \text{Gen}, \text{Solve}, \text{Fold}\}$；
+  - $C_{\text{root}} : \{e_{\text{root}}\} \rightharpoonup (\text{DocMeta} \times \text{EventLog})$ 将文档级元数据与 D42 的只追加可逆离散事件幺半群 $\text{EventLog} = [(\text{tick}: \mathbb{Z}, \text{seq}: \mathbb{N}, \text{Event})]$ **严格锚定在根实体 $e_{\text{root}} \in E$ 的特化代数组件上**（仅从 `LineCore` 中剥离以保证 `LineCore` 拥有严格唯一 $u$ 与连续插值核，绝不游离于 $\mathcal{W}$ 之外成为无根全局数组）。
+- **外部边界与运行时派生纤维的本体论闭合**：系统不存在游离于 $\mathcal{W}$ 之外的特设全局状态表：
+  1. **只读不可变外部预言机（`AssetRef` 对应的 $\mathcal{B}$）**：外部或 `--BLOBS--` 媒体、字体与音频二进制载荷构成**无状态、只读的内容寻址常数环境预言机** $\mathcal{B} : \text{AssetRef} \rightharpoonup \text{Payload}_{\text{kind}}$；而在 $\mathcal{W}$ 内部，`AssetRef { uri, kind }` 仅是 $V_k$ / $O_m$（`Paint`、`GenKernel::TextOutline`、`Fold`/`Map`）中的类型化不可变句柄值，并非第二套可变状态库。
+  2. **派生运行时因果纤维与瞬态输出像（$\mathcal{C}_t, \mathcal{D}_t$）**：`CausalStore` 与 `DerivedPaths` 均非独立于 $\mathcal{W}$ 的平行真值。在观测时刻 $t$，总运行时求值签名严格闭合为 $(\mathcal{W}, \mathcal{B}, t)$ 的纯确定性函数：
+     $$\mathcal{S}_{\text{eval}}(t) = (\mathcal{W},\; \mathcal{C}_t,\; \mathcal{D}_t), \qquad \mathcal{C}_t = \operatorname{Fold}(0 \to t)(\mathcal{W}, \mathcal{B}), \qquad \mathcal{D}_t = \operatorname{Slice}(\mathcal{W}, \mathcal{C}_t, \mathcal{B}, t)$$
+     其中 **`CausalStore`** $\mathcal{C}_t : E_{\text{Fold}} \to \text{SigmaSlot}$ 是严格以现有 `Fold` 实体子集 $E_{\text{Fold}} \subseteq E$ 为索引的**派生按实体运行时因果纤维**（消费 $C_{\text{EventLog}}(e_{\text{root}})$），而 **`DerivedPaths`** $\mathcal{D}_t : E_{\text{prod}} \to \text{DerivedPaths}$ 是以生产者实体 $E_{\text{prod}} \subseteq E$ 为索引的**瞬态非寻址求值输出像**（帧光栅化后即弃，除非经 L4 `Command` 显式烘焙回 $\mathcal{W}$）。
+- **只读虚拟反身嵌入（D13 / D19）**：自举性要求组件 Schema、算子契约（`mo2d/component/*`、`mo2d/operator/*`、`mo2d/macro/*`、`mo2d/boundary/AssetRef`、`mo2d/stream/DerivedPaths`）乃至视口相机与辅助线均可在同一实体集合 $E$ 中被统一查询，不存在类继承树或硬编码暗箱。在 **D19** 规范下，内建 `mo2d/*` 元数据以**只读虚拟静态视图** $\text{Schema}(\mathcal{W}) \hookrightarrow \mathcal{W}$ 的形式由 `Query ECS` 按需投影（零启动脚本回放、零运行时可变槽位、零 `.mo2d` 持久化泄漏），而用户/AI 扩展（`Map`、共享 `Paint`、场景控制实体）作为普通可变实体持久化在 $E$ 中[^architecture-doc][^decisions-doc]；仅 Tick 时钟、SoA 存储、DAG 调度、命令分发、编解码与光栅化等最小原生种子永不自举。AI 读取工程无需解析复杂的类继承树，只需查询扁平关系表。
 
 ---
 
@@ -73,7 +81,7 @@ sources:
   - **点**是退化的零长区间 $\gamma([0, 0])$（单节点 `LineCore`）；
   - **闭合面 / 填充**不是独立原语，而是首尾相接（$\partial\Omega$，即 $\gamma(0)=\gamma(1)$ / `Space(Loop)` / 有向区间 `RenderContent::Intervals`）的一维边界环，通过绕数规则（`even-odd` / `non-zero`，D12/D34）自然导出拓扑内部区域；
   - **空间、时间与控制中的线**：空间轮廓、笔刷脊线、骨骼中轴与平面变形晶格（$z=0$）同属 `Manifold<Space, Vec3>`，持 `CurveKernel::{Linear, CubicBezierSpace}`（类型层禁止 `Step` 瞬跳，D44）；时间关键帧轨、缓动曲线、`width_profile`、`color_profile` 与渐变色带 `ramp` 则同属 `Manifold<Time, T>` 或 `Manifold<Space, Scalar|Color>`，持 `ChannelKernel::{Step, Linear, EaseBezier}`。
-- **离散事件边界（D42）**：纯离散瞬间触发（点击、宿主输入、异步外部信号）不存在连续插值核且天然允许同 `tick` 多发，因此在 D42 下从 `LineCore` 剥离为可逆只追加 **`EventLog = [(tick: i64, seq: u32, Event)]`**，并在视图层只读投影为 `gesture/<target>` 阶跃泳道[^kernel-spec-doc]。
+- **离散事件边界（D42）**：纯离散瞬间触发（点击、宿主输入、异步外部信号）不存在连续插值核且天然允许同 `tick` 多发。因此在 D42 下将其**从 `LineCore`（而非从 $\mathcal{W}$）中分离**，锚定为根实体 $e_{\text{root}} \in E$ 上的只追加可逆代数组件 **`EventLog = [(tick: i64, seq: u32, Event)]`** $\in C_{\text{root}}(e_{\text{root}})$（外部宿主信号须先经 L4 `Command` 写入该流，零旁路输入），并在视图层只读投影为 `gesture/<target>` 阶跃泳道[^kernel-spec-doc]。
 - **推论**：只要引擎具备一套渲染与编辑一维流形 $\gamma$ 的通用机制，几何轮廓、运动轨迹、时间轴曲线、渐变剖面与变形晶格就天然共享**同一套**“线”的可视化与交互原语。
 
 ---
@@ -100,17 +108,17 @@ sources:
    - *形式*：$y = F(x_1, \dots, x_n)$，无历史记忆、保拓扑、构成严格有向无环图（DAG）。
    - *覆盖*：全部统一为单一无权限 `PureExpr` AST 与 **3 个不可约内置原语**——时间/查找表采样 `sample(M, u)`、仿射盒变换 `box_xform(rest_box, curr_box) -> Transform`、以及线性混合蒙皮 `lbs_deform(rest_bones, curr_bones, falloff, pos)`（可完全内联至 SIMD 与 AOT `--target wgsl`）。同一时刻输入相同，输出严格唯一。
 2. **1-Chain 拓扑构造算子（`Gen { kind: GenKernel }`）**（D31/D33/D37/D39/D44）：
-   - *形式*：$\Gamma_{\text{out}} = \mathcal{G}(\Gamma_1, \Gamma_2, \dots) \to \text{DerivedPaths}$（锁定于 `RenderNode.transform` 之前的局部 2D XY 平面，发射非寻址派生几何流）。
-   - *覆盖*：闭合收敛为 **3 个不可约 2D 拓扑核**——平面排列与 2D 布尔 `Bool2D`、轮廓偏移与描边展开 `Offset2D`、以及唯一允许消费 `Font` 的 `TextOutline`，并支持编译期 `GenCapMask` AOT 死核静态树摇（参数化基础图形留在 L4 `macro.draw_shape` 直接展开为可寻址原生 `LineCore`，D38/D39）。
+   - *形式*：$\Gamma_{\text{out}} = \mathcal{G}(\Gamma_1, \Gamma_2, \dots) \in \mathcal{D}_t$（锁定于 `RenderNode.transform` 之前的局部 2D XY 平面，向以 $E_{\text{prod}} \subseteq E$ 为索引的瞬态非寻址输出像 `DerivedPaths` 发射派生几何流，而非在 $\mathcal{W}$ 中持久化第 4 个核心组件）。
+   - *覆盖*：闭合收敛为 **3 个不可约 2D 拓扑核**——平面排列与 2D 布尔 `Bool2D`、轮廓偏移与描边展开 `Offset2D`、以及唯一允许读取 $\mathcal{B}$ 中 `Font` 的 `TextOutline`，并支持编译期 `GenCapMask` AOT 死核静态树摇（参数化基础图形留在 L4 `macro.draw_shape` 直接展开为可寻址原生 `LineCore`，D38/D39）。
 3. **帧内几何不动点投影（`Solve`）**（D15/D23/D37/D45）：
    - *形式*：$x_{k+1} = \operatorname{Proj}(x_k)$，原生 `Vec3` 迭代不动点投影 `LineCore.pos = Solve(rest_geometry, targets, pins, limits)`。
    - *覆盖*：处理静止段长、转角限位、三档柔度 `Pin < Driven < Free` 与双向重合共享；上游位置驱动写入显式 `Solve.targets` 槽位，使 **`Solve` 成为受约束 `LineCore.pos` 的唯一独占写者**（实现 D23 单写者 100% 零例外，D45）。
 4. **因果状态余代数（`Fold` —— 时序状态机与常微分方程积分器）**（D21/D35/D42）：
-   - *形式*：$(\sigma_{t+\Delta t}, \text{Effects}[]) = \Phi(\sigma_t, u_t, \Delta t)$。引入按实体分片的局部状态槽（`CausalStore = BTreeMap<EntityId, SigmaSlot>`），将历史记忆与外部副作用意图（`Effects[]`）严格囚禁在消费 `EventLog` 的因果步进阶段。
+   - *形式*：$(\sigma_{t+\Delta t}, \text{Effects}[]) = \Phi(\sigma_t, u_t, \Delta t)$。演进严格以 `Fold` 实体子集 $E_{\text{Fold}} \subseteq E$ 为索引的派生运行时因果纤维 $\mathcal{C}_t = \text{CausalStore}: E_{\text{Fold}} \to \text{SigmaSlot}$，将历史记忆与外部副作用意图（`Effects[]`）严格囚禁在消费 $C_{\text{EventLog}}(e_{\text{root}}) \subset \mathcal{W}$ 的确定性因果步进阶段。
    - *覆盖*：正交拆分为处理稀疏交互状态机（唯一 `Effects[]` 出口与 2D 投影平面 `overlap`）的 **`FoldKernel::Discrete`**，与以固定 240 Hz 辛网格积分弹簧/软体物理及粒子池（`ParticlePool`）的 **`FoldKernel::Integrate`**。
 5. **帧切片投影（`Slice` —— 纯观测函子 $\pi_t$）**（D35，[lines.md](lines.zh-CN.md)[^lines-doc]）：
-   - *形式*：$\pi_t : (\text{Doc}, \text{CausalStore}_t, t, \text{Cone}(Q)) \to \text{Scene}_{2D}$，构成运行时总等式 $\text{Frame}(t) = \text{Slice}(\text{doc}, \text{Fold}(0 \to t), t, \text{All})$。
-   - *职责*：在观测时刻 $t$ 复合于 `Fold` 之后（`Slice ∘ Fold`），按依赖锥 $\text{Cone}(Q)$ 求值 DAG 并将数值态 `ParticlePool` 惰性物化为可渲染 `DerivedPaths`，步进期零中间几何分配。
+   - *形式*：$\pi_t : (\mathcal{W}, \mathcal{C}_t, \mathcal{B}, t, \text{Cone}(Q)) \to (\mathcal{D}_t, \text{Scene}_{2D})$，构成运行时总等式 $\text{Frame}(t) = \text{Slice}(\mathcal{W}, \operatorname{Fold}(0 \to t)(\mathcal{W}, \mathcal{B}), \mathcal{B}, t, \text{All})$。
+   - *职责*：在观测时刻 $t$ 复合于 `Fold` 之后（`Slice ∘ Fold`），按依赖锥 $\text{Cone}(Q)$ 求值 DAG 并将 $\mathcal{C}_t$ 中的数值态 `ParticlePool` 惰性物化为瞬态 `DerivedPaths` 输出像 $\mathcal{D}_t$，步进期零中间几何分配。
 
 **架构收益**：四个计算算子（`Map`、`Gen`、`Solve`、`Fold`）加观测函子 `Slice` 构成了“无状态映射 + 2D 拓扑构造 + 帧内约束求解 + 因果时序演化 + 帧切片投影”的完备正交基，无需任何第 5 个特例引擎子系统即可表达完整 2D 引擎的全部动态语义。
 
@@ -147,22 +155,22 @@ sources:
 
 | 层级 | 核心职责 | 数学抽象 | 关键不变量 |
 |---|---|---|---|
-| **`L0`：真值存储层** | 三正交数据基底（纯流形 `LineCore` / `Manifold`、材质 `Paint`、合成拓扑树 `RenderNode`）+ 算子图，外加独立 `EventLog` 与全局只读 `AssetRef` | 离散范畴 / 关系代数表 $(E, C)$（含只读反身嵌入 $\text{Schema}(\mathcal{W}) \hookrightarrow \mathcal{W}$） | 无悬空引用、Schema 静态自描述（D19）、真值与线编解码严格分离（D25）、全状态可序列化与确定性 Diff |
-| **`L1/L2`：纯计算与演化层** | 合并求值与演化，严格**按数学性质而非“是否出曲线”**划分：无环纯映射 `Map`、局部 2D XY 1-Chain 拓扑生成 `Gen`、帧内不动点 `Solve`（`Solve.targets`）、跨帧余代数 `Fold`（消费 `EventLog`，`Discrete` / `Integrate` 双时钟分片），外加纯观测切片 `Slice`（$\pi_t$ 惰性物化 `DerivedPaths`） | 有向无环态射（DAG）+ 迭代不动点投影 + 状态机余代数 $\Phi$ + 观测函子 $\pi_t$ | 帧内 `Map`/`Gen`/`Solve` 求值无副作用；历史态与纯数据 `Effects[]` 严格囚禁于 `Fold` 因果槽位；D23 零例外单写者（D45）与 D33 静态寻址闭合 |
-| **`L3`：光栅合成层** | 正交序 $(z, \text{order})$（`order` 前序 + 固定 `DepthFunc::LessEqual` 与非默认 `Scope` 离屏拍平屏障，D37）、`RenderNode.transform` 乘法复合（D41）与渲染期 `Paint` 连续场采样（`width_profile`、`color_profile`、`Gradient` 与静止坐标 `Media` UV） | 仿射幺半群 + 字典序偏序 $(z, \text{order})$ + 纤维丛场采样 | 几何拓扑与材质着色（`Paint`）彻底解耦；零 `is_3d`/`depthMode` 模式开关；CPU Oracle 与 GPU 双轨像素等价 |
+| **`L0`：真值存储层** | 三正交数据基底（`LineCore`、`Paint`、`RenderNode`）+ 4 算子组件（`Map`、`Gen`、`Solve`、`Fold`）+ 根实体 `C_root(e_root)`（`DocMeta` 与 `EventLog`），经类型化 `AssetRef` 句柄指向只读外部预言机 $\mathcal{B}$ | 闭合世界张量 $\mathcal{W} = (E, C_{\text{core}}, C_{\text{op}}, C_{\text{root}})$（含 $\text{Schema}(\mathcal{W}) \hookrightarrow \mathcal{W}$）及常数预言机 $\mathcal{B} : \text{AssetRef} \rightharpoonup \text{Payload}$ | 无悬空引用、Schema 静态自描述（D19）、真值与线编解码严格分离（D25）、全状态可序列化与确定性 Diff |
+| **`L1/L2`：纯计算与演化层** | 基于 $(\mathcal{W}, \mathcal{B})$ 严格按数学性质划分求值与演化：无环纯映射 `Map`、局部 2D XY 1-Chain 拓扑生成 `Gen`、帧内不动点 `Solve`（`Solve.targets`）、跨帧余代数 `Fold`（消费 `C_EventLog(e_root)`，`Discrete` / `Integrate` 双时钟分片），外加纯观测切片 `Slice`（$\pi_t$）产出派生因果纤维 $\mathcal{C}_t$（`CausalStore`）与瞬态输出像 $\mathcal{D}_t$（`DerivedPaths`） | 有向无环态射（DAG）+ 迭代不动点投影 + 状态机余代数 $\Phi$（$\to \mathcal{C}_t$）+ 观测函子 $\pi_t$（$\to \mathcal{D}_t$） | 帧内 `Map`/`Gen`/`Solve` 求值无副作用；历史态与纯数据 `Effects[]` 严格囚禁于派生纤维 $\mathcal{C}_t$；D23 零例外单写者（D45）与 D33 静态寻址闭合 |
+| **`L3`：光栅合成层** | 正交序 $(z, \text{order})$（`order` 前序 + 固定 `DepthFunc::LessEqual` 与非默认 `Scope` 离屏拍平屏障，D37）、`RenderNode.transform` 乘法复合（D41）与渲染期 `Paint` 连续场采样（`width_profile`、`color_profile`、`Gradient` 与经 $\mathcal{B}$ 采样的静止坐标 `Media` UV） | 仿射幺半群 + 字典序偏序 $(z, \text{order})$ + 纤维丛场采样 | 几何拓扑与材质着色（`Paint`）彻底解耦；零 `is_3d`/`depthMode` 模式开关；CPU Oracle 与 GPU 双轨像素等价 |
 | **`L4`：人机共轭层** | AI 声明式只展开宏协议（`Macro -> tx { intent, cmds }`，D38/D39）+ 面向人的 1D 流形双向透镜投影（把“万物投影为线”经显式 `lens_mask` 归位到此层：`Get` 读集源流形投影 + `Put` 有限规范仿射闭式反演 / 只读+跳转连线） | 纯函数宏展开 + 前向透镜投影 $\pi$ 与闭式仿射反演 / 只读锁定 | 零持久化宏残留与零 UI 控件污染 `L0`（仅随 `lens_mask` 瞬态投影）；人机共编严格遵守 `Get-Put` 语义不变性 |
 
-$$\text{L4 语义意图/只展开宏（AI 友好）}\xrightarrow{\text{纯函数展开 (tx)}}\text{L0 真值存储层}\xrightarrow{\text{L1/L2 求值演化 } (\text{Slice} \circ \text{Fold})}\text{L3 光栅合成层}\xLeftrightarrow[\text{Put: 规范仿射 } / \text{ 只读+跳转连线}]{\text{Get: L4 1D 透镜投影（`lens\_mask`）}}\text{2D 线可视化画布（人友好）}$$
+$$\text{L4 语义意图/只展开宏（AI 友好）}\xrightarrow{\text{纯函数展开 (tx)}}\text{L0 真值存储层 } (\mathcal{W})\xrightarrow[\text{经 }\mathcal{B}]{\text{L1/L2 求值演化 } (\mathcal{C}_t, \mathcal{D}_t = (\text{Slice} \circ \text{Fold})(\mathcal{W}, \mathcal{B}, t))}\text{L3 光栅合成层}\xLeftrightarrow[\text{Put: 规范仿射 } / \text{ 只读+跳转连线}]{\text{Get: L4 1D 透镜投影（`lens\_mask`）}}\text{2D 线可视化画布（人友好）}$$
 
-- **零双份真值（D17 / D32 / D38）**：`L4` 声明式宏在进入 `L0` 前纯函数展开并自我湮灭（零持久化宏实体）；舞台控制柄与算子连线仅在 `L4` 由显式 `lens_mask` 瞬态投影（零持久化 UI 态）。`.mo2d` 文件中只保存纯净的 `L0` ECS 真值、`EventLog` 与 `AssetRef`。
-- **静态可验证性（D19 / D33）**：由于 `L1/L2` 从 `L0` 真值到帧切片 $\pi_t$ 是纯确定性函数，AI 不仅经 `tx` 修改状态，还能直接通过 `Query ECS` 与 `Slice` 几何拓扑指标（交点、包围盒、绕数覆盖、曲线采样）执行确定性自检，无需单纯依赖截图猜测。
+- **零双份真值（D17 / D32 / D38）**：`L4` 声明式宏在进入 `L0` 前纯函数展开并自我湮灭（零持久化宏实体）；舞台控制柄与算子连线仅在 `L4` 由显式 `lens_mask` 瞬态投影（零持久化 UI 态）。`.mo2d` 文件中只保存纯净的 `L0` ECS 闭合真值 $\mathcal{W} = (E, C_{\text{core}}, C_{\text{op}}, C_{\text{root}})$——包括根实体组件 `EventLog` 以及指向不可变外部预言机 $\mathcal{B}$（`--BLOBS--`）的类型化 `AssetRef` 句柄。
+- **静态可验证性（D19 / D33）**：由于 `L1/L2` 从 $(\mathcal{W}, \mathcal{B})$ 到派生纤维 $\mathcal{C}_t$ 与帧输出像 $\mathcal{D}_t$（经 $\pi_t$）是纯确定性函数，AI 不仅经 `tx` 修改 $\mathcal{W}$，还能直接通过 `Query ECS` 与 `Slice` 几何拓扑指标（交点、包围盒、绕数覆盖、曲线采样）执行确定性自检，无需单纯依赖截图猜测。
 - **与工程层号的对应关系（[architecture.md](architecture.md) §2）**：在运行时代码架构中，无状态纯几何函数（Bézier 扁平化、命中测试）作为工程基础层置于 `L0`，因此工程分层中的 **`L1 文档层` 对应本数学架构的 `L0 真值存储层`**、**`L2 求值引擎` 对应 `L1/L2 纯计算与演化层`**，而 `L3` 与 `L4` 则严格一一对应。
 
 ---
 
 ## 七、核心概念速览
 
-- **自举反身真值**：世界状态 $(E, C)$ 与只读虚拟嵌入的 `mo2d/*` 元数据（$\text{Schema}(\mathcal{W}) \hookrightarrow \mathcal{W}$）消除黑盒配置与类继承树。
+- **自举反身真值（闭合签名）**：闭合世界状态 $\mathcal{W} = (E, C_{\text{core}}, C_{\text{op}}, C_{\text{root}})$（将 `EventLog` 锚定于根实体 $e_{\text{root}} \in E$）、只读外部预言机 $\mathcal{B} : \text{AssetRef} \rightharpoonup \text{Payload}$、派生运行时纤维 $(\mathcal{C}_t, \mathcal{D}_t)$ 与只读虚拟嵌入的 `mo2d/*` 元数据（$\text{Schema}(\mathcal{W}) \hookrightarrow \mathcal{W}$）共同消除隐藏状态、法外全局数组与类继承树。
 - **参数流形（Parametric 1-Manifold）**：将几何轮廓、运动轨迹、时间关键帧曲线、笔刷宽度包络与渐变色带统一抽象为 $\gamma: I \to T$（$T \in \{\text{Vec3}, \text{Scalar}, \text{Color}\}$），为“一切皆线”提供严格的拓扑与微分几何基础。
 - **空间/渲染正交三基底（`LineCore` / `Paint` / `RenderNode`）**：严格隔离纯几何拓扑、L3 场采样样式与仿射/`(z, order)` 合成树，使逻辑 DAG 零渲染噪音污染。
 - **闭合算子代数 + `Slice` 余代数**：分别封装无记忆纯态射（`Map`）、2D 1-Chain 构造（`Gen`）、几何不动点投影（`Solve`）、因果状态演化（`Fold`）与纯观测切片（$\pi_t$），兼顾时间确定性回放与连续物理交互。
