@@ -1,10 +1,10 @@
 ---
 type: Design Document
-title: "数学基础：从参数化一维流形、算子余代数到双向透镜的五大公理"
-description: mo2d 架构的第一性原理数学推导——以范畴论参数化一维流形与纯态射有向无环图（DAG）/ 余代数（Coalgebra）为数学内核，通过五大公理推导三元本体论（自举 ECS 反身图、一维流形“一切皆线”与人机共轭对偶）、空间/材质/拓扑序正交分解、闭合算子代数（`Map`/`Gen`/`Solve`/`Fold` + 观测函子 `Slice`）、人机双向透镜对偶（衔接一般微分雅可比直觉与 D43/D46 规范仿射收口）以及修正后的 `L0`–`L4` 分层数学栈（`L0` 真值、`L1/L2` 纯计算与演化、`L3` 光栅合成、`L4` 人机共轭接口）。
+title: "数学基础：从参数化一维流形、算子余代数到双向透镜的五大原子公理"
+description: mo2d 架构的第一性原理数学推导——以范畴论参数化一维流形与纯态射有向无环图（DAG）/ 余代数（Coalgebra）为数学内核，收口为五条互不重叠的原子公理（自举反身图真值、一维流形“一切皆线”、`LineCore`/`Paint`/`RenderNode` 正交分解、闭合算子代数 `Map`/`Gen`/`Solve`/`Fold` + `Slice` 与人机共轭双向透镜对偶）以及由此导出的 `L0`–`L4` 闭环分层栈（`L0` 真值、`L1/L2` 纯计算与演化、`L3` 光栅合成、`L4` 人机共轭接口）。
 tags: [mathematics, first-principles, manifold, coalgebra, category-theory, bidirectional-lens, ecs, d14, d15, d19, d30, d34, d35, d36, d37, d38, d39, d40, d41, d42, d43, d44, d45, d46]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-16T09:20:57Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-16T09:38:58Z" }
 sources:
   - id: decisions-doc
     resource: /decisions.zh-CN.md
@@ -37,34 +37,36 @@ sources:
 
 [English](math-foundations.md) | **简体中文**
 
-# 数学基础：从参数化一维流形、算子余代数到双向透镜的五大公理
+# 数学基础：从参数化一维流形、算子余代数到双向透镜的五大原子公理
 
 > **文档定位**：本文是解释 mo2d 冻结内核（[kernel-spec.md](kernel-spec.zh-CN.md)[^kernel-spec-doc]、[decisions.md](decisions.zh-CN.md) D1–D46[^decisions-doc]）何以收敛为当前极简形态的第一性原理数学推导。针对早期理论直觉在工程冻结期做出的精确收口（具体为 D37 深度/叠放次序等价实现、D42 独立 `EventLog`、D45 `Solve.targets` 单写者收口及 D43/D46 规范仿射透镜边界），本文同时阐明一般数学原理与 D1–D46 唯一规范真值之间的严格对应关系，确保全库零分裂。
 
 传统 2D 引擎之所以在 AI 交互与架构演进上步履维艰，是因为它们把**视觉对象（图层、骨骼、时间轴 UI、控制器 Gizmo）**硬编码成了彼此割裂的底层数据结构。从第一性原理出发，mo2d 以**范畴论中的参数化一维流形（Parametric 1-Manifold）与纯态射有向无环图（DAG）/ 余代数（Coalgebra）**为唯一数学内核：
 
 - 将底层**真值**收敛为极简的正交 ECS 关系代数（服务 AI 的离散符号推理）；
-- 将面向**人的界面**定义为该代数向一维参数曲线空间 $\gamma: I \to \mathcal{M}$ 的全纯切片投影（服务人的连续空间直觉）；
+- 将面向**人的界面**定义为该代数向一维参数曲线空间 $\gamma: I \to T$ 的投影（服务人的连续空间直觉）；
 - 通过**双向透镜（Bidirectional Lens）**闭合人机双向同构读写。
 
-整套引擎严格从以下**五个数学公理**逐层推导落地。
+整套引擎严格收敛为以下**五个互不重叠的原子数学公理**（公理一至五），并由此直接导出 **`L0`–`L4` 闭环分层架构**（第六章）。
 
 ---
 
-## 一、本体论公理：自举反身图、一维流形与人机共轭对偶
+## 一、公理一：自举真值公理（Bootstrapped ECS as a Reflexive Graph）
 
-从第一性原理出发，引擎内不允许存在特设（ad-hoc）的对象类型、不可见黑盒配置或特权 UI 对象；支撑*"一切皆实体，实体皆可可视化，一切皆线"*[^vision-doc]的所有概念收敛为**三个数学本体支柱**：
-
-### 1.1 自举真值（Bootstrapped ECS as a Reflexive Graph）
+如果*"一切皆实体，实体皆可可视化，一切皆线"*[^vision-doc]，引擎内就不允许存在特设（ad-hoc）的对象类型、不可见黑盒配置或特权 UI 对象：
 
 - **唯一状态空间**：世界状态在任意时刻是一个有限有向超图 / 稀疏组件张量：
   $$\mathcal{W} = (E, C) = \prod_{k} \bigl(E \rightharpoonup C_k\bigr)$$
   其中 $E \subset \mathbb{N}$ 是纯身份标识（`EntityId`），每个组件 $C_k: E \rightharpoonup V_k$ 是从实体到类型化值域的偏函数。
-- **只读虚拟反身嵌入（D13 / D19）**：自举性要求组件 Schema、算子契约（`mo2d/component/*`、`mo2d/operator/*`、`mo2d/macro/*`）乃至视口相机与辅助线均可在同一实体集合 $E$ 中被统一查询，不存在类继承树或硬编码暗箱。在 **D19** 规范下，内建 `mo2d/*` 元数据以**只读虚拟静态视图** $\text{Schema}(\mathcal{W}) \hookrightarrow \mathcal{W}$ 的形式由 `Query ECS` 按需投影（零启动脚本回放、零运行时可变槽位、零 `.mo2d` 持久化泄漏），而用户/AI 扩展（`Map`、共享 `Paint`、场景控制实体）作为普通可变实体持久化在 $E$ 中[^architecture-doc][^decisions-doc]；仅 Tick 时钟、SoA 存储、DAG 调度、命令分发、编解码与光栅化等最小原生种子永不自举。
+- **只读虚拟反身嵌入（D13 / D19）**：自举性要求组件 Schema、算子契约（`mo2d/component/*`、`mo2d/operator/*`、`mo2d/macro/*`）乃至视口相机与辅助线均可在同一实体集合 $E$ 中被统一查询，不存在类继承树或硬编码暗箱。在 **D19** 规范下，内建 `mo2d/*` 元数据以**只读虚拟静态视图** $\text{Schema}(\mathcal{W}) \hookrightarrow \mathcal{W}$ 的形式由 `Query ECS` 按需投影（零启动脚本回放、零运行时可变槽位、零 `.mo2d` 持久化泄漏），而用户/AI 扩展（`Map`、共享 `Paint`、场景控制实体）作为普通可变实体持久化在 $E$ 中[^architecture-doc][^decisions-doc]；仅 Tick 时钟、SoA 存储、DAG 调度、命令分发、编解码与光栅化等最小原生种子永不自举。AI 读取工程无需解析复杂的类继承树，只需查询扁平关系表。
 
-### 1.2 一维流形公理（1-Manifold / "Everything is a Line"）
+---
 
-- **统一参数曲线定义**：空间、时间与控制领域中一切可见与连续可交互结构，本质上都是分段光滑紧致的参数化一维流形映射：
+## 二、公理二：一维流形公理（1-Manifold / "Everything is a Line"）
+
+空间、时间与控制领域中一切可见与连续可交互结构，统一收敛为分段光滑紧致的参数化一维流形映射：
+
+- **统一参数曲线定义**：
   $$\gamma : I \longrightarrow T, \qquad T \in \{\text{Vec3}, \text{Scalar}, \text{Color}\}$$
   依据 **D16/D30/D42/D44** 的精确工程收口[^kernel-spec-doc]：其一，局部伴随视觉属性（线宽包络、色彩采样带）不以乘积 $\mathbb{R}^2 \times \mathcal{A}$ 混入 $\gamma$，而是彻底剥离至 L3 采样的正交 `Paint` 组件；其二，`LineCore`（`Manifold<Domain, T>`）将值域严格闭合于 $T \in \{\text{Vec3}, \text{Scalar}, \text{Color}\}$ 且**零 `Vec2` 例外**（平面曲线与变形晶格以 $z = 0$ 统一落入 `Vec3`，同时原生兼顾 2.5D 深度 $\mathbb{R}^2 \times \mathbb{R}_z$）。真值层在每条流形上持有严格单调的离散整数参数主键 `u: i64`（`Time` 域即 `u = tick`，`Space` 域为 $k \cdot 2^{32}$ 中点二分坐标，D7/D18/D22/D25)[^line-model-doc]，并在 L3 剖面采样期将归一化 $t \in [0, 1]$ 线性映射为 $u = \operatorname{lerp}(u_{\min}, u_{\max}, t)$（D44）。
 - **点、闭合面与跨域同构**：
@@ -74,14 +76,9 @@ sources:
 - **离散事件边界（D42）**：纯离散瞬间触发（点击、宿主输入、异步外部信号）不存在连续插值核且天然允许同 `tick` 多发，因此在 D42 下从 `LineCore` 剥离为可逆只追加 **`EventLog = [(tick: i64, seq: u32, Event)]`**，并在视图层只读投影为 `gesture/<target>` 阶跃泳道[^kernel-spec-doc]。
 - **推论**：只要引擎具备一套渲染与编辑一维流形 $\gamma$ 的通用机制，几何轮廓、运动轨迹、时间轴曲线、渐变剖面与变形晶格就天然共享**同一套**“线”的可视化与交互原语。
 
-### 1.3 人机共轭对偶（Human-AI Conjugate Duality）
-
-- **互补认知优势**：人类擅长连续空间的拓扑感知与局部直接微调（$O(1)$ 视觉并行直觉）；AI 擅长离散符号空间的全局组合与代数重写（ECS 关系表、`PureExpr` AST 与图变换）。
-- **同一真值上的双无损共轭视图**：两者绝非主从关系，也各自不拥有独立“影子副本”，而是作用在同一个真值态 $\mathcal{W}$ 上的**两个无损共轭视图**——AI 侧经由 `Query ECS` 与原子事务 `tx` 读写，人侧经由 `lens_mask` 控制的一维流形投影与直出 `Command` 交互——其具体的正向投影（`Get`）与逆向写回（`Put`）数学法则在第四章严格推导。
-
 ---
 
-## 二、空间与渲染公理：几何、材质与拓扑序的正交分解
+## 三、公理三：空间与渲染正交公理（几何、材质与拓扑序的正交分解）
 
 为彻底杜绝组件膨胀与多态分支污染，实体在空间中的存在按数学职责严格正交拆分为三原色般的三个最小基底组件（严格对应 **D16/D30/D34/D41/D44 下的 `LineCore`、`Paint`、`RenderNode` 三核心组件**）[^relations-doc][^kernel-spec-doc]：
 
@@ -95,7 +92,7 @@ sources:
 
 ---
 
-## 三、动力学公理：用最小算子完备集 + 观测函子统一动画、骨骼、布尔与物理
+## 四、公理四：动力学算子完备公理（四算子代数 + 观测函子）
 
 所有动态语义（时间推进、包围盒绑定、骨骼蒙皮、路径布尔、物理约束与交互模拟）绝不各自发明专用系统，而是在实体关系图 $G = (E, R)$ 上收敛为**最小闭合四算子代数**配合**纯观测切片函子（`Slice`）**（D15/D23/D31/D35/D36/D39/D45）[^relations-doc][^lines-doc]：
 
@@ -119,33 +116,34 @@ sources:
 
 ---
 
-## 四、人机对偶公理：双向透镜（Bidirectional Lens）与代数规范化
+## 五、公理五：人机共轭与双向透镜公理（Human-AI Conjugate Duality & Bidirectional Lenses）
 
-将 1.3 节建立的人机共轭对偶落地为显式代数—几何方程，这是“人与 AI 同为一等用户”最核心的数学桥梁[^ai-interaction-doc][^line-projection-doc]：
+让*"人与 AI 同为一等用户"*且无需双份真值的根本法则，是将双方定义为同一真值态 $\mathcal{W}$ 上的**共轭对偶**，并以**双向透镜（Bidirectional Lens）**闭合代数与几何读写[^ai-interaction-doc][^line-projection-doc]：
 
-- **AI 视角（代数侧）**：偏爱离散、精确、无歧义的声明式事务与语义组合（读写 ECS 组件、构造 `PureExpr` AST、调用编译期展开的语义宏）。
+- **同一真值上的双无损共轭视图**：人类擅长连续空间的拓扑感知与局部直接微调（$O(1)$ 视觉并行直觉）；AI 擅长离散符号空间的全局组合与代数重写（`Query ECS`、`PureExpr` AST 与图变换）。两者绝非主从关系，也各自不拥有独立“影子副本”，而是作用在同一个真值态 $\mathcal{W}$ 上的**两个无损共轭视图**。
+- **AI 视角（代数侧）**：偏爱离散、精确、无歧义的声明式事务（`tx { intent, cmds }`）、`PureExpr` 组合与编译期宏。
 - **人视角（几何侧）**：偏爱在 2D 画布上直接拖拽一条线、一个控制点或一条轨迹。
 
 为保证人拖拽画布写回底层 ECS 真值时不破坏 AI 写好的表达式结构并严格满足 **Lens 定律（`Get-Put` / `Put-Get` 同构）**：
 
-### 4.1 正向投影（`Get` / 源流形本体投影，D40 / D43 / D46）
+### 5.1 正向投影（`Get` / 源流形本体投影，D40 / D43 / D46）
 
 编辑器不靠脆弱的外层 AST 语法模板匹配决定绘制什么控制手柄，而是直接静态追踪 `PureExpr` 的**源流形读集与内置原语引用**（`Sample` / `BoxXform` / `LbsDeform`）。只要目标表达式读取了某条时间轨道 $M_t$、变换框 `curr_box` 或骨架 `curr_bones`，透镜就无条件把**源流形本身**投影为舞台 2D 辅助线。无论 AI 在外层包了多少层代数复合，控制线永不丢失。
 
-### 4.2 逆向写回（`Put`）：一般微分雅可比原理与规范仿射收口
+### 5.2 逆向写回（`Put`）：一般微分雅可比原理与规范仿射收口
 
 - **一般微分几何直觉（D40 原型）**：当人在画布上将目标点拖拽位移 $\Delta \mathbf{p} \in \mathbb{R}^2$ 时，在当前求值点对源参数 $\theta$ 注入前向对偶数（$\theta + \epsilon I$），一次前向求值即可算出局部雅可比矩阵 $J = \frac{\partial \mathbf{p}}{\partial \theta}$，并通过伪逆或阻尼最小二乘（Levenberg-Marquardt）$\Delta \theta = J^\dagger \Delta \mathbf{p}$ 反解增量 $\theta \leftarrow \theta + \Delta \theta$；当 $\det(J^T J) \to 0$（奇异点）时退化为只读锁定提示。
 - **工程规范边界（D43 / D46 冻结收口）**：为彻底防止运行时非线性切向步进产生累积漂移、防止多源歧义启发式、并阻断 L1/L4 膨胀成通用符号计算器（CAS），mo2d 现行规范（D43/D46）将生产期 L4 逆向写回严格封顶于**有限规范仿射结构范式**：经 L1 规范化并冻结当前 `tick` 非可写子表达式后，L4 仅对唯一可写 `sample(M, u)` 的 $y = s$ 或顶层仿射 $y = a \cdot s + b$（$|a| > \varepsilon$，$a$ 与 $b$ 内零含其余可写 `Sample`）执行精确闭式反演 $s' = (y' - b)/a$，通过普通 L4 命令（`knot.upsert`，D32）零漂移落盘；凡范式外的任意非线性、多源耦合或奇异（$|a| \le \varepsilon$）端口一律确定性锁定为 **只读态 + 跳转连线**，直指上游源流形本体透镜[^kernel-spec-doc][^line-projection-doc]。
 
-### 4.3 代数规范化（D40）
+### 5.3 代数规范化（D40）
 
 无论人拖拽产生增量命令，还是 AI 提交批量语义事务，`Map { target, expr }` 在入库校验与 AOT 降维前均经过幂等无损代数化简与常量折叠（如 $1.0 \cdot x \to x$、$x + 0.0 \to x$、$\operatorname{lerp}(a, b, 0.0) \to a$），确保底层 ECS 真值与目标码始终处于最简范式，不会因人机交替编辑堆积冗余节点。
 
 ---
 
-## 五、分层数学架构推导（`L0`–`L4` 闭环栈）
+## 六、架构推论：`L0`–`L4` 闭环分层栈（由公理一至五导出）
 
-将公理一至公理四收敛为严格正交的数据流与交互闭环架构，整套体系按数学职责切分为四个层级——显式将持久化真值（`L0`）、按数学性质统一划分的算子计算与因果演化（合并原 `L1/L2`）、光栅合成（`L3`）与人机共轭接口（`L4`，将“万物投影为线”归位于此）严格解耦（D17/D32/D38/D40/D46）[^architecture-doc]：
+将上述五条原子公理收敛为正交的数据流与交互闭环工程结构，可直接推导出四个严格分层的架构栈——显式将持久化真值（`L0`）、按数学性质统一划分的算子计算与因果演化（合并原 `L1/L2`）、光栅合成（`L3`）与人机共轭接口（`L4`，将“万物投影为线”归位于此）严格解耦（D17/D32/D38/D40/D46）[^architecture-doc]：
 
 | 层级 | 核心职责 | 数学抽象 | 关键不变量 |
 |---|---|---|---|
@@ -162,12 +160,13 @@ $$\text{L4 语义意图/只展开宏（AI 友好）}\xrightarrow{\text{纯函数
 
 ---
 
-## 六、核心概念速览
+## 七、核心概念速览
 
+- **自举反身真值**：世界状态 $(E, C)$ 与只读虚拟嵌入的 `mo2d/*` 元数据（$\text{Schema}(\mathcal{W}) \hookrightarrow \mathcal{W}$）消除黑盒配置与类继承树。
 - **参数流形（Parametric 1-Manifold）**：将几何轮廓、运动轨迹、时间关键帧曲线、笔刷宽度包络与渐变色带统一抽象为 $\gamma: I \to T$（$T \in \{\text{Vec3}, \text{Scalar}, \text{Color}\}$），为“一切皆线”提供严格的拓扑与微分几何基础。
 - **空间/渲染正交三基底（`LineCore` / `Paint` / `RenderNode`）**：严格隔离纯几何拓扑、L3 场采样样式与仿射/`(z, order)` 合成树，使逻辑 DAG 零渲染噪音污染。
 - **闭合算子代数 + `Slice` 余代数**：分别封装无记忆纯态射（`Map`）、2D 1-Chain 构造（`Gen`）、几何不动点投影（`Solve`）、因果状态演化（`Fold`）与纯观测切片（$\pi_t$），兼顾时间确定性回放与连续物理交互。
-- **双向透镜（本体投影与规范仿射写回）**：结合静态读集驱动的 `Get` 本体投影与严格收口的 `Put` 仿射反演（$s' = (y' - b)/a$）及只读跳转锁定，保证人机交替编辑永不破坏表达式结构。
+- **人机共轭与双向透镜（本体投影与规范仿射写回）**：以读集驱动的 `Get` 本体投影与严格收口的 `Put` 仿射反演（$s' = (y' - b)/a$）及只读跳转锁定闭合同一 $\mathcal{W}$ 上的人机共编闭环。
 
 ---
 

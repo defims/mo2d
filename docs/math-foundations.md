@@ -1,10 +1,10 @@
 ---
 type: Design Document
-title: "Mathematical Foundations: Five Axioms from Parametric 1-Manifolds, Operator Coalgebras, and Bidirectional Lenses"
-description: First-principles mathematical derivation of the mo2d architecture as a parametric 1-manifold + pure-morphism DAG / coalgebra kernel — five axioms covering the three-pillar ontological foundation (bootstrapped ECS reflexive graph, 1-manifold "everything is a line", and Human-AI conjugate duality), orthogonal spatial/render decomposition, closed operator algebra (`Map`/`Gen`/`Solve`/`Fold` + `Slice` observation functor), Human-AI bidirectional lens duality (bridging general differential Jacobians to D43/D46 canonical affine closure), and the L0–L4 layered mathematical stack (`L0` truth store, merged `L1/L2` compute & evolution, `L3` raster compositing, `L4` Human-AI conjugate interface).
+title: "Mathematical Foundations: Five Atomic Axioms from Parametric 1-Manifolds, Operator Coalgebras, and Bidirectional Lenses"
+description: First-principles mathematical derivation of the mo2d architecture as a parametric 1-manifold + pure-morphism DAG / coalgebra kernel — five non-overlapping atomic axioms (bootstrapped ECS reflexive truth, 1-manifold "everything is a line", orthogonal `LineCore`/`Paint`/`RenderNode` decomposition, closed operator algebra `Map`/`Gen`/`Solve`/`Fold` + `Slice`, and Human-AI conjugate bidirectional lens duality) plus the derived `L0`–`L4` layered mathematical stack (`L0` truth store, merged `L1/L2` compute & evolution, `L3` raster compositing, `L4` Human-AI conjugate interface).
 tags: [mathematics, first-principles, manifold, coalgebra, category-theory, bidirectional-lens, ecs, d14, d15, d19, d30, d34, d35, d36, d37, d38, d39, d40, d41, d42, d43, d44, d45, d46]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-16T09:20:57Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-16T09:38:58Z" }
 sources:
   - id: decisions-doc
     resource: /decisions.md
@@ -37,34 +37,36 @@ sources:
 
 **English** | [简体中文](math-foundations.zh-CN.md)
 
-# Mathematical Foundations: Five Axioms from Parametric 1-Manifolds, Operator Coalgebras, and Bidirectional Lenses
+# Mathematical Foundations: Five Atomic Axioms from Parametric 1-Manifolds, Operator Coalgebras, and Bidirectional Lenses
 
 > **Role of this document**: A first-principles mathematical synthesis showing why mo2d's frozen kernel ([kernel-spec.md](kernel-spec.md)[^kernel-spec-doc], [decisions.md](decisions.md) D1–D46[^decisions-doc]) takes its exact minimal form. Where intuitive differential-geometric constructions were tightened during engineering stabilization (specifically D37 depth/order equivalence, D42 separated `EventLog`, D45 pure `Solve.targets`, and D43/D46 canonical affine lens bounds), this document derives both the general mathematical idea and its exact normative D1–D46 realization so there is only one single truth across the bundle.
 
 Traditional 2D engines struggle with AI co-editing and architectural evolution because they hardcode **view-layer domain artifacts** (layers, bones, timeline widgets, gizmos) as incompatible storage classes. Starting from first principles, mo2d uses a single mathematical kernel — **Parametric 1-Manifolds + a Pure-Morphism DAG / State Coalgebra**:
 
 - The **truth layer** converges to a minimal orthogonal ECS relational algebra (serving AI's discrete symbolic reasoning).
-- The **human interface** is defined as a holomorphic slice projection of that algebra into 1D parameter curve space $\gamma: I \to \mathcal{M}$ (serving human continuous spatial intuition).
+- The **human interface** is defined as a projection of that algebra into 1D parameter curve space $\gamma: I \to T$ (serving human continuous spatial intuition).
 - **Bidirectional Lenses** close the read/write isomorphism between both faces.
 
-The entire engine derives layer by layer from **five mathematical axioms**.
+The entire engine derives cleanly from **five non-overlapping atomic mathematical axioms** (Axioms I–V), from which the **`L0`–`L4` closed-loop layered architecture** follows directly as a derived engineering corollary (§6).
 
 ---
 
-## 1. Axiom I — Ontological Foundation: Reflexive ECS, 1-Manifold, and Human-AI Duality
+## 1. Axiom I — Bootstrapped Truth (Bootstrapped ECS as a Reflexive Graph)
 
-Starting from first principles, the engine forbids ad-hoc domain object types, invisible black-box configuration, and privileged UI objects. Everything sustaining *"everything is an entity, every entity is visualizable, hence everything is lines"*[^vision-doc] converges to **three ontological pillars**:
-
-### 1.1 Bootstrapped Truth (Bootstrapped ECS as a Reflexive Graph)
+If *"everything is an entity, every entity is visualizable, hence everything is lines"*[^vision-doc], the engine forbids ad-hoc domain object types, invisible black-box configuration, and privileged UI objects:
 
 - **State space**: At any instant, the universe's sole truth state is a finite directed hypergraph / sparse component tensor:
   $$\mathcal{W} = (E, C) = \prod_{k} \bigl(E \rightharpoonup C_k\bigr)$$
   where $E \subset \mathbb{N}$ is pure entity identity (`EntityId`) and each component $C_k: E \rightharpoonup V_k$ is a partial function mapping entities to typed component domains.
-- **Virtual reflexive embedding (D13 / D19)**: Bootstrapping requires component schemas, operator contracts (`mo2d/component/*`, `mo2d/operator/*`, `mo2d/macro/*`), and even the editor's viewport cameras and guides to remain queryable in the same universe $E$ rather than buried inside class inheritance trees. Under **D19**, built-in `mo2d/*` definitions embed into $\mathcal{W}$ as a **read-only virtual static-schema view** $\text{Schema}(\mathcal{W}) \hookrightarrow \mathcal{W}$ projected on demand via `Query ECS` (zero startup script replay, zero runtime mutable slots, zero `.mo2d` persistence leak), while user/AI extensions (`Map`, shared `Paint`, scene controls) live as ordinary mutable persisted entities in $E$[^architecture-doc][^decisions-doc]. Only the minimal native seed (tick clock, SoA storage, DAG scheduler, command dispatch, codec, rasterizer) never self-hosts.
+- **Virtual reflexive embedding (D13 / D19)**: Bootstrapping requires component schemas, operator contracts (`mo2d/component/*`, `mo2d/operator/*`, `mo2d/macro/*`), and even the editor's viewport cameras and guides to remain queryable in the same universe $E$ rather than buried inside class inheritance trees. Under **D19**, built-in `mo2d/*` definitions embed into $\mathcal{W}$ as a **read-only virtual static-schema view** $\text{Schema}(\mathcal{W}) \hookrightarrow \mathcal{W}$ projected on demand via `Query ECS` (zero startup script replay, zero runtime mutable slots, zero `.mo2d` persistence leak), while user/AI extensions (`Map`, shared `Paint`, scene controls) live as ordinary mutable persisted entities in $E$[^architecture-doc][^decisions-doc]. Only the minimal native seed (tick clock, SoA storage, DAG scheduler, command dispatch, codec, rasterizer) never self-hosts. Reading a project requires no class-hierarchy walker — AI queries flat relational tables.
 
-### 1.2 1-Manifold Axiom ("Everything is a Line")
+---
 
-- **Unified continuous curve**: Every visible or continuous structural entity in space, time, or control is a piecewise-smooth compact 1-dimensional parametric manifold:
+## 2. Axiom II — 1-Manifold ("Everything is a Line")
+
+Every visible or continuous structural primitive across space, time, and control is unified as a piecewise-smooth compact 1-dimensional parametric manifold:
+
+- **Unified continuous curve**:
   $$\gamma : I \longrightarrow T, \qquad T \in \{\text{Vec3}, \text{Scalar}, \text{Color}\}$$
   Two normative precision bounds from **D16/D30/D42/D44** keep the manifold minimal and strictly typed[^kernel-spec-doc]: first, accompanied rendering attributes (stroke width envelopes, color fills/ramps) stay cleanly off $\gamma$ inside L3-sampled `Paint` rather than forming a product codomain $\mathbb{R}^2 \times \mathcal{A}$; second, `LineCore` (`Manifold<Domain, T>`) strictly narrows $T \in \{\text{Vec3}, \text{Scalar}, \text{Color}\}$ with **zero `Vec2` exceptions** (planar 2D curves and warp grids live at `z = 0` inside `Vec3`, alongside 2.5D depth $\mathbb{R}^2 \times \mathbb{R}_z$). Each manifold holds strictly monotone concrete integer keys `u: i64` in truth (`u = tick` in `Time`, $k \cdot 2^{32}$ midpoint subdivision in `Space`, D7/D18/D22/D25)[^line-model-doc], normalized linearly via $t \in [0, 1] \mapsto u = \operatorname{lerp}(u_{\min}, u_{\max}, t)$ during L3 profile lookup (D44).
 - **Points, regions, and cross-domain isomorphism**:
@@ -74,14 +76,9 @@ Starting from first principles, the engine forbids ad-hoc domain object types, i
 - **Discrete occurrence boundary (D42)**: Purely discrete point triggers (clicks, host inputs, async signals) carry no continuous interpolation kernel and permit multiple occurrences on the same `tick`; D42 therefore separates them out of `LineCore` into an append-only, reversible **`EventLog = [(tick: i64, seq: u32, Event)]`**, which projects read-only into `gesture/<target>` step lanes at view time[^kernel-spec-doc].
 - **Corollary**: Once an engine provides one unified mechanism to render and edit parametric 1-manifolds $\gamma$, geometric paths, motion trajectories, timeline tracks, gradients, profiles, and control lattices naturally share the **exact same** 2D line visualization and editing primitives.
 
-### 1.3 Human-AI Conjugate Duality
-
-- **Complementary asymmetry**: Humans excel at continuous spatial topology perception and local geometric adjustment ($O(1)$ parallel visual feedback); AI excels at discrete symbolic global composition and algebraic graph rewriting (ECS relations, `PureExpr` ASTs, declarative macros).
-- **Two lossless conjugate views over $\mathcal{W}$**: Rather than a master/servant split or duplicated shadow state, human and AI interfaces are **two lossless conjugate views** over the exact same truth state $\mathcal{W}$ — `Query ECS` + atomic `tx` commands on the AI face, and `lens_mask`-gated 1D manifold projections + direct `Command` emission on the human face — whose exact algebraic-geometric round-trip equations are derived in §4.
-
 ---
 
-## 2. Axiom II — Space & Rendering: Orthogonal Decomposition of Geometry, Material, and Topological Order
+## 3. Axiom III — Space & Rendering: Orthogonal Decomposition of Geometry, Material, and Topological Order
 
 To prevent component bloat and polymorphic branching, spatial existence decomposes along three **strictly orthogonal mathematical axes** (preserving the exact 3 core components of `LineCore`, `Paint`, and `RenderNode` under D16/D30/D34/D41/D44)[^relations-doc][^kernel-spec-doc]:
 
@@ -95,7 +92,7 @@ To prevent component bloat and polymorphic branching, spatial existence decompos
 
 ---
 
-## 3. Axiom III — Dynamics: Minimal Complete Operator Algebra + Observation Functor
+## 4. Axiom IV — Dynamics: Minimal Complete Operator Algebra + Observation Functor
 
 Dynamic behaviors (time tracks, bounding-box transforms, skeletal skinning, booleans, constraints, physics, interaction) never invent isolated ad-hoc engines. All state and geometry computation converges into a **minimal closed 4-operator algebra** over the entity relation graph $G = (E, R)$, paired with a **pure observation functor (`Slice`)** (D15/D23/D31/D35/D36/D39/D45)[^relations-doc][^lines-doc]:
 
@@ -119,33 +116,34 @@ Dynamic behaviors (time tracks, bounding-box transforms, skeletal skinning, bool
 
 ---
 
-## 4. Axiom IV — Human-AI Duality: Bidirectional Lenses & Algebraic Canonicalization
+## 5. Axiom V — Human-AI Conjugate Duality & Bidirectional Lenses
 
-Realizing the Human-AI Conjugate Duality (§1.3) as explicit algebraic-geometric laws, this axiom is the mathematical bridge making *"humans and AI equal first-class users"* work over one shared truth[^ai-interaction-doc][^line-projection-doc]:
+Making *"humans and AI equal first-class users"* work without dual truth rests on **Human-AI Conjugate Duality** closed algebraically by **Bidirectional Lenses**[^ai-interaction-doc][^line-projection-doc]:
 
-- **AI face (algebraic side)**: Prefers discrete, unambiguous declarative transactions, `PureExpr` DAG compositions, and compile-time macros.
+- **Two lossless conjugate views over $\mathcal{W}$**: Humans excel at continuous spatial topology intuition and local direct adjustment ($O(1)$ parallel visual perception); AI excels at discrete symbolic global composition and algebraic rewriting (`Query ECS`, `PureExpr` ASTs, compile-time macros). Neither is subordinate, and neither owns a private shadow copy of the scene: both operate as **two lossless conjugate views** over the exact same truth state $\mathcal{W}$.
+- **AI face (algebraic side)**: Prefers discrete, unambiguous declarative transactions (`tx { intent, cmds }`), `PureExpr` DAG compositions, and compile-time macros.
 - **Human face (geometric side)**: Prefers dragging a line, control knot, or trajectory directly on the 2D canvas.
 
 To preserve **Lens laws (`Get-Put` / `Put-Get` round-trip consistency)** without corrupting AI-authored expressions when a human drags a shape on screen:
 
-### 4.1 Forward Projection (`Get` / Source-Manifold Intrinsic Projection, D40 / D43 / D46)
+### 5.1 Forward Projection (`Get` / Source-Manifold Intrinsic Projection, D40 / D43 / D46)
 
 Instead of brittle pattern matching on outer AST shapes, the lens projector statically inspects the `PureExpr` **Read-Set and Intrinsic References** (`Sample`, `BoxXform`, `LbsDeform`). Whenever an entity reads a time manifold $M_t$, bounding box `curr_box`, or skeleton `curr_bones`, the lens unconditionally projects **the source manifold itself** onto the 2D stage (motion path, transform frame, keyframe track, skeleton wire). No matter how many layers of outer algebraic composition AI wraps around it, human control lines never vanish.
 
-### 4.2 Inverse Write-Back (`Put`): Differential Jacobian Foundation & Canonical Affine Closure
+### 5.2 Inverse Write-Back (`Put`): Differential Jacobian Foundation & Canonical Affine Closure
 
 - **General Differential Formulation (D40 insight)**: Given screen displacement $\Delta \mathbf{p} \in \mathbb{R}^2$ on a driven target, seeding source parameters $\theta$ with Forward Dual Numbers ($\theta + \epsilon I$) computes the exact local Jacobian $J = \frac{\partial \mathbf{p}}{\partial \theta}$ in one forward pass, yielding a pseudoinverse / damped least-squares (Levenberg-Marquardt) update $\Delta \theta = J^\dagger \Delta \mathbf{p}$ ($\theta \leftarrow \theta + \Delta \theta$) and locking cleanly when $\det(J^T J) \to 0$.
 - **Normative Engineering Closure (D43 / D46)**: Arbitrary runtime nonlinear stepping and multi-source pinning heuristics risk step-by-step inversion drift and growing L1/L4 into a full Computer Algebra System (CAS). Therefore, mo2d's frozen normative contract (D43/D46) tightens D40's `Put` path strictly to an **exact closed-form affine inversion over a finite canonical affine structural normal form**: after L1 normalization and freezing non-writable subexpressions at current `tick`, L4 accepts direct write-back **only** when the expression structurally matches $y = s$ or top-level $y = a \cdot s + b$ ($|a| > \varepsilon$, single writable `sample(M, u)` with zero other writable `Sample` nodes in $a$ or $b$), immediately solving $s' = (y' - b)/a$ with zero drift via ordinary L4 `Command`s (`knot.upsert`, D32). Every nonlinear, coupled, or singular ($|a| \le \varepsilon$) port deterministically enters **Read-Only + Jump Wire(s)** pointing directly to the upstream source manifold's intrinsic lens[^kernel-spec-doc][^line-projection-doc].
 
-### 4.3 Algebraic Canonicalization (D40)
+### 5.3 Algebraic Canonicalization (D40)
 
 Whether edits arrive from human drags or AI semantic macros, `Map { target, expr }` expressions pass through a deterministic, lossless L1 algebraic canonicalization and constant-folding pass ($1.0 \cdot x \to x$, $x + 0.0 \to x$, $\operatorname{lerp}(a, b, 0.0) \to a$) prior to storage and AOT lowering, preventing dead-node accumulation across alternating Human-AI edits.
 
 ---
 
-## 5. Axiom V — Layered Mathematical Architecture (`L0`–`L4` Closed-Loop Stack)
+## 6. Derived Architecture — `L0`–`L4` Closed-Loop Stack
 
-Synthesizing Axioms I–IV into an orthogonal dataflow and interaction stack yields four mathematical layers—explicitly separating persistent truth (`L0`), operator computation and causal evolution (`L1/L2` merged along mathematical operator semantics rather than split by whether curves are emitted), raster compositing (`L3`), and the conjugate Human-AI interface (`L4`) where *"projecting everything as 1D lines"* belongs (D17/D32/D38/D40/D46)[^architecture-doc]:
+Synthesizing Axioms I–V into an orthogonal dataflow and interaction stack yields **four derived architectural layers**—explicitly separating persistent truth (`L0`), operator computation and causal evolution (`L1/L2` merged strictly along mathematical operator semantics rather than split by whether curves are emitted), raster compositing (`L3`), and the conjugate Human-AI interface (`L4`) where *"projecting everything as 1D lines"* belongs (D17/D32/D38/D40/D46)[^architecture-doc]:
 
 | Layer | Core Responsibility | Mathematical Abstraction | Key Invariants |
 |---|---|---|---|
@@ -162,12 +160,13 @@ $$\text{L4 Semantic Intent / Expand-Only Macros (AI-Friendly)} \xrightarrow{\tex
 
 ---
 
-## 6. Key Concepts Summary
+## 7. Key Concepts Summary
 
+- **Bootstrapped Reflexive Truth**: World state $(E, C)$ with read-only virtual `mo2d/*` schema embedding ($\text{Schema}(\mathcal{W}) \hookrightarrow \mathcal{W}$) eliminates hidden engine state and class hierarchies.
 - **Parametric 1-Manifold**: Abstracts contours, motion paths, timeline tracks, brush envelopes, and color ramps under $\gamma: I \to T$ ($T \in \{\text{Vec3}, \text{Scalar}, \text{Color}\}$), giving *"everything is lines"* a unified topological and differential foundation.
 - **Orthogonal Spatial/Render Basis (`LineCore` / `Paint` / `RenderNode`)**: Separates pure geometry, L3 field-sampled styling, and affine/z-order compositing so DAG evaluation stays free of raster-style noise.
 - **Closed Operator Algebra + `Slice` Coalgebra**: Isolates memoryless functors (`Map`), 2D 1-chain construction (`Gen`), geometric fixed-point projection (`Solve`), causal history stepping (`Fold`), and frame slicing ($\pi_t$), reconciling deterministic scrubbing with interactive physics.
-- **Bidirectional Lens (Intrinsic Projection & Canonical Affine Write-Back)**: Combines Read-Set intrinsic `Get` projection with exact `Put` inversion (`s' = (y' - b)/a`) and Read-Only + Jump Wire(s) locking so human direct manipulation never breaks AI-authored expressions.
+- **Bidirectional Lens (Conjugate Duality & Canonical Affine Write-Back)**: Realizes Human-AI conjugate views over $\mathcal{W}$ via Read-Set intrinsic `Get` projection, exact `Put` inversion (`s' = (y' - b)/a`), and Read-Only + Jump Wire(s) locking.
 
 ---
 
