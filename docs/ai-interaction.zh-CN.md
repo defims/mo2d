@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "AI 原生交互:舞台即界面"
-description: mo2d 交互模型——两个一等用户(人的舞台、AI 的协议);展示编辑一体(同一渲染核心的多个客户端);双通道(直接操纵+自然语言);控件即线(临时控件由 AI 按需生成);一切操作皆命令(JSON 命令流 + D38/D39 L4 无状态声明式语义宏确定性展开为原子 `tx` + MCP:apply/list/screenshot + 含 `mo2d/macro/*` 与 `mo2d/operator/Gen` 的一等 Query ECS 只读查询);撤销/历史统一。
-tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32, d36, d38, d39]
+description: mo2d 交互模型——两个一等用户(人的舞台、AI 的协议);展示编辑一体(同一渲染核心的多个客户端);双通道(直接操纵+自然语言,D40 双向透镜语义不变性确保 AI 任意改写 `PureExpr` 或 D23 多源合成后人类舞台控件永不消失、且直接拖拽仍经 L4 对偶数局部雅可比逆向写回);控件即线(临时控件由 AI 按需生成);一切操作皆命令(JSON 命令流 + D38/D39 L4 无状态声明式语义宏确定性展开为原子 `tx` + MCP:apply/list/screenshot + 含 `mo2d/macro/*` 与 `mo2d/operator/Gen` 的一等 Query ECS 只读查询);撤销/历史统一。
+tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32, d36, d38, d39, d40]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T01:42:19Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T05:41:08Z" }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -57,6 +57,8 @@ owner 的出发点:**有了 AI,不仅 GUI 控件等几乎就不怎么需要了,�
 
 两通道等价:手做的每个动作也是命令(见 §4),AI 说的每句话也落在同一命令流上。
 
+**人机共编语义不变性(D40)**：当 AI 对 `Map { target, expr: PureExpr }` 施加任意代数等价的外层算术改写（如 `k * sample(track, tick) + offset`）或 D23 多源合成（如 `sample(track_a, tick) + oscillate_b`）时，人类舞台控件绝不失灵或消失——双向透镜仅由 `PureExpr` 静态读集与 `Sample`/`BoxXform`/`LbsDeform` 内置原语引用投影源流形本体（而非脆性外层 AST 模板匹配），且在舞台直接拖拽仍通过 **L4 单步前向对偶数局部雅可比（`val + ε·grad`）**逆向发出关键帧命令（`node.set { atTick }` / `knot.upsert`），并辅以 **`Active / Primary Source Pinning`** 多轨消歧与 **`Singularity Guard`**（`|J_i| ≤ ε` 奇点降级为受控只读锁定态 + 指向源轨跳转连线）。
+
 **双通道的小白形态(2026-11-17 确立)**:等价性*对零词汇用户同样成立*——语言通道只收
 生活词([vernacular.zh-CN.md](vernacular.zh-CN.md) §2 的字典;专业术语永不被要求),
 手通道即直接操纵。两者落在同一命令流上,小白路径与 AI 路径保持同构(A6 门,推广形态)。
@@ -108,7 +110,7 @@ AI 生成控件 = AI 绘制原生 2D 图元。每个可驱动属性暴露统一�
    - `macro.rig_chain`：极坐标 `(root_pos, [(len, angle_deg, limits?)])` → 笛卡尔 `LineCore` + `Solve(constraint)` + `Map(lbs_deform)`；
    - `macro.animate` / `macro.oscillate` / `macro.propagate`：秒/拍 → D7 `Tick`、生活感觉词（`bounce`/`crisp`/`heavy` 等）→ `CubicBezier`、建 `Manifold<Time, T>` + `Map { target, expr }`（支持 D23 显式 `Add | Lerp` 单写者合并）；
    - `macro.on_interact`：`trigger(tap|hold|overlap) + guard + motion_keys + effect` → `FoldKernel::Discrete` + 左极限因果守卫 + 相对时钟 `tick - entered_at` 轨道 + 纯数据 `Effects[]`（D35）。
-3. **D19 静态自描述、幂等调和与透明回执**：静态宏参数 Schema 与展开契约直接入驻 `Query ECS` 只读视图 `mo2d/macro/*`（D19）；重复调用按确定性派生 ID 执行 **Upsert-by-deterministic-ID**（宏管拓扑存在与连线、用户或后续编辑管数值，绝不暴力删重建破坏下游引用）；MCP `apply` 透明返回展开后 `tx` 摘要与确定性派生 `EntityId` 映射表（如 `{ scope, box, bg }`）以便直接外科手术式微调原生图元，同时双向透镜可无损反向识别 `Scope + box_xform` 与顶层 `sample(track_id, tick)` 等结构模式（[kernel-spec.zh-CN.md](kernel-spec.zh-CN.md) §3.1）。
+3. **D19 静态自描述、幂等调和与透明回执**：静态宏参数 Schema 与展开契约直接入驻 `Query ECS` 只读视图 `mo2d/macro/*`（D19）；重复调用按确定性派生 ID 执行 **Upsert-by-deterministic-ID**（宏管拓扑存在与连线、用户或后续编辑管数值，绝不暴力删重建破坏下游引用）；MCP `apply` 透明返回展开后 `tx` 摘要与确定性派生 `EntityId` 映射表（如 `{ scope, box, bg }`）以便直接外科手术式微调原生图元；同时在 **D40** 下，L1 对 `PureExpr` 执行无损代数规范化遍，双向透镜直接由 `PureExpr` 静态读集与 `Sample`/`BoxXform`/`LbsDeform` 内置原语引用投影源流形时间轴、变换框与骨架手柄（并经 L4 单步前向对偶数局部雅可比逆向写回），彻底告别脆性外层 AST 模板匹配（[kernel-spec.zh-CN.md](kernel-spec.zh-CN.md) §3.1、[line-projection.zh-CN.md](line-projection.zh-CN.md) §2.1）。
 
 ## 5. 单一真值、显式 `lens_mask` 与宿主进程工具(无隐藏会话态)
 

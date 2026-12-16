@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "AI-Native Interaction: The Stage Is the Interface"
-description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + L4 stateless declarative semantic macros under D38/D39 expanding deterministically to atomic `tx` + MCP with apply/list/screenshot + first-class Query ECS read incl. `mo2d/macro/*` & `mo2d/operator/Gen`); unified undo/history.
-tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32, d36, d38, d39]
+description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language, with D40 Bidirectional Lens semantic invariance guaranteeing human stage lenses survive arbitrary AI `PureExpr` rewrites & D23 multi-source compositions and resolve direct drags via L4 Dual-Number Local-Jacobian); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + L4 stateless declarative semantic macros under D38/D39 expanding deterministically to atomic `tx` + MCP with apply/list/screenshot + first-class Query ECS read incl. `mo2d/macro/*` & `mo2d/operator/Gen`); unified undo/history.
+tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32, d36, d38, d39, d40]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T01:42:19Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T05:41:08Z" }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -62,6 +62,8 @@ The technical implication of "GUI no longer matters": **there is no editor/playe
 | **Natural language** | state intent → AI translates it into a command sequence | "make the tentacle sway following the cursor" → AI builds propagate/simulate relations and sets keyframes |
 
 The two channels are equivalent: every action done by hand is also a command (see §4), and every sentence said to the AI also lands on the same command stream.
+
+**Human-AI co-editing semantic invariance (D40)**: when AI rewrites a `Map { target, expr: PureExpr }` with arbitrary algebraically equivalent outer arithmetic (`k * sample(track, tick) + offset`) or D23 multi-source compositions (`sample(track_a, tick) + oscillate_b`), human stage controls never break or disappear — Bidirectional Lenses project directly from `PureExpr`'s static Read-Set & `Sample`/`BoxXform`/`LbsDeform` intrinsic references rather than fragile outer-AST templates, while direct stage drags still emit inverse keyframes (`node.set { atTick }` / `knot.upsert`) via **L4 1-step forward Dual-Number Local-Jacobian (`val + ε·grad`)** with **`Active / Primary Source Pinning`** for multi-track disambiguation and **`Singularity Guard`** (`|J_i| ≤ ε` → controlled read-only locked state + jump wire to source tracks).
 
 **Novice form of the dual channels (established 2026-11-17)**: the equivalence holds *also for users
 with zero vocabulary* — the language channel accepts only everyday words (the dictionary in
@@ -157,9 +159,12 @@ expand-only compile-time pure functions**:
    calls reconcile via **Upsert-by-deterministic-ID** (macro owns topology/wiring, while user or
    subsequent edits keep values intact without destructive delete-recreate); and MCP `apply` returns
    the expanded `tx` summary plus the deterministic derived `EntityId` map (e.g. `{ scope, box, bg }`)
-   so follow-up edits target individual native primitives directly (while Bidirectional Lenses recognize
-   structural patterns such as `Scope + box_xform` and top-level `sample(track_id, tick)` losslessly;
-   [kernel-spec.md](kernel-spec.md) §3.1).
+   so follow-up edits target individual native primitives directly — while under **D40**, L1 runs a
+   lossless algebraic canonicalization pass on `PureExpr` and Bidirectional Lenses project
+   source-manifold timeline, transform-box (`BoxXform`), and skeleton (`LbsDeform`) widgets directly
+   from `PureExpr`'s static Read-Set & intrinsic references (with L4 1-step Dual-Number
+   Local-Jacobian inverse write-back), never depending on fragile outer-AST templates
+   ([kernel-spec.md](kernel-spec.md) §3.1, [line-projection.md](line-projection.md) §2.1).
 
 ## 5. Single truth, explicit `lens_mask` & host-process tooling (no hidden session state)
 

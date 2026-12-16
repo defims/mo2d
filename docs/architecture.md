@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format Principles"
-description: The truth layer's engineering — ECS as the single truth layer with 3 strictly orthogonal core components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint` holding L3-sampled `width_profile`/`color_profile` & `FillSource::Gradient(EntityId)`, D30/D34/D36) + 4 pure operators (`Map` & `Solve` in native `Vec3`, `Gen { kind: GenKernel }` collapsed to 3 irreducible local 2D XY topology kernels `Bool2D`/`Offset2D`/`TextOutline` with compile-time `GenCapMask` AOT dead-kernel tree-shaking under D39, `Fold` with per-entity `CausalStore`/`SigmaSlot`, dual-clock `FoldKernel` & 2D projected-plane `overlap`/hit-testing, D31/D35/D36/D37/D39) and static-schema virtual `mo2d/*` Query ECS metadata views (incl. `mo2d/macro/*` and `mo2d/operator/Gen` `GenCapMask` tags, D13/D19/D30/D38/D39, zero runtime bootstrap script replay), L0–L4 layering (with D38 L4 stateless expand-only semantic macros expanding to `tx { intent, cmds }` and vanishing before L1), the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu using D37's single `RenderNode.order` pre-order + `DepthFunc::LessEqual` pipeline, zero `is_3d`/`depthMode` switches, and non-default `Scope` offscreen flattening barriers), and storage-format principles.
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35, d36, d37, d38, d39]
+description: The truth layer's engineering — ECS as the single truth layer with 3 strictly orthogonal core components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint` holding L3-sampled `width_profile`/`color_profile` & `FillSource::Gradient(EntityId)`, D30/D34/D36) + 4 pure operators (`Map` with L1 lossless algebraic canonicalization & `Solve` in native `Vec3`, `Gen { kind: GenKernel }` collapsed to 3 irreducible local 2D XY topology kernels `Bool2D`/`Offset2D`/`TextOutline` with compile-time `GenCapMask` AOT dead-kernel tree-shaking under D39, `Fold` with per-entity `CausalStore`/`SigmaSlot`, dual-clock `FoldKernel` & 2D projected-plane `overlap`/hit-testing, D31/D35/D36/D37/D39/D40) and static-schema virtual `mo2d/*` Query ECS metadata views (incl. `mo2d/macro/*` and `mo2d/operator/Gen` `GenCapMask` tags, D13/D19/D30/D38/D39, zero runtime bootstrap script replay), L0–L4 layering (with D38 L4 stateless expand-only semantic macros expanding to `tx { intent, cmds }` and vanishing before L1, plus D40 L4 1-step forward Dual-Number Local-Jacobian inverse drag resolution leaving L2 forward signatures untouched), the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu using D37's single `RenderNode.order` pre-order + `DepthFunc::LessEqual` pipeline, zero `is_3d`/`depthMode` switches, and non-default `Scope` offscreen flattening barriers), and storage-format principles.
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35, d36, d37, d38, d39, d40]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T01:42:19Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T05:41:08Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -56,10 +56,10 @@ Key differences from the existing projects:
 | Layer | Responsibility | Notes |
 |---|---|---|
 | L0 geometry | line/node evaluation, Bézier flattening, hit testing | pure functions, no document concepts |
-| L1 document | entity/component tables (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint` via ordinary ECS composition, D16/D27/D30/D34), operator graph (`Map`/`Gen`/`Solve`/`Fold`, D31), global read-only `AssetRef { uri, kind }` boundary (routed to `Paint`, `Gen`, `Fold`) | the document model proper |
-| L2 evaluation engine | topological-order evaluation of the computational operator DAG, time sampling, dynamics integration | deterministic core; layered parallelism |
+| L1 document | entity/component tables (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint` via ordinary ECS composition, D16/D27/D30/D34), operator graph (`Map`/`Gen`/`Solve`/`Fold`, D31; with D40 write/compile-time lossless algebraic canonicalization on `Map` `PureExpr`), global read-only `AssetRef { uri, kind }` boundary (routed to `Paint`, `Gen`, `Fold`) | the document model proper |
+| L2 evaluation engine | topological-order evaluation of the computational operator DAG, time sampling, dynamics integration | deterministic core; layered parallelism (pure forward evaluation signatures untouched by L4 inverse-drag differentiation, D40) |
 | L3 rendering and compute | CPU oracle reference renderer + GPU (wgpu/WebGPU), `Frame = Render(doc, tick, camera, lens_mask)` (D17), single `RenderNode.order` pre-order + `DepthFunc::LessEqual` (`<=`) pipeline & non-default `Scope` offscreen flattening barriers (D37, zero `is_3d`/`depthMode` switches) | variable-width-line triangle strips, closed-line fill tessellation, binding vertex blending, compute simulation / parallel evaluation |
-| L4 interaction | command registry, stateless declarative semantic macros (D38: 4 orthogonal macro families expanding deterministically to `tx { intent, cmds }` with zero L1/L2/L3/AOT/`.mo2d` footprint), JSON command stream, MCP server, AI host | every operation is a command ([ai-interaction.md](ai-interaction.md)) |
+| L4 interaction | command registry, stateless declarative semantic macros (D38: 4 orthogonal macro families expanding deterministically to `tx { intent, cmds }` with zero L1/L2/L3/AOT/`.mo2d` footprint), D40 Source-Manifold Intrinsic Lens Projection + 1-step forward Dual-Number Local-Jacobian inverse drag resolution (`Active/Primary Source Pinning` & `Singularity Guard`), JSON command stream, MCP server, AI host | every operation is a command ([ai-interaction.md](ai-interaction.md)) |
 
 ### 2.1 The division of labor made concrete: AOT multi-target compilation + unified `PureExpr` & `GenKernel` (D20 / D31 / D36 / D39)
 
@@ -79,32 +79,38 @@ The boundary of "more capability to AI, engine focused on performance" lands in 
    the 4 minimal orthogonal families, reconciling idempotently via Upsert-by-deterministic-ID and
    vanishing before L1) or L4 authoring commands into standard `LineCore`/`RenderNode`/`Paint` + `Map`/`Solve`/`Fold` graphs
    stored as data (zero macro entities, zero macro components, zero AOT macro branches);
-2. **Single `PureExpr` IR (zero predefined-enum vs. custom-AST split, zero secondary sandbox, D20 / D31 / D36)**:
+2. **Single `PureExpr` IR & L1 lossless algebraic canonicalization (zero predefined-enum vs. custom-AST split, zero secondary sandbox, D20 / D31 / D36 / D40)**:
    instead of maintaining a three-layer stack (`JSON → Relation IR → Wasm sandbox cache`) or dual AOT
    lowering codepaths ("hardcoded enum branches + custom AST"), every `Map` operator body in `.mo2d`
    lives as a single capability-free **`PureExpr`** (arithmetic, trig, vector/color ops, `lerp`, `select`,
    read-only `self.rest_pos`/`self.u`, and only 3 mathematical intrinsics: `sample`, `box_xform`,
-   `lbs_deform`; zero pointers, zero IO, zero unbounded loops, zero dynamic allocation). `PureExpr` *is*
-   the IR: complete read sets are extracted statically by AST traversal for DAG scheduling and `inval.rs`,
-   syntax itself guarantees safety (no secondary Wasm sandbox needed), and AI/humans can diff it
-   directly; **AI generates → passes the determinism gate (byte-equal command replay) → only then stored**;
+   `lbs_deform`; zero pointers, zero IO, zero unbounded loops, zero dynamic allocation). Before
+   persisting/validating `Map { target, expr }` or lowering for evaluation/AOT, **L1 runs a
+   deterministic lossless algebraic canonicalization pass** (`1.0 * x -> x`, `x + 0.0 -> x`,
+   `lerp(a, b, 0.0) -> a`, pure constant folding; D40 Cut 3) keeping `.mo2d` storage, `Query ECS`
+   reads, and AOT deliverables minimal. `PureExpr` *is* the IR: complete read sets are extracted
+   statically by AST traversal for DAG scheduling, `inval.rs`, and D40 Source-Manifold Intrinsic Lens
+   Projection (while L4 runs lightweight 1-step forward Dual-Number differentiation exclusively during
+   stage inverse drags without altering L2 forward-evaluation signatures), syntax itself guarantees
+   safety (no secondary Wasm sandbox needed), and AI/humans can diff it directly; **AI generates →
+   passes the determinism gate (byte-equal command replay) → only then stored**;
 3. **The runtime never calls AI** (a veto, see [vision.md](vision.md) §6); offline playback and
    exported artifacts run with zero AI dependency.
 
-### 2.1.1 AOT multi-target lowering, `GenCapMask` tree-shaking & Effect-as-Data (D20 / D21 / D31 / D33 / D35 / D36 / D39)
+### 2.1.1 AOT multi-target lowering, `GenCapMask` tree-shaking & Effect-as-Data (D20 / D21 / D31 / D33 / D35 / D36 / D39 / D40)
 
 Because a `.mo2d` document is a **static typed dataflow graph** (`LineCore` + `RenderNode`/`Paint` +
-`Map`/`Gen`/`Solve`/`Fold`) with statically known `EntityId`s, DAG dependencies extracted statically from `Map` `PureExpr`s, capability-free single-IR `PureExpr` bodies (eliminating parallel enum-vs-AST lowering codepaths, D36), a closed 3-variant `GenKernel` (`Bool2D`/`Offset2D`/`TextOutline`, zero dynamic reflection) yielding a compile-time capability mask **`GenCapMask ⊆ {BOOL_2D, OFFSET_2D, TEXT_OUTLINE}`** (D31/D33/D39), and dual-clock `FoldKernel::{Discrete, Integrate}` causal partitioning (D35), complexity
+`Map`/`Gen`/`Solve`/`Fold`) with statically known `EntityId`s, DAG dependencies extracted statically from `Map` `PureExpr`s, capability-free single-IR `PureExpr` bodies (eliminating parallel enum-vs-AST lowering codepaths, D36; canonicalized losslessly at write/compile time under D40), a closed 3-variant `GenKernel` (`Bool2D`/`Offset2D`/`TextOutline`, zero dynamic reflection) yielding a compile-time capability mask **`GenCapMask ⊆ {BOOL_2D, OFFSET_2D, TEXT_OUTLINE}`** (D31/D33/D39), and dual-clock `FoldKernel::{Discrete, Integrate}` causal partitioning (D35), complexity
 moves to **compile time (AOT)** rather than shipping a generic runtime + sandbox:
 
 1. **Truth layer = `.mo2d` JSON** (1D manifolds + bindings + operators + `PureExpr` bodies) —
    AI-readable, diffable, schema-validatable, byte-deterministic. Never replaced by binary Wasm
    (storing binary Wasm as the source format would destroy AI readability, canonical diff/hashing,
    DAG visibility, and field-level editing);
-2. **AOT multi-target lowering & static dead-kernel tree-shaking (zero generic runtime in deliverables, D20 / D31 / D33 / D35 / D36 / D39)**: the AOT compiler
-   statically validates, unrolls the DAG, derives **`GenCapMask ⊆ {BOOL_2D, OFFSET_2D, TEXT_OUTLINE}`** by scanning all `Gen { kind: GenKernel }` nodes, lowers every `Map { target, expr: PureExpr }` through **one unified path** (inlining `PureExpr` + `sample`/`box_xform`/`lbs_deform` over closed static `EntityId` / SoA layouts and `self.rest_pos`/`self.u`), isolates variable-length `Gen` geometry kernels emitting non-addressable `DerivedPaths`, separates `FoldKernel::Discrete` from uncoupled 240 Hz `FoldKernel::Integrate` loops, and lowers directly to target
+2. **AOT multi-target lowering & static dead-kernel tree-shaking (zero generic runtime in deliverables, D20 / D31 / D33 / D35 / D36 / D39 / D40)**: the AOT compiler
+   statically validates, runs the D40 lossless algebraic canonicalization pass on `PureExpr`, unrolls the DAG, derives **`GenCapMask ⊆ {BOOL_2D, OFFSET_2D, TEXT_OUTLINE}`** by scanning all `Gen { kind: GenKernel }` nodes, lowers every `Map { target, expr: PureExpr }` through **one unified path** (inlining `PureExpr` + `sample`/`box_xform`/`lbs_deform` over closed static `EntityId` / SoA layouts and `self.rest_pos`/`self.u`), isolates variable-length `Gen` geometry kernels emitting non-addressable `DerivedPaths`, separates `FoldKernel::Discrete` from uncoupled 240 Hz `FoldKernel::Integrate` loops, and lowers directly to target
    artifacts:
-   - **`--target svg`**: evaluates at a given `tick` via the CPU Oracle (or lowers canonical `sample(track_id, tick)` `Map`s to declarative SVG/CSS
+   - **`--target svg`**: evaluates at a given `tick` via the CPU Oracle (or lowers canonicalized single-track `sample(track_id, tick)` `Map`s to declarative SVG/CSS
      animation) and bakes the `RenderNode` tree + `Paint` (incl. `width_profile`/`color_profile` and `FillSource::Gradient(EntityId)`) + all `Gen` / `Slice`-materialized `DerivedPaths` directly into standard `<path d="...">` inside `.svg` (zero JS,
      zero runtime footprint);
    - **`--target wgsl`**: translates and inlines unified `Map` `PureExpr`s (incl. whole-column updates via `self.rest_pos`/`self.u`) and uncoupled `FoldKernel::Integrate` 240 Hz Verlet/particle numeric SoA loops directly into WGSL Compute/Vertex
