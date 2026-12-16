@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "File Format: Design Recommendations and References"
-description: Design of the mo2d native format — three-layer format architecture (.mo2d single-file deliverable package = delivery equals project / optional project-directory (unpacked) form / SVG frame view), trailing BLOB area, Tick integer time, byte-level determinism, extension namespaces, JSON Schema validation and version-migration discipline; v1 (landed flat lines + relations envelope) vs the target v2 (ECS entities/components with D34 explicit `"kind"` / `"paint"` discriminants on `RenderNode` and D36 single `PureExpr` `Map` + `Paint` L3 profile/gradient refs) with a deterministic MIGRATIONS upgrade and permanent v1 readability; the reference table covers glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada, each annotated with what to take and what to avoid.
-tags: [file-format, storage, reference, gltf, ticks, svg-view, d25, d26, d27, d30, d34, d36]
+description: Design of the mo2d native format — three-layer format architecture (.mo2d single-file deliverable package = delivery equals project / optional project-directory (unpacked) form / SVG frame view), trailing BLOB area, Tick integer time, byte-level determinism, extension namespaces, JSON Schema validation and version-migration discipline; v1 (landed flat lines + relations envelope) vs the target v2 (ECS entities/components with D34/D41 `"transform"` + `"kind"` / `"paint"` discriminants on `RenderNode`, D36/D41/D42 single `PureExpr` `Map` + `Paint` L3 profile/gradient refs & rest-coord `Media` UV, D42 purified `LineCore` & separated `EventLog`, and D40/D43 lossless canonicalization) with a deterministic MIGRATIONS upgrade and permanent v1 readability; the reference table covers glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada, each annotated with what to take and what to avoid.
+tags: [file-format, storage, reference, gltf, ticks, svg-view, d25, d26, d27, d30, d34, d36, d41, d42, d43]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:00:36Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T06:21:21Z" }
 sources:
   - id: gltf
     resource: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
@@ -114,22 +114,25 @@ Eight rules:
    `(LineId, u)` serves as the sole stable knot address in v2/ECS (D18; v1 `"anchor": "<name>"` is
    retained as legacy transition data only), while variable stroke paint (`width_profile` / `color_profile`;
    v1 `"widthProfile"` / `"colorProfile"`) and surface fill gradient ramps (`FillSource::Gradient(EntityId)`)
-   are read-only `LineCore` references held by `Paint` and sampled continuously at L3 (D36);
+   are read-only `LineCore` references held by `Paint` and sampled continuously at L3 (D36), and default
+   `FillSource::Media(AssetRef)` UVs project monotonically from rest-coordinate bounds rather than per-knot
+   index arrays (`Node.uv`) under D42;
 2. **Trailing BLOB area** (vectorcraft-style): after the JSON header come a magic number and byte areas;
    payload entries write `"blob": [offset, length]` instead of base64; small items (below the INLINE_MAX
    threshold) stay inline — vectorcraft is MIT/Apache, so **even its code can legally be referenced**[^vc-format];
 3. **Media external by default** (refs + a relative base), embedding optional; preview thumbnails optional,
    regenerated on save, and **excluded from the canonical hash** (the same as Moho's
    thumbnail/preview.jpg)[^mohoproj-format];
-4. **Byte-level determinism & Truth-vs-Codec separation (D25 / D26 / D34)**: stable field order (written in canonical
+4. **Byte-level determinism & Truth-vs-Codec separation (D25 / D26 / D34 / D41 / D42)**: stable field order (written in canonical
    order; no sorting, no compression), no timestamps in the body (modified_date and the like go into the
    envelope only), atomic writes (temp + rename)[^vc-format]. All byte-saving omissions (omitting `"u"`
    on uniform curves, omitting empty optional arrays `shapes`/`styles`/`events`, omitting default scalar
-   values such as `dir=1`/`zOrder=0`/`visible=true`), explicit v2 `RenderNode` discriminant tags
+   values such as `dir=1`/`zOrder=0`/`visible=true` and default `Transform::IDENTITY` on `RenderNode`),
+   explicit v2 `RenderNode` discriminant tags
    (`"kind": "scope" | "intervals" | "derived"` and `"paint": "self" | { "shared": "<EntityId>" } | "clipOnly"`,
    with `validate` rejecting missing `(self, Paint)` on `"self"` instead of silently degrading to a mask),
-   and legacy v1 / pre-D34 flat ↔ D26/D34 field mappings (mapping `ManifoldDomain` / `SegmentKernel<T>`
-   and `RenderNode` `RenderContent`/`PaintSource` cleanly to/from legacy `line.closed`, `node.hi`/`ho`,
+   and legacy v1 / pre-D34 flat ↔ D26/D34/D41 field mappings (mapping `ManifoldDomain` / `SegmentKernel<T>`
+   and `RenderNode` `transform`/`RenderContent`/`PaintSource` cleanly to/from legacy `line.closed`, `node.hi`/`ho`,
    `seg.type`, `seg.visible`, `seg.interp`, and pre-D34 flat render-node encodings) live **strictly inside
    the wire codec** (`format.rs`), never as `Option` sentinels, ambiguous all-optional truth structs, or
    lazy normalization logic inside the in-memory truth model (`model.rs` / target ECS);
@@ -169,17 +172,18 @@ emits the v1 JSON Schema; history-in-file remains future scope.
 **v1 (landed) vs v2 (ECS, target)**: v1 is the flat document described above — `lines`,
 `relations`, `styles`, `events`, `root`, `refs` + the trailing `--BLOBS--` area — the historical
 MVP's `lines + relations` model. The target v2 envelope converges on the ECS truth layer: top-level
-`entities`, `components`, `relations`, `events`, `assets/blobs`
+`entities`, `components` (including purified `LineCore` narrowed strictly to `T ∈ {Vec3, Scalar, Color}` under D42),
+`operators` (or `relations`), separated reversible **`events`** (encoding **`EventLog = [(tick, seq, Event)]`** as a dedicated flat input stream rather than `LineCore` knots, D42), `assets/blobs`
 ([architecture.md](architecture.md) §2.2, [vision.md](vision.md) §0), retiring standalone copy-on-apply
 `Style` templates into orthogonal `Paint` components (including shared `Paint` entities) and the global `AssetRef`
 boundary (D27/D30), with wire compactness and foreign unknown-key side-tables isolated strictly inside
-the codec (D25). In v2 `.mo2d`, `RenderNode` components serialize with explicit **D34** discriminant tags
-(`"kind": "scope" | "intervals" | "derived"` and `"paint": "self" | { "shared": "<EntityId>" } | "clipOnly"`), `Paint` carries L3-sampled `width_profile`/`color_profile`/`FillSource::Gradient(EntityId)` refs, and all `Map` operators serialize uniformly as `{ target, expr: PureExpr }` without a predefined-enum vs. custom-AST split (**D36**; while the codec preserves backward compatibility with legacy v1 relation types and pre-D34 flat shapes; **D34–D36** are
+the codec (D25). In v2 `.mo2d`, `RenderNode` components serialize with explicit **D34/D41** discriminant tags
+(`"kind": "scope" | "intervals" | "derived"` and `"paint": "self" | { "shared": "<EntityId>" } | "clipOnly"`, plus optional `"transform"` omitted when `Transform::IDENTITY`), `Paint` carries L3-sampled `width_profile`/`color_profile`/`FillSource::Gradient(EntityId)` refs and rest-coordinate `Media` UVs (**D42**), and all `Map` operators serialize uniformly as `{ target, expr: PureExpr }` (already L1-canonicalized under **D40**, with `box_xform(rest_box, curr_box) -> Transform` targeting `(RenderNode, transform)` under **D41** and deterministic `lbs_deform(rest_bones, curr_bones, falloff, pos)` without phantom `weights: EntityId` under **D42**) without a predefined-enum vs. custom-AST split (**D36**; while the codec preserves backward compatibility with legacy v1 relation types and pre-D34 flat shapes; **D34–D43** are
 currently design-decided pending implementation in `model.rs`/`format.rs`/`validate.rs`):
 
 ```jsonc
-// v2 RenderNode wire encoding (D34; explicit discriminant & paint source)
-{ "kind": "scope",     "children": ["bg_rect", "arm"], "order": 0, "clip": "mask_a", "visible": true, "opacity": 1.0, "blend": "normal" }
+// v2 RenderNode wire encoding (D34 / D41; optional "transform" omitted when identity, explicit discriminant & paint source)
+{ "kind": "scope",     "transform": [1,0,0, 0,1,0, 0,0,1, 120,40,0], "children": ["bg_rect", "arm"], "order": 0, "clip": "mask_a", "visible": true, "opacity": 1.0, "blend": "normal" }
 { "kind": "intervals", "intervals": [{"curve": "c1", "from": 0, "to": 4294967296, "dir": 1}], "fillRule": "evenOdd", "paint": "self", "order": 1 }
 { "kind": "derived",   "producer": "bool_gen", "fillRule": "nonZero", "paint": {"shared": "ink_paint"}, "order": 2 }
 { "kind": "intervals", "intervals": [{"curve": "mask_c", "from": 0, "to": 4294967296, "dir": 1}], "fillRule": "evenOdd", "paint": "clipOnly", "order": 0 }

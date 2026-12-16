@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "架构草案:分层、文档模型、GPU 策略与格式原则"
-description: 真值层的工程化——ECS 单一真值层与 3 种严格正交核心组件(`LineCore`、含 `RenderContent` 与 `PaintSource` 的正交和类型 `RenderNode`、持有 L3 只读采样 `width_profile`/`color_profile` 与 `FillSource::Gradient(EntityId)` 的正交 `Paint`,D30/D34/D36) + 4 种纯计算算子(原生 `Vec3` 下配 L1 无损代数规范化的坍缩 `Map` 与 `Solve`、在 D39 下坍缩为 3 类不可约局部 2D XY 拓扑核 `Bool2D`/`Offset2D`/`TextOutline` 且支持编译期 `GenCapMask` AOT 死核树摇的 `Gen`、按实体分片 `CausalStore`/`SigmaSlot` 与双时钟 `FoldKernel` 及 2D 投影平面 `overlap`/命中测试 `Fold`,D31/D35/D36/D37/D39/D40)和静态 Schema 虚拟 `mo2d/*` Query ECS 元数据视图(含 `mo2d/macro/*` 与暴露 `GenCapMask` 静态链接标签的 `mo2d/operator/Gen`,D13/D19/D30/D38/D39,废除启动命令脚本回放)、L0–L4 分层(含 D38 L4 无状态只展开不落盘语义宏展开为 `tx { intent, cmds }` 并在进 L1 前自我湮灭，以及 D40 严格运行于 L4、不改动 L2 正向求值签名的单步前向对偶数局部雅可比逆向拖拽解析)、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu 遵循 D37 零 `is_3d`/`depthMode` 开关单一 `RenderNode.order` 前序 + `DepthFunc::LessEqual` 管线与非默认 `Scope` 离屏拍平屏障)、存储格式原则。
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35, d36, d37, d38, d39, d40]
+description: 真值层的工程化——ECS 单一真值层与 3 种严格正交核心组件(D42 纯化为 `T ∈ {Vec3, Scalar, Color}` 的 `LineCore`、D41 新增 `transform: Transform` 且含 `RenderContent` 与 `PaintSource` 的正交和类型 `RenderNode`、持有 L3 只读采样 `width_profile`/`color_profile`/`FillSource::Gradient(EntityId)` 与 D42 拓扑不变静止坐标 `Media` UV 的正交 `Paint`,D30/D34/D36/D41/D42) + 4 种纯计算算子(原生 `Vec3` 下配 L1 无损代数规范化与 `box_xform(rest_box, curr_box) -> Transform` / `lbs_deform(..., falloff, pos)` 的 `Map` 与 `Solve`、在 D39/D41 下锁定 `RenderNode.transform` 之前局部 2D XY 并坍缩为 3 类不可约拓扑核 `Bool2D`/`Offset2D`/`TextOutline` 且支持编译期 `GenCapMask` AOT 死核树摇的 `Gen`、按实体分片 `CausalStore`/`SigmaSlot` 与双时钟 `FoldKernel` 及消费独立 `EventLog` 并在世界变换后 2D XY 投影求交的 `overlap`/命中测试 `Fold`,D31/D35–D42) + 静态 Schema 虚拟 `mo2d/*` Query ECS 元数据视图(含 `mo2d/macro/*` 与暴露 `GenCapMask` 静态链接标签的 `mo2d/operator/Gen`,D13/D19/D30/D38/D39,废除启动命令脚本回放)、L0–L4 分层(含 D38 L4 无状态只展开不落盘语义宏展开为 `tx { intent, cmds }` 并在进 L1 前自我湮灭，以及 D40/D43 源流形本体投影配合严格运行于 L4、不改动 L2 正向求值签名的精确闭式仿射反演与只读+跳转连线锁定)、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu 遵循 D37 零 `is_3d`/`depthMode` 开关单一 `RenderNode.order` 前序 + `DepthFunc::LessEqual` 管线与非默认 `Scope` 离屏拍平屏障)、存储格式原则。
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35, d36, d37, d38, d39, d40, d41, d42, d43]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T05:41:08Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T06:21:21Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -32,7 +32,7 @@ sources:
 
 ## 1. 文档模型
 
-**扁平实体/组件存储(`LineCore`、含 `RenderContent` 与 `PaintSource` 的正交和类型 `RenderNode` 与正交 `Paint` 组件;D27/D30/D34) + 计算算子图(`Map`/`Gen`/`Solve`/`Fold`;D31) + 全局只读 `AssetRef { uri, kind }` 边界(D27/D31)。**
+**扁平实体/组件存储(D42 纯化为 `T ∈ {Vec3, Scalar, Color}` 的 `LineCore`、D41 含 `transform: Transform` 且含 `RenderContent` 与 `PaintSource` 的正交和类型 `RenderNode` 与正交 `Paint` 组件;D27/D30/D34/D41/D42) + 计算算子图(`Map`/`Gen`/`Solve`/`Fold`;D31) + 独立离散 `EventLog` 输入流(D42) + 全局只读 `AssetRef { uri, kind }` 边界(D27/D31)。**
 
 - 没有 vectorcraft 式的刚性 Node 树:层/群组/图形统一为 DAG 之外的递归 **`RenderNode`**
   组件,嵌套即 `RenderContent::Scope { children }` 的递归组合(在 D24/D34 下与几何图元叶子严格隔离;[relations.md](relations.zh-CN.md));
@@ -52,45 +52,45 @@ sources:
 | 层 | 职责 | 说明 |
 |---|---|---|
 | L0 几何 | 线/节点求值、贝塞尔展平、命中测试 | 纯函数,无文档概念 |
-| L1 文档 | 实体/组件表(`LineCore`、含 `RenderContent` 与 `PaintSource` 的正交和类型 `RenderNode` 与走普通 ECS 组合的正交 `Paint` 组件,D16/D27/D30/D34)、计算算子图(`Map`/`Gen`/`Solve`/`Fold`,D31；含 D40 对 `Map` `PureExpr` 的写入/编译期无损代数规范化遍)、全局只读 `AssetRef { uri, kind }` 边界(分流至 `Paint`、`Gen`、`Fold`) | 文档模型本体 |
-| L2 求值引擎 | 计算算子 DAG 拓扑序求值、时间采样、动态积分 | 确定性核心;分层并行（纯正向求值签名不受 L4 逆向拖拽微分侵入，D40） |
-| L3 渲染与计算 | CPU oracle 参考渲染器 + GPU(wgpu/WebGPU),`Frame = Render(doc, tick, camera, lens_mask)`(D17),单一 `RenderNode.order` 前序 + `DepthFunc::LessEqual` (`<=`) 管线与非默认 `Scope` 离屏拍平隔离屏障(D37,零 `is_3d`/`depthMode` 开关) | 变宽线三角带、闭合线填充细分、绑定顶点混合、compute 模拟/并行求值 |
-| L4 交互 | 命令注册表、无状态声明式语义宏（D38：4 类正交宏基确定性展开为 `tx { intent, cmds }`，L1/L2/L3/AOT/`.mo2d` 零痕迹）、D40 源流形本体透镜投影 + 单步前向对偶数局部雅可比逆向拖拽解析（`Active/Primary Source Pinning` 与 `Singularity Guard`）、JSON 命令流、MCP server、AI 宿主 | 一切操作皆命令([ai-interaction.md](ai-interaction.zh-CN.md)) |
+| L1 文档 | 实体/组件表(D42 纯化严格 `T ∈ {Vec3, Scalar, Color}` 的 `LineCore`、D41 含 `transform: Transform` 与 `RenderContent`/`PaintSource` 的正交和类型 `RenderNode` 与走普通 ECS 组合的正交 `Paint` 组件,D16/D27/D30/D34/D41/D42)、计算算子图(`Map`/`Gen`/`Solve`/`Fold`,D31；含 D40 对 `Map` `PureExpr` 的写入/编译期无损代数规范化遍)、独立离散 `EventLog`(D42)、全局只读 `AssetRef { uri, kind }` 边界(分流至 `Paint`、`Gen`、`Fold`) | 文档模型本体 |
+| L2 求值引擎 | 计算算子 DAG 拓扑序求值、时间采样、动态积分(`Gen` 在 `RenderNode.transform` 之前锁定局部 2D XY、`Fold` `overlap`/命中测试在累计世界 `RenderNode.transform` 投影回 2D XY 后求交,D41) | 确定性核心;分层并行（纯正向求值签名不受 L4 逆向拖拽解析侵入，D40/D43） |
+| L3 渲染与计算 | CPU oracle 参考渲染器 + GPU(wgpu/WebGPU),`Frame = Render(doc, tick, camera, lens_mask)`(D17),`RenderNode.transform` 矩阵相乘复合($M_{\text{world}} = M_{\text{parent}} \cdot M_{\text{local}}$,D41),`Media` 静止坐标 UV 投影(D42),单一 `RenderNode.order` 前序 + `DepthFunc::LessEqual` (`<=`) 管线与非默认 `Scope` 离屏拍平隔离屏障(D37,零 `is_3d`/`depthMode` 开关) | 变宽线三角带、闭合线填充细分、绑定顶点混合、compute 模拟/并行求值 |
+| L4 交互 | 命令注册表、无状态声明式语义宏（D38：4 类正交宏基确定性展开为 `tx { intent, cmds }`，L1/L2/L3/AOT/`.mo2d` 零痕迹）、D40/D43 源流形本体透镜投影 + L4 精确闭式仿射反演（单源线性 `Sample` 直接 `s' = (y' - b)/a` 写回）与只读+跳转连线锁定、JSON 命令流、MCP server、AI 宿主 | 一切操作皆命令([ai-interaction.md](ai-interaction.zh-CN.md)) |
 
 ### 2.1 分工落地:AOT 多目标编译 + 统一 `PureExpr` 与 `GenKernel`(D20 / D31 / D36 / D39)
 
 "更多能力交给 AI、引擎专注性能"的边界在工程上落地为三条:
 
 1. **内置热路径核收缩**:引擎只保留**每帧热循环**的内置实现——迭代约束求解(`Solve`)、
-   因果步进(`Fold`)、统一 `PureExpr` 保拓扑 `Map` 求值（仅含 3 个内置数学原语 `sample`/`box_xform`/`lbs_deform` 及 `self.rest_pos`/`self.u`）、坍缩为 3 类局部 2D XY 拓扑核的 `Gen`（`Bool2D`/`Offset2D`/`TextOutline`，统一接收 `GeomSource::{Intervals, Derived}`，D39）、以及 L3 渲染（含 `Paint` `width_profile`/`color_profile` 与 `FillSource::Gradient(EntityId)` 的 L3 连续采样，L2 DAG 零执行，D36）；其余"特性"（参数化基础图形——圆/椭圆、矩形/圆角矩形、正多边形、星形、网格——以及 `track`/`oscillate`/`propagate`/`share`/`bind`/`transformBox`、带框容器、极坐标骨骼链、自动绑骨、口型同步和一次性创作期重拓扑 `visual-hull`/`loft`）不再分立进引擎枚举分支，而是严格在 L4 经 D38/D39 无状态声明式语义宏（4 类最小正交宏基：`Macro(intent_args, read_only_snapshot) -> tx { intent, cmds }`，按确定性 ID 幂等 Upsert 调和并在进 L1 前自我湮灭）或 L4 创作期命令展开为标准 `LineCore`/`RenderNode`/`Paint` 与 `Map`/`Solve`/`Fold` 图固化为数据（L1/L2/L3/AOT 零宏实体、零宏组件、零宏编译分支）;
-2. **单一 `PureExpr` IR 与 L1 无损代数规范化(零枚举/自定义分裂、零二级沙箱,D20 / D31 / D36 / D40)**:不再叠床维护 `JSON → 关系 IR → Wasm 沙箱缓存` 三层栈，也不再维护“硬编码枚举 + 自定义 AST”两套并行路径——全部 `Map` 算子函数体在 `.mo2d` 中统一存为紧凑、无权限的 **`PureExpr`**（算术/三角/向量/颜色/`lerp`/`select`、只读 `self.rest_pos`/`self.u`，以及仅有的 3 个数学原语 `sample`/`box_xform`/`lbs_deform`；零指针、零 IO、零无界循环、零动态内存分配）。在持久化/校验 `Map { target, expr }` 或降维求值/AOT 前，**L1 执行确定性无损代数规范化遍**（`1.0 * x -> x`、`x + 0.0 -> x`、`lerp(a, b, 0.0) -> a` 与纯常量折叠；D40 第三刀），使 `.mo2d` 存储、`Query ECS` 读取与 AOT 产物始终保持最简规范态。`PureExpr` 即唯一 IR：静态遍历即可自动提取完整读集供 DAG 调度、`inval.rs` 与 D40 源流形本体透镜投影使用（而轻量单步前向对偶数微分严格运行在 **L4** 舞台逆向拖拽解析期，绝不改动 L2 正向求值纯函数签名），语法本身即安全（无需二级 Wasm 沙箱）、人机直接 diff；**AI 生成 → 过确定性门(命令重放字节相等)→ 才入库**;
+   因果步进(`Fold`)、统一 `PureExpr` 保拓扑 `Map` 求值（仅含 3 个内置数学原语 `sample(manifold_id, u_expr)`、`box_xform(rest_box, curr_box) -> Transform`[D41] 与 `lbs_deform(rest_bones, curr_bones, falloff, pos)`[D42] 及 `self.rest_pos`/`self.u`）、坍缩为 `RenderNode.transform` 之前局部 2D XY 3 类拓扑核的 `Gen`（`Bool2D`/`Offset2D`/`TextOutline`，统一接收 `GeomSource::{Intervals, Derived}`，D39/D41）、以及 L3 渲染（含 D41 `RenderNode.transform` 矩阵复合、D42 静止坐标 `Media` UV 投影与 `Paint` `width_profile`/`color_profile` / `FillSource::Gradient(EntityId)` 的 L3 连续采样，L2 DAG 零执行，D36）；其余"特性"（参数化基础图形——圆/椭圆、矩形/圆角矩形、正多边形、星形、网格——以及 `track`/`oscillate`/`propagate`/`share`/`bind`/`transformBox`、带框容器、极坐标骨骼链、自动绑骨、口型同步和一次性创作期重拓扑 `visual-hull`/`loft`）不再分立进引擎枚举分支，而是严格在 L4 经 D38/D39 无状态声明式语义宏（4 类最小正交宏基：`Macro(intent_args, read_only_snapshot) -> tx { intent, cmds }`，按确定性 ID 幂等 Upsert 调和并在进 L1 前自我湮灭）或 L4 创作期命令展开为标准 `LineCore`/`RenderNode`/`Paint` 与 `Map`/`Solve`/`Fold` 图固化为数据（L1/L2/L3/AOT 零宏实体、零宏组件、零宏编译分支）;
+2. **单一 `PureExpr` IR 与 L1 无损代数规范化(零枚举/自定义分裂、零二级沙箱,D20 / D31 / D36 / D40–D43)**:不再叠床维护 `JSON → 关系 IR → Wasm 沙箱缓存` 三层栈，也不再维护“硬编码枚举 + 自定义 AST”两套并行路径——全部 `Map` 算子函数体在 `.mo2d` 中统一存为紧凑、无权限的 **`PureExpr`**（算术/三角/向量/颜色/`lerp`/`select`、只读 `self.rest_pos`/`self.u`，以及仅有的 3 个数学原语 `sample`/`box_xform`/`lbs_deform`；零指针、零 IO、零无界循环、零动态内存分配）。在持久化/校验 `Map { target, expr }` 或降维求值/AOT 前，**L1 执行确定性无损代数规范化遍**（`1.0 * x -> x`、`x + 0.0 -> x`、`lerp(a, b, 0.0) -> a` 与纯常量折叠；D40 第三刀），使 `.mo2d` 存储、`Query ECS` 读取与 AOT 产物始终保持最简规范态。`PureExpr` 即唯一 IR：静态遍历即可自动提取完整读集供 DAG 调度、`inval.rs` 与 D40/D43 源流形本体透镜投影使用（而 L4 在舞台逆向拖拽期对单源线性 `Sample` 执行精确闭式仿射反演，并对非线性/奇异/多源耦合端口锁定为只读+跳转连线，绝不改动 L2 正向求值纯函数签名），语法本身即安全（无需二级 Wasm 沙箱）、人机直接 diff；**AI 生成 → 过确定性门(命令重放字节相等)→ 才入库**;
 3. **运行时永不调 AI**(一票否决,见 [vision.md](vision.zh-CN.md) §6);离线播放与导出产物完全脱离 AI。
 
-### 2.1.1 AOT 多目标降维编译、`GenCapMask` 静态树摇与现实副作用 `Effect-as-Data`(D20 / D21 / D31 / D33 / D35 / D36 / D39 / D40)
+### 2.1.1 AOT 多目标降维编译、`GenCapMask` 静态树摇与现实副作用 `Effect-as-Data`(D20 / D21 / D31 / D33 / D35 / D36 / D39 / D40 / D41 / D42)
 
-因为 `.mo2d` 文档本质是一张**静态类型数据流图**(`LineCore` + `RenderNode`/`Paint` + `Map`/`Gen`/`Solve`/`Fold`),
+因为 `.mo2d` 文档本质是一张**静态类型数据流图**(`LineCore` + `RenderNode`/`Paint` + `Map`/`Gen`/`Solve`/`Fold` + 独立 `EventLog`),
 静态 `EntityId` 集合、从 `Map` `PureExpr` 静态提取的 DAG 依赖、单一无权限 `PureExpr` IR（消灭枚举 vs 自定义双路降维，D36；在 D40 下经写入/编译期无损代数规范化）、封闭 3 变体 `GenKernel`（`Bool2D`/`Offset2D`/`TextOutline`，零动态反射）推导出的编译期静态能力掩码 **`GenCapMask ⊆ {BOOL_2D, OFFSET_2D, TEXT_OUTLINE}`**(D31/D33/D39)与双时钟 `FoldKernel::{Discrete, Integrate}` 因果分片(D35)在编译期 100% 已知,因此将复杂度全部前移至**编译期(AOT)**,交付端零通用运行时、零二级沙箱:
 
-1. **真值层 = `.mo2d` JSON**(1D 流形 + 绑定 + 算子 + `PureExpr`)——AI 可读、可 diff、可 schema 校验、
+1. **真值层 = `.mo2d` JSON**(1D 流形 + `RenderNode`/`Paint` + 算子 + `PureExpr` + `EventLog`)——AI 可读、可 diff、可 schema 校验、
    字节确定,永不替换为二进制 Wasm(以二进制 Wasm 作源文件会摧毁 AI 可读性、规范哈希、DAG 可见性与字段级编辑);
-2. **AOT 多目标降维编译与静态死核树摇(交付物零通用运行时,D20 / D31 / D33 / D35 / D36 / D39 / D40)**:AOT 编译器在编译期完成静态校验、对 `PureExpr` 运行 D40 无损代数规范化遍、DAG 展开、扫描全部 `Gen { kind: GenKernel }` 推导出 **`GenCapMask ⊆ {BOOL_2D, OFFSET_2D, TEXT_OUTLINE}`**、以**唯一统一路径**在闭合静态 `EntityId`/固定 SoA 缓冲上内联特化 `Map` `PureExpr`（含 `sample`/`box_xform`/`lbs_deform` 与 `self.rest_pos`/`self.u`）、隔离发射非寻址 `DerivedPaths` 的变长 `Gen` 几何核以及分流 `FoldKernel::Discrete` 与无跨时钟耦合 `FoldKernel::Integrate`,直接输出各平台原生/标准产物:
-   - **`--target svg`**:编译期由 CPU Oracle 求值指定 `tick`(或将经规范化的单轨 `sample(track_id, tick)` `Map` 降维为声明式 SVG/CSS 动画),将 `RenderNode` 树、`Paint`(含 `width_profile`/`color_profile` 与 `FillSource::Gradient(EntityId)`)与全部 `Gen` / `Slice` 物化的 `DerivedPaths` 路径直接烘焙为 `.svg` 内的标准 `<path d="...">`(0 JS、0 运行时体积);
+2. **AOT 多目标降维编译与静态死核树摇(交付物零通用运行时,D20 / D31 / D33 / D35 / D36 / D39 / D40 / D41 / D42)**:AOT 编译器在编译期完成静态校验、对 `PureExpr` 运行 D40 无损代数规范化遍、DAG 展开、扫描全部 `Gen { kind: GenKernel }` 推导出 **`GenCapMask ⊆ {BOOL_2D, OFFSET_2D, TEXT_OUTLINE}`**、以**唯一统一路径**在闭合静态 `EntityId`/固定 SoA 缓冲上内联特化 `Map` `PureExpr`（含 `sample`/`box_xform`/`lbs_deform` 与 `self.rest_pos`/`self.u`）、隔离发射非寻址 `DerivedPaths` 的变长 `Gen` 几何核以及分流 `FoldKernel::Discrete` 与无跨时钟耦合 `FoldKernel::Integrate`,直接输出各平台原生/标准产物:
+   - **`--target svg`**:编译期由 CPU Oracle 求值指定 `tick`(或将经规范化的单轨 `sample(track_id, tick)` `Map` 降维为声明式 SVG/CSS 动画),将 `RenderNode` 树(含复合 `RenderNode.transform`)、`Paint`(含 `width_profile`/`color_profile`、静止坐标 `Media` UV 与 `FillSource::Gradient(EntityId)`)与全部 `Gen` / `Slice` 物化的 `DerivedPaths` 路径直接烘焙为 `.svg` 内的标准 `<path d="...">`(0 JS、0 运行时体积);
    - **`--target wgsl`**:将统一 `Map` `PureExpr`(含基于 `self.rest_pos`/`self.u` 的整列逐点更新)及无跨时钟连线的 `FoldKernel::Integrate` 240Hz Verlet/粒子数值 SoA 循环直接翻译并内联进 WGSL Compute/Vertex Shader,`LineCore` / `SigmaSlot` 打包为静态
-     SoA Storage Buffer,L3 片段/描边着色器直接采样只读 `Paint` 剖面/渐变 `LineCore`(纯 GPU 硬件执行、零动态分配且零运行期派生实体;发射 `DerivedPaths` 的变长 `Gen` 核与 `Slice` 阶段粒子路径物化留在 CPU Oracle、`--target wasm` 或专用 GPU pre-pass);
+     SoA Storage Buffer,L3 顶点/片段/描边着色器直接复合 `RenderNode.transform`（每子树 $O(1)$）并采样只读 `Paint` 剖面/渐变 `LineCore` 及静止坐标 `Media` UV(纯 GPU 硬件执行、零动态分配且零运行期派生实体;发射 `DerivedPaths` 的变长 `Gen` 核与 `Slice` 阶段粒子路径物化留在 CPU Oracle、`--target wasm` 或专用 GPU pre-pass);
    - **`--target wasm`**:将文档的 `FoldKernel::{Discrete, Integrate}` 因果槽位、`Solve` 迭代、`Slice` `DerivedPaths` 物化核与统一 `Map` `PureExpr` 表达式特化编译为单个自包含 `.wasm`
      (导出极简 `step(dt, event)` / `render()`),并依 **`GenCapMask` 执行编译期死核树摇**(D39):纯关键帧/骨骼/物理角色动画（`GenCapMask == ∅`）**100% 裁剪** 2D 布尔裁剪器、偏置核与 TTF/OTF 字体解析器以换取极小 `.wasm` 体积；仅含 `Bool2D`/`Offset2D` 时零链接字体解析代码——纯编译机器码,**不含 mo2d 通用解析器或二级沙箱**;
 3. **创作期预览 = 零依赖 CPU Oracle**:人类拖拽与 AI 实时编辑阶段,由纯 Rust 零依赖 CPU Oracle 直接对
    统一 `PureExpr`、`Gen` 3 类 2D 拓扑核（`Bool2D`/`Offset2D`/`TextOutline`）与 `Solve`/`Fold` 零延迟求值,并作为所有 AOT 后端的字节确定性黄金基准(`demo/frozen.json`);
-4. **现实副作用 = `Effect-as-Data`(函数式纯核 + 命令式宿主外壳,D21 / D35)**:执行副作用是不纯的,但**把副作用意图描述为
+4. **现实副作用 = `Effect-as-Data`(函数式纯核 + 命令式宿主外壳,D21 / D35 / D42)**:执行副作用是不纯的,但**把副作用意图描述为
    纯数据是 100% 纯的**。`Fold` 签名升级为:
 
    ```text
-   Fold: (CausalStore_t, dt, InputManifold(u)) → (CausalStore_{t+1}, Effects[])
+   Fold: (CausalStore_t, dt, EventLog) → (CausalStore_{t+1}, Effects[])
    ```
 
-   在 **D35** 下,`FoldKernel::Discrete` 是**唯一允许发射 `Effects[]` 的算子变体**(`FoldKernel::Integrate` 零 `Effects[]`)。算子内部永不直接碰 IO,仅发射结构化纯数据意图(如 `Effect { kind: "http.post" | "audio.play" | "gpio.write", ... }`)。
+   在 **D35 / D42** 下,`FoldKernel::Discrete` 是**唯一允许发射 `Effects[]` 的算子变体**(`FoldKernel::Integrate` 零 `Effects[]`)。算子内部永不直接碰 IO,仅发射结构化纯数据意图(如 `Effect { kind: "http.post" | "audio.play" | "gpio.write", ... }`)。
    外部 **Host Effect Handler**(浏览器 JS、原生宿主,或创作期/冻结门回放时挂载的 Mock/Log Handler)按白名单执行真实副作用,
-   并将异步返回封装为下一帧 knot 写回文档 `Manifold<Time, Event>` 输入流形。画面像素与发射的 `Effects[]` 序列双双保持 100% 字节级确定、安全可撤销且无需沙箱。
+   并将异步返回作为 `(tick, seq, Event)` 条目追加写回文档的 **`EventLog`** 输入流。画面像素与发射的 `Effects[]` 序列双双保持 100% 字节级确定、安全可撤销且无需沙箱。
 
 可选的 s-expr 书写糖(KiCad 式带名节点、version+generator 头、逐 key 容忍解析;注释只进糖层不进真值)编译到同一份 `.mo2d` JSON 真值。
 
@@ -116,18 +116,18 @@ v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移�
 - **落地四步(每步过 47+ 测试与冻结门)**:①标量列先行(zOrder/width/opacity);②bind/track 改写为
   查询+函数模板;③inval.rs 重实现为变更检测;④胖 Node 退役。
 
-**`LineCore` (`Manifold<Domain, T>`) 是统一的单一类型化 1D 流形组件(D14 / D22 / D25 / D26)**(owner 2026-11-23 + 2026-12-04 GPU 论证缩范围 +
-2026-12-14 D14/D22/D25/D26):真值层既不再划分"几何线 / 控制线"两种实体类别,也不再把自变量坐标 `u: i64` 与因变量载荷混为一谈,更不让序列化省字节逻辑泄漏进内存真值。所有有序节点序列(轮廓/骨骼/变换框为 `Manifold<Space(Open|Loop), Vec3>`、轨道为 `Manifold<Time, T>`、渐变色带与 1D 画笔剖面为 `Manifold<Space(Open), Scalar|Color>`、输入事件流为 `Manifold<Time, Event>`)都是携带同一类型化 `LineCore` / `Manifold<Domain, T>` 组件 `{domain ∈ {Space(Open), Space(Loop), Time}, knots(实参 u: i64 ↦ payload: T), kernels(Step | Linear | CubicBezier)}` 的实体(按 D22/D26 废除 `NodePos::Tick`、`Node.value`、逐节点手柄、仅渲染 `segs.visible` 与时间域 `closed`;按 D25 在内存中 `u: i64` 恒实参物化);它作为带漆面几何渲染(`RenderNode` 有向流形区间 + `Paint`)、由 `Paint` 在 L3 渲染期连续采样(`width_profile`/`color_profile`/`FillSource::Gradient(EntityId)`，L2 DAG 零计算，D36)、还是作为计算算子输入(`Map`/`Gen`/`Solve`/`Fold`),完全由挂载的组件与算子接线决定,而非实体子类。推论:
+**`LineCore` (`Manifold<Domain, T>`) 是统一的单一类型化连续 1D 流形组件(D14 / D22 / D25 / D26 / D42)**(owner 2026-11-23 + 2026-12-04 GPU 论证缩范围 +
+2026-12-14 D14/D22/D25/D26 + D42):真值层既不再划分"几何线 / 控制线"两种实体类别,也不再把自变量坐标 `u: i64` 与因变量载荷混为一谈,更不让序列化省字节逻辑泄漏进内存真值。所有连续有序节点序列(轮廓/骨骼/变换框为 `Manifold<Space(Open|Loop), Vec3>`、轨道为 `Manifold<Time, T>` 且严格收窄为 `T ∈ {Vec3, Scalar, Color}`、渐变色带与 1D 画笔剖面为 `Manifold<Space(Open), Scalar|Color>`)都是携带同一类型化 `LineCore` / `Manifold<Domain, T>` 组件 `{domain ∈ {Space(Open), Space(Loop), Time}, knots(严格单调唯一实参 u: i64 ↦ payload: T), kernels(Step | Linear | CubicBezier)}` 的实体(按 D22/D26/D42 废除 `NodePos::Tick`、`Node.value`、逐节点手柄、仅渲染 `segs.visible`、时间域 `closed`,并把允许同 `tick` 多发、无插值核的离散交互 **`EventLog = [(tick: i64, seq: u32, Event)]`** 独立出 `LineCore`;按 D25 在内存中 `u: i64` 恒实参物化);它作为带漆面几何渲染(`RenderNode` 有向流形区间 + `Paint`),由 `Paint` 在 L3 渲染期连续采样(`width_profile`/`color_profile`/`FillSource::Gradient(EntityId)`,L2 DAG 零计算,D36),还是作为计算算子输入(`Map`/`Gen`/`Solve`/`Fold`),完全由挂载的组件与算子接线决定,而非实体子类。推论:
 
 - **流形函数对所有 `LineCore` 实体普适**:命中测试、包围盒、空间索引、细分、导出、上传——只查
   `LineCore` 的系统、零类型分派;
 - **域标签是必需的精度**(舞台/时间/UV):轨道流形在时间域、网格流形在 UV 域;函数按域匹配生效
   (命中测试是舞台域函数);
-- **集合几何是派生的**:作用域 `RenderNode` 包围 = 成员之上的只读**双向透镜**(惰性/缓存、不落存储、
-  不计规范哈希)——它不是变换方框;方框是作为变换 `Map` 算子输入的落盘 1D 流形(D24/D30;
-  v1:`group` 关系;拖方框驱动成员,由成员包围反推方框会成环;`RenderNode` 自身严格留在 DAG 之外)——[line-projection.zh-CN.md](line-projection.zh-CN.md) §1;
-- **其余实体一律经双向透镜上舞台**:渲染节点(`RenderNode`,D12/D24/D27/D30/D33/D34/D37 正交和类型渲染树节点:`{ content: RenderContent, order, clip?, visible, opacity, blend }`,互斥枚举 `RenderContent` ∈ `{ Scope { children }, Intervals { intervals, fill_rule, paint: PaintSource }, Derived { producer, fill_rule, paint: PaintSource } }`,显式 `PaintSource` ∈ `{ SelfPaint, Shared(EntityId), ClipOnly }`——纯 `Scope` 严禁携带几何,默认 `Scope` 参与全局 `(z, order)` 而非默认 `Scope` 按 D37 自动构成离屏拍平隔离屏障、`SelfPaint` 在 `validate` 中严格要求 `(self, Paint)` 而不再静默降级为遮罩、`Derived` 整块消费 `Gen`/`Fold(particles)` 产出的非寻址 `DerivedPaths` 流,v1 别名 `zOrder` 与 `paintRef`,不含非视觉资产)、事件(时间戳事实)、
-  正交 `Paint` 组件/共享实体(D30/D34:独享画笔经 `PaintSource::SelfPaint` 读取 `(self, Paint)`,共享画笔挂载独立实体并由 `PaintSource::Shared(EntityId)` 引用,替代写时拷贝样式模板,v1 `styles` + `style.set`)与自举注册表实体(元数据,含暴露外部资产边界与非寻址流的 `mo2d/boundary/AssetRef`、`mo2d/stream/DerivedPaths`、`mo2d/validator/static-addressing` 与 `query_doc(kind="assets"|"derivedStreams")`)各有自己的组件形状;**双向透镜(Lens)**协议把任意
+- **集合几何是派生的**:作用域 `RenderNode` 包围 = 经累计 `RenderNode.transform` 变换后成员之上的只读**双向透镜**(惰性/缓存、不落存储、
+  不计规范哈希)——它不是变换方框;方框是作为 `box_xform(rest_box, curr_box) -> Transform` 输入的落盘 1D 流形,直接驱动 `(scope_id, RenderNode, transform)` 在 $O(1)$ 内平移/旋转/缩放整个子树而不改写子代 `LineCore` 节点(D24/D30/D41;
+  v1:`group` 关系;拖方框驱动子树坐标系,由成员包围反推方框会成环;`RenderNode` 自身除 `transform` 可由 `Map` 写入外严格留在 DAG 之外)——[line-projection.zh-CN.md](line-projection.zh-CN.md) §1;
+- **其余实体一律经双向透镜上舞台**:渲染节点(`RenderNode`,D12/D24/D27/D30/D33/D34/D37/D41 正交和类型渲染树节点:`{ transform: Transform, content: RenderContent, order, clip?, visible, opacity, blend }`,其中 `transform: Transform` 为沿渲染树按 $M_{\text{world}} = M_{\text{parent}} \cdot M_{\text{local}}$ 乘法复合的 `Vec3` 仿射/刚体坐标系幺半群,互斥枚举 `RenderContent` ∈ `{ Scope { children }, Intervals { intervals, fill_rule, paint: PaintSource }, Derived { producer, fill_rule, paint: PaintSource } }`,显式 `PaintSource` ∈ `{ SelfPaint, Shared(EntityId), ClipOnly }`——纯 `Scope` 严禁携带几何,默认 `Scope` 参与全局 `(z, order)` 而非默认 `Scope` 按 D37 自动构成离屏拍平隔离屏障、`SelfPaint` 在 `validate` 中严格要求 `(self, Paint)` 而不再静默降级为遮罩、`Derived` 整块消费 `Gen`/`Fold(particles)` 产出的非寻址 `DerivedPaths` 流,v1 别名 `zOrder` 与 `paintRef`,不含非视觉资产)、独立 `EventLog` 事件(时间戳离散事实)、
+  正交 `Paint` 组件/共享实体(D30/D34/D42:独享画笔经 `PaintSource::SelfPaint` 读取 `(self, Paint)`,共享画笔挂载独立实体并由 `PaintSource::Shared(EntityId)` 引用,含拓扑不变静止坐标 `Media` UV 投影,替代写时拷贝样式模板,v1 `styles` + `style.set`)与自举注册表实体(元数据,含暴露外部资产边界与非寻址流的 `mo2d/boundary/AssetRef`、`mo2d/stream/DerivedPaths`、`mo2d/validator/static-addressing` 与 `query_doc(kind="assets"|"derivedStreams")`)各有自己的组件形状;**双向透镜(Lens)**协议把任意
   组件形状映射为 mo2d 原生 2D 图元([line-projection.zh-CN.md](line-projection.zh-CN.md) §2–3)。因此舞台
   从不"只读 LineCore":它经透镜读整个组件世界。统一几何红利属于**渲染层**(§3):1D 流形与
   舞台上可见的双向透镜在那里拍平成同一种段/曲线/图形缓冲;`LineCore` 绝不强加到非流形实体上。
@@ -190,11 +190,11 @@ owner:"线和线关系其实就可以最大化地利用 GPU,概念契合,提高�
 
 1. **统一数据布局**:节点级属性 = SoA 数组(位置/宽度/颜色/值各一数组),
    直接映射顶点属性/存储缓冲,一次上传全场景;
-2. **渲染(`order` 前序 + `DepthFunc::LessEqual` + `Scope` 拍平屏障,D37)**:变宽线 → 统一三角带展开;闭合线 → 填充细分;同构数据 =
-   极少 draw call、零管线状态切换(对比传统软件位图/矢量/文本异构对象来回切换)。在 **D37** 下,单一渲染管线**零 `is_3d` / `depthMode` 模式开关**:图元恒定按 `RenderNode.order` 确定性前序遍历提交并固定使用 **`DepthFunc::LessEqual` (`<=`)**(`z ≡ 0` 经 `0 <= 0` 100% 退化为经典 2D 画师序;共面 `z₁ == z₂` 由 `order` 破平局,零额外排序键且根治 Z-fighting;真 3D `z₁ ≠ z₂` 保持 D6 遮挡);半透明/混合图元(`opacity < 1.0` 或 `blend ≠ Normal`)关闭 `DepthWrite`、保持 `DepthTest = LessEqual` 并严格按 `order` 前序混合(绝不引入 OIT 或动态拆面);任何非默认 `Scope`(`opacity < 1.0 || blend != Normal || clip.is_some()`)自动构成**离屏拍平隔离屏障**(对齐 W3C Stacking Context),在隔离缓冲内结算 `(z, order)` 并拍平回父级自身 `order`;
-3. **求值**:关系 DAG 分层并行——所有 `Map` 统一为 `Map { target, expr: PureExpr }`（D36，消灭“预定义枚举 vs 自定义 AST”双路径与双套 AOT 降维；在 D11/D37 下 `Map` 与 `Solve` 保持原生 `Vec3` 运算，而 `Gen` 严格锁定局部 2D XY 平面、`Fold` `overlap`/命中测试严格锁定 2D 投影平面求交），静态遍历 `PureExpr` 提取完整读集，当 `target` 指向整条 `LineCore` 列时可经只读隐式变量 `self.rest_pos` / `self.u` 逐节点并行开展 SIMD 与 WGSL Compute 映射；
+2. **渲染(`RenderNode.transform` + `order` 前序 + `DepthFunc::LessEqual` + `Scope` 拍平屏障,D37 / D41)**:变宽线 → 统一三角带展开;闭合线 → 填充细分;同构数据 =
+   极少 draw call、零管线状态切换(对比传统软件位图/矢量/文本异构对象来回切换)。在 **D41** 下,祖先 `RenderNode.transform` 通过 GPU 顶点/矩阵统一缓冲按 $M_{\text{world}} = M_{\text{parent}} \cdot M_{\text{local}}$ 相乘复合,整棵子树 $O(1)$ 平移/旋转/缩放而不标脏后代 `LineCore` 顶点缓冲。在 **D37** 下,单一渲染管线**零 `is_3d` / `depthMode` 模式开关**:图元恒定按 `RenderNode.order` 确定性前序遍历提交并固定使用 **`DepthFunc::LessEqual` (`<=`)**(`z ≡ 0` 经 `0 <= 0` 100% 退化为经典 2D 画师序;共面 `z₁ == z₂` 由 `order` 破平局,零额外排序键且根治 Z-fighting;真 3D `z₁ ≠ z₂` 保持 D6 遮挡);半透明/混合图元(`opacity < 1.0` 或 `blend ≠ Normal`)关闭 `DepthWrite`、保持 `DepthTest = LessEqual` 并严格按 `order` 前序混合(绝不引入 OIT 或动态拆面);任何非默认 `Scope`(`opacity < 1.0 || blend != Normal || clip.is_some()`)自动构成**离屏拍平隔离屏障**(对齐 W3C Stacking Context),在隔离缓冲内结算 `(z, order)` 并拍平回父级自身 `order`;
+3. **求值**:关系 DAG 分层并行——所有 `Map` 统一为 `Map { target, expr: PureExpr }`（D36，消灭“预定义枚举 vs 自定义 AST”双路径与双套 AOT 降维；在 D11/D37/D41 下 `Map` 与 `Solve` 保持原生 `Vec3` 运算，而 `Gen` 严格锁定在 `RenderNode.transform` 之前的局部 2D XY 平面、`Fold` `overlap`/命中测试在累计世界 `RenderNode.transform` 变换后严格投影至 2D XY 平面求交），静态遍历 `PureExpr` 提取完整读集，当 `target` 指向整条 `LineCore` 列时可经只读隐式变量 `self.rest_pos` / `self.u` 逐节点并行开展 SIMD 与 WGSL Compute 映射；
 4. **模拟**:粒子 = 经 `FoldKernel::Integrate` 在 240Hz WGSL Compute 积分的纯数值 SoA(`SigmaSlot::ParticlePool`),再由 `Slice` 惰性物化为有向线段 `DerivedPaths` 交由实例化渲染;弹簧/约束 = PBD 式并行求解;
-5. **蒙皮/网格变形**:绑定 = `PureExpr` 内置原语 `lbs_deform` 顶点混合（D36）,GPU 顶点阶段与 Compute 阶段天然擅长。
+5. **蒙皮/网格变形**:绑定 = `PureExpr` 内置原语 `lbs_deform(rest_bones, curr_bones, falloff, pos)` 顶点混合（D36/D42，淘汰幻影 `weights: EntityId`）,GPU 顶点阶段与 Compute 阶段天然擅长。
 
 **双轨纪律**(CPU oracle 作确定性真值 + wgpu 加速路径):
 CPU oracle 渲染器/求值器为**确定性真值源**,GPU 实现 = 加速器;两者输出必须一致
@@ -265,16 +265,15 @@ O(Δt) 增量折叠,向后 seek 或撤销 `t_e` 处事件时仅作废受影响�
 全景调研的交互最小模型(`姿势 = f(参数)`,`参数 = g(输入, 时间, 物理)`;landscape F11)
 加 owner 的小白愿景,使文件内交互成为本质能力。引擎以统一的拉取式复合 `Frame(t) = Slice(doc, Fold(0 → t), t, All)` 合流事件折叠与动态模拟:
 
-- **求值正交分解为按实体分片 `Fold` + 惰性 `Slice`(D35)**——`Fold(0 → tick)` 经双时钟内核 `FoldKernel::{Discrete, Integrate}` 推进按 `Fold` 实体分片的 ECS 存储 `CausalStore = BTreeMap<EntityId, SigmaSlot>`(`Discrete`、`VerletChain`、`ParticlePool` 纯数值 SoA——`Discrete` 稀疏唤醒且是 `Effects[]` 唯一出口,`Integrate` 纯 240Hz 数值推进且零中间几何),`Slice(doc, CausalStore(tick), tick, All)` 再把 `CausalStore(tick)` 投影过无状态拓扑 DAG 并惰性将存活 `ParticlePool` 槽物化为非寻址 `DerivedPaths`([relations.zh-CN.md](relations.zh-CN.md) §4、§1.2)。子步积分与命中测试中的局部查询仅折叠并切片最小上游依赖锥 `Cone(Q)` 内的 `Fold` 槽位,使任意多级链路(`track`/`oscillate`/`respond` → `constraint` → `bind`/`group` → `sim` → `bind` → `sim` → `particles`)与运动碰撞体逐子步精确组合,同时完全隔离无关重型网格与无关连通分量。空事件前缀恒等退化为纯时间驱动 `f(doc, tick)`——**一切既有门与冻结哈希原样不动**;
-- **单一求值调度(2026-12-05 重申)**:引擎内部一切关系都是此签名内的纯
+- **求值正交分解为按实体分片 `Fold` + 惰性 `Slice`(D35)**——`Fold(0 → tick)` 经双时钟内核 `FoldKernel::{Discrete, Integrate}` 推进按 `Fold` 实体分片的 ECS 存储 `CausalStore = BTreeMap<EntityId, SigmaSlot>`(`Discrete`、`VerletChain`、`ParticlePool` 纯数值 SoA——`Discrete` 稀疏唤醒且是 `Effects[]` 唯一出口,`Integrate` 纯 240Hz 数值推进且零中间几何),`Slice(doc, CausalStore(tick), tick, All)` 再把 `CausalStore(tick)` 投影过无状态拓扑 DAG 并惰性将存活 `ParticlePool` 槽物化为非寻址 `DerivedPaths`([relations.zh-CN.md](relations.zh-CN.md) §4、§1.2)。子步积分与命中测试中的局部查询仅折叠并切片最小上游依赖锥 `Cone(Q)` 内的 `Fold` 槽位,使任意多级链路(`track`/`oscillate`/`respond` → `constraint` → `bind`/`group` → `sim` → `bind` → `sim` → `particles`)与运动碰撞体逐子步精确组合,  无需重型网格与无关连通分量。空 `EventLog` 恒等退化为纯时间驱动 `f(doc, tick)`——**一切既有门与冻结哈希原样不动**;
+- **单一求值调度(2026-12-05 重申)**:引擎内部一切关系都是 `f(doc, tick, EventLog_{≤t})` 签名内的纯
   函数——确定性、不调 AI、不读前后帧(一票否决)。AI 分析(如参考视频→白模)是
   **创作期 AI 工具链/命令生产者**:它把命令写进文档;它不是关系
   ([reference-derive.zh-CN.md](reference-derive.zh-CN.md) §3);
-- **事件是输入控制线上的可逆命令**:`event.fire` 进注册表与命令历史(目标 ECS/v2:输入/事件控制线实体上的
-  `Tick` 节点)——重放包含行为,且因求值 `f(doc, tick, 事件前缀)` 为纯函数,`event.fire` 具备精确逆命令
-  (误点直接 `Undo`;`event.delete` / `event.clear` 可删改或清空整条输入线以重置交互历史,零模态重置按钮);
+- **事件是独立 `EventLog` 流上的可逆命令(D42)**:`event.fire` 进注册表与命令历史(向专用 `EventLog = [(tick: i64, seq: u32, Event)]` 追加离散事件，不再将允许同 `tick` 多发的事件强塞进连续 `LineCore`)——重放包含行为,且因求值 `f(doc, tick, EventLog_{≤t})` 为纯函数,`event.fire` 具备精确逆命令
+  (误点直接 `Undo`;`event.delete` / `event.clear` 可删改或清空 `EventLog` 以重置交互历史,零模态重置按钮);
 - **状态机与因果表面命中测试**:状态机即离散参数(step 插值,im=3——Moho `INTERP_STEP` 码)+
-  带守卫的 respond 关系;监听器=目标线上的 respond 关系。在每条事件 `e`(按 `(tick, seq)` 全序)到达时,表面命中测试(闭合填充多边形 `closed && fillOn` 走 2D 奇偶内部包含;拍平贝塞尔与直线描边在 `max(radius, halfStrokeWidth)` 内命中)与守卫(可读取 `gesture/*`、任意轨道线或几何线的当前求值线宽)均对**严格先前的因果状态 `CausalStore(e⁻)`** 求值后再跃迁 `σ_e(e⁻) → σ_e(e⁺)`——严格无环且零帧延迟。`overlap(A, B)` 在求值后几何上测 2D 表面相交,仅当 `FoldKernel::Discrete` 显式订阅了上游含 `Integrate`(或连续位置驱动)实体的 `overlap(A, B)` 时才在最小锥 `Cone({A, B})` 上按 240Hz 因果时钟锁步检测上升沿;
+  带守卫的 respond 关系;监听器=目标线上的 respond 关系。在每条事件 `e`(按 `(tick, seq)` 全序)到达时,表面命中测试(对经累计世界 `RenderNode.transform` 变换并投影至 2D XY 后的几何求交,D41:闭合填充多边形 `closed && fillOn` 走 2D 奇偶内部包含;拍平贝塞尔与直线描边在 `max(radius, halfStrokeWidth)` 内命中)与守卫(可读取 `gesture/*`、任意轨道线或几何线的当前求值线宽)均对**严格先前的因果状态 `CausalStore(e⁻)`** 求值后再跃迁 `σ_e(e⁻) → σ_e(e⁺)`——严格无环且零帧延迟。`overlap(A, B)` 在经世界 `RenderNode.transform` 变换后投影回 2D XY 的求值几何上测 2D 表面相交(D41),仅当 `FoldKernel::Discrete` 显式订阅了上游含 `Integrate`(或连续位置驱动)实体的 `overlap(A, B)` 时才在最小锥 `Cone({A, B})` 上按 240Hz 因果时钟锁步检测上升沿;
 - **单写者纪律照旧**:respond 关系是*条件写者*;其动作目标(线+属性)不得被任何
   无条件写者认领(校验器强制);合成模式="respond 写专用控制参数,时间驱动的关系消费它";
 - **按连通分量的增量游标、检查点与状态机局部相对时钟(D35;*引擎实现待做*)**:运行时按 `Fold` 实体因果连通分量独立维护派生增量游标
@@ -284,19 +283,19 @@ O(Δt) 增量折叠,向后 seek 或撤销 `t_e` 处事件时仅作废受影响�
   `clock: global | state(channel)` 在纯 `Slice ∘ Fold` 内按 `t_local = tick - slot.entered_at` 采样;
 - **舞台与播放器宿主**:tap 手势加入 draw/drag/connect/scrub 成为**第五操作**(MVP D8——
   仍零按钮、零面板,每个手势都是命令),由时间走停自然分流:停表点按为选中检视(零文档写入),
-  走表点按在当前 tick 记录 `event.fire`。创作/调试态(默认保存)保留完整可逆输入事件线;长时运行的
+  走表点按在当前 tick 记录 `event.fire`。创作/调试态(默认保存)保留完整可逆 `EventLog`;长时运行的
   纯观众播放器(`--no-save`)在内存跑同一份真值与 `Slice ∘ Fold` 求值器,并支持**按连通分量滚动地平线结算**
-  (定期把已完成旧事件 `t < t_horizon` 按因果连通分量分别折叠进基准快照 `σ_base` 后裁剪旧记录,仅保留未配对 `press` 以供
+  (定期把已完成旧事件 `t < t_horizon` 按因果连通分量分别折叠进基准快照 `σ_base` 后裁剪 `EventLog` 旧记录,仅保留未配对 `press` 以供
   时长检测)以维持 `O(1)` 内存,绝不拆出 `session.event` 影子状态 ⇒ N3 门("点它就跳",无 AI 无代码)经同一命令流回放;
-- **手势时间线是输入事件流的投影(C8——line-model §0 规范表述、relations §1.2、
-  [decisions.md](decisions.zh-CN.md) D10;2026-12-05 重申)**:输入事件控制线(v1:`Document.events`)是唯一事件真值;
+- **手势时间线是独立 `EventLog` 的投影(C8——line-model §0 规范表述、relations §1.2、
+  [decisions.md](decisions.zh-CN.md) D10、D42;2026-12-05 重申 / D42)**:独立 `EventLog`(v1:`Document.events`)是唯一事件真值;
   相位泳道 `gesture/<target>`(广播事件落 `gesture/pointer`,步进 im=3)**在视图时刻由它
   派生**,绝不落文档——无原子双写、无保留命名空间补丁(两者一并废止,
-  [log.md](log.md) 2026-12-05)。包含判定复用 `(tick, 前缀)` 下对 `Cone({target})` 的因果表面命中测试;fold 的 hold 回看在前缀中为 `release` 配对同 target 最近未配对的 `press`。渲染:舞台把派生泳道画成**时间轴上的只读
+  [log.md](log.md) 2026-12-05)。包含判定复用 `(tick, EventLog_{≤e})` 下对 `Cone({target})` 的因果表面命中测试;fold 的 hold 回看在日志中为 `release` 配对同 target 最近未配对的 `press`。渲染:舞台把派生泳道画成**时间轴上的只读
   参考泳道**(投影泳道,tags `track` + `gesture`);离线渲染按 `track` 线跳过
   (Tick 节点"永不渲染"的同款约定)⇒ **冻结 PNG 哈希原样不动**。*引擎现状*:可逆 `event.fire`、
   `event.delete`/`event.clear`、因果表面包含重建、舞台走停分流与 `--no-save` 已落地;v1 仍序列化 `Document.events` +
-  C8 `gesture/*`,待 v1 → v2/ECS 及 D10 重构收口([line-projection.md](line-projection.zh-CN.md) §3)。
+  C8 `gesture/*`,待 v1 → v2/ECS 及 D10/D42 重构收口([line-projection.md](line-projection.zh-CN.md) §3)。
 
 落位:路线图 C7;`oscillate` 周期驱动器与 step 插值先落(纯 `f(tick)`),respond+事件流其次。
 C8(手势时间线)在二者之上的命令层物化——fold 仅增 hold 回看。
@@ -343,7 +342,7 @@ observers 与瞬态事件(与字节确定性/能力即数据冲突——mo2d 把
 - JSON 信封 + 可选尾部 BLOB 区(大载荷不 base64);**.mo2d 单文件即交付包**(交付即工程);
   可选工程目录形态(解包:document.mo2d.json + assets/)与包等价;
 - **时间 = Tick 裸整数**(每秒 254,016,000,000,maop 实证),fps 只是显示参数;
-- **字节级确定性与真值/编解码分离(D25 / D34)**:稳定字段序、正文无时间戳、原子写;一切省字节省略策略(等距 `"u"`、空可选数组、默认值)、v2 `RenderNode` 显式 `"kind"`/`"paint"` 判别式编码与 D34 之前旧格式兼容以及外来未知键稀疏旁表严格隔离在 `format.rs`,绝不泄漏进内存真值组件;
+- **字节级确定性与真值/编解码分离(D25 / D34 / D41 / D42)**:稳定字段序、正文无时间戳、原子写;一切省字节省略策略(等距 `"u"`、空可选数组、默认值、单位矩阵 `"transform"` 省略)、v2 `RenderNode` 显式 `"kind"`/`"paint"` 判别式编码与 D34 之前旧格式兼容、独立 `EventLog` 编码以及外来未知键稀疏旁表严格隔离在 `format.rs`,绝不泄漏进内存真值组件;
 - **未知键透传 + 扩展命名空间**(glTF 式;承诺不剥外来键——Moho 教训);
 - **命令历史内嵌但分离**:document 为真值,history 仅审计/回放;
 - **资产外置引用**:file:// + 相对基准;preview 可选、不计入规范哈希;

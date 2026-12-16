@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format Principles"
-description: The truth layer's engineering — ECS as the single truth layer with 3 strictly orthogonal core components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint` holding L3-sampled `width_profile`/`color_profile` & `FillSource::Gradient(EntityId)`, D30/D34/D36) + 4 pure operators (`Map` with L1 lossless algebraic canonicalization & `Solve` in native `Vec3`, `Gen { kind: GenKernel }` collapsed to 3 irreducible local 2D XY topology kernels `Bool2D`/`Offset2D`/`TextOutline` with compile-time `GenCapMask` AOT dead-kernel tree-shaking under D39, `Fold` with per-entity `CausalStore`/`SigmaSlot`, dual-clock `FoldKernel` & 2D projected-plane `overlap`/hit-testing, D31/D35/D36/D37/D39/D40) and static-schema virtual `mo2d/*` Query ECS metadata views (incl. `mo2d/macro/*` and `mo2d/operator/Gen` `GenCapMask` tags, D13/D19/D30/D38/D39, zero runtime bootstrap script replay), L0–L4 layering (with D38 L4 stateless expand-only semantic macros expanding to `tx { intent, cmds }` and vanishing before L1, plus D40 L4 1-step forward Dual-Number Local-Jacobian inverse drag resolution leaving L2 forward signatures untouched), the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu using D37's single `RenderNode.order` pre-order + `DepthFunc::LessEqual` pipeline, zero `is_3d`/`depthMode` switches, and non-default `Scope` offscreen flattening barriers), and storage-format principles.
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35, d36, d37, d38, d39, d40]
+description: The truth layer's engineering — ECS as the single truth layer with 3 strictly orthogonal core components (purified `LineCore` strictly `T ∈ {Vec3, Scalar, Color}` under D42, orthogonal sum-type `RenderNode` with `transform: Transform` under D41 + `RenderContent` & `PaintSource`, orthogonal `Paint` holding L3-sampled `width_profile`/`color_profile` & `FillSource::Gradient(EntityId)` + topology-invariant rest-coord `Media` UV under D30/D34/D36/D42) + 4 pure operators (`Map` with L1 lossless algebraic canonicalization, `box_xform(rest_box, curr_box) -> Transform`, `lbs_deform(..., falloff, pos)` & `Solve` in native `Vec3`, collapsed `Gen { kind: GenKernel }` locked to local 2D XY before `RenderNode.transform` with 3 irreducible topology kernels `Bool2D`/`Offset2D`/`TextOutline` & compile-time `GenCapMask` AOT dead-kernel tree-shaking under D39/D41, `Fold` with per-entity `CausalStore`/`SigmaSlot`, dual-clock `FoldKernel` & 2D projected world-transformed `overlap`/hit-testing consuming separated `EventLog`, D31/D35–D42) + static-schema virtual `mo2d/*` Query ECS metadata views (incl. `mo2d/macro/*` and `mo2d/operator/Gen` `GenCapMask` tags, D13/D19/D30/D38/D39, zero runtime bootstrap script replay), L0–L4 layering (with D38 L4 stateless expand-only semantic macros expanding to `tx { intent, cmds }` and vanishing before L1, plus D40/D43 Source-Manifold Intrinsic Lens Projection with L4 exact closed-form affine inversion & Read-Only + Jump Wire(s) leaving L2 forward signatures untouched), the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu using D37's single `RenderNode.order` pre-order + `DepthFunc::LessEqual` pipeline, zero `is_3d`/`depthMode` switches, and non-default `Scope` offscreen flattening barriers), and storage-format principles.
+tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34, d35, d36, d37, d38, d39, d40, d41, d42, d43]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T05:41:08Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T06:21:21Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -35,7 +35,7 @@ sources:
 
 ## 1. Document model
 
-**A flat entity/component store (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, and orthogonal `Paint` component; D27/D30/D34) + computational operator graph (`Map`/`Gen`/`Solve`/`Fold`; D31) + global read-only `AssetRef { uri, kind }` boundary (D27/D31).**
+**A flat entity/component store (purified `LineCore` with `T ∈ {Vec3, Scalar, Color}`, orthogonal sum-type `RenderNode` with `transform: Transform`, `RenderContent` & `PaintSource`, and orthogonal `Paint` component; D27/D30/D34/D41/D42) + computational operator graph (`Map`/`Gen`/`Solve`/`Fold`; D31) + separated discrete `EventLog` input stream (D42) + global read-only `AssetRef { uri, kind }` boundary (D27/D31).**
 
 - No vectorcraft-style rigid Node tree: layers/groups/shapes are unified into recursive
   **`RenderNode`** components outside the DAG, and nesting is recursive `RenderContent::Scope { children }`
@@ -56,10 +56,10 @@ Key differences from the existing projects:
 | Layer | Responsibility | Notes |
 |---|---|---|
 | L0 geometry | line/node evaluation, Bézier flattening, hit testing | pure functions, no document concepts |
-| L1 document | entity/component tables (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint` via ordinary ECS composition, D16/D27/D30/D34), operator graph (`Map`/`Gen`/`Solve`/`Fold`, D31; with D40 write/compile-time lossless algebraic canonicalization on `Map` `PureExpr`), global read-only `AssetRef { uri, kind }` boundary (routed to `Paint`, `Gen`, `Fold`) | the document model proper |
-| L2 evaluation engine | topological-order evaluation of the computational operator DAG, time sampling, dynamics integration | deterministic core; layered parallelism (pure forward evaluation signatures untouched by L4 inverse-drag differentiation, D40) |
-| L3 rendering and compute | CPU oracle reference renderer + GPU (wgpu/WebGPU), `Frame = Render(doc, tick, camera, lens_mask)` (D17), single `RenderNode.order` pre-order + `DepthFunc::LessEqual` (`<=`) pipeline & non-default `Scope` offscreen flattening barriers (D37, zero `is_3d`/`depthMode` switches) | variable-width-line triangle strips, closed-line fill tessellation, binding vertex blending, compute simulation / parallel evaluation |
-| L4 interaction | command registry, stateless declarative semantic macros (D38: 4 orthogonal macro families expanding deterministically to `tx { intent, cmds }` with zero L1/L2/L3/AOT/`.mo2d` footprint), D40 Source-Manifold Intrinsic Lens Projection + 1-step forward Dual-Number Local-Jacobian inverse drag resolution (`Active/Primary Source Pinning` & `Singularity Guard`), JSON command stream, MCP server, AI host | every operation is a command ([ai-interaction.md](ai-interaction.md)) |
+| L1 document | entity/component tables (purified `LineCore` strictly `T ∈ {Vec3, Scalar, Color}` under D42, orthogonal sum-type `RenderNode` with `transform: Transform` under D41 + `RenderContent` & `PaintSource`, orthogonal `Paint` via ordinary ECS composition, D16/D27/D30/D34/D41/D42), operator graph (`Map`/`Gen`/`Solve`/`Fold`, D31; with D40 write/compile-time lossless algebraic canonicalization on `Map` `PureExpr`), separated discrete `EventLog` (D42), global read-only `AssetRef { uri, kind }` boundary (routed to `Paint`, `Gen`, `Fold`) | the document model proper |
+| L2 evaluation engine | topological-order evaluation of the computational operator DAG, time sampling, dynamics integration (`Gen` in local 2D XY before `RenderNode.transform`, `Fold` `overlap`/hit-testing on world-`RenderNode.transform`-evaluated geometry projected to 2D XY under D41) | deterministic core; layered parallelism (pure forward evaluation signatures untouched by L4 inverse-drag resolution, D40/D43) |
+| L3 rendering and compute | CPU oracle reference renderer + GPU (wgpu/WebGPU), `Frame = Render(doc, tick, camera, lens_mask)` (D17), multiplicative `RenderNode.transform` ($M_{\text{world}} = M_{\text{parent}} \cdot M_{\text{local}}$, D41), rest-coordinate `Media` UV projection (D42), single `RenderNode.order` pre-order + `DepthFunc::LessEqual` (`<=`) pipeline & non-default `Scope` offscreen flattening barriers (D37, zero `is_3d`/`depthMode` switches) | variable-width-line triangle strips, closed-line fill tessellation, binding vertex blending, compute simulation / parallel evaluation |
+| L4 interaction | command registry, stateless declarative semantic macros (D38: 4 orthogonal macro families expanding deterministically to `tx { intent, cmds }` with zero L1/L2/L3/AOT/`.mo2d` footprint), D40/D43 Source-Manifold Intrinsic Lens Projection + L4 exact closed-form affine inversion (`s' = (y' - b)/a` for single writable linear `Sample`) and Read-Only + Jump Wire(s) locking, JSON command stream, MCP server, AI host | every operation is a command ([ai-interaction.md](ai-interaction.md)) |
 
 ### 2.1 The division of labor made concrete: AOT multi-target compilation + unified `PureExpr` & `GenKernel` (D20 / D31 / D36 / D39)
 
@@ -70,7 +70,7 @@ The boundary of "more capability to AI, engine focused on performance" lands in 
    topology-preserving `Map` evaluation (with only 3 mathematical intrinsics `sample`, `box_xform`,
    `lbs_deform` plus `self.rest_pos`/`self.u`), collapsed 3-kernel local-2D-XY `Gen` (`Bool2D`,
    `Offset2D`, `TextOutline` over `GeomSource::{Intervals, Derived}`, D39), and L3
-   rendering (including continuous L3 sampling of `Paint` `width_profile`/`color_profile` and
+   rendering (including multiplicative `RenderNode.transform` under D41, rest-coordinate `Media` UV projection under D42, and continuous L3 sampling of `Paint` `width_profile`/`color_profile` and
    `FillSource::Gradient(EntityId)` with zero L2 DAG execution, D36); domain "features" (parametric
    basic shapes — circles/ellipses, rects/rounded rects, regular polygons, stars, grids — `track`,
    `oscillate`, `propagate`, `share`, `bind`, `transformBox`, framed scopes, polar rigs, auto-rigging,
@@ -79,60 +79,60 @@ The boundary of "more capability to AI, engine focused on performance" lands in 
    the 4 minimal orthogonal families, reconciling idempotently via Upsert-by-deterministic-ID and
    vanishing before L1) or L4 authoring commands into standard `LineCore`/`RenderNode`/`Paint` + `Map`/`Solve`/`Fold` graphs
    stored as data (zero macro entities, zero macro components, zero AOT macro branches);
-2. **Single `PureExpr` IR & L1 lossless algebraic canonicalization (zero predefined-enum vs. custom-AST split, zero secondary sandbox, D20 / D31 / D36 / D40)**:
+2. **Single `PureExpr` IR & L1 lossless algebraic canonicalization (zero predefined-enum vs. custom-AST split, zero secondary sandbox, D20 / D31 / D36 / D40–D43)**:
    instead of maintaining a three-layer stack (`JSON → Relation IR → Wasm sandbox cache`) or dual AOT
    lowering codepaths ("hardcoded enum branches + custom AST"), every `Map` operator body in `.mo2d`
    lives as a single capability-free **`PureExpr`** (arithmetic, trig, vector/color ops, `lerp`, `select`,
-   read-only `self.rest_pos`/`self.u`, and only 3 mathematical intrinsics: `sample`, `box_xform`,
-   `lbs_deform`; zero pointers, zero IO, zero unbounded loops, zero dynamic allocation). Before
+   read-only `self.rest_pos`/`self.u`, and only 3 mathematical intrinsics: `sample(manifold_id, u_expr)`,
+   `box_xform(rest_box, curr_box) -> Transform` [D41], `lbs_deform(rest_bones, curr_bones, falloff, pos)` [D42]; zero pointers, zero IO, zero unbounded loops, zero dynamic allocation). Before
    persisting/validating `Map { target, expr }` or lowering for evaluation/AOT, **L1 runs a
    deterministic lossless algebraic canonicalization pass** (`1.0 * x -> x`, `x + 0.0 -> x`,
    `lerp(a, b, 0.0) -> a`, pure constant folding; D40 Cut 3) keeping `.mo2d` storage, `Query ECS`
    reads, and AOT deliverables minimal. `PureExpr` *is* the IR: complete read sets are extracted
-   statically by AST traversal for DAG scheduling, `inval.rs`, and D40 Source-Manifold Intrinsic Lens
-   Projection (while L4 runs lightweight 1-step forward Dual-Number differentiation exclusively during
-   stage inverse drags without altering L2 forward-evaluation signatures), syntax itself guarantees
+   statically by AST traversal for DAG scheduling, `inval.rs`, and D40/D43 Source-Manifold Intrinsic Lens
+   Projection (while L4 resolves single-source linear `Sample` drags via exact closed-form affine inversion
+   and locks nonlinear/singular/multi-source-coupled ports as Read-Only + Jump Wire(s) under D43 without altering L2 forward-evaluation signatures), syntax itself guarantees
    safety (no secondary Wasm sandbox needed), and AI/humans can diff it directly; **AI generates →
    passes the determinism gate (byte-equal command replay) → only then stored**;
 3. **The runtime never calls AI** (a veto, see [vision.md](vision.md) §6); offline playback and
    exported artifacts run with zero AI dependency.
 
-### 2.1.1 AOT multi-target lowering, `GenCapMask` tree-shaking & Effect-as-Data (D20 / D21 / D31 / D33 / D35 / D36 / D39 / D40)
+### 2.1.1 AOT multi-target lowering, `GenCapMask` tree-shaking & Effect-as-Data (D20 / D21 / D31 / D33 / D35 / D36 / D39 / D40 / D41 / D42)
 
 Because a `.mo2d` document is a **static typed dataflow graph** (`LineCore` + `RenderNode`/`Paint` +
-`Map`/`Gen`/`Solve`/`Fold`) with statically known `EntityId`s, DAG dependencies extracted statically from `Map` `PureExpr`s, capability-free single-IR `PureExpr` bodies (eliminating parallel enum-vs-AST lowering codepaths, D36; canonicalized losslessly at write/compile time under D40), a closed 3-variant `GenKernel` (`Bool2D`/`Offset2D`/`TextOutline`, zero dynamic reflection) yielding a compile-time capability mask **`GenCapMask ⊆ {BOOL_2D, OFFSET_2D, TEXT_OUTLINE}`** (D31/D33/D39), and dual-clock `FoldKernel::{Discrete, Integrate}` causal partitioning (D35), complexity
+`Map`/`Gen`/`Solve`/`Fold` + separated `EventLog`) with statically known `EntityId`s, DAG dependencies extracted statically from `Map` `PureExpr`s, capability-free single-IR `PureExpr` bodies (eliminating parallel enum-vs-AST lowering codepaths, D36; canonicalized losslessly at write/compile time under D40), a closed 3-variant `GenKernel` (`Bool2D`/`Offset2D`/`TextOutline`, zero dynamic reflection) yielding a compile-time capability mask **`GenCapMask ⊆ {BOOL_2D, OFFSET_2D, TEXT_OUTLINE}`** (D31/D33/D39), and dual-clock `FoldKernel::{Discrete, Integrate}` causal partitioning (D35), complexity
 moves to **compile time (AOT)** rather than shipping a generic runtime + sandbox:
 
-1. **Truth layer = `.mo2d` JSON** (1D manifolds + bindings + operators + `PureExpr` bodies) —
+1. **Truth layer = `.mo2d` JSON** (1D manifolds + `RenderNode`/`Paint` + operators + `PureExpr` bodies + `EventLog`) —
    AI-readable, diffable, schema-validatable, byte-deterministic. Never replaced by binary Wasm
    (storing binary Wasm as the source format would destroy AI readability, canonical diff/hashing,
    DAG visibility, and field-level editing);
-2. **AOT multi-target lowering & static dead-kernel tree-shaking (zero generic runtime in deliverables, D20 / D31 / D33 / D35 / D36 / D39 / D40)**: the AOT compiler
+2. **AOT multi-target lowering & static dead-kernel tree-shaking (zero generic runtime in deliverables, D20 / D31 / D33 / D35 / D36 / D39 / D40 / D41 / D42)**: the AOT compiler
    statically validates, runs the D40 lossless algebraic canonicalization pass on `PureExpr`, unrolls the DAG, derives **`GenCapMask ⊆ {BOOL_2D, OFFSET_2D, TEXT_OUTLINE}`** by scanning all `Gen { kind: GenKernel }` nodes, lowers every `Map { target, expr: PureExpr }` through **one unified path** (inlining `PureExpr` + `sample`/`box_xform`/`lbs_deform` over closed static `EntityId` / SoA layouts and `self.rest_pos`/`self.u`), isolates variable-length `Gen` geometry kernels emitting non-addressable `DerivedPaths`, separates `FoldKernel::Discrete` from uncoupled 240 Hz `FoldKernel::Integrate` loops, and lowers directly to target
    artifacts:
    - **`--target svg`**: evaluates at a given `tick` via the CPU Oracle (or lowers canonicalized single-track `sample(track_id, tick)` `Map`s to declarative SVG/CSS
-     animation) and bakes the `RenderNode` tree + `Paint` (incl. `width_profile`/`color_profile` and `FillSource::Gradient(EntityId)`) + all `Gen` / `Slice`-materialized `DerivedPaths` directly into standard `<path d="...">` inside `.svg` (zero JS,
+     animation) and bakes the `RenderNode` tree (incl. composited `RenderNode.transform`) + `Paint` (incl. `width_profile`/`color_profile`, rest-coord `Media` UV, and `FillSource::Gradient(EntityId)`) + all `Gen` / `Slice`-materialized `DerivedPaths` directly into standard `<path d="...">` inside `.svg` (zero JS,
      zero runtime footprint);
    - **`--target wgsl`**: translates and inlines unified `Map` `PureExpr`s (incl. whole-column updates via `self.rest_pos`/`self.u`) and uncoupled `FoldKernel::Integrate` 240 Hz Verlet/particle numeric SoA loops directly into WGSL Compute/Vertex
-     shaders and packs `LineCore` / `SigmaSlot` into static SoA storage buffers while L3 fragment/stroke shaders sample `Paint` profile/gradient `LineCore`s directly (pure GPU execution with zero dynamic allocation and zero runtime entity minting; variable-length `Gen` and `Slice`-time `particles` `DerivedPaths` materialization run on CPU Oracle, `--target wasm`, or a dedicated GPU pre-pass);
+     shaders and packs `LineCore` / `SigmaSlot` into static SoA storage buffers while L3 vertex/fragment shaders compose `RenderNode.transform` ($O(1)$ per subtree) and sample `Paint` profile/gradient `LineCore`s & rest-coord `Media` UVs directly (pure GPU execution with zero dynamic allocation and zero runtime entity minting; variable-length `Gen` and `Slice`-time `particles` `DerivedPaths` materialization run on CPU Oracle, `--target wasm`, or a dedicated GPU pre-pass);
    - **`--target wasm`**: specializes the document's `FoldKernel::{Discrete, Integrate}` causal slots, `Solve` iterations, `Slice` `DerivedPaths` materializers, and
      unified `Map` `PureExpr` expressions into a standalone `.wasm` module exporting minimal `step(dt, event)` /
      `render()`, and performs **static dead-kernel tree-shaking guided by `GenCapMask`** (D39): pure keyframe/rigged/physics animations (`GenCapMask == ∅`) **100% strip** 2D polygon clippers, offset expanders, and TTF/OTF font parsers for ultra-minimal `.wasm` size; documents using only `Bool2D`/`Offset2D` link zero font table parser — pure compiled math with **no embedded mo2d parser or secondary sandbox**;
 3. **Authoring preview = zero-dependency CPU Oracle**: during live editing/dragging, the native
    Rust CPU Oracle evaluates unified `PureExpr`, `Gen` 2D topology kernels (`Bool2D`/`Offset2D`/`TextOutline`), and `Solve`/`Fold` directly with zero compile latency
    and serves as the byte-determinism golden reference (`demo/frozen.json`) for all AOT backends;
-4. **Real-world side effects = Effect-as-Data (`Functional Core, Imperative Shell`, D21 / D35)**:
+4. **Real-world side effects = Effect-as-Data (`Functional Core, Imperative Shell`, D21 / D35 / D42)**:
    executing IO is impure, but **describing a side-effect intent as pure data is 100% pure**.
    `Fold` upgrades to:
 
    ```text
-   Fold: (CausalStore_t, dt, InputManifold(u)) → (CausalStore_{t+1}, Effects[])
+   Fold: (CausalStore_t, dt, EventLog) → (CausalStore_{t+1}, Effects[])
    ```
 
-   Under **D35**, `FoldKernel::Discrete` is the **sole operator variant allowed to emit `Effects[]`** (`FoldKernel::Integrate` emits zero `Effects[]`). Operators never perform IO directly; they only emit structured pure-data intents (e.g.,
+   Under **D35 / D42**, `FoldKernel::Discrete` is the **sole operator variant allowed to emit `Effects[]`** (`FoldKernel::Integrate` emits zero `Effects[]`). Operators never perform IO directly; they only emit structured pure-data intents (e.g.,
    `Effect { kind: "http.post" | "audio.play" | "gpio.write", ... }`). External **Host Effect
    Handlers** (browser JS, native host, or a Mock/Log Handler during authoring & frozen-gate tests)
-   execute whitelisted real-world effects and feed async responses back as knots on the document's `Manifold<Time, Event>` input manifold. Both rendered pixels and the emitted `Effects[]` sequence remain 100%
+   execute whitelisted real-world effects and feed async responses back as `(tick, seq, Event)` entries appended to the document's **`EventLog`** input stream. Both rendered pixels and the emitted `Effects[]` sequence remain 100%
    byte-deterministic, undoable, and sandbox-free.
 
 The optional s-expr writing sugar (KiCad-style tagged nodes, version+generator header, per-key
@@ -167,15 +167,14 @@ documents stay readable forever through the MIGRATIONS chain.
 - **Rollout (each step passes 47+ tests and the frozen gate)**: ①scalar columns first (zOrder/width/opacity);
   ②bind/track rewritten as query+function templates; ③inval.rs re-implemented as change detection; ④fat Node retired.
 
-**`LineCore` (`Manifold<Domain, T>`) is the single unified typed 1D manifold component (D14 / D22 / D25 / D26)** (owner 2026-11-23 + 2026-12-04 GPU
-scope + 2026-12-14 D14/D22/D25/D26): there is no ontological split between "geometry lines" and "control lines",
+**`LineCore` (`Manifold<Domain, T>`) is the single unified typed continuous 1D manifold component (D14 / D22 / D25 / D26 / D42)** (owner 2026-11-23 + 2026-12-04 GPU
+scope + 2026-12-14 D14/D22/D25/D26 + D42): there is no ontological split between "geometry lines" and "control lines",
 and no conflation of independent coordinate `u: i64` with dependent knot payload, nor any wire byte-saving
-leak into the truth model. Every ordered knot
-sequence (outlines/bones/transform boxes as `Manifold<Space(Open|Loop), Vec3>`, tracks as `Manifold<Time, T>`,
-gradient bars as `Manifold<Space(Open), Color>`, 1D paint profiles as `Manifold<Space(Open), Scalar|Color>`,
-input event streams as `Manifold<Time, Event>`) is an entity carrying the same typed `LineCore` /
-`Manifold<Domain, T>` component `{domain ∈ {Space(Open), Space(Loop), Time}, knots(concrete u: i64 ↦ payload: T), kernels(Step | Linear | CubicBezier)}` (retiring
-`NodePos::Tick`, `Node.value`, per-knot handles, render-only `segs.visible`, and `closed` on `Time` under D22/D26; `u: i64` is always concrete in memory under D25); whether it renders
+leak into the truth model. Every continuous ordered knot
+sequence (outlines/bones/transform boxes as `Manifold<Space(Open|Loop), Vec3>`, tracks as `Manifold<Time, T>` with `T ∈ {Vec3, Scalar, Color}`,
+gradient bars as `Manifold<Space(Open), Color>`, 1D paint profiles as `Manifold<Space(Open), Scalar|Color>`) is an entity carrying the same typed `LineCore` /
+`Manifold<Domain, T>` component `{domain ∈ {Space(Open), Space(Loop), Time}, knots(strictly monotone unique u: i64 ↦ payload: T), kernels(Step | Linear | CubicBezier)}` with `T ∈ {Vec3, Scalar, Color}` strictly narrowed under D42 (retiring
+`NodePos::Tick`, `Node.value`, per-knot handles, render-only `segs.visible`, `closed` on `Time`, and separating discrete same-`tick`-capable **`EventLog = [(tick: i64, seq: u32, Event)]`** out of `LineCore` under D22/D26/D42; `u: i64` is always concrete in memory under D25); whether it renders
 as painted geometry (`RenderNode` oriented intervals + `Paint`), is sampled continuously at L3 by `Paint` (`width_profile`/`color_profile`/`FillSource::Gradient(EntityId)`, D36), or acts as a DAG operator input (`Map`/`Gen`/`Solve`/`Fold`) is determined
 purely by attached components and operators, never by entity subclasses. Consequences:
 
@@ -185,13 +184,13 @@ purely by attached components and operators, never by entity subclasses. Consequ
   domain, mesh manifolds in UV; functions apply per matching domain (hit-testing is a stage-domain
   function);
 - **Set geometry is derived**: a scope `RenderNode`'s bounds = a read-only **Bidirectional Lens** over members
-  (lazy/cached, not stored, outside the canonical hash) — it is not the transform box,
-  which is a stored 1D manifold feeding a transform `Map` operator (D24/D30; v1: `group` relation;
-  dragging the box drives members, whereas deriving the box from member bounds would be a cycle;
-  `RenderNode` itself stays strictly outside the DAG) — [line-projection.md](line-projection.md) §1;
-- **Every other entity reaches the stage through Bidirectional Lenses**: render nodes (`RenderNode`, D12/D24/D27/D30/D33/D34/D37
-  orthogonal sum-type Render Tree node: `{ content: RenderContent, order, clip?, visible, opacity, blend }`, where mutually exclusive `RenderContent` ∈ `{ Scope { children }, Intervals { intervals, fill_rule, paint: PaintSource }, Derived { producer, fill_rule, paint: PaintSource } }` and explicit `PaintSource` ∈ `{ SelfPaint, Shared(EntityId), ClipOnly }` — pure `Scope` forbids geometry, default `Scope` joins global `(z, order)` while non-default `Scope` flattens offscreen as an isolation barrier under D37, `SelfPaint` requires `(self, Paint)` in `validate` without silent mask fallback, `Derived` consumes a whole non-addressable `DerivedPaths` stream emitted by `Gen`/`Fold(particles)`, v1 aliases `zOrder` + `paintRef`, zero non-visual assets), events (timestamped facts), orthogonal `Paint`
-  components/shared entities (D30/D34: `(self, Paint)` via `PaintSource::SelfPaint` or shared entity via `PaintSource::Shared(EntityId)`;
+  transformed by accumulated `RenderNode.transform` (lazy/cached, not stored, outside the canonical hash) — it is not the transform box,
+  which is a stored 1D manifold driving `(scope_id, RenderNode, transform)` via `box_xform(rest_box, curr_box) -> Transform` in $O(1)$ without mutating descendant `LineCore` knots (D24/D30/D41; v1: `group` relation;
+  dragging the box drives the subtree's frame, whereas deriving the box from member bounds would be a cycle;
+  `RenderNode` itself remains non-DAG unless its `transform` is a `Map` write target); see [line-projection.md](line-projection.md) §1;
+- **Every other entity reaches the stage through Bidirectional Lenses**: render nodes (`RenderNode`, D12/D24/D27/D30/D33/D34/D37/D41
+  orthogonal sum-type Render Tree node: `{ transform: Transform, content: RenderContent, order, clip?, visible, opacity, blend }`, where `transform: Transform` is the affine/rigid `Vec3` frame monoid composing $M_{\text{world}} = M_{\text{parent}} \cdot M_{\text{local}}$ down the Render Tree, mutually exclusive `RenderContent` ∈ `{ Scope { children }, Intervals { intervals, fill_rule, paint: PaintSource }, Derived { producer, fill_rule, paint: PaintSource } }`, and explicit `PaintSource` ∈ `{ SelfPaint, Shared(EntityId), ClipOnly }` — pure `Scope` forbids geometry, default `Scope` joins global `(z, order)` while non-default `Scope` flattens offscreen as an isolation barrier under D37, `SelfPaint` requires `(self, Paint)` in `validate` without silent mask fallback, `Derived` consumes a whole non-addressable `DerivedPaths` stream emitted by `Gen`/`Fold(particles)`, v1 aliases `zOrder` + `paintRef`, zero non-visual assets), separated `EventLog` entries (timestamped discrete facts), orthogonal `Paint`
+  components/shared entities (D30/D34/D42: `(self, Paint)` via `PaintSource::SelfPaint` or shared entity via `PaintSource::Shared(EntityId)`, with topology-invariant rest-coordinate `Media` UV projection;
   replacing copy-on-apply style templates in v2/ECS) and bootstrapped registry entries (metadata, incl. virtual `mo2d/boundary/AssetRef`, `mo2d/stream/DerivedPaths`, `mo2d/validator/static-addressing`
   & `query_doc(kind="assets"|"derivedStreams")` for out-of-document payloads and derived geometry streams) have their own shapes; the
   **Bidirectional Lens** protocol maps any component shape to a 2D mo2d primitive
@@ -304,13 +303,13 @@ nothing forces them into a single `LineCore` struct. See [line-projection.md](li
 
 1. **Unified data layout**: node-level attributes = SoA arrays (one array each for positions/widths/colors/values),
    directly mapped to vertex attributes/storage buffers, uploading the whole scene at once;
-2. **Rendering (`order` pre-order + `DepthFunc::LessEqual` + `Scope` flattening barrier, D37)**: variable-width lines → unified triangle-strip expansion; closed lines → fill tessellation;
+2. **Rendering (`RenderNode.transform` + `order` pre-order + `DepthFunc::LessEqual` + `Scope` flattening barrier, D37 / D41)**: variable-width lines → unified triangle-strip expansion; closed lines → fill tessellation;
    isomorphic data = very few draw calls, zero pipeline-state switching (versus traditional software toggling
-   back and forth among heterogeneous bitmap/vector/text objects). Under **D37**, the single render pipeline has **zero `is_3d` / `depthMode` mode switches**: primitives are always submitted in deterministic `RenderNode.order` pre-order traversal with fixed **`DepthFunc::LessEqual` (`<=`)** (`z ≡ 0` evaluates `0 <= 0` as classical 2D painter's order; coplanar `z₁ == z₂` breaks ties deterministically by `order` with zero extra sort keys and zero Z-fighting; true 3D `z₁ ≠ z₂` preserves D6 occlusion), translucent/blended primitives (`opacity < 1.0` or `blend ≠ Normal`) disable `DepthWrite` while keeping `DepthTest = LessEqual` and blend strictly in `order` pre-order (no OIT or dynamic polygon splitting), and any non-default `Scope` (`opacity < 1.0 || blend ≠ Normal || clip.is_some()`) acts as an **offscreen flattening isolation barrier** (aligned with W3C Stacking Context) before compositing back at its own `order`;
+   back and forth among heterogeneous bitmap/vector/text objects). Under **D41**, ancestor `RenderNode.transform` composes multiplicatively ($M_{\text{world}} = M_{\text{parent}} \cdot M_{\text{local}}$) in GPU vertex/matrix uniforms, shifting entire subtrees in $O(1)$ without dirtying descendant `LineCore` vertex buffers. Under **D37**, the single render pipeline has **zero `is_3d` / `depthMode` mode switches**: primitives are always submitted in deterministic `RenderNode.order` pre-order traversal with fixed **`DepthFunc::LessEqual` (`<=`)** (`z ≡ 0` evaluates `0 <= 0` as classical 2D painter's order; coplanar `z₁ == z₂` breaks ties deterministically by `order` with zero extra sort keys and zero Z-fighting; true 3D `z₁ ≠ z₂` preserves D6 occlusion), translucent/blended primitives (`opacity < 1.0` or `blend ≠ Normal`) disable `DepthWrite` while keeping `DepthTest = LessEqual` and blend strictly in `order` pre-order (no OIT or dynamic polygon splitting), and any non-default `Scope` (`opacity < 1.0 || blend ≠ Normal || clip.is_some()`) acts as an **offscreen flattening isolation barrier** (aligned with W3C Stacking Context) before compositing back at its own `order`;
 3. **Evaluation**: the DAG is evaluated in parallel by layers — independent `Map { target, expr: PureExpr }` operators within the same
-   layer run in parallel (`Map` & `Solve` in native `Vec3`, while `Gen` locks strictly to local 2D XY planes and `Fold` `overlap`/hit-testing locks strictly to 2D projected-plane intersections under D11/D37); whole-column `Map` updates (`self.rest_pos` / `self.u`) execute as parallel per-knot SIMD / WGSL Compute passes (D36);
+   layer run in parallel (`Map` & `Solve` in native `Vec3`, while `Gen` executes strictly in local 2D XY before ancestor `RenderNode.transform`, and `Fold` `overlap`/hit-testing evaluates geometry transformed by accumulated world `RenderNode.transform` projected strictly onto 2D XY under D11/D37/D41); whole-column `Map` updates (`self.rest_pos` / `self.u`) execute as parallel per-knot SIMD / WGSL Compute passes (D36);
 4. **Simulation**: particles = numeric SoA (`SigmaSlot::ParticlePool`) integrated on 240 Hz WGSL Compute via `FoldKernel::Integrate` (when uncoupled from cross-clock `overlap`), then lazily projected by `Slice` into directed-segment `DerivedPaths` for instanced rendering; springs/constraints = PBD-style parallel solving;
-5. **Skinning/mesh deformation**: binding = vertex blending (`lbs_deform` inside `PureExpr`), which the GPU vertex/compute stage is naturally good at.
+5. **Skinning/mesh deformation**: binding = vertex blending (`lbs_deform(rest_bones, curr_bones, falloff, pos)` inside `PureExpr`, D42), which the GPU vertex/compute stage is naturally good at.
 
 **Dual-track discipline** (CPU oracle as deterministic truth + wgpu accelerator):
 the CPU oracle renderer/evaluator is the **deterministic source of truth**, and the GPU implementation =
@@ -418,26 +417,26 @@ single pull-based composition `Frame(t) = Slice(doc, Fold(0 → t), t, All)`:
   during substeps or hit tests fold only `Fold` slots inside `Cone(Q)` and slice only the minimal upstream
   dependency cone `Cone(Q)`, so arbitrary chains (`track`/`oscillate`/`respond` → `constraint` →
   `bind`/`group` → `sim` → `bind` → `sim` → `particles`) and moving colliders compose at every substep
-  without touching unrelated meshes or components. The empty event prefix reduces identically to pure
+  without touching unrelated meshes or components. An empty `EventLog` reduces identically to pure
   time-driven `f(doc, tick)` — **every existing gate and frozen hash is untouched**;
 - **One evaluation schedule (respecified 2026-12-05)**: every engine-internal relation is a
-  pure function inside `f(doc, tick, eventPrefix)` — deterministic, no AI, no neighbouring-frame
+  pure function inside `f(doc, tick, EventLog_{≤t})` — deterministic, no AI, no neighbouring-frame
   reads (the one-vote veto). AI analysis such as reference-video → white-model is an
   **authoring-time toolchain / command producer**: it emits commands into the document; it is
   not a relation ([reference-derive.md](reference-derive.md) §3);
-- **Events are reversible commands on an input control line**: `event.fire` enters the registry
-  and the command history (target ECS/v2: a `Tick` node on an input/event control-line entity) —
-  replay includes behavior, and because `f(doc, tick, eventPrefix)` is pure, `event.fire` carries
+- **Events are reversible commands on a separated `EventLog` stream (D42)**: `event.fire` enters the registry
+  and the command history (appending deterministic `(tick: i64, seq: u32, Event)` entries to `EventLog = [(tick, seq, Event)]`, rather than forcing discrete multi-same-`tick` events into continuous `LineCore`) —
+  replay includes behavior, and because `f(doc, tick, EventLog_{≤t})` is pure, `event.fire` carries
   an exact inverse command (a mis-tap undoes cleanly; `event.delete` / `event.clear` edit or clear
-  the input line to reset interaction history with no modal reset button);
+  `EventLog` to reset interaction history with no modal reset button);
 - **State machines & causal surface hit-testing**: a state machine is a discrete parameter (step
   interpolation, im=3 — the Moho `INTERP_STEP` code) + guarded respond relations; a listener is a
   respond relation on a target line. At each event `e` (in `(tick, seq)` order), surface hit tests
-  (closed filled polygons `closed && fillOn` via 2D even-odd interior containment; flattened Bézier
+  (on geometry transformed by accumulated world `RenderNode.transform` projected onto 2D XY under D41: closed filled polygons `closed && fillOn` via 2D even-odd interior containment; flattened Bézier
   and straight strokes within `max(radius, halfStrokeWidth)`) and guards (reading `gesture/*`,
   arbitrary track lines, or evaluated geometric widths) evaluate against the **strictly prior
   causal state `CausalStore(e⁻)`** before transitioning `σ_e(e⁻) → σ_e(e⁺)` — cycle-free with zero
-  one-frame lag. `overlap(A, B)` tests 2D surface intersection on evaluated geometry, joining the 240 Hz
+  one-frame lag. `overlap(A, B)` tests 2D surface intersection on world-`RenderNode.transform`-evaluated geometry projected onto 2D XY (D41), joining the 240 Hz
   causal lockstep over minimal `Cone({A, B})` **only** when a `FoldKernel::Discrete` explicitly subscribes
   to an `overlap(A, B)` whose upstream contains an `Integrate` (or continuous position) entity;
 - **Single-writer discipline holds**: a respond relation is a *conditional* writer; its action
@@ -457,25 +456,25 @@ single pull-based composition `Frame(t) = Slice(doc, Fold(0 → t), t, All)`:
   (MVP D8 — still zero buttons, zero panels, every gesture a command), disambiguated by playhead
   motion: paused tap selects for inspection (zero document write), playing tap fires
   `event.fire` at the current tick. Authoring/debugging (default save) retains the full reversible
-  input event line; a long-running viewer-only player (`--no-save`) runs the identical single truth
+  `EventLog`; a long-running viewer-only player (`--no-save`) runs the identical single truth
   and `Slice ∘ Fold` evaluator in memory with optional **component-scoped rolling horizon compaction**
   (folding settled events `t < t_horizon` per causal component into base snapshots `σ_base` and
-  trimming old event records while keeping unpaired `press` entries for hold detection) for `O(1)`
+  trimming old `EventLog` records while keeping unpaired `press` entries for hold detection) for `O(1)`
   memory, never splitting a shadow `session.event` state → the N3 gate ("tap it and it jumps" with
   no AI, no code) replays through the same command stream;
-- **Gesture timelines are projections of the input event stream (C8 — line-model §0 statement,
-  relations §1.2, [decisions.md](decisions.md) D10; respecified 2026-12-05)**: the input event
-  control line (v1: `Document.events`) is the single event truth; the phase lane `gesture/<target>`
+- **Gesture timelines are projections of `EventLog` (C8 — line-model §0 statement,
+  relations §1.2, [decisions.md](decisions.md) D10, D42; respecified 2026-12-05 / D42)**: the separated `EventLog`
+  (v1: `Document.events`) is the single event truth; the phase lane `gesture/<target>`
   (broadcast → `gesture/pointer`, step im=3) is **derived from it at view time**, never stored —
   no atomic dual-write, no reserved-namespace patch (both superseded, [log.md](log.md) 2026-12-05).
-  Containment uses the same causal surface hit test against `Cone({target})` at `(tick, prefix)`,
+  Containment uses the same causal surface hit test against `Cone({target})` at `(tick, EventLog_{≤e})`,
   and the fold's hold lookback pairs `release` with the latest unpaired `press` on the same target.
   Rendering: the stage draws the derived lane as a **read-only reference lane on the time axis**
   (projection lane, tags `track` + `gesture`); the offline renderer skips it like `track` lines
   (the same convention that keeps Tick nodes "never rendered") → **frozen PNG hashes untouched**.
   *Engine status*: reversible `event.fire`, `event.delete`/`event.clear`, causal surface containment
   rebuilds, stage pause-vs-play disambiguation and `--no-save` are landed; v1 still serializes
-  `Document.events` + C8 `gesture/*`, pending the v1 → v2/ECS & D10 refactor
+  `Document.events` + C8 `gesture/*`, pending the v1 → v2/ECS & D10/D42 refactor
   ([line-projection.md](line-projection.md) §3).
 
 Placement: roadmap C7; the `oscillate` periodic driver and step interpolation land first
@@ -539,9 +538,9 @@ section keeps a summary of the principles):
   (document.mo2d.json + assets/) is equivalent to the package;
 - **Time = bare Tick integers** (254,016,000,000 per second, empirically verified by maop); fps is only a
   display parameter;
-- **Byte-level determinism & Truth-vs-Codec separation (D25 / D34)**: stable field order, no timestamps in
+- **Byte-level determinism & Truth-vs-Codec separation (D25 / D34 / D41 / D42)**: stable field order, no timestamps in
   the body, atomic writes; all wire byte-saving omissions (uniform `"u"`, empty optional arrays, default
-  fields), explicit v2 `RenderNode` `"kind"` / `"paint"` discriminant encoding + pre-D34 backward compatibility, and sparse foreign unknown-key side-tables stay isolated inside `format.rs` rather than
+  fields, identity `"transform"` omission), explicit v2 `RenderNode` `"kind"` / `"paint"` discriminant encoding + pre-D34 backward compatibility, separated `EventLog` encoding, and sparse foreign unknown-key side-tables stay isolated inside `format.rs` rather than
   leaking into in-memory truth components;
 - **Unknown-key passthrough + extension namespaces** (glTF-style; a promise not to strip foreign keys — the
   Moho lesson);

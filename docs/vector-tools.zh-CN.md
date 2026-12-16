@@ -2,9 +2,9 @@
 type: Reference
 title: "主流矢量编辑器工具清单对比与最小工具集"
 description: 主流矢量编辑器逐个工具清单(Illustrator ~35、Inkscape ~22、Affinity/CorelDRAW ~25、Figma ~10、Boxy SVG ~14、Vectr ~8),跨编辑器交集,以及推导出的最小工具集——六个交互工具+四个面板+撤销,每个都映射到 mo2d 原语并标注落地状态;在 mo2d 中四面板即四组按需展开的投影线,绝不是常驻界面(§4)。
-tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison, d34, d38, d39]
+tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison, d34, d38, d39, d41, d42]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T01:42:19Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T06:21:21Z" }
 sources:
   - id: adobe-tools
     resource: https://helpx.adobe.com/illustrator/desktop/get-started/learn-the-basics/select-and-use-tools-in-the-toolbar.html
@@ -99,9 +99,9 @@ sources:
 | 形状 | **D38/D39 L4 `macro.draw_shape`**（参数化基础图形——4 段 kappa 圆/椭圆、4/8 节点矩形/圆角矩形、正多边形、星形、网格——经幂等 `Upsert-by-deterministic-ID` 直接展开为可逐点寻址的原生 `LineCore + Paint + RenderNode`，动态尺寸可按需配 `Map { target, expr: PureExpr }`；**严禁**走 `Gen`，零烘焙即可单节点直接编辑并享受 `Map` SIMD/`--target wgsl` 并行加速；自由曲线走 `line.create`） | ✅ 自由 / 📋 L4 `macro.draw_shape` |
 | 文字 | **D39 `GenKernel::TextOutline`**（全内核唯一允许消费 `AssetKind::Font` 的算子 + `TextSource` → 非寻址 `DerivedPaths` 轮廓流，由 `RenderContent::Derived` 整块消费或经 `GeomSource::Derived` 串入下游 `Gen`，需逐点编辑时走显式 L4 `Command` 烘焙进 `LineCore`；`TEXT_OUTLINE ∉ GenCapMask` 时 AOT 零链接字体解析器；D31/D33/D34/D39） | 📋 C-队列 |
 | 视口 | `Render(doc, tick, camera)` 的显式 `camera` 参数(或相机控制线;无隐藏会话态) | ✅ |
-| 填充/描边 | **D12/D30/D34/D36 图形画笔**:复合路径与镂空走 `RenderContent::Intervals`(或 `Derived`)内的有向 1D 曲线区间 `[(curve, from: u, to: u, dir: ±1)]` + `even-odd`/`non-zero` 环绕规则;填充/描边/L3 采样 1D 画笔剖面线(`width_profile`/`color_profile`)与 `FillSource::Gradient(EntityId)` 住正交 `Paint` 组件，经显式 `PaintSource` 声明(`SelfPaint` 要求挂载 `(self, Paint)`、`Shared(EntityId)` 或 `ClipOnly`),`opacity`/`blend` 住 `RenderNode`,暴露 0D 端口 + 按维度适配的 0D/1D/2D 原语;v1 `style.set` 实时更新共享 `Paint`(`style.apply` 在 v2/ECS 退役)。*已落地 B2 仍写线 fill/stroke 角色——一次重构*([relations.md](relations.zh-CN.md) §1.0.1) | ✅ B2(as-built)/D12/D30/D34/D36 目标 |
+| 填充/描边 | **D12/D30/D34/D36/D42 图形画笔**:复合路径与镂空走 `RenderContent::Intervals`(或 `Derived`)内的有向 1D 曲线区间 `[(curve, from: u, to: u, dir: ±1)]` + `even-odd`/`non-zero` 环绕规则;填充/描边/L3 采样 1D 画笔剖面线(`width_profile`/`color_profile`)与 `FillSource::Gradient(EntityId)` 及静止坐标投影 `FillSource::Media(AssetRef)` UV 住正交 `Paint` 组件，经显式 `PaintSource` 声明(`SelfPaint` 要求挂载 `(self, Paint)`、`Shared(EntityId)` 或 `ClipOnly`),`transform`/`opacity`/`blend` 住 `RenderNode`,暴露 0D 端口 + 按维度适配的 0D/1D/2D 原语;v1 `style.set` 实时更新共享 `Paint`(`style.apply` 在 v2/ECS 退役)。*已落地 B2 仍写线 fill/stroke 角色——一次重构*([relations.md](relations.zh-CN.md) §1.0.1) | ✅ B2(as-built)/D12/D30/D34/D36/D42 目标 |
 | 裁剪/蒙版 | **`RenderNode`**(D24/D30/D34)直接持有的正交字段 **`clip: Option<EntityId>`**,外加几何遮罩图元(`RenderContent::Intervals`/`Derived`)上显式声明的 **`PaintSource::ClipOnly`**(废除缺省 `Paint` 隐式变遮罩的幽灵语义,直接对应 SVG `clip-path="..."`,消除包一层 `Group` 作用域) | 📋 D12/D24/D30/D34 切片 |
-| 层 | `RenderNode` 正交和类型渲染树(`RenderContent::Scope { children }` 严格分离纯容器与绘制叶节点、`order`、`clip`、`visible`、`opacity`、`blend`;带背景框容器由 `Scope` + 首子节点 `Intervals` + `Map(box_xform)` 组合实现,D24/D34/D36/D38;v1:B4 `group` 关系) | ✅ B4 / 📋 `clip` / D34 |
+| 层 | `RenderNode` 正交和类型渲染树(D41 含正交 `transform: Transform`,`RenderContent::Scope { children }` 严格分离纯容器与绘制叶节点、`order`、`clip`、`visible`、`opacity`、`blend`;带背景框容器由 `Scope` + 首子节点 `Intervals` + `Map { target: (scope_id, RenderNode, transform), expr: box_xform(rest_box, curr_box) }` 组合实现,D24/D34/D36/D38/D41;v1:B4 `group` 关系) | ✅ B4 / 📋 `clip` / D34 / D41 |
 | 对齐 | 确定性几何运算(AI/命令层) | 部分(命令层) |
 | 撤销 | 命令流逆命令 + 通用原子事务信封 `tx { intent, cmds }`(每个操作可逆) | ✅ A4 / 📋 `tx` |
 | **布尔运算** | 非破坏性 **D39 `GenKernel::Bool2D`**(`op: union\|subtract\|intersect\|xor`、`subjects`/`clips: Vec<GeomSource>`、`fill_rule`，严格锁定局部 2D XY 平面 → 非寻址 `DerivedPaths`，由 `RenderContent::Derived` 整块消费或串入下游 `Gen`，显式 L4 `Command` 烘焙进 `LineCore`；`BOOL_2D ∉ GenCapMask` 时 AOT 彻底剔除多边形裁剪库；D31/D33/D34/D37/D39)——确定性 2D 求交可复用 `hull.rs` 算法先例 | 📋 候选(可复用 hull 先例) |

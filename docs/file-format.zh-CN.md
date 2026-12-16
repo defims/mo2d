@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "文件格式:设计建议与参照"
-description: mo2d 原生格式设计——三层格式架构(.mo2d 单文件交付包=交付即工程/可选工程目录形态/SVG 帧视图)、尾部 BLOB 区、Tick 整数时间、字节级确定性、扩展命名空间、JSON Schema 校验与版本迁移纪律;v1(已落地扁平 lines + relations 信封)与目标 v2(ECS entities/components，含 D34 `RenderNode` 显式 `"kind"` / `"paint"` 判别式编码与 D36 单一 `PureExpr` `Map` + `Paint` L3 剖面/渐变引用)的分野、确定性 MIGRATIONS 升级与旧 v1 永可读;参照表覆盖 glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada,各注明取什么与避什么。
-tags: [file-format, storage, reference, gltf, ticks, svg-view, d25, d26, d27, d30, d34, d36]
+description: mo2d 原生格式设计——三层格式架构(.mo2d 单文件交付包=交付即工程/可选工程目录形态/SVG 帧视图)、尾部 BLOB 区、Tick 整数时间、字节级确定性、扩展命名空间、JSON Schema 校验与版本迁移纪律;v1(已落地扁平 lines + relations 信封)与目标 v2(ECS entities/components，含 D34/D41 `RenderNode` 显式 `"transform"` + `"kind"` / `"paint"` 判别式编码、D36/D41/D42 单一 `PureExpr` `Map` + `Paint` L3 剖面/渐变引用与静止坐标 `Media` UV、D42 净化 `LineCore` 与独立 `EventLog`，及 D40/D43 无损规范化)的分野、确定性 MIGRATIONS 升级与旧 v1 永可读;参照表覆盖 glTF 2.0/vectorcraft/maop/Moho/Lottie/OpenRaster/AniCraft/USD/Collada,各注明取什么与避什么。
+tags: [file-format, storage, reference, gltf, ticks, svg-view, d25, d26, d27, d30, d34, d36, d41, d42, d43]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:00:36Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T06:21:21Z" }
 sources:
   - id: gltf
     resource: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
@@ -101,16 +101,16 @@ mo2d 因尾部 BLOB 设计,包比 ZIP 更 git/AI 友好)[^mohoproj-format]。
    **恒为实参物化**——当一条曲线全部节点位于等距网格时 JSON 省略 `"u"` 属于**严格留在 `format.rs`
    线编解码层内部的紧凑编码优化**(加载时立即水化为 `k * 2^32`,真值模型零 `Option` 哨兵与惰性规范化遍;
    D25——保持对既有文档零字节开销与零冻结哈希漂移)。v2/ECS 下直接以 `(LineId, u)` 作为唯一稳定节点地址
-   (D18;v1 `"anchor": "<name>"` 仅作遗留过渡字段保留),可变描边剖面（`width_profile` / `color_profile`；v1 `"widthProfile"` / `"colorProfile"`）与面填充渐变色带（`FillSource::Gradient(EntityId)`）为 `Paint` 持有的只读 `LineCore` 引用并在 L3 连续采样（D36）;
+   (D18;v1 `"anchor": "<name>"` 仅作遗留过渡字段保留),可变描边剖面（`width_profile` / `color_profile`；v1 `"widthProfile"` / `"colorProfile"`）与面填充渐变色带（`FillSource::Gradient(EntityId)`）为 `Paint` 持有的只读 `LineCore` 引用并在 L3 连续采样（D36），默认 `FillSource::Media(AssetRef)` UV 按 D42 经静止坐标边界单调投影而不依赖逐节点下标数组（`Node.uv`）;
 2. **尾部 BLOB 区**(vectorcraft 式):JSON 头之后接魔数与字节区,载荷条目写
    `"blob": [offset, length]` 而非 base64;小额(阈值 INLINE_MAX)仍内嵌——
    vectorcraft 是 MIT/Apache,**连代码都可合法参照**[^vc-format];
 3. **媒体默认外置**(refs + 相对基准),内嵌可选;preview 缩略图可选、
    保存时再生、**不计入规范哈希**(Moho 的 thumbnail/preview.jpg 同此)[^mohoproj-format];
-4. **字节级确定性与真值/编解码分离(D25 / D26 / D34)**:稳定字段序(写入按规范序,不排序不压缩)、正文无时间戳
+4. **字节级确定性与真值/编解码分离(D25 / D26 / D34 / D41 / D42)**:稳定字段序(写入按规范序,不排序不压缩)、正文无时间戳
    (modified_date 之类只进信封)、原子写(temp + rename)[^vc-format]。一切省字节省略策略
    (等距曲线省略 `"u"`、空可选顶层数组 `shapes`/`styles`/`events` 省略、`dir=1`/`zOrder=0`/`visible=true`
-   等默认值省略)、v2 `RenderNode` 显式判别式编码（`"kind": "scope" | "intervals" | "derived"` 与 `"paint": "self" | { "shared": "<EntityId>" } | "clipOnly"`，且 `validate` 对 `"self"` 缺失 `(self, Paint)` 显式报错而非静默降级为遮罩）以及历史 v1 / D34 前扁平形态 ↔ D26/D34 字段映射（将 `ManifoldDomain` / `SegmentKernel<T>` 与 `RenderNode` `RenderContent`/`PaintSource` 透明映射到旧版 JSON `line.closed`、`node.hi`/`ho`、`seg.type`、`seg.visible`、`seg.interp` 及 D34 前扁平渲染节点编码）均**严格隔离在 `format.rs` 线编解码层内部**,永不作为 `Option` 哨兵、多态全可选真值结构体或惰性规范化遍泄漏进内存真值模型(`model.rs` / 目标 ECS);
+   等默认值省略及 `RenderNode` 默认 `Transform::IDENTITY` 省略)、v2 `RenderNode` 显式判别式编码（`"kind": "scope" | "intervals" | "derived"` 与 `"paint": "self" | { "shared": "<EntityId>" } | "clipOnly"`，且 `validate` 对 `"self"` 缺失 `(self, Paint)` 显式报错而非静默降级为遮罩）以及历史 v1 / D34 前扁平形态 ↔ D26/D34/D41 字段映射（将 `ManifoldDomain` / `SegmentKernel<T>` 与 `RenderNode` `transform`/`RenderContent`/`PaintSource` 透明映射到旧版 JSON `line.closed`、`node.hi`/`ho`、`seg.type`、`seg.visible`、`seg.interp` 及 D34 前扁平渲染节点编码）均**严格隔离在 `format.rs` 线编解码层内部**,永不作为 `Option` 哨兵、多态全可选真值结构体或惰性规范化遍泄漏进内存真值模型(`model.rs` / 目标 ECS);
 5. **未知键透传 + 扩展命名空间**:读端不认识的键原样保留写回(目标 v2/ECS 下剥离出热 SoA 真值组件,
    存入按实体/组件地址索引的**稀疏编解码旁表**,D25);第三方扩展一律进 `extensions.{vendor.feature}`,并像 glTF 一样在
    `extensionsUsed` 声明[^gltf]——吸取 Moho **保存时剥离外来键**的教训:
@@ -136,12 +136,11 @@ Schema;history 入文件仍属后续。
 
 **v1(已落地) vs v2(ECS,目标)**:v1 即上文描述的扁平文档——`lines` / `relations` / `styles` /
 `events` / `root` / `refs` + 尾部 `--BLOBS--` 区,是历史 MVP 的 `lines + relations` 模型。
-目标 v2 信封收敛到 ECS 真值层:顶层 `entities` + `components` + `relations` + `events` +
-`assets/blobs`([architecture.md](architecture.zh-CN.md) §2.2、[vision.md](vision.zh-CN.md) §0),独立 `Style` 写时拷贝模板退役并收口为正交 `Paint` 组件（含共享 `Paint` 实体与 L3 采样 `width_profile`/`color_profile`/`FillSource::Gradient(EntityId)`）与全局只读 `AssetRef` 边界(D27/D30/D36),紧凑省字节编码与外来未知键旁表严格留在编解码层(D25)。在 v2 `.mo2d` 中，`RenderNode` 组件按 **D34** 规范序列化显式判别式标签（`"kind": "scope" | "intervals" | "derived"` 与 `"paint": "self" | { "shared": "<EntityId>" } | "clipOnly"`），且全部 `Map` 算子按 **D36** 统一序列化为 `{ target, expr: PureExpr }`（取消预定义枚举与自定义 AST 二分），编解码层同时向后兼容旧版 v1 关系类型与 D34 前扁平编码（**D34–D36** 当前为设计已定，待 `model.rs`/`format.rs`/`validate.rs` 实施重构）：
+目标 v2 信封收敛到 ECS 真值层:顶层 `entities` + `components`（含按 D42 净化的 `LineCore`，严格收窄为 `T ∈ {Vec3, Scalar, Color}`）+ `operators`（或 `relations`）+ 独立可逆输入流 **`events`**（直接序列化 **`EventLog = [(tick, seq, Event)]`**，不再存入 `LineCore`，D42）+ `assets/blobs`([architecture.md](architecture.zh-CN.md) §2.2、[vision.md](vision.zh-CN.md) §0),独立 `Style` 写时拷贝模板退役并收口为正交 `Paint` 组件（含共享 `Paint` 实体、L3 采样 `width_profile`/`color_profile`/`FillSource::Gradient(EntityId)` 与 D42 静止坐标 `Media` UV）与全局只读 `AssetRef` 边界(D27/D30/D36/D42),紧凑省字节编码与外来未知键旁表严格留在编解码层(D25)。在 v2 `.mo2d` 中，`RenderNode` 组件按 **D34/D41** 规范序列化显式判别式标签（`"kind": "scope" | "intervals" | "derived"` 与 `"paint": "self" | { "shared": "<EntityId>" } | "clipOnly"`，外加单位矩阵时省略的可选 `"transform"`），且全部 `Map` 算子按 **D36/D40/D41/D42** 统一序列化为经 L1 规范化的 `{ target, expr: PureExpr }`（`box_xform(rest_box, curr_box) -> Transform` 直写 `(RenderNode, transform)`，`lbs_deform(rest_bones, curr_bones, falloff, pos)` 取消幻影 `weights: EntityId`，并取消预定义枚举与自定义 AST 二分），编解码层同时向后兼容旧版 v1 关系类型与 D34 前扁平编码（**D34–D43** 当前为设计已定，待 `model.rs`/`format.rs`/`validate.rs` 实施重构）：
 
 ```jsonc
-// v2 RenderNode 线编码（D34；显式判别式与画笔来源）
-{ "kind": "scope",     "children": ["bg_rect", "arm"], "order": 0, "clip": "mask_a", "visible": true, "opacity": 1.0, "blend": "normal" }
+// v2 RenderNode 线编码（D34 / D41；单位变换省略可选 "transform"，显式判别式与画笔来源）
+{ "kind": "scope",     "transform": [1,0,0, 0,1,0, 0,0,1, 120,40,0], "children": ["bg_rect", "arm"], "order": 0, "clip": "mask_a", "visible": true, "opacity": 1.0, "blend": "normal" }
 { "kind": "intervals", "intervals": [{"curve": "c1", "from": 0, "to": 4294967296, "dir": 1}], "fillRule": "evenOdd", "paint": "self", "order": 1 }
 { "kind": "derived",   "producer": "bool_gen", "fillRule": "nonZero", "paint": {"shared": "ink_paint"}, "order": 2 }
 { "kind": "intervals", "intervals": [{"curve": "mask_c", "from": 0, "to": 4294967296, "dir": 1}], "fillRule": "evenOdd", "paint": "clipOnly", "order": 0 }

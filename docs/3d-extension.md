@@ -2,9 +2,9 @@
 type: Design Document
 title: "3D Extension Path: What to Adjust and What to Do Now"
 description: Conclusions of the 3D extension — all primitives survive (3D bone = line segment / skeleton = polyline / surface = line net); only four semantic rules are adjusted (closed-line fill generalized to triangular faces / surface = line net / occlusion unified via D37 `RenderNode.order` pre-order + `DepthFunc::LessEqual` with zero `is_3d`/`depthMode` switches & non-default `Scope` offscreen flattening / camera = frustum wireframe) plus three new relations (projection/aim/pole vector); six preemptive decisions (Vec3 from day one, rotation representation, etc.) are made now; D11 & D37 are in force: the engine keeps its single `order`+`LessEqual` 3D renderer / `Vec3` / triangular faces (`Map`/`Solve` in `Vec3`, `Gen`/`Fold` locked to 2D), with zero 3D authoring UI and no Phase D; mo2d is 2D in name and in fact.
-tags: [3d, extension, vec3, line-net, roadmap-d, d6, d11, d37]
+tags: [3d, extension, vec3, line-net, roadmap-d, d6, d11, d37, d41]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:28:33Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T06:21:21Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -87,8 +87,8 @@ Under **D37** (📋 design decided), mo2d maintains a single 2.5D pipeline with 
   - 2.5D coplanar (`z₁ == z₂`): `LessEqual` breaks ties by `RenderNode.order` with zero extra sort keys and zero Z-fighting.
   - True 3D (`z₁ ≠ z₂`): nearer pixels write smaller depth and occlude farther ones (100% compatible with D6 and `a1_scene3d_static_frozen`).
   - Translucent / blended primitives (`opacity < 1.0` or `blend ≠ Normal`): disable `DepthWrite`, keep `DepthTest = LessEqual` (culled by nearer opaque `z`), and blend strictly in `order` pre-order (no non-deterministic OIT or dynamic polygon splitting).
-- **`Scope` compositing isolation barrier (aligned with W3C Stacking Context)**: default `Scope` (`opacity == 1.0 && blend == Normal && clip == None`) is pure logical grouping whose children join global `(z, order)` depth testing; any non-default `Scope` (`opacity < 1.0`, `blend ≠ Normal`, or `clip.is_some()`) automatically acts as an offscreen flattening barrier resolving `(z, order)` into an isolated buffer and compositing back as one 2D layer at the `Scope`'s own `order`.
-- **L2 operator dimensionality lock (preserving D11)**: `Map` and `Solve` operate in native `Vec3` (perspective cards, chord-shrinkage-free bones, `box_xform`, `lbs_deform`), whereas `Gen` (2D booleans / stroke expand / contour derivation) locks strictly to the local 2D XY plane (projecting inputs to XY, ignoring `z` differences, zero 3D CSG) and `Fold` (`overlap(A, B)` & surface hit-testing) locks strictly to 2D projected-plane / stage-surface intersection (zero 3D volumetric collision).
+- **`Scope` compositing isolation barrier & `RenderNode.transform` (D37 / D41)**: every `RenderNode` carries an orthogonal affine `Vec3` **`transform: Transform`** monoid ($M_{\text{world}} = M_{\text{parent}} \cdot M_{\text{local}}$, driven by `box_xform(rest_box, curr_box) -> Transform` under D41 without mutating descendant `LineCore` knots). Default `Scope` (`opacity == 1.0 && blend == Normal && clip == None`) is pure logical grouping whose children join global `(z, order)` depth testing; any non-default `Scope` (`opacity < 1.0`, `blend ≠ Normal`, or `clip.is_some()`) automatically acts as an offscreen flattening barrier resolving `(z, order)` into an isolated buffer and compositing back as one 2D layer at the `Scope`'s own `order`.
+- **L2 operator dimensionality lock (preserving D11 & D41)**: `Map` (`box_xform` producing `Transform` and `lbs_deform` over `(rest_bones, curr_bones, falloff, pos)`) and `Solve` operate in native `Vec3` (perspective cards, chord-shrinkage-free bones), whereas `Gen` (2D booleans / stroke expand / contour derivation) locks strictly to the local 2D XY plane **before** ancestor `RenderNode.transform` is applied, and `Fold` (`overlap(A, B)` & surface hit-testing) evaluates geometry transformed by accumulated world `RenderNode.transform` and projected strictly onto the 2D XY stage surface (zero 3D volumetric collision).
 
 ## 3. Preventive decisions (do them now, nearly zero cost, no migration later)
 

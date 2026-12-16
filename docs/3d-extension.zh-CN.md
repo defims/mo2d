@@ -2,9 +2,9 @@
 type: Design Document
 title: "3D 扩展路径:调整什么与现在就做什么"
 description: 3D 扩展的结论——原语全存活(3D 骨骼=线段/骨架=折线/曲面=线网),只调四条语义规则(闭合线填充推广为三角形面/曲面=线网/遮挡依 D37 统一为 `RenderNode.order` 前序 + `DepthFunc::LessEqual` 深度测试且零 `is_3d`/`depthMode` 开关与非默认 `Scope` 离屏拍平/相机视锥线框)+三个新关系(投影/瞄准/极向量);六项预防决策(Vec3 从第一天/旋转表示等)现在就做;D11 与 D37 生效:引擎保留单一 `order`+`LessEqual` 3D 渲染器/Vec3/三角形面(`Map`/`Solve` 用 Vec3,`Gen`/`Fold` 锁定 2D),永不做 3D 创作交互界面与 Phase D,mo2d 名实俱为 2D。
-tags: [3d, extension, vec3, line-net, roadmap-d, d6, d11, d37]
+tags: [3d, extension, vec3, line-net, roadmap-d, d6, d11, d37, d41]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:28:33Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T06:21:21Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -80,8 +80,8 @@ owner 问:后续扩展到 3D 需要怎么调整。结论:**范式不换——线
   - 2.5D 共面（`z₁ == z₂`）：`LessEqual` 由 `RenderNode.order` 打破平局，零额外排序键且根治共面 Z-fighting。
   - 真 3D（`z₁ ≠ z₂`）：更近像素写入更小深度并遮挡更远像素（100% 兼容 D6 与 `a1_scene3d_static_frozen`）。
   - 半透明与混合图元（`opacity < 1.0` 或 `blend ≠ Normal`）：关闭 `DepthWrite`、保持 `DepthTest = LessEqual`（受更近不透明 `z` 剔除），并严格按 `order` 前序混合（绝不引入非确定性 OIT 或动态拆面）。
-- **`Scope` 合成隔离屏障（对齐 W3C Stacking Context）**：默认 `Scope`（`opacity == 1.0 && blend == Normal && clip == None`）为纯逻辑分组，子节点直接参与全局 `(z, order)` 深度测试；任何非默认 `Scope`（`opacity < 1.0`、`blend ≠ Normal` 或 `clip.is_some()`）自动成为**离屏拍平隔离屏障**——子树在隔离缓冲内结算 `(z, order)` 并拍平为单个 2D 图层，再按 `Scope` 自身 `order` 合成回父级。
-- **L2 算子维度锁定（守住 D11）**：`Map` 与 `Solve` 保持原生 `Vec3` 运算（透视卡片、无弦缩骨骼、`box_xform`、`lbs_deform`），而 `Gen`（2D 布尔/描边展开/轮廓派生）严格锁定在局部 2D XY 平面（输入投影至 XY、忽略 `z` 差异，零 3D CSG），`Fold`（`overlap(A, B)` 与表面命中测试）严格锁定在 2D 投影平面/舞台表面求交（零 3D 体积碰撞）。
+- **`Scope` 合成隔离屏障与 `RenderNode.transform`（D37 / D41）**：每个 `RenderNode` 统一携带正交仿射 `Vec3` 坐标架 **`transform: Transform`** 幺半群（$M_{\text{world}} = M_{\text{parent}} \cdot M_{\text{local}}$，依 D41 由 `box_xform(rest_box, curr_box) -> Transform` 驱动而不改写后代 `LineCore` 节点）。默认 `Scope`（`opacity == 1.0 && blend == Normal && clip == None`）为纯逻辑分组，子节点直接参与全局 `(z, order)` 深度测试；任何非默认 `Scope`（`opacity < 1.0`、`blend ≠ Normal` 或 `clip.is_some()`）自动成为**离屏拍平隔离屏障**——子树在隔离缓冲内结算 `(z, order)` 并拍平为单个 2D 图层，再按 `Scope` 自身 `order` 合成回父级。
+- **L2 算子维度锁定（守住 D11 与 D41）**：`Map`（含产出 `Transform` 的 `box_xform` 与基于 `(rest_bones, curr_bones, falloff, pos)` 的 `lbs_deform`）与 `Solve` 保持原生 `Vec3` 运算（透视卡片、无弦缩骨骼），而 `Gen`（2D 布尔/描边展开/轮廓派生）严格锁定在**应用祖先 `RenderNode.transform` 之前**的局部 2D XY 平面（输入投影至 XY、忽略 `z` 差异，零 3D CSG），`Fold`（`overlap(A, B)` 与表面命中测试）则在应用累积世界 `RenderNode.transform` 后严格投影到 2D XY 舞台表面求交（零 3D 体积碰撞）。
 
 ## 3. 预防决策(现在就做,几乎零成本,日后免迁移)
 
