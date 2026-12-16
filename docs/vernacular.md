@@ -2,9 +2,9 @@
 type: Design Document
 title: "The Everyday-Concept Layer: Zero-Jargon Authoring for Novices"
 description: The novice vision made concrete — owner normative statement; first-principles definitions of learning cost / controllability / familiarity; the everyday-word → engine-compilation dictionary (pull/follow/bounce/appear/tap… compiled via D38 L4 expand-only stateless semantic macros into atomic `tx` native primitives); the six-step novice interaction loop; ten design rules; progressive disclosure without terminology; five acceptance gates and the concept budget.
-tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction, d38, d39]
+tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction, d38, d39, d44]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T01:42:19Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T07:32:19Z" }
 sources:
   - id: landscape-doc
     resource: /landscape.md
@@ -84,7 +84,7 @@ limbs, "jump when touched") expand at compile time through **L4 stateless declar
 (`Macro -> tx { intent, cmds }` across the 4 minimal orthogonal macro families — shape/framed scope,
 rig chain, timed animation/oscillation/propagation, and discrete interaction; [ai-interaction.md](ai-interaction.md) §4.2)
 and **vanish before L1** into existing kernel vocabulary — `LineCore` track/geometry manifolds with
-unified `SegmentKernel<T>`, `RenderNode + Paint`, `Map`/`Solve`/`Fold` operators, and controls-as-lines
+domain-orthogonal `CurveKernel / ChannelKernel` (D26/D44), `RenderNode + Paint`, `Map`/`Solve`/`Fold` operators, and controls-as-lines
 ([relations.md](relations.md) §1, [ai-interaction.md](ai-interaction.md) §3). Items marked ⓓ were proposals at survey time —
 **the owner confirmed them on 2026-11-17** (the respond family, `oscillate`, step interpolation,
 perform-record; landing as roadmap C7, contract in [relations.md](relations.md) §1.2) — they extend,

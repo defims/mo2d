@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "AI-Native Interaction: The Stage Is the Interface"
-description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language, with D40/D43 Bidirectional Lens semantic invariance guaranteeing human stage lenses survive arbitrary AI `PureExpr` rewrites & D23 multi-source compositions, resolving linear 1-source drags via L4 exact closed-form affine inversion and locking nonlinear/singular/coupled targets as Read-Only + Jump Wire(s)); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + L4 stateless declarative semantic macros under D38/D39 expanding deterministically to atomic `tx` + separated reversible `EventLog` + MCP with apply/list/screenshot + first-class Query ECS read incl. `mo2d/macro/*` & `mo2d/operator/Gen`); unified undo/history.
-tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32, d36, d38, d39, d40, d41, d42, d43]
+description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language, with D40/D43/D46 Bidirectional Lens semantic invariance guaranteeing human stage lenses survive arbitrary AI `PureExpr` rewrites & D23 multi-source compositions, resolving strictly the finite canonical affine normal form `sample` / `a * sample + b` via L4 inversion and locking anything outside it as Read-Only + Jump Wire(s)); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + L4 stateless declarative semantic macros under D38/D39 expanding deterministically to atomic `tx` + separated reversible `EventLog` + MCP with apply/list/screenshot + first-class Query ECS read incl. `mo2d/macro/*` & `mo2d/operator/Gen`); unified undo/history.
+tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32, d36, d38, d39, d40, d41, d42, d43, d44, d45, d46]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T06:21:21Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T07:32:19Z" }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -63,7 +63,7 @@ The technical implication of "GUI no longer matters": **there is no editor/playe
 
 The two channels are equivalent: every action done by hand is also a command (see §4), and every sentence said to the AI also lands on the same command stream.
 
-**Human-AI co-editing semantic invariance (D40 / D43)**: when AI rewrites a `Map { target, expr: PureExpr }` with arbitrary algebraically equivalent outer arithmetic (`k * sample(track, tick) + offset`) or D23 multi-source compositions (`sample(track_a, tick) + oscillate_b`), human stage controls never break or disappear — Bidirectional Lenses project directly from `PureExpr`'s static Read-Set & `Sample`/`BoxXform`/`LbsDeform` intrinsic references rather than fragile outer-AST templates. Under **D43**, L4 inverse write-back freezes non-writable subexpressions at current `tick` and reduces `expr` algebraically wrt writable `Sample` tracks: when `expr` is strictly affine/linear in a **single** writable `Sample` ($y = a \cdot s + b$ with $|a| > \varepsilon$), direct stage drags compute exact closed-form $s' = (y' - b)/a$ and emit `knot.upsert` with zero numerical drift; whenever `expr` is nonlinear, singular ($|a| \le \varepsilon$), or couples $\ge 2$ writable `Sample` tracks, the target port lens locks as **Read-Only + Jump Wire(s)** pointing directly to every upstream source track's always-visible lens (D43 retires Dual-Number Local-Jacobian stepping and `Active / Primary Source Pinning`).
+**Human-AI co-editing semantic invariance (D40 / D43 / D46)**: when AI rewrites a `Map { target, expr: PureExpr }` with arbitrary algebraically equivalent outer arithmetic (`k * sample(track, tick) + offset`) or D23 multi-source compositions (`sample(track_a, tick) + oscillate_b`), human stage controls never break or disappear — Bidirectional Lenses project directly from `PureExpr`'s static Read-Set & `Sample`/`BoxXform`/`LbsDeform` intrinsic references rather than fragile outer-AST templates. Under **D43 / D46**, after L1 lossless algebraic canonicalization & constant folding, L4 inverse write-back freezes non-writable subexpressions at current `tick` and matches **strictly a finite canonical affine structural normal form** over a single writable `Sample { manifold_id: M, u_expr }` (`|a| > ε`): only `sample(M, u)` or top-level `a * sample(M, u) + b` / `sample(M, u) * a + b` (plus scalar negation/division canonicalized into `a`), where `a` and `b` syntactically contain zero other writable `Sample` nodes — computing exact $s' = (y' - b)/a$ and emitting `knot.upsert` with zero numerical drift. Anything outside this finite normal form (unexpanded distributive factoring, repeated `sample(M, u)`, composition, nonlinear, $|a| \le \varepsilon$, or multi-source coupling) deterministically locks as **Read-Only + Jump Wire(s)** pointing directly to every upstream source track's always-visible lens (D43/D46 retire Dual-Number Local-Jacobian stepping, `Active / Primary Source Pinning`, and unbounded CAS growth).
 
 **Novice form of the dual channels (established 2026-11-17)**: the equivalence holds *also for users
 with zero vocabulary* — the language channel accepts only everyday words (the dictionary in
@@ -158,12 +158,10 @@ expand-only compile-time pure functions**:
    calls reconcile via **Upsert-by-deterministic-ID** (macro owns topology/wiring, while user or
    subsequent edits keep values intact without destructive delete-recreate); and MCP `apply` returns
    the expanded `tx` summary plus the deterministic derived `EntityId` map (e.g. `{ scope, box, bg }`)
-   so follow-up edits target individual native primitives directly — while under **D40 / D43**, L1 runs a
+   so follow-up edits target individual native primitives directly — while under **D40 / D43 / D46**, L1 runs a
    lossless algebraic canonicalization pass on `PureExpr` and Bidirectional Lenses project
    source-manifold timeline, transform-box (`BoxXform`), and skeleton (`LbsDeform`) widgets directly
-   from `PureExpr`'s static Read-Set & intrinsic references (with L4 exact closed-form affine
-   inversion `s' = (y' - b)/a` for single writable linear `Sample` tracks and Read-Only + Jump
-   Wire(s) for nonlinear, singular, or multi-source-coupled ports), never depending on fragile outer-AST templates
+   from `PureExpr`'s static Read-Set & intrinsic references (with L4 inverse write-back strictly matching the finite canonical affine normal form `sample(M, u)` or `a * sample(M, u) + b`, `|a| > ε` → $s' = (y' - b)/a$ and locking everything outside it as Read-Only + Jump Wire(s) so L1/L4 never grows into a CAS), never depending on fragile outer-AST templates
    ([kernel-spec.md](kernel-spec.md) §3.1, [line-projection.md](line-projection.md) §2.1).
 
 ## 5. Single truth, explicit `lens_mask` & host-process tooling (no hidden session state)

@@ -2,9 +2,9 @@
 type: Design Document
 title: "生活概念层:小白的零术语创作"
 description: 小白愿景的具体化——owner 规范表述;学习成本/可控性/熟悉度的第一性原理定义;生活词→经 D38 L4 只展开不落盘无状态语义宏编译为原子 `tx` 原生图元的字典(拉/跟随/弹/出现/点击…);小白交互六步循环;十条设计规则;无术语的渐进披露;五道验收门与概念预算。
-tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction, d38, d39]
+tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction, d38, d39, d44]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T01:42:19Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T07:32:19Z" }
 sources:
   - id: landscape-doc
     resource: /landscape.zh-CN.md
@@ -62,7 +62,7 @@ sources:
 
 ## 2. 生活概念字典(生活词→引擎编译)
 
-这一层的产品就是这个字典:**用户说生活,AI 编译到命令协议。** 在 **D38** 下，日常短语（`弹`/`脆`/`沉` 等手感词、带框卡片、极坐标肢体、“一碰就跳”）在编译期经 **L4 无状态声明式语义宏**（4 类最小正交宏基：`Macro -> tx { intent, cmds }`，涵盖形状与带框容器、骨骼链装配、定时动画/周期摆动/传导与离散交互，见 [ai-interaction.zh-CN.md](ai-interaction.zh-CN.md) §4.2）确定性展开并在进入 L1 前自我湮灭，每条编译最终统统落在既有内核词汇里——`LineCore` 轨道/几何流形与统一段核 `SegmentKernel<T>`、`RenderNode + Paint`、`Map`/`Solve`/`Fold` 算子、以及控制棒即线([relations.zh-CN.md](relations.zh-CN.md) §1、[ai-interaction.zh-CN.md](ai-interaction.zh-CN.md) §3)。标 ⓓ 的是调研时的提案——**owner 已于
+这一层的产品就是这个字典:**用户说生活,AI 编译到命令协议。** 在 **D38** 下，日常短语（`弹`/`脆`/`沉` 等手感词、带框卡片、极坐标肢体、“一碰就跳”）在编译期经 **L4 无状态声明式语义宏**（4 类最小正交宏基：`Macro -> tx { intent, cmds }`，涵盖形状与带框容器、骨骼链装配、定时动画/周期摆动/传导与离散交互，见 [ai-interaction.zh-CN.md](ai-interaction.zh-CN.md) §4.2）确定性展开并在进入 L1 前自我湮灭，每条编译最终统统落在既有内核词汇里——`LineCore` 轨道/几何流形与分域正交段核 `CurveKernel / ChannelKernel`（D26/D44）、`RenderNode + Paint`、`Map`/`Solve`/`Fold` 算子、以及控制棒即线([relations.zh-CN.md](relations.zh-CN.md) §1、[ai-interaction.zh-CN.md](ai-interaction.zh-CN.md) §3)。标 ⓓ 的是调研时的提案——**owner 已于
 2026-11-17 确认**(respond 关系族、`oscillate`、step 插值、表演录制;落路线图 C7,契约见
 [relations.zh-CN.md](relations.zh-CN.md) §1.2)——它们只扩展、绝不妨碍模型。
 
