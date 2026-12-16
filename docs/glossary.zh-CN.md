@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "术语表(中英对照)"
-description: mo2d 全部术语的一句话定义——实体/正交组件/计算算子优先;3 种正交核心组件(纯几何 1D 流形 `LineCore`、含 `RenderContent`/`PaintSource` 与零开关 `order` 前序 + `DepthFunc::LessEqual` 2.5D 契约及非默认 `Scope` 拍平屏障的正交和类型渲染树 `RenderNode`、独立 `Paint` 持 L3 采样 `width_profile`/`color_profile`/`FillSource::Gradient`,D16/D27/D30/D34/D36/D37) + 4 种计算算子(原生 `Vec3` `Map { target, expr: PureExpr }` 含 3 内置原语与 D38 L4 无状态语义宏 / 局部 2D XY 锁定 `Gen` / 原生 `Vec3` `Solve` / `Fold` 含按实体分片 `CausalStore`/`SigmaSlot`、双时钟 `FoldKernel` 与 2D 投影平面锁定 `overlap`,D15/D31/D35/D36/D37/D38);由显式 `lens_mask` 控制的双向透镜(D14/D17/D29/D32/D36,渲染单管线+L4直出命令,零隐藏会话态);L4 语义宏与 `mo2d/macro/*` D19 静态自描述;全局只读 `AssetRef` 边界;GPU 范围与命令。
-tags: [glossary, terminology, d27, d29, d30, d31, d32, d33, d34, d35, d36, d37, d38]
+description: mo2d 全部术语的一句话定义——实体/正交组件/计算算子优先;3 种正交核心组件(纯几何 1D 流形 `LineCore`、含 `RenderContent`/`PaintSource` 与零开关 `order` 前序 + `DepthFunc::LessEqual` 2.5D 契约及非默认 `Scope` 拍平屏障的正交和类型渲染树 `RenderNode`、独立 `Paint` 持 L3 采样 `width_profile`/`color_profile`/`FillSource::Gradient`,D16/D27/D30/D34/D36/D37) + 4 种计算算子(原生 `Vec3` `Map { target, expr: PureExpr }` 含 3 内置原语与 D38/D39 L4 无状态语义宏 / 坍缩为局部 2D XY 3 类闭合拓扑核 `Bool2D`/`Offset2D`/`TextOutline` 与编译期 `GenCapMask` AOT 树摇的 `Gen { kind: GenKernel }` / 原生 `Vec3` `Solve` / `Fold` 含按实体分片 `CausalStore`/`SigmaSlot`、双时钟 `FoldKernel` 与 2D 投影平面锁定 `overlap`,D15/D31/D35/D36/D37/D38/D39);由显式 `lens_mask` 控制的双向透镜(D14/D17/D29/D32/D36,渲染单管线+L4直出命令,零隐藏会话态);L4 语义宏与 `mo2d/macro/*` / `mo2d/operator/Gen` D19 静态自描述;全局只读 `AssetRef` 边界;GPU 范围与命令。
+tags: [glossary, terminology, d27, d29, d30, d31, d32, d33, d34, d35, d36, d37, d38, d39]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T15:26:36Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T01:42:19Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -37,7 +37,7 @@ sources:
 
 > **D12/D16 状态**:上表为目标 ECS 词表;已落地 v1 引擎在 v1 → v2/ECS 迁移前暂保留线级 fill/stroke 与逐节点 width/color 回退([line-model.md](line-model.zh-CN.md) §1、[relations.md](relations.zh-CN.md) §1.0.1)。
 
-## 渲染树/画笔组件与计算算子(D15 / D24 / D30 / D31 / D33 / D34 / D35 / D37)
+## 渲染树/画笔组件与计算算子(D15 / D24 / D30 / D31 / D33 / D34 / D35 / D36 / D37 / D39)
 
 | 术语 | 英文 | 一句话定义 |
 |---|---|---|
@@ -46,8 +46,8 @@ sources:
 | 画笔来源枚举 *(D34)* | PaintSource | `RenderContent::Intervals` 与 `Derived` 上的显式着色/遮罩声明：`SelfPaint`（显式读取 `(self, Paint)`——缺失时在 `validate` 阶段报错，不再隐式降级为遮罩）、`Shared(EntityId)`（引用共享实体上的 `Paint`）或 `ClipOnly`（显式纯几何裁剪遮罩；线编码为 `"self" \| {"shared": id} \| "clipOnly"`） |
 | 画笔组件 | Paint | 第 3 个核心正交 ECS 组件（D30/D34/D36 淘汰 `EntityRef<Paint>`）：持有纯视觉 `FillSource::Solid \| Gradient(EntityId) \| Media(AssetRef)` 与 `StrokeSpec { width, color, width_profile: Option<EntityId>, color_profile: Option<EntityId> }`，其中剖面与渐变色带为只读 `LineCore` 引用，在 L3 光栅化/描边细分期连续采样（L2 DAG 零执行，`inval.rs` 仅建 `LineCore → RenderNode` 标脏边）；独享经 `PaintSource::SelfPaint` 读取 `(self, Paint)`，共享则由 `PaintSource::Shared(EntityId)` 引用 |
 | 纯函数映射（算子） | Map *(operator, D36 / D37)* | 坍缩后的保拓扑无状态纯计算算子 `Map { target: Addr, expr: PureExpr }`（原生 `Vec3` 运算，D3/D37；进入 DAG 调度，D23/D24/D31/D36 废除内部领域枚举与“预定义 vs 自定义”二分）：`PureExpr` 仅保留 3 个不可约内置原语（`sample(manifold_id, u_expr)`、`box_xform(rest_box, curr_box, pos)`、`lbs_deform(rest_bones, curr_bones, weights, pos)`），指向整条 `LineCore` 列时可用只读隐式 `self.rest_pos`/`self.u` 并行向量化与 WGSL Compute 化；静态遍历提取完整读集，`track`/`oscillate`/`propagate`/`share`/`bind`/`transformBox` 降级为 L4 创作宏 |
-| 变长拓扑派生（算子） | Gen *(operator, D31 / D33 / D37)* | 进入 DAG 调度的无状态确定性变长拓扑派生算子 `Gen(inputs) → DerivedPaths`（求值域严格锁定**局部 2D XY 平面**，输入投影至 XY、忽略 `z` 差异且永不引入 3D CSG，D11/D37；输出路径/顶点数随运行期输入变化——作为显式 DAG 动态分配与几何核边界在 CPU Oracle、`--target wasm`/`--target svg` 或 GPU pre-pass 执行，不混入固定缓冲 WGSL 着色器内联；发射非寻址 `DerivedPaths` 几何流且零运行期 `EntityId`/`u`，由 `RenderContent::Derived` 或下游 `Gen` 整块消费，仅显式 L4 `Command` 烘焙入 `LineCore`；吸收 `derive` 参数化图形、2D 布尔、`Font` `AssetRef` 文本→字形轮廓生成、描边展开、放样与视觉壳派生;D20/D27/D31/D33） |
-| 派生几何流（非寻址） | DerivedPaths (Geometry Stream) *(D33 / D35)* | 由 `Gen` 产出或由 `Slice` 在目标时刻 `t` 将 `Fold(particles)` 中存活 `SigmaSlot::ParticlePool` 动力学槽惰性物化出的瞬态求值变长几何流 `{ producer: EntityId, paths: [DerivedPath { closed, points, kernels }] }`（非第 4 个持久化 ECS 组件）——内部无子路径 `EntityId` 亦无 `u: i64` 主键，闭合静态 `(EntityId, Component, FieldPath?, u?)` 寻址模型；仅由 `RenderContent::Derived` 或下游 `Gen` 整块消费，并仅经显式 L4 `Command` 烘焙进可编辑 `LineCore` 实体（[kernel-spec.md](kernel-spec.zh-CN.md) §2、[relations.md](relations.zh-CN.md) §0.1） |
+| 变长拓扑派生（算子） | Gen *(operator, D31 / D33 / D37 / D39)* | 进入 DAG 调度的坍缩后无状态确定性变长 2D 拓扑派生算子 `Gen { kind: GenKernel } → DerivedPaths`（严格锁定**局部 2D XY 平面**、永不引入 3D CSG，D11/D37；D39 收敛为闭合 3 变体枚举：`Bool2D`、`Offset2D` 与唯一允许消费 `AssetKind::Font` 的 `TextOutline`，配合统一 `GeomSource::{Intervals, Derived}` 支持 `TextOutline → Offset2D → Bool2D` 级联管道；发射非寻址 `DerivedPaths`，由 `RenderContent::Derived` 或下游 `Gen` 整块消费，仅经显式 L4 `Command` 烘焙进 `LineCore`；参数化基础图形逐出至 L4 `macro.draw_shape`→原生 `LineCore`，一次性 `visual-hull`/`loft` 迁至 L4 创作期命令；编译期 `GenCapMask ⊆ {BOOL_2D, OFFSET_2D, TEXT_OUTLINE}` 驱动 AOT 死核静态树摇；D20/D27/D31/D33/D37/D39） |
+| 派生几何流（非寻址） | DerivedPaths (Geometry Stream) *(D33 / D35 / D39)* | 由坍缩后 `Gen`（`Bool2D`/`Offset2D`/`TextOutline`）产出或由 `Slice` 在目标时刻 `t` 将 `Fold(particles)` 中存活 `SigmaSlot::ParticlePool` 动力学槽惰性物化出的瞬态求值变长几何流 `{ producer: EntityId, paths: [DerivedPath { closed, points, kernels }] }`（非第 4 个持久化 ECS 组件）——内部无子路径 `EntityId` 亦无 `u: i64` 主键，闭合静态 `(EntityId, Component, FieldPath?, u?)` 寻址模型；仅由 `RenderContent::Derived` 整块消费或经 `GeomSource::Derived` 级联至下游 `Gen`，并仅经显式 L4 `Command` 烘焙进可编辑 `LineCore` 实体（[kernel-spec.md](kernel-spec.zh-CN.md) §2、[relations.md](relations.zh-CN.md) §0.1） |
 | 几何约束求解（算子） | Solve *(operator)* | 进入 DAG 调度的原生 `Vec3`（D3/D37）保拓扑帧内迭代几何不动点投影 `x_{k+1} = Proj(x_k)`(严格仅保留需要迭代收敛的三档柔度 `Pin < Driven < Free` 无向笛卡尔 `constraint` 与双向重合共享;D23) |
 | 因果状态步进（算子） | Fold *(operator, D35 / D37)* | 进入 DAG 调度的跨帧/事件因果状态演化 `(CausalStore_{t+1}, Effects[]) = Fold(CausalStore_t, dt, InputManifold(u))`：按 `Fold` 实体将因果态分片为 `CausalStore = BTreeMap<EntityId, SigmaSlot>` 并在 `FoldKernel::{Discrete, Integrate}` 双时钟域执行——`Discrete` 稀疏唤醒（其中 `overlap(A, B)` 与表面命中测试严格锁定 **2D 投影平面/舞台表面求交**，D11/D37）且是纯数据 `Effects[]` 唯一出口（D21），`Integrate` 步进 240Hz `simulate` Verlet 链与 `particles` 纯数值 SoA（`pos`/`vel`/`age`/`seed`，折叠期零路径几何），`DerivedPaths` 物化后置至 `Slice`（D33/D35） |
 | 按实体因果存储 / 因果槽位 *(D35)* | CausalStore / SigmaSlot | 取代全局单例胖状态包 `Σ` 的按 `Fold` 实体分片 ECS 因果列 `CausalStore = BTreeMap<EntityId, SigmaSlot>`（含 `Discrete { channel_value, entered_at, overlapping }`、`VerletChain(VerletChainState)` 与 `ParticlePool(ParticleDynamicsSoA)`），支撑按连通分量独立结算 `(tick, σ_e)` 检查点、`--no-save` 滚动地平线压缩与局部 `Cone(Q)` 隔离折叠（[kernel-spec.zh-CN.md](kernel-spec.zh-CN.md) §2.2） |
@@ -55,7 +55,7 @@ sources:
 | 输入流形 *(D28)* | InputManifold | 文档内的 `Manifold<Time, Event>`:`InputEvent` 并非外部黑盒流,而是稀疏混合时钟上该流形的 knot;`Fold` 只消费这些 knot,宿主/异步事件先经命令写入。 |
 | 自定义算子 | Custom Operator | 统一收敛为标准 `Map { target, expr: PureExpr }`（D20/D36——无权限 `PureExpr` 可直接编写或由 L4 创作宏确定性展开，彻底取消“预定义枚举 vs 自定义 AST”分裂与二级沙箱;路线图 C1） |
 | 副作用意图 | Effect *(Effect-as-Data)* | 仅由 `FoldKernel::Discrete` 的 `Effects[]` 发件箱产出的纯数据结构体,用于描述现实 IO 意图(`http.post`/`audio.play`/`gpio.write` 等),由外部 **Host Effect Handler** 按白名单执行,确保内核纯净、可 AOT 编译且双字节级确定(D21/D35) |
-| AOT 多目标降维编译 | AOT Lowering | 编译期对 `.mo2d` 真值完成静态校验、DAG 展开、唯一统一路径 `Map` `PureExpr`（含 3 内置原语）内联特化、无跨时钟耦合 `FoldKernel::Integrate` WGSL Compute 卸载与 `Gen`/`Slice` `DerivedPaths` 几何核降维,直接输出零通用运行时产物(`--target svg`、`--target wgsl`、`--target wasm`;D20/D31/D33/D35/D36) |
+| AOT 多目标降维编译 | AOT Lowering | 编译期对 `.mo2d` 真值完成静态校验、DAG 展开、唯一统一路径 `Map` `PureExpr`（含 3 内置原语）内联特化、无跨时钟耦合 `FoldKernel::Integrate` WGSL Compute 卸载与编译期 `GenCapMask ⊆ {BOOL_2D, OFFSET_2D, TEXT_OUTLINE}` 静态死核树摇,直接输出零通用运行时产物（`--target wasm` 彻底剔除未使用的多边形裁剪库、偏置展开器与 TTF/OTF 字体解析器；`--target svg` 编译期调用 CPU Oracle 将 `Gen` 直接烘焙为静态 `<path d="...">` 实现 0 运行时体积；`--target wgsl`;D20/D31/D33/D35/D36/D39） |
 | 关键帧 | Keyframe | 1D 轨道流形上的节点:时间位置(`u = tick`)+ 动画值 |
 | 粒子 | Particle | 在 `FoldKernel::Integrate` 的 `SigmaSlot::ParticlePool` 中步进的纯数值质点状态（`pos`/`vel`/`age`/`seed`），由 `Slice` 在目标时刻 `t` 惰性物化为非寻址 `DerivedPaths` 几何流中的有向短线段路径，交由 `RenderContent::Derived` 整块消费（D33/D35；旧版 v1 合成 `<emitter>#p<k>` ID 同样不可寻址） |
 
@@ -93,11 +93,11 @@ sources:
 
 真正不在文档实体世界内的只有全局只读的 **`AssetRef` 边界**(文档外 / `--BLOBS--` 媒体与字体/音频文件)。引擎内**没有隐藏会话态**:渲染是纯函数
 `Frame = Render(doc, tick, camera, lens_mask)`,`lens_mask = None` 纯净渲染文档真值与文档内显式控件,
-`lens_mask = Inspect(...)` 按需投影临时检视透镜(D17;[line-projection.zh-CN.md](line-projection.zh-CN.md) §4)。命名/标签/共享 `Paint` 实体是带透镜的文档实体;载荷永不由 `RenderNode` 直接持有——`Bitmap`/`Video` 经 `FillSource::Media(AssetRef)` 进 `Paint`,`Font` 进 `Gen`,`Audio` 进 `Fold` (`audio.play`) 或 `Map`,逻辑则归属 `Map`/`Gen`/`Solve`/`Fold` 算子函数体([line-model.md](line-model.zh-CN.md) §4)。
+`lens_mask = Inspect(...)` 按需投影临时检视透镜(D17;[line-projection.zh-CN.md](line-projection.zh-CN.md) §4)。命名/标签/共享 `Paint` 实体是带透镜的文档实体;载荷永不由 `RenderNode` 直接持有——`Bitmap`/`Video` 经 `FillSource::Media(AssetRef)` 进 `Paint`,`Font` 严格归 `GenKernel::TextOutline`（D39）独占,`Audio` 进 `Fold` (`audio.play`) 或 `Map`,逻辑则归属 `Map`/`Gen`/`Solve`/`Fold` 算子函数体([line-model.md](line-model.zh-CN.md) §4)。
 
 | 术语 | 英文 | 一句话定义 |
 |---|---|---|
-| 全局资产引用 *(D27 / D31)* | AssetRef (`AssetKind`) | 实体世界之外的全局只读句柄 `{ uri, kind ∈ {Bitmap, Video, Audio, Font} }`（`--BLOBS--` 或外部 URI），严格按种类分流：`Bitmap`/`Video` → `Paint`（`FillSource::Media`）、`Font` → `Gen`、`Audio` → `Fold`（`audio.play`）/ `Map`；可通过 `query_doc(kind="assets")` 与 `mo2d/boundary/AssetRef` 查询([line-model.md](line-model.zh-CN.md) §4) |
+| 全局资产引用 *(D27 / D31 / D39)* | AssetRef (`AssetKind`) | 实体世界之外的全局只读句柄 `{ uri, kind ∈ {Bitmap, Video, Audio, Font} }`（`--BLOBS--` 或外部 URI），严格按种类分流：`Bitmap`/`Video` → `Paint`（`FillSource::Media`）、`Font` → `GenKernel::TextOutline`（唯一合法消费点，`TEXT_OUTLINE ∉ GenCapMask` 时 AOT 零链接字体解析器）、`Audio` → `Fold`（`audio.play`）/ `Map`；可通过 `query_doc(kind="assets")` 与 `mo2d/boundary/AssetRef` 查询([line-model.md](line-model.zh-CN.md) §4) |
 | 载荷 | Payload | 经由 `AssetRef` 只读引用的外部二进制内容（`--BLOBS--` 或文件 URI），永不直接内嵌进 ECS 组件或 `RenderNode` |
 | 媒体场 | Media Field | 在 `Paint` 内采样视觉 `AssetRef` 媒体（`Bitmap` 像素 / `Video` 帧，`FillSource::Media(AssetRef)`），由线锚定/变形/驱动 |
 | 逻辑 | Logic | 关系/算子的函数体（`Map` 内 `PureExpr` 或 `Gen`/`Solve`/`Fold` 内核，D36），不在边界内 |
@@ -136,5 +136,5 @@ sources:
 | 命令流 | Command Stream | 命令的时序记录;可回放=撤销/协作/AI 上下文 |
 | 控件即线 | Controls-as-Lines | 临时控件(滑杆/渐变条/方框)由 AI 生成为线,用后即弃 |
 | MCP | Model Context Protocol | AI 宿主接入引擎的 server 模式协议 |
-| Query ECS | ECS 查询 | AI 的一等只读通道:按实体/组件/关系查询活的 ECS 世界(含 `mo2d/macro/*` 等虚拟静态 Schema 视图)——与人类的 2D 舞台视图完全对等 |
-| 语义宏（L4） *(D38)* | Semantic Macro (L4) | 严格无状态、只展开不落盘的 L4 编译期纯函数 `Macro(intent_args, read_only_snapshot) -> tx { intent, cmds }`，划为 4 类最小正交基（`draw_shape`/`framed_scope`、`rig_chain`、`animate`/`oscillate`/`propagate`、`on_interact`）：确定性派生 `EntityId`（如 `<root_id>/box`）、按确定性 ID 幂等 Upsert 调和、经 `mo2d/macro/*` 提供 D19 静态自描述，并在进入 L1 前自我湮灭（L1/L2/L3/AOT/`.mo2d` 零实体零开销，[kernel-spec.zh-CN.md](kernel-spec.zh-CN.md) §3.1、[ai-interaction.zh-CN.md](ai-interaction.zh-CN.md) §4.2） |
+| Query ECS | ECS 查询 | AI 的一等只读通道:按实体/组件/关系查询活的 ECS 世界(含 `mo2d/macro/*` 与暴露 `GenKernel` Schema 及 `GenCapMask` 标签的 `mo2d/operator/Gen` 等虚拟静态 Schema 视图;D19/D38/D39)——与人类的 2D 舞台视图完全对等 |
+| 语义宏（L4） *(D38 / D39)* | Semantic Macro (L4) | 严格无状态、只展开不落盘的 L4 编译期纯函数 `Macro(intent_args, read_only_snapshot) -> tx { intent, cmds }`，划为 4 类最小正交基（`draw_shape`/`framed_scope`——D39 专责将圆/椭圆、矩形/圆角矩形、正多边形、星形、网格等参数化基础图形直接展开为可逐点寻址原生 `LineCore`、`rig_chain`、`animate`/`oscillate`/`propagate`、`on_interact`）：确定性派生 `EntityId`（如 `<root_id>/box`）、按确定性 ID 幂等 Upsert 调和、经 `mo2d/macro/*` 提供 D19 静态自描述，并在进入 L1 前自我湮灭（L1/L2/L3/AOT/`.mo2d` 零实体零开销，[kernel-spec.zh-CN.md](kernel-spec.zh-CN.md) §3.1、[ai-interaction.zh-CN.md](ai-interaction.zh-CN.md) §4.2） |

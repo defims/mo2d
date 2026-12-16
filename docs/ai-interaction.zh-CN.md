@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "AI 原生交互:舞台即界面"
-description: mo2d 交互模型——两个一等用户(人的舞台、AI 的协议);展示编辑一体(同一渲染核心的多个客户端);双通道(直接操纵+自然语言);控件即线(临时控件由 AI 按需生成);一切操作皆命令(JSON 命令流 + D38 L4 无状态声明式语义宏确定性展开为原子 `tx` + MCP:apply/list/screenshot + 含 `mo2d/macro/*` 的一等 Query ECS 只读查询);撤销/历史统一。
-tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32, d36, d38]
+description: mo2d 交互模型——两个一等用户(人的舞台、AI 的协议);展示编辑一体(同一渲染核心的多个客户端);双通道(直接操纵+自然语言);控件即线(临时控件由 AI 按需生成);一切操作皆命令(JSON 命令流 + D38/D39 L4 无状态声明式语义宏确定性展开为原子 `tx` + MCP:apply/list/screenshot + 含 `mo2d/macro/*` 与 `mo2d/operator/Gen` 的一等 Query ECS 只读查询);撤销/历史统一。
+tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32, d36, d38, d39]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T15:26:36Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T01:42:19Z" }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -95,7 +95,7 @@ AI 生成控件 = AI 绘制原生 2D 图元。每个可驱动属性暴露统一�
 ### 4.1 Query ECS——AI 的一等只读通道
 
 `apply`/`list`/`screenshot` 是写侧与渲染侧。一等 AI 用户还需要一等**读**侧:直接 **Query ECS**
-查询活的 ECS 世界——按实体、按组件、按算子——无缝聚合文档实体与**静态 Schema 虚拟 `mo2d/*` 元数据视图**(组件 Schema、算子注册表、校验规则、填充类型以及 D38 `mo2d/macro/*` 宏参数 Schema 与展开契约;D19/D38)。它与人类的 2D 舞台视图完全对等:两个用户各自经自己的原生接口读同一个世界,任何一方都不是第二份真值。不新增任何运行时存储——查询读的正是渲染管线读的真值加上编译期静态 Rust Schema([architecture.md](architecture.zh-CN.md) §2.3)。只读通道**排在 C1 之前,分两步**:近期在 v1 模型上补 MCP 只读文档查询,随后随 ECS 与静态 Schema 虚拟注册表升级为完整 Query ECS,作为 C1 前置件。
+查询活的 ECS 世界——按实体、按组件、按算子——无缝聚合文档实体与**静态 Schema 虚拟 `mo2d/*` 元数据视图**(组件 Schema、算子注册表——含暴露 3 变体闭合 `GenKernel` Schema 与 AOT `GenCapMask` 静态链接标签的 `mo2d/operator/Gen`、校验规则、填充类型以及 D38 `mo2d/macro/*` 宏参数 Schema 与展开契约;D19/D38/D39)。它与人类的 2D 舞台视图完全对等:两个用户各自经自己的原生接口读同一个世界,任何一方都不是第二份真值。不新增任何运行时存储——查询读的正是渲染管线读的真值加上编译期静态 Rust Schema([architecture.md](architecture.zh-CN.md) §2.3)。只读通道**排在 C1 之前,分两步**:近期在 v1 模型上补 MCP 只读文档查询,随后随 ECS 与静态 Schema 虚拟注册表升级为完整 Query ECS,作为 C1 前置件。
 
 ### 4.2 L4 声明式无状态语义宏（D38）
 
@@ -104,7 +104,7 @@ AI 生成控件 = AI 绘制原生 2D 图元。每个可驱动属性暴露统一�
 1. **只展开不落盘、零真值污染**：`Macro(intent_args, read_only_snapshot) -> tx { intent, cmds: [Atomic_L1_Cmds] }`
    在进入 L1 前确定性展开为标准原子命令并瞬间自我湮灭——L1（`LineCore`/`RenderNode`/`Paint`）、L2（`Map`/`Gen`/`Solve`/`Fold`）、L3 渲染、AOT（`--target svg/wgsl/wasm`）与 `.mo2d` 文件中**绝不存在**宏实体、宏组件或隐藏宏标记。每次调用固定包裹为单个原子 `tx`（全成全败校验、单步撤销/重做），辅助 `EntityId` 由显式根 ID 确定性拼接（`<root_id>/box`、`<root_id>/bg`、`<target_id>/track_<field>`，对齐 C5，零随机数）；且人类舞台复合工具与 AI MCP 调用共用同一套 L4 展开器，完整守住 A6/D8/D32 手/AI 命令流 100% 同构。
 2. **4 类最小正交宏基（按 AI 易错不变量划定边界）**：仅当单一意图跨越 `≥ 3` 个实体/组件配对或涉及 LLM 易错的三角几何、大整数 `u = k * 2^32` 与 `Tick`（`254,016,000,000 / s`）换算时设立宏：
-   - `macro.draw_shape` / `macro.framed_scope`：定点 `u` 节点/贝塞尔圆弧与矩形几何 + D28/D34 `LineCore + Paint + RenderNode`，或 `Scope + bg Intervals + 4 点框 + Map(box_xform)`；
+   - `macro.draw_shape` / `macro.framed_scope`：专责参数化基础图形（4 段 kappa 圆/椭圆、4/8 节点矩形/圆角矩形、正多边形、星形、网格，D39 彻底逐出 `Gen`）与带框容器——由定点 `u` 节点/贝塞尔几何直接展开为可逐点寻址的原生 D28/D34 `LineCore + Paint + RenderNode`（动态尺寸可按需配 `Map { target, expr: PureExpr }`，零烘焙即可单节点微调并直享 `Map` SIMD/WGSL 并行），或展开为 `Scope + bg Intervals + 4 点框 + Map(box_xform)`；
    - `macro.rig_chain`：极坐标 `(root_pos, [(len, angle_deg, limits?)])` → 笛卡尔 `LineCore` + `Solve(constraint)` + `Map(lbs_deform)`；
    - `macro.animate` / `macro.oscillate` / `macro.propagate`：秒/拍 → D7 `Tick`、生活感觉词（`bounce`/`crisp`/`heavy` 等）→ `CubicBezier`、建 `Manifold<Time, T>` + `Map { target, expr }`（支持 D23 显式 `Add | Lerp` 单写者合并）；
    - `macro.on_interact`：`trigger(tap|hold|overlap) + guard + motion_keys + effect` → `FoldKernel::Discrete` + 左极限因果守卫 + 相对时钟 `tick - entered_at` 轨道 + 纯数据 `Effects[]`（D35）。

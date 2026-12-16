@@ -2,9 +2,9 @@
 type: Design Document
 title: "The Everyday-Concept Layer: Zero-Jargon Authoring for Novices"
 description: The novice vision made concrete — owner normative statement; first-principles definitions of learning cost / controllability / familiarity; the everyday-word → engine-compilation dictionary (pull/follow/bounce/appear/tap… compiled via D38 L4 expand-only stateless semantic macros into atomic `tx` native primitives); the six-step novice interaction loop; ten design rules; progressive disclosure without terminology; five acceptance gates and the concept budget.
-tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction, d38]
+tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction, d38, d39]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T15:26:36Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T01:42:19Z" }
 sources:
   - id: landscape-doc
     resource: /landscape.md
@@ -187,12 +187,15 @@ Distilled from landscape §3.4/§3.6/F13 — every trusted AI tool shares this s
 3. **AI proposes; one glance confirms** — structure inference (parts/joints/deformers) lands as ordinary
    lines + bind relations, shown on stage for one-glance correction (Mixamo markers precedent[^mixamo]).
    The checkpoint is where trust is established — and the only pause in the whole loop.
-4. **It lands as the real thing** — per D38's **expand-only, zero-persistence** iron law, generated
-   shapes/cards = ordinary `LineCore + Paint + RenderNode`, generated motion = track lines + `PureExpr`
-   `Map` keys, generated response = `FoldKernel::Discrete` respond relations, and generated controls =
-   lines (ai-interaction §3). **Zero** black-box presets, macro entities, or hidden macro tags ever enter
-   `.mo2d`, so nothing is baked and nothing is second-class (Figma Make precedent). The stage now *plays* —
-   display equals edit, no mode switch.
+4. **It lands as the real thing** — per D38/D39's **expand-only, zero-persistence** iron law,
+   parametric basic shapes (circles, rounded rects, regular polygons, stars, grids) and framed cards
+   expand via `macro.draw_shape` / `macro.framed_scope` directly into first-class knot-addressable
+   `LineCore + Paint + RenderNode` (never locked inside a non-addressable `Gen` black box, so dragging
+   a single star corner or rounded-rect vertex works immediately with zero bake step), generated
+   motion = track lines + `PureExpr` `Map` keys, generated response = `FoldKernel::Discrete` respond
+   relations, and generated controls = lines (ai-interaction §3). **Zero** black-box presets, macro
+   entities, or hidden macro tags ever enter `.mo2d`, so nothing is baked and nothing is second-class
+   (Figma Make precedent). The stage now *plays* — display equals edit, no mode switch.
 5. **Adjust by hand or by word — same truth** — drag a node / stretch a span on the stage, or say
    "bouncier"; both edit the same keys. Direct manipulation and language are one channel pair
    (ai-interaction §2), never rivals (Kling's motion-path gesture kept, its pixels refused).
@@ -252,9 +255,11 @@ convention: every step ships a visible deliverable accepted via the command stre
   plays. Instrument: no professional term appears at any point; total user concepts used ≤ dictionary
   §2.5. Precedent: Animated Drawings works on children's drawings[^animated-drawings].
 - **N2 — Fix one arm** (goal: 调整, the controllability probe): with a finished animation, the user
-  changes exactly one limb's motion — by dragging, or by saying which part (reconciling via D38
-  idempotent Upsert-by-deterministic-ID or direct native `tx` edits without destructive delete-recreate);
-  the other 95% does not move. Fails if the only path is re-generating everything (the generative-video dead end).
+  changes exactly one limb's motion — or drags a single corner of a star / rounded rect straight on
+  native knot-addressable `LineCore` truth with zero bake step (D39) — by dragging, or by saying which
+  part (reconciling via D38 idempotent Upsert-by-deterministic-ID or direct native `tx` edits without
+  destructive delete-recreate); the other 95% does not move. Fails if the only path is re-generating
+  everything (the generative-video dead end).
 - **N3 — Interactive without code or AI** (goal: 播放交互): "点它就跳一下" plays in the plain offline
   player — respond relations evaluated deterministically, no AI, no scripts (capability-as-data,
   vision rule 3).

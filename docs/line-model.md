@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "Everything is Lines: The Unified Model of Lines, Nodes, and Relations"
-description: mo2d core concept document — typed 1D manifolds (`LineCore` / `Manifold<Domain, T>`: `Domain ∈ {Space(Open), Space(Loop), Time}`, independent coordinate `u: i64` ↦ typed payload `T`, unified `SegmentKernel<T>`, retiring `NodePos::Tick`, `Node.value`, per-knot handles, render-only segment `visible`, and legacy three-level fallback under D16/D22/D26); bones/skeletons/timelines/gradients/layers/meshes/simulation as projections of lines; 3 strictly orthogonal ECS components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint` holding L3-sampled `width_profile`/`color_profile`/`FillSource::Gradient`, D15/D27/D30/D34/D36) + 4 pure computational operators (`Map { target, expr: PureExpr }` with 3 intrinsics `sample`/`box_xform`/`lbs_deform` & L4 authoring macros/`Gen`/`Solve`/`Fold`, with per-entity `CausalStore`/`SigmaSlot` & dual-clock `FoldKernel` under D31/D35/D36); global read-only `AssetRef { uri, kind }` boundary (D27/D31); plus a Moho concept mapping and absorption table.
-tags: [line-model, node, segment, attribute, core-concepts, d16, d22, d25, d26, d27, d30, d31, d33, d34, d35, d36]
+description: mo2d core concept document — typed 1D manifolds (`LineCore` / `Manifold<Domain, T>`: `Domain ∈ {Space(Open), Space(Loop), Time}`, independent coordinate `u: i64` ↦ typed payload `T`, unified `SegmentKernel<T>`, retiring `NodePos::Tick`, `Node.value`, per-knot handles, render-only segment `visible`, and legacy three-level fallback under D16/D22/D26); bones/skeletons/timelines/gradients/layers/meshes/simulation as projections of lines; 3 strictly orthogonal ECS components (`LineCore`, orthogonal sum-type `RenderNode` with `RenderContent` & `PaintSource`, orthogonal `Paint` holding L3-sampled `width_profile`/`color_profile`/`FillSource::Gradient`, D15/D27/D30/D34/D36) + 4 pure computational operators (`Map { target, expr: PureExpr }` with 3 intrinsics `sample`/`box_xform`/`lbs_deform` & L4 authoring macros / `Gen { kind: GenKernel }` collapsed to 3 irreducible 2D XY topology kernels `Bool2D`/`Offset2D`/`TextOutline` with static `GenCapMask` AOT tree-shaking while parametric shapes move to L4 `macro.draw_shape` under D39 / `Solve` / `Fold`, with per-entity `CausalStore`/`SigmaSlot` & dual-clock `FoldKernel` under D31/D35/D36/D39); global read-only `AssetRef { uri, kind }` boundary (D27/D31/D39); plus a Moho concept mapping and absorption table.
+tags: [line-model, node, segment, attribute, core-concepts, d16, d22, d25, d26, d27, d30, d31, d33, d34, d35, d36, d39]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:00:36Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T01:42:19Z" }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -135,14 +135,13 @@ component tables (SoA): `LineCore` holds typed 1D manifolds (`Manifold<Domain, T
 scopes/bindings and appearance live on `RenderNode` / `Paint` / DAG operators — none of them is
 flattened in the truth layer.
 
-## 2. Render Tree & Computational Operators (D15 / D24 / D30 / D31 / D34 / D35 / D36)
+## 2. Render Tree & Computational Operators (D15 / D24 / D30 / D31 / D34 / D35 / D36 / D39)
 
-Under D15/D24/D30/D31/D34/D35/D36 ([relations.md](relations.md) §1), the 16+ legacy domain relations separate along
+Under D15/D24/D30/D31/D34/D35/D36/D39 ([relations.md](relations.md) §1), the 16+ legacy domain relations separate along
 their first-principles axis into **Render Tree & Appearance components** (strictly outside the DAG
 numeric scheduler: orthogonal sum-type **`RenderNode`** separating `RenderContent::Scope` containers from `Intervals` / `Derived` leaves with `clip` and
 local `order` + explicit `PaintSource`, plus orthogonal **`Paint`** holding L3-sampled `width_profile`/`color_profile`/`FillSource::Gradient(EntityId)`) and **4 pure computational operators** (entering the DAG
-evaluation scheduler: **`Map { target: Addr, expr: PureExpr }`** — single topology-preserving pure mapping with 3 irreducible intrinsics `sample`/`box_xform`/`lbs_deform` and read-only `self.rest_pos`/`self.u` for whole-column `LineCore` SIMD/WGSL updates, absorbing legacy domain nouns `track`/`oscillate`/`propagate`/`share`/`bind`/`transformBox` as L4 authoring macros, **`Gen`** for stateless variable-length
-topology derivation including `derive` booleans/glyphs/parametric shapes, **`Solve`** for iterative
+evaluation scheduler: **`Map { target: Addr, expr: PureExpr }`** — single topology-preserving pure mapping with 3 irreducible intrinsics `sample`/`box_xform`/`lbs_deform` and read-only `self.rest_pos`/`self.u` for whole-column `LineCore` SIMD/WGSL updates, absorbing legacy domain nouns `track`/`oscillate`/`propagate`/`share`/`bind`/`transformBox` as L4 authoring macros, **`Gen { kind: GenKernel }`** collapsed to 3 irreducible local 2D XY topology kernels `Bool2D` / `Offset2D` / `TextOutline` over `GeomSource::{Intervals, Derived}` with compile-time `GenCapMask` AOT dead-kernel tree-shaking — while parametric basic shapes move to D38 L4 `macro.draw_shape` and one-shot `visual-hull`/`loft` move to L4 authoring commands under D39, **`Solve`** for iterative
 intra-step geometric constraint projection, and **`Fold`** for per-entity partitioned `CausalStore`/`SigmaSlot` & dual-clock `FoldKernel::{Discrete, Integrate}` causal stepping).
 
 ## 3. The Ten Mappings
@@ -188,9 +187,9 @@ visual media (`Bitmap`/`Video`) enters `Paint` cleanly via `FillSource::Media(As
 never directly on `RenderNode` as raw non-visual payloads. Only **one** category genuinely lies
 outside the document entity world:
 
-| # | Category | Contents | Why it stays outside & how it routes (D27 Cut 1 / D31) |
+| # | Category | Contents | Why it stays outside & how it routes (D27 Cut 1 / D31 / D39) |
 |---|---|---|---|
-| 1 | **Global read-only `AssetRef { uri, kind }` boundary** | External / `--BLOBS--` payloads classified by `AssetKind ∈ {Bitmap, Video, Audio, Font}` | The bytes are not entities; the read-only boundary keeps binary files outside ECS (`query_doc(kind="assets")`, `mo2d/boundary/AssetRef`) and routes strictly by mathematical kind: `Bitmap`/`Video` → `Paint` (`FillSource::Media(AssetRef)`), `Font` → `Gen` variable-length glyph contour derivation (D31), `Audio` → `Fold` (`Effect-as-Data` `audio.play`) / `Map` ([file-format.md](file-format.md) §2) |
+| 1 | **Global read-only `AssetRef { uri, kind }` boundary** | External / `--BLOBS--` payloads classified by `AssetKind ∈ {Bitmap, Video, Audio, Font}` | The bytes are not entities; the read-only boundary keeps binary files outside ECS (`query_doc(kind="assets")`, `mo2d/boundary/AssetRef`) and routes strictly by mathematical kind: `Bitmap`/`Video` → `Paint` (`FillSource::Media(AssetRef)`), `Font` → `GenKernel::TextOutline` (sole `Font` consumer, D31/D39), `Audio` → `Fold` (`Effect-as-Data` `audio.play`) / `Map` ([file-format.md](file-format.md) §2) |
 
 Host-process tooling (OS clipboard, undo/redo history stack, decode/eval caches, AI chat context,
 or whether a viewer host writes to disk via `--no-save`) lives outside the engine process and is

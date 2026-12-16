@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "万物皆线:线、节点与关系的统一模型"
-description: mo2d 核心概念文档——类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`:`Domain ∈ {Space(Open), Space(Loop), Time}`,自变量坐标 `u: i64` ↦ 类型化载荷 `T`,统一段插值核 `SegmentKernel<T>`,D16/D22/D26 废除 `NodePos::Tick`、`Node.value`、逐节点手柄、仅渲染段 `visible` 与旧三级属性回退模型);骨骼/骨架/时间轴/渐变/层/网格/模拟皆为线的投影;3 种严格正交 ECS 组件(`LineCore`、正交和类型 `RenderNode` 含 `RenderContent` 与 `PaintSource`、正交 `Paint` 持 L3 采样 `width_profile`/`color_profile`/`FillSource::Gradient`,D15/D27/D30/D34/D36) + 4 种纯计算算子(`Map { target, expr: PureExpr }` 含 3 内置原语 `sample`/`box_xform`/`lbs_deform` 与 L4 创作宏/`Gen`/`Solve`/`Fold`,D31/D35/D36 含按实体分片 `CausalStore`/`SigmaSlot` 与双时钟 `FoldKernel`);全局只读 `AssetRef { uri, kind }` 边界(D27/D31);附 Moho 概念对照吸收表。
-tags: [line-model, node, segment, attribute, core-concepts, d16, d22, d25, d26, d27, d30, d31, d33, d34, d35, d36]
+description: mo2d 核心概念文档——类型化 1D 流形(`LineCore` / `Manifold<Domain, T>`:`Domain ∈ {Space(Open), Space(Loop), Time}`,自变量坐标 `u: i64` ↦ 类型化载荷 `T`,统一段插值核 `SegmentKernel<T>`,D16/D22/D26 废除 `NodePos::Tick`、`Node.value`、逐节点手柄、仅渲染段 `visible` 与旧三级属性回退模型);骨骼/骨架/时间轴/渐变/层/网格/模拟皆为线的投影;3 种严格正交 ECS 组件(`LineCore`、正交和类型 `RenderNode` 含 `RenderContent` 与 `PaintSource`、正交 `Paint` 持 L3 采样 `width_profile`/`color_profile`/`FillSource::Gradient`,D15/D27/D30/D34/D36) + 4 种纯计算算子(`Map { target, expr: PureExpr }` 含 3 内置原语 `sample`/`box_xform`/`lbs_deform` 与 L4 创作宏 / 在 D39 下坍缩为 3 类不可约局部 2D XY 拓扑核 `Bool2D`/`Offset2D`/`TextOutline` 且支持静态 `GenCapMask` AOT 树摇的 `Gen`[参数化基础图形归 L4 `macro.draw_shape`] / `Solve` / `Fold`,D31/D35/D36/D39 含按实体分片 `CausalStore`/`SigmaSlot` 与双时钟 `FoldKernel`);全局只读 `AssetRef { uri, kind }` 边界(D27/D31/D39);附 Moho 概念对照吸收表。
+tags: [line-model, node, segment, attribute, core-concepts, d16, d22, d25, d26, d27, d30, d31, d33, d34, d35, d36, d39]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T14:00:36Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T01:42:19Z" }
 sources:
   - id: m-bone
     resource: /moho-mapping.md
@@ -82,11 +82,11 @@ sources:
 [architecture.md](architecture.zh-CN.md) §3)。存储与求值层仍按正交 ECS 组件分表(SoA):
 `LineCore` 存类型化 1D 流形(`Manifold<Domain, T>`),树作用域/绑定与外观归 `RenderNode` / `Paint` / DAG 算子——真值层从不把它们拍平。
 
-## 2. 渲染树与计算算子(D15 / D24 / D30 / D31 / D34 / D35 / D36)
+## 2. 渲染树与计算算子(D15 / D24 / D30 / D31 / D34 / D35 / D36 / D39)
 
-在 D15/D24/D30/D31/D34/D35/D36 下([relations.md](relations.zh-CN.md) §1),16+ 种旧领域关系按第一性原理拆分为 **渲染树与外观组件**
+在 D15/D24/D30/D31/D34/D35/D36/D39 下([relations.md](relations.zh-CN.md) §1),16+ 种旧领域关系按第一性原理拆分为 **渲染树与外观组件**
 (严格不进 DAG 数值调度:正交和类型 **`RenderNode`** 互斥隔离 `RenderContent::Scope` 容器与 `Intervals` / `Derived` 图元叶子并持 `clip`、局部 `order` 与显式 `PaintSource`,外加正交 **`Paint`** 持 L3 采样的 `width_profile`/`color_profile`/`FillSource::Gradient(EntityId)`)以及
-**4 种纯计算算子**(进入 DAG 求值调度:**`Map { target: Addr, expr: PureExpr }`** 单一保拓扑纯映射含 3 个不可约内置原语 `sample`/`box_xform`/`lbs_deform` 与逐列只读 `self.rest_pos`/`self.u` 并行，将 `track`/`oscillate`/`propagate`/`share`/`bind`/`transformBox` 降级为 L4 创作宏、**`Gen`** 变长拓扑派生含 `derive` 布尔/字形/参数图形、**`Solve`** 帧内迭代几何约束投影、
+**4 种纯计算算子**(进入 DAG 求值调度:**`Map { target: Addr, expr: PureExpr }`** 单一保拓扑纯映射含 3 个不可约内置原语 `sample`/`box_xform`/`lbs_deform` 与逐列只读 `self.rest_pos`/`self.u` 并行，将 `track`/`oscillate`/`propagate`/`share`/`bind`/`transformBox` 降级为 L4 创作宏、**`Gen { kind: GenKernel }`** 坍缩为 3 类不可约局部 2D XY 拓扑核 `Bool2D` / `Offset2D` / `TextOutline` 与统一 `GeomSource::{Intervals, Derived}` 且支持编译期 `GenCapMask` AOT 死核树摇——参数化基础图形归位 D38 L4 `macro.draw_shape`，一次性 `visual-hull`/`loft` 归位 L4 创作期命令（D39）、**`Solve`** 帧内迭代几何约束投影、
 **`Fold`** 按实体分片 `CausalStore`/`SigmaSlot` 与双时钟 `FoldKernel::{Discrete, Integrate}` 因果步进)。
 
 ## 3. 十大映射
@@ -127,9 +127,9 @@ sources:
 归属有向连线,共享 `Paint` 是携带正交 `Paint` 组件、由 `PaintSource::Shared(EntityId)` 引用的独立实体(D27/D30/D34)。代码、求解器、填充规则归属 `Map`/`Gen`/`Solve`/`Fold` 算子函数体或参数(第 11 条);
 采样视觉媒体(`Bitmap`/`Video`)经 `FillSource::Media(AssetRef)` 规范进入 `Paint`(D27 第一刀),不再把非视觉二进制载荷直接挂在 `RenderNode` 上。真正不在文档实体世界内的只有**一类**:
 
-| # | 类别 | 内容 | 边界理由与按种类分流规则(D27 第一刀 / D31) |
+| # | 类别 | 内容 | 边界理由与按种类分流规则(D27 第一刀 / D31 / D39) |
 |---|---|---|---|
-| 1 | **全局只读 `AssetRef { uri, kind }` 边界** | 外部或尾部 `--BLOBS--` 载荷,按 `AssetKind ∈ {Bitmap, Video, Audio, Font}` 分类 | 字节流不是实体;只读边界将其诚实留在 ECS 之外(`query_doc(kind="assets")`、`mo2d/boundary/AssetRef`),并严格按数学种类分流:`Bitmap`/`Video` → `Paint`(`FillSource::Media(AssetRef)`),`Font` → `Gen` 变长字形轮廓派生(D31),`Audio` → `Fold`(`Effect-as-Data` `audio.play`) / `Map`([file-format.md](file-format.zh-CN.md) §2) |
+| 1 | **全局只读 `AssetRef { uri, kind }` 边界** | 外部或尾部 `--BLOBS--` 载荷,按 `AssetKind ∈ {Bitmap, Video, Audio, Font}` 分类 | 字节流不是实体;只读边界将其诚实留在 ECS 之外(`query_doc(kind="assets")`、`mo2d/boundary/AssetRef`),并严格按数学种类分流:`Bitmap`/`Video` → `Paint`(`FillSource::Media(AssetRef)`),`Font` → `GenKernel::TextOutline`（唯一允许消费 `Font` 的算子，D31/D39）,`Audio` → `Fold`(`Effect-as-Data` `audio.play`) / `Map`([file-format.md](file-format.zh-CN.md) §2) |
 
 外部宿主进程的工具机制(系统剪贴板、撤销/重做历史栈、解码/求值缓存、AI 对话上下文,以及纯观众宿主经
 `--no-save` 关闭写盘)位于引擎之外,不是文档模型内的第二套状态层。文档级参数(帧率、色彩空间)是根实体/

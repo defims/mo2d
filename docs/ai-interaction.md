@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "AI-Native Interaction: The Stage Is the Interface"
-description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + L4 stateless declarative semantic macros under D38 expanding deterministically to atomic `tx` + MCP with apply/list/screenshot + first-class Query ECS read incl. `mo2d/macro/*`); unified undo/history.
-tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32, d36, d38]
+description: The mo2d interaction model — two first-class users (human stage, AI protocol); display equals edit (multiple clients of one rendering core); dual channels (direct manipulation + natural language); controls are lines (temporary controls generated on demand by AI); every operation is a command (JSON command stream + L4 stateless declarative semantic macros under D38/D39 expanding deterministically to atomic `tx` + MCP with apply/list/screenshot + first-class Query ECS read incl. `mo2d/macro/*` & `mo2d/operator/Gen`); unified undo/history.
+tags: [ai-native, interaction, command-protocol, mcp, display-equals-edit, events, d32, d36, d38, d39]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T15:26:36Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T01:42:19Z" }
 sources:
   - id: mcp-spec
     resource: https://modelcontextprotocol.io
@@ -109,8 +109,9 @@ while its static value lens matches its data dimension (0D toggle / 1D slider & 
 `apply` / `list` / `screenshot` are write- and render-side. A first-class AI user also needs a
 first-class **read** side: direct **Query ECS** over the live world — by entity, by component, by
 operator — unifying document entities with the **virtual static-schema `mo2d/*` metadata view**
-(component schemas, operator registry, validator rules, fill kinds, and `mo2d/macro/*` L4 macro
-schemas & expansion contracts; D19/D38). This is the exact peer
+(component schemas, operator registry incl. `mo2d/operator/Gen` exposing the closed 3-variant
+`GenKernel` schemas & AOT `GenCapMask` static-linking tags, validator rules, fill kinds, and
+`mo2d/macro/*` L4 macro schemas & expansion contracts; D19/D38/D39). This is the exact peer
 of the human's 2D stage view: both users read the same world through their native interface, and
 neither is a second truth. Nothing extra is stored — queries read the truth the render pipeline
 reads plus compile-time Rust schemas ([architecture.md](architecture.md) §2.3). The read channel
@@ -136,8 +137,13 @@ expand-only compile-time pure functions**:
 2. **Four minimal orthogonal macro families (scoped by AI error-prone invariants)**: macros exist
    only where one intent spans `≥ 3` entity/component wirings or involves LLM-error-prone trig
    geometry, big-integer `u = k * 2^32`, or `Tick` (`254,016,000,000 / s`) math:
-   - `macro.draw_shape` / `macro.framed_scope`: fixed-point `u` knots & Bézier geometry + D28/D34
-     `LineCore + Paint + RenderNode` or `Scope + bg Intervals + 4-pt box + Map(box_xform)`;
+   - `macro.draw_shape` / `macro.framed_scope`: owns parametric basic shapes (4-segment kappa
+     circles/ellipses, 4/8-knot rects/rounded rects, regular polygons, stars, grids; strictly
+     evicted from `Gen` under D39) and framed containers — fixed-point `u` knots & Bézier geometry
+     expanding directly into knot-addressable native D28/D34 `LineCore + Paint + RenderNode`
+     (optionally wired with `Map { target, expr: PureExpr }` for dynamic dimensions, enabling
+     immediate single-knot edits with zero bake step & `Map` SIMD/WGSL parallelism) or `Scope + bg
+     Intervals + 4-pt box + Map(box_xform)`;
    - `macro.rig_chain`: polar `(root_pos, [(len, angle_deg, limits?)])` → Cartesian `LineCore` +
      `Solve(constraint)` + `Map(lbs_deform)`;
    - `macro.animate` / `macro.oscillate` / `macro.propagate`: seconds/beats → D7 `Tick`,

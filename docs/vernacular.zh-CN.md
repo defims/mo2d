@@ -2,9 +2,9 @@
 type: Design Document
 title: "生活概念层:小白的零术语创作"
 description: 小白愿景的具体化——owner 规范表述;学习成本/可控性/熟悉度的第一性原理定义;生活词→经 D38 L4 只展开不落盘无状态语义宏编译为原子 `tx` 原生图元的字典(拉/跟随/弹/出现/点击…);小白交互六步循环;十条设计规则;无术语的渐进披露;五道验收门与概念预算。
-tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction, d38]
+tags: [vernacular, novice, everyday-concepts, ai-mediated, learning-cost, controllability, interaction, d38, d39]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-15T15:26:36Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T01:42:19Z" }
 sources:
   - id: landscape-doc
     resource: /landscape.zh-CN.md
@@ -146,7 +146,7 @@ sources:
 1. **什么都能进**——涂鸦、照片、儿童画,或一句话(Motiff/Animated Drawings 先例)。无需学习:输入就是用户手头已有的东西。
 2. **用生活话说意图**——用户说要什么(字典 §2);不点名任何功能,也不需要点名。
 3. **AI 提案;一眼确认**——结构推断(部件/关节/变形器)以普通线+bind 关系落地,在舞台上亮出来供一眼校正(Mixamo 标记先例[^mixamo])。检查点是建立信任的地方——也是整个循环唯一的停顿。
-4. **它以真身落地**——遵循 D38 **“只展开、不落盘”**铁律：生成的图形/卡片=普通 `LineCore + Paint + RenderNode`；生成的动作=轨道线+`PureExpr` `Map` 关键帧；生成的响应=`FoldKernel::Discrete` respond 关系；生成的控件=线(ai-interaction §3)。**绝无**黑盒预设、宏实体或隐藏宏标记进入 `.mo2d`——没有烘焙,没有二等公民(Figma Make 先例)。此刻舞台就*会演*——展示即编辑,无模式切换。
+4. **它以真身落地**——遵循 D38/D39 **“只展开、不落盘”**铁律：参数化基础图形（圆、圆角矩形、正多边形、星形、网格）与带框卡片经 `macro.draw_shape` / `macro.framed_scope` 直接展开为可逐点寻址的一等原生 `LineCore + Paint + RenderNode`（绝不锁在非寻址 `Gen` 黑盒里，拖一颗星的单个角或圆角矩形单个顶点零烘焙立即可调）；生成的动作=轨道线+`PureExpr` `Map` 关键帧；生成的响应=`FoldKernel::Discrete` respond 关系；生成的控件=线(ai-interaction §3)。**绝无**黑盒预设、宏实体或隐藏宏标记进入 `.mo2d`——没有烘焙,没有二等公民(Figma Make 先例)。此刻舞台就*会演*——展示即编辑,无模式切换。
 5. **用手或用话调——同一个真值**——在舞台上拖节点/拉跨度,或说"更弹一点";改的是同一批关键帧。直接操纵与语言是一个通道对(ai-interaction §2),永不对立(Kling 的运动路径手势保留,其像素拒收)。
 6. **确定性播放+可回退历史**——随处播放:字节级一致,不需要 AI(能力即数据);每个 AI 动作都是命令流里的一个检查点——撤销即逆命令(v0/Lovable 先例[^spline-ai],见 landscape 来源)。
 
@@ -180,7 +180,7 @@ sources:
 具体的、可运行的门;会话目标完成=这些门被编排为 demo 命令流(仓库惯例:每步交付可见物,经命令流验收)。
 
 - **N1——十分钟第一个动画、零术语**(目标:制作):从未用过动画软件的用户把一张涂鸦变成会挥手的角色:输入→确认绑定(一眼)→"让它挥挥手"→播放。度量:全程无专业术语出现;用户用到的概念 ≤ 字典 §2.5。先例:Animated Drawings 在儿童画上可用[^animated-drawings]。
-- **N2——只改一条手臂**(目标:调整,可控性探针):在成品动画上,用户精确改变一条肢体的运动——用拖的,或说清是哪条（按 D38 幂等 Upsert-by-deterministic-ID 调和或直接原生 `tx` 修改，绝不破坏性删重建）;其余 95% 纹丝不动。唯一路径是全部重生成即失败(生成视频死胡同)。
+- **N2——只改一条手臂**(目标:调整,可控性探针):在成品动画上,用户精确改变一条肢体的运动——或零烘焙直接拖改星形单个尖角/圆角矩形单个顶点的原生可寻址 `LineCore`（D39）——用拖的,或说清是哪条（按 D38 幂等 Upsert-by-deterministic-ID 调和或直接原生 `tx` 修改，绝不破坏性删重建）;其余 95% 纹丝不动。唯一路径是全部重生成即失败(生成视频死胡同)。
 - **N3——无代码无 AI 的交互**(目标:播放交互):"点它就跳一下"在纯离线播放器里可演——respond 关系确定性求值,无 AI,无脚本(能力即数据,vision 规则 3)。
 - **N4——信任**:同一文档+同一命令流(含 AI 动作，每次宏展开打包为 D38 单个原子 `tx`)重放字节一致;每个 AI 动作可经逆命令撤销。由既有确定性门覆盖,扩展到 respond 关系。
 - **N5——概念预算**:小白界面全部(界面文案、AI 回复、面向小白的文档)只用 ≤ ~25 个生活词根(字典 §2),零专业术语必需——D38 L4 宏严格充当日常意图与原生 ECS 真值间的编译期桥梁，绝不泄漏进小白词表。像冻结哈希门一样审计:黑话漏进小白界面即回归。
