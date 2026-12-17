@@ -4,79 +4,103 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>mo2d</title>
-  <meta name="description" content="mo2d 2D engine interactive stage, demo command-stream player, and OKF v0.2 documentation explorer." />
+  <meta name="description" content="mo2d v4.2 multiscale nested stroke hypergraph 2D engine stage with Smooth-Min SDF fusion, singularity-free RBF warps, two-state typography, 2D Fiber-Bundle 3D/4D unfolding, and OKF v0.2 documentation." />
   <meta property="og:title" content="mo2d" />
-  <meta property="og:description" content="mo2d 2D engine interactive stage, demo command-stream player, and OKF v0.2 documentation explorer." />
+  <meta property="og:description" content="mo2d v4.2 multiscale nested stroke hypergraph 2D engine stage with Smooth-Min SDF fusion, singularity-free RBF warps, two-state typography, 2D Fiber-Bundle 3D/4D unfolding, and OKF v0.2 documentation." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
       color-scheme: dark;
-      --bg: #101014;
-      --surface: #17171d;
-      --border: #2b2b36;
-      --text: #e6e6ee;
-      --muted: #8a8a99;
-      --accent: #7dffb0;
-      --blue: #4dc3ff;
-      --amber: #ffb84d;
+      --canvas-bg: #0c111b;
+      --surface: #131b2b;
+      --surface-alt: #182236;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-emerald: #34d399;
     }
     * { box-sizing: border-box; }
     html, body {
       margin: 0;
       padding: 0;
       height: 100%;
-      background: var(--bg);
+      background: var(--canvas-bg);
       color: var(--text);
-      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
       overflow: hidden;
     }
     .app {
       display: grid;
-      grid-template-rows: 44px 1fr;
+      grid-template-rows: 52px 1fr;
       height: 100vh;
       width: 100vw;
     }
-    header {
+    header.topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 0 14px;
+      gap: 32px;
+      padding: 0 20px;
       background: var(--surface);
       border-bottom: 1px solid var(--border);
+    }
+    .brand-link {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    nav.topnav {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .nav-btn {
+      background: transparent;
+      border: none;
+      padding: 6px 2px;
+      font-family: inherit;
       font-size: 13px;
-    }
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 600;
-      letter-spacing: 0.02em;
-    }
-    .brand span.sub {
+      font-weight: 500;
       color: var(--muted);
-      font-weight: 400;
-      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      border-bottom: 2px solid transparent;
+      transition: color 140ms ease, border-color 140ms ease;
     }
-    .controls {
-      display: flex;
-      align-items: center;
-      gap: 8px;
+    .nav-btn:hover {
+      color: var(--text);
     }
-    select, button {
-      background: #1f1f27;
+    .nav-btn[data-active="true"] {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+    .primary-cta {
+      background: var(--accent);
+      color: #082f49;
+      border: none;
+      border-radius: 6px;
+      padding: 7px 16px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: opacity 140ms ease;
+    }
+    .primary-cta:hover { opacity: 0.9; }
+    .primary-cta[data-active="false"] {
+      background: var(--surface-alt);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 5px 10px;
-      font-size: 12px;
-      cursor: pointer;
-    }
-    button:hover, select:hover {
-      border-color: #454558;
-    }
-    button.active {
-      border-color: var(--accent);
-      color: var(--accent);
     }
     .workspace {
       position: relative;
@@ -85,17 +109,81 @@
       width: 100%;
       height: 100%;
     }
-    canvas#stage {
+    .stage-wrap {
+      position: relative;
       flex: 1;
+      min-width: 0;
+      height: 100%;
+    }
+    canvas#stage {
       display: block;
       width: 100%;
       height: 100%;
       touch-action: none;
       cursor: crosshair;
     }
+    .stage-bar-left {
+      position: absolute;
+      left: 16px;
+      bottom: 14px;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .stage-caption {
+      font-size: 12px;
+      color: rgba(226, 232, 240, 0.78);
+    }
+    .stage-sub {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+    }
+    .stage-bar-right {
+      position: absolute;
+      right: 16px;
+      bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(19, 27, 43, 0.88);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      backdrop-filter: blur(8px);
+    }
+    .stage-bar-right select,
+    .stage-bar-right button,
+    .drawer button,
+    .drawer select {
+      background: var(--surface-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-family: inherit;
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .stage-bar-right button:hover,
+    .drawer button:hover {
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .zoom-readout {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      min-width: 42px;
+      text-align: center;
+    }
     aside.drawer {
-      width: 440px;
-      max-width: 48vw;
+      width: 420px;
+      max-width: 44vw;
       height: 100%;
       background: var(--surface);
       border-left: 1px solid var(--border);
@@ -109,56 +197,209 @@
     .drawer-head {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 10px 12px;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
       border-bottom: 1px solid var(--border);
     }
-    .drawer-head select {
-      flex: 1;
-      min-width: 0;
+    .drawer-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
     }
-    .drawer-body {
+    .drawer-section {
+      display: flex;
+      flex-direction: column;
       flex: 1;
+      min-height: 0;
+      padding: 14px 16px;
+      gap: 14px;
       overflow: auto;
-      padding: 14px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    pre.doc-body {
+      flex: 1;
+      margin: 0;
+      overflow: auto;
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
       font-size: 12px;
-      line-height: 1.55;
+      line-height: 1.6;
       white-space: pre-wrap;
       word-break: break-word;
-      color: #d4d4e0;
+      color: #cbd5e1;
+    }
+    .inspect-block {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .inspect-name {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .inspect-sub {
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+    }
+    .inspect-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .wast-wrap {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .wast-wrap textarea {
+      width: 100%;
+      min-height: 76px;
+      background: var(--canvas-bg);
+      color: #6ee7b7;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 12px;
+      resize: vertical;
+    }
+    .tree-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 240px;
+      overflow: auto;
+    }
+    .tree-item {
+      text-align: left;
+      background: transparent !important;
+      border-color: transparent !important;
+      color: var(--muted) !important;
+      font-size: 12px !important;
+      padding: 6px 10px !important;
+    }
+    .tree-item:hover {
+      background: var(--surface-alt) !important;
+      color: var(--text) !important;
+    }
+    .tree-item.selected {
+      background: rgba(56, 189, 248, 0.14) !important;
+      color: var(--accent) !important;
+    }
+    .sandbox-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: #fde68a;
+    }
+    .field-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .field-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+    }
+    pre.wgsl-code {
+      display: none;
+      margin: 0;
+      max-height: 220px;
+      overflow: auto;
+      background: var(--canvas-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 11px;
+      line-height: 1.5;
+      color: #93c5fd;
+    }
+    pre.wgsl-code.open {
+      display: block;
     }
   </style>
 </head>
 <body>
   <div class="app">
-    <header>
-      <div class="brand">
-        <span>mo2d</span>
-        <span class="sub">Line-Native 2D Engine Stage</span>
-      </div>
-      <div class="controls">
-        <label for="demoSelect" style="color: var(--muted); font-size: 12px;">Demo</label>
-        <select id="demoSelect"></select>
-        <button id="playBtn" type="button">Play</button>
-        <button id="resetBtn" type="button">Reset</button>
-        <button id="undoBtn" type="button">Undo</button>
-        <button id="lensBtn" type="button" class="active">Lenses</button>
-        <button id="docsBtn" type="button">Docs</button>
-        <button id="cmdBtn" type="button">Stream</button>
-      </div>
+    <header class="topbar">
+      <a href="/" class="brand-link">mo2d</a>
+      <nav class="topnav">
+        <button id="hypergraphNav" type="button" class="nav-btn" data-active="true">Hypergraph</button>
+        <button id="audioNav" type="button" class="nav-btn" data-active="false">Audio Off</button>
+        <button id="inspectNav" type="button" class="nav-btn" data-active="false">Inspector</button>
+        <button id="docsNav" type="button" class="nav-btn" data-active="false">Whitepaper</button>
+      </nav>
+      <button id="playBtn" type="button" class="primary-cta" data-active="true">Pause</button>
     </header>
     <div class="workspace">
-      <canvas id="stage"></canvas>
+      <div class="stage-wrap">
+        <canvas id="stage"></canvas>
+        <div class="stage-bar-left">
+          <div class="stage-caption">Draw: Inject · Drag solid: Covariant Morph · Drag compass/4D ring: Orbit 3D/4D · Afterimage/Shift+drag: Slingshot · Hold 320ms: Fork · Fast slash: Splice</div>
+          <div id="statusReadout" class="stage-sub"></div>
+        </div>
+        <div class="stage-bar-right">
+          <select id="seedSelect" aria-label="Seed World"></select>
+          <button id="undoStageBtn" type="button">Undo</button>
+          <button id="resetStageBtn" type="button">Reset</button>
+          <button id="zoomOutBtn" type="button">-</button>
+          <span id="zoomReadout" class="zoom-readout">100%</span>
+          <button id="zoomInBtn" type="button">+</button>
+        </div>
+      </div>
       <aside id="drawer" class="drawer">
         <div class="drawer-head">
-          <select id="docSelect"></select>
+          <span id="drawerTitle" class="drawer-title">Inspector</span>
           <button id="closeDrawerBtn" type="button">Close</button>
         </div>
-        <pre id="drawerBody" class="drawer-body"></pre>
+        <div id="docsPanel" class="drawer-section" style="display:none;">
+          <select id="docSelect" aria-label="Document"></select>
+          <pre id="docContent" class="doc-body"></pre>
+        </div>
+        <div id="inspectPanel" class="drawer-section" style="display:none;">
+          <div id="inspectMeta" class="inspect-block"></div>
+          <div id="v4ControlsWrap" class="inspect-block" style="display:none;"></div>
+          <div id="wastEditorWrap" class="wast-wrap">
+            <label for="wastInput" class="inspect-sub">WAST / S-Expression</label>
+            <textarea id="wastInput" spellcheck="false"></textarea>
+            <button id="applyWastBtn" type="button">Apply Expression</button>
+          </div>
+          <div class="inspect-block">
+            <div class="inspect-sub">Sandbox &amp; Membrane Portal Queue</div>
+            <div id="sandboxList"></div>
+          </div>
+          <div class="inspect-block">
+            <div class="field-row">
+              <span class="inspect-sub">Core 2 WGSL &amp; RFC-004 WAST ABI</span>
+              <div class="inspect-actions">
+                <button id="toggleWastAbiBtn" type="button">View WAST ABI</button>
+                <button id="toggleWgslBtn" type="button">View WGSL</button>
+              </div>
+            </div>
+            <pre id="wastAbiCode" class="wgsl-code"></pre>
+            <pre id="wgslCode" class="wgsl-code"></pre>
+          </div>
+          <div class="inspect-block" style="border-bottom:none;">
+            <div class="inspect-sub">Planar Arrangement ECS Tree</div>
+            <div id="inspectTree" class="tree-list"></div>
+          </div>
+        </div>
       </aside>
     </div>
   </div>
-  <script type="module" src="/stage.js"></script>
+  <script type="module" src="/dist/ui/app.js"></script>
 </body>
 </html>

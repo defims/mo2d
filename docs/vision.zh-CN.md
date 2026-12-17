@@ -4,7 +4,7 @@ title: "愿景:人和 AI 同为一等用户的 2D 引擎（自举 ECS 真值，2
 description: mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。AI 时代引擎六部件;四条核心理念(GPU 论证限于渲染层);分工原则;成功判据;待定决策项。
 tags: [vision, positioning, ai-native, engine-definition, novice-gates, d34, d36, d41, d42, d44, d45]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-16T08:02:38Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-17T07:37:30Z" }
 sources:
   - id: line-model-doc
     resource: /line-model.md
@@ -50,7 +50,7 @@ sources:
 按组件分表(SoA);图形、事件、样式、注册表项各有自己的组件形状,绝不强行塞进同一个
 `LineCore` 结构体([line-projection.md](line-projection.zh-CN.md) §5)。
 
-上述第一性原理跨参数化一维流形、算子余代数与双向透镜的完整形式化数学推导（并与 D1–D46 严格对齐）见 [math-foundations.md](math-foundations.zh-CN.md)。
+基于多尺度嵌套笔画超图的 mo2d v4.2 形式化技术白皮书（含连续 2D SDF 液态平滑融合与跨拓扑场插值、环膜局域性与虫洞引脚、二元原语坍缩 `TensorBuffer` + `WastFn`、现代字体无损双态兼容与按需破壳、无奇点 RBF 逆映射、3D/4D 高维流形二维纤维丛展开、协变编辑与三相分层代数归约）见 [whitepaper-v4.md](whitepaper-v4.zh-CN.md)。
 
 下文依次给出该原理对引擎形态(§2)、核心理念(§3)、硬件契合(§4)、内核(§5)、
 AI/引擎分工(§6)的推论。

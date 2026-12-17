@@ -79,21 +79,29 @@ function listDemos(): Array<{ name: string; file: string; bytes: number }> {
 
 function listDocs(): Array<{ file: string; title: string }> {
   if (!fs.existsSync(DOCS_DIR)) return [];
-  return fs
-    .readdirSync(DOCS_DIR)
-    .filter((f) => f.endsWith('.md'))
-    .sort()
-    .map((file) => {
-      let title = file;
-      try {
-        const head = fs.readFileSync(path.join(DOCS_DIR, file), 'utf8').slice(0, 600);
-        const match = head.match(/^title:\s*"?(.+?)"?\s*$/m) || head.match(/^#\s+(.+)$/m);
-        if (match?.[1]) title = match[1].trim();
-      } catch {
-        // ignore read error
+  const results: string[] = [];
+  const walk = (dir: string, prefix: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        walk(path.join(dir, entry.name), rel);
+      } else if (entry.isFile() && entry.name.endsWith('.md')) {
+        results.push(rel);
       }
-      return { file, title };
-    });
+    }
+  };
+  walk(DOCS_DIR, '');
+  return results.sort().map((file) => {
+    let title = file;
+    try {
+      const head = fs.readFileSync(path.join(DOCS_DIR, file), 'utf8').slice(0, 600);
+      const match = head.match(/^title:\s*"?(.+?)"?\s*$/m) || head.match(/^#\s+(.+)$/m);
+      if (match?.[1]) title = match[1].trim();
+    } catch {
+      // ignore read error
+    }
+    return { file, title };
+  });
 }
 
 function serveFile(res: http.ServerResponse, filePath: string): void {
@@ -113,12 +121,24 @@ function serveFile(res: http.ServerResponse, filePath: string): void {
   res.end(data);
 }
 
+function safeResolveSubpath(baseDir: string, relPath: string): string | null {
+  const normalized = path.posix.normalize('/' + relPath.replace(/\\/g, '/')).slice(1);
+  if (!normalized || normalized.startsWith('..')) {
+    return null;
+  }
+  const full = path.resolve(baseDir, normalized);
+  if (!full.startsWith(path.resolve(baseDir) + path.sep)) {
+    return null;
+  }
+  return full;
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
 
   if (req.method === 'GET' && pathname === '/api/health') {
-    sendJson(res, 200, { ok: true, engine: 'mo2d-stage-web', port: PORT });
+    sendJson(res, 200, { ok: true, engine: 'mo2d-v4.2-stage', port: PORT });
     return;
   }
 
@@ -153,9 +173,9 @@ const server = http.createServer((req, res) => {
   }
 
   if (req.method === 'GET' && pathname === '/api/doc') {
-    const file = url.searchParams.get('name') || 'kernel-spec.md';
-    const full = safeResolve(DOCS_DIR, file);
-    if (!full || !full.endsWith('.md') || !fs.existsSync(full)) {
+    const file = url.searchParams.get('name') || 'whitepaper-v4.md';
+    const full = safeResolveSubpath(DOCS_DIR, file);
+    if (!full || !full.endsWith('.md') || !fs.existsSync(full) || !fs.statSync(full).isFile()) {
       sendError(res, 404, `Doc not found: ${file}`);
       return;
     }
@@ -183,7 +203,7 @@ const server = http.createServer((req, res) => {
 
   if (req.method === 'GET') {
     const rel = pathname.replace(/^\/+/, '');
-    const full = safeResolve(PUBLIC_DIR, rel);
+    const full = safeResolveSubpath(PUBLIC_DIR, rel);
     if (full) {
       serveFile(res, full);
       return;
