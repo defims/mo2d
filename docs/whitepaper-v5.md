@@ -3,8 +3,8 @@ type: Design Document
 title: "mo2d Technical Whitepaper v5.1: Stroke–Field Architecture (SF) Edition"
 description: Authoritative v5.1 constitutional specification unifying the entire mo2d universe under the Stroke–Field binary duality (Stroke + FieldPayload { None, TensorBuffer, WastFn }), Universal Field–Guide Frame Axiom, single-primitive StrokeOp reduction (push, draw, fork, snap, cut, ? / pick, wast), Membrane Locality, Three-Phase Stratified Commit, and the GPU-Resident Four-Core SF Topology.
 tags: [whitepaper, v5.1, stroke-field, sf-architecture, stroke-op, lineage-bucket, gpu-resident, nyquist-sdf, dual-target, hypergraph, sdf, smooth-min, membrane-locality, rbf, typography, 3d-4d-atlas, wast, verlet, xpbd]
-status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-18T09:26:00Z" }
+status: deprecated
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-18T16:06:58Z" }
 sources:
   - id: vision-doc
     resource: /vision.md

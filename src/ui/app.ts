@@ -2261,7 +2261,9 @@ async function openDocs(): Promise<void> {
         opt.textContent = `${d.file} — ${d.title}`;
         docSelect.appendChild(opt);
       }
-      if (data.docs?.some((d) => d.file === 'whitepaper-v5.md')) {
+      if (data.docs?.some((d) => d.file === 'whitepaper-v6.md')) {
+        docSelect.value = 'whitepaper-v6.md';
+      } else if (data.docs?.some((d) => d.file === 'whitepaper-v5.md')) {
         docSelect.value = 'whitepaper-v5.md';
       }
     } catch {
@@ -2269,7 +2271,7 @@ async function openDocs(): Promise<void> {
       return;
     }
   }
-  await loadDoc(docSelect.value || 'whitepaper-v5.md');
+  await loadDoc(docSelect.value || 'whitepaper-v6.md');
   resizeCanvas();
 }
 
@@ -2294,7 +2296,7 @@ function openInspector(): void {
   }
   drawerMode = 'inspect';
   drawer.classList.add('open');
-  drawerTitle.textContent = 'v5.1 SF Stroke–Field Inspector';
+  drawerTitle.textContent = 'v6.0 SF Stroke–Field Inspector';
   docsPanel.style.display = 'none';
   inspectPanel.style.display = 'flex';
   inspectNav.dataset.active = 'true';
@@ -2360,11 +2362,11 @@ demoStylusBtn.addEventListener('click', () => {
     `fork @seed/anime_eye as $eye_l into ${targetId} at ${guideRef}(quarter, -0.15)`,
     `fork $eye_l as $eye_r into ${targetId} at ${guideRef}(three_quarter, -0.15)`,
     `draw $scar into ${targetId} on ${guideRef} [(0.62, +0.25, 2.2) -> (three_quarter, -0.15, 0.4)]`,
-    `?push ${guideRef}.prev at(mid) vec(-3.5, +1.8, 0.0) rad=1.0 #ghost_low_arc`,
-    `?push ${guideRef}.prev at(mid) vec(-2.0, +4.2, 0.0) rad=1.0 #ghost_high_arc`,
+    `push $scar at(mid) vec(0.0, +0.12, +0.5, 0.0) rad=0.35`,
+    `?push ${guideRef}.prev at(mid) vec(-2.0, +4.2, 0.0, 0.0) rad=1.0 #ghost_high_arc`,
     `pick #ghost_high_arc`,
   ].join('\n');
-  stylusFeedback.textContent = 'Loaded v5.1 SF StrokeOp sample';
+  stylusFeedback.textContent = 'Loaded v6.0 SF Reversible StrokeOp sample';
 });
 
 applyStylusBtn.addEventListener('click', () => {

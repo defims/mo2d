@@ -8,7 +8,7 @@
 **mo2d** 是一套从人类认知学、微分几何与范畴论第一性原理重新推导的新一代二维动态创作与计算引擎。它彻底摒弃了传统软件工程中彼此割裂的“ECS 数据表、图层树、属性面板、时间轴、骨骼权重刷与黑盒脚本”，将整个宇宙收敛为极简二元对偶的 **线–场架构（Stroke–Field Architecture, SF）**。
 
 在这张没有空白焦虑、查改完全一体（Homoiconic Live World）的无限缩放活体画布上：
-* **人类** 用统一五原语思考（`push`、`draw`、`fork`、`snap`、`cut` 附 `?`/`pick`），直接推拉线条即可调度物理场、排版基线、音频包络与 3D/4D 流形投影。
+* **人类** 用严格可逆的物理原语思考（`push`/`-push`、`draw`/`fork`/`erase`、`snap`/`unsnap`、`split`/`join` 附 `?`/`pick`），直接推拉线条即可调度物理场、排版基线、音频包络与 3D/4D 流形投影。
 * **AI** 以完全同构的参考线内禀标架 `(u, n)` 单行流式笔触与人类共享同一份真值，并通过半透明幽灵叠加态（`?` / `IS_SUPERPOSITION`）在零污染的前提下协同共创。
 
 ![mo2d 触手演示](demo/out/tentacle.gif)
@@ -17,33 +17,32 @@
 
 ---
 
-## 核心架构：线–场二元对偶（Stroke–Field Duality）
+## 核心架构：线–场二元对偶（v6.0 SF 终极公理版）
 
-1. **唯一原子物质（`Stroke`）**：全宇宙唯一物质实体是双缓冲带刚度二次有理贝塞尔带状笔画 $s = (\gamma_t, \gamma_{t-\Delta t}, r, k)$，彻底废除 `IS_GUIDE` 等编辑器特权位（仅留 3 个纯拓扑与叠加位：`IS_CLOSED_LOOP | CLIP_CHILDREN | IS_SUPERPOSITION`）；位置差 $(\gamma_t - \gamma_{t-\Delta t})$ 无损编码物理动量。
-2. **二元外部负载坍缩（`FieldPayload`）**：闭合约当环仅允许挂载两类外部只读高密度场原语——**`TensorBuffer<D, C>`**（字体、PCM 音频、RGBA 图像、视频流、3D 网格/SDF）与纯函数 **`WastFn`**（含 `(L => R)` 视觉重写规则）。
+1. **唯一有形物质（`Stroke`）**：全宇宙唯一物质实体是**带连续抬升深度分量的双缓冲有向笔画** $s = (\gamma_t, \gamma_{t-\Delta t}, z, r, k)$，零编辑器特权位（仅留 `IS_CLOSED_LOOP | CLIP_CHILDREN | IS_SUPERPOSITION`）。位置差 $(\gamma_t - \gamma_{t-\Delta t})$ 无损编码动量；连续深度 $z$ 以 Phase-1 `push(dz)` 彻底消除离散 Z-Order 死锁；闭合环遵守**弹性细胞膜公理（Elastic Membrane Invariant）**，确保锁存父环拓扑与视觉空间包含 100% 等价且常规物理帧零几何求交。
+2. **一元外部负载场（`FieldFn`）与 $O(1)$ 场折叠**：废除 `TensorBuffer` 与 `WastFn` 二元分裂——位图、PCM 音频、`.ttf` 字体表与 3D 网格/SDF 统一坍缩为封装在无状态纯函数场 `FieldFn` 只读数据段中的常量查找表；图像扭曲在活跃 RBF 核超过 $M_{\max}=16$ 时通过 GPU Compute 自动折叠烘焙为 **$32 \times 32$ 双三次 UV 位移网格**，锁死 $O(1)$ 恒定渲染耗时。
 3. **通用场—参考线双向标架公理**：任一有向笔画依其胶囊半径包络 $r(u)$ 与 Frenet 切法向标架 $(\mathbf{T}(u), \mathbf{N}(u))$ 张成连续控制场 $\mathcal{F}_s$ ——正向驱动曲线蒙皮、弧线排版、3D 线稿投影、可形变参考权重场、曲线风力流线与声波包络；逆向支持直接推拉任意参考线实时反解高维参数增量。
-4. **GPU 常驻四核 SF 拓扑**：
-   - **`mo2d-stroke`**：双缓冲拓扑存储核、物理血缘平坦分桶 + 64 位 `child_lineage_mask`、Phase-1 拓扑静默锁存、`<4KB` `DirtyBufferSlice` 显存同步与三相分层代数归约（`docs/specs/01-stroke-arena-layout.zh-CN.md`）。
-   - **`mo2d-field-gpu`**：$16 \times 16$ 屏幕瓦片裁剪单趟 WebGPU（WGSL）统一场着色器，覆盖有理贝塞尔胶囊 SDF、环绕数挖洞、尖角保护 `smin` 液态融合、无奇点 RBF 逆采样与亚像素奈奎斯特 SDF 图集降级（`docs/specs/02-field-sdf-gpu-pipeline.zh-CN.md`）。
-   - **`mo2d-field-wast`**：纯函数 WAST 沙盒 ABI（`mo2d_stroke::*` / `mo2d_field::emit_*`）、张量降维成线与 Frenet 破壳手绘差分 $\Delta_{\text{style}}(f_k)$，以及基于导入签名的 Phase-1 WGSL Compute AOT vs Phase-2/3 CPU Wasm SIMD JIT 双目标下沉与同血缘批处理核提升（`docs/specs/03-field-wast-abi.zh-CN.md`）。
-   - **`mo2d-field-audio`**：由 `TensorBuffer<1, f32>` 与波形/包络引导线直接驱动的连续弧长声波合成（`docs/genesis-seed-world/standard-library.zh-CN.md`）。
+4. **无阻抗异构四核 SF 拓扑**：
+   - **`mo2d-stroke`**：血缘平坦分桶双缓冲曲线池 $(\gamma_t, \gamma_{t-\Delta t}, z, r, k)$、64 位 `child_lineage_mask`、弹性细胞膜锁存引脚表、严格可逆原型差分 DAG 与 AI 零心算笔触接口（`docs/specs/01-stroke-arena-layout.zh-CN.md`）。
+   - **`mo2d-field-gpu`**：显存常驻 Phase-1 Memoryless Pure-SSA 场/物理 Compute、定期 RBF 微分同胚场折叠器（$M_{\max}=16 \to 32\times 32$ 双三次 UV 网格）与 $16 \times 16$ 瓦片裁剪（含奈奎斯特图集降级）单趟统一 SDF / 液态融合 / 连续深度渲染管线（`docs/specs/02-field-sdf-gpu-pipeline.zh-CN.md`）。
+   - **`mo2d-field-wast`**：`(L => R)` 视觉语法糖编译器、Memoryless Pure-SSA WAST $\to$ WGSL AOT / CPU Wasm SIMD 双目标分流器、空间代数效应路由器与三相分层原子提交器（`docs/specs/03-field-wast-abi.zh-CN.md`）。
+   - **`mo2d-field-audio`**：独立无锁一维游标声场线程，调用一元 `FieldFn` 执行弧长导数重采样或曲率包络原生合成（`docs/genesis-seed-world/standard-library.zh-CN.md`）。
 
 ---
 
-## 全栈唯一同构原语（Human Gesture ≡ AI Token ≡ Kernel `StrokeOp`）
+## 全栈唯一严格可逆原语（Human Gesture ≡ AI Token ≡ Kernel `StrokeOp`）
 
-全系统零工具栏按钮、零 API 翻译层。人类屏幕物理触控、AI 参考线内禀标架 `(u, n)` 虚拟笔触与 `mo2d-stroke` 三相归约队列共享**完全相同的 5 个物理动作原语 + 1 个叠加态修饰符**：
+全系统零工具栏按钮、零 API 翻译层。每项正向原语均具备严格闭合的**伴随逆元 $\text{op}^{-1}$**，支持无需全量快照的增量式时间倒带（$\mathcal{U}_t = \mathcal{U}_{t+\Delta t} \ominus \delta_t$）：
 
-| 全栈唯一原语 | 归属归约相序 | 人类无模式物理手势（屏幕空间） | AI 流式单行笔触（参考线内禀空间） | 代数群性质 |
-| :--- | :--- | :--- | :--- | :--- |
-| **`push`** | **Phase 1**<br>*(连续几何相)* | 侧推实线软泥变形 / 捏粗参考线扩权重；拉拽半透明残影线弹弓赋初速 | `push $target[.prev] at($u) vec(dt, dn, dr) rad=0.3` | **阿贝尔交换群**<br>*(向量加法叠加)* |
-| **`draw`** | **Phase 2**<br>*(单调生长相)* | 空白处果断落笔划出轨迹（首尾相接自动闭合成环） | `draw $id [into $loop] on $guide [(u,n,r) -> ...] [closed]` | **连接半格**<br>*(集合幂等并集)* |
-| **`fork`** | **Phase 2**<br>*(单调生长相)* | 长按现成角色、音效环、3D 龙骨或芯片向外撕扯克隆 | `fork @seed_or_id as $new_id [into $loop] [at $anchor]` | **连接半格**<br>*(零拷贝血缘态射)* |
-| **`snap`** | **Phase 2**<br>*(单调生长相)* | 将线头拖近环壁虫洞引脚或将徽章拖入父环松手磁吸锁存 | `snap $a[.end] -> $b[.pin_or_loop]` | **连接半格**<br>*(单调增边锁存)* |
-| **`cut`** | **Phase 3**<br>*(拓扑消解相)* | 高速横截挥刀切断连线、劈裂图形或划除实体 | `cut $target [at($u)]` *(省略 `at` 为整条销毁)* | **零元吸收 & 逆参数序细分** |
-| **`?` / `pick`** | **叠加态观测** | 停顿触发幽灵虚线；轻点或顺势描红任一虚线完成采纳 | 任意原语前加 `?`（如 `?push ...`）投射虚线；`pick $ghost_id` 转正 | **量子态坍缩**<br>*(去除叠加标志位)* |
+| 归属代数相序 | 正向原语（Forward Op） | 伴随逆元（Adjoint Inverse） | 物理与几何定义（人类手势 / AI `(u, n)` 内禀笔触） |
+| :--- | :--- | :--- | :--- |
+| **Phase 1**<br>*(阿贝尔群)* | **`push`** `(dt, dn, dz, dr)` | **`-push`** `(-dt, -dn, -dz, -dr)` | 推实线为双帧协变改形/调深度 `dz`/调半径 `dr`；推 `.prev` 残影为逆变弹弓赋初速 |
+| **Phase 2 / 3**<br>*(生灭对偶)* | **`draw` / `fork`** | **`erase`** *(归档至历史墓碑槽)* | 原生落线（最小曲率样条拟合，闭合自动成环）或零拷贝原型克隆；逆元为 Phase-3 零元吸收移除 |
+| **Phase 2 / 3**<br>*(图附着对偶)* | **`snap`** | **`unsnap`** | 磁吸锁存端点附着、环壁虫洞引脚双侧中继或变更父环归属；逆元为解绑连接 |
+| **Phase 3 / 2**<br>*(流形手术对偶)* | **`split`** *(1 变 2)* | **`join`** *(2 变 1)* | 按逆参数序执行德卡斯特里奥细分；逆元为将共端点相邻曲线段无损缝合为单一连续流形 |
+| **叠加态观测** | **`?` 前缀** *(投射幽灵)* | **`pick`** *(坍缩转正)* | 任意原语前加 `?` 置位 `IS_SUPERPOSITION` 渲染为呼吸虚线；`pick` 去除叠加位原子归约 |
 
-*(注：向闭合环挂载无状态纯函数场的唯一造场原语全栈统一为 **`wast`**，对应 `FieldPayload::WastFn` 字节码注入。)*
+*(注：向闭合环挂载一元纯函数场 `FieldFn` 的唯一造场原语为 **`field`**。)*
 
 ---
 
@@ -61,10 +60,10 @@ cargo run --release -- stage --doc ../demo/out/tentacle.mo2d   # 打开 http://1
 python3 ../demo/freeze.py          # 重新冻结验收哈希（仅在有意改动后）
 ```
 
-- [`docs/whitepaper-v5.zh-CN.md`](docs/whitepaper-v5.zh-CN.md) —— **《mo2d 技术白皮书 v5.1（线–场架构定稿版）》**
+- [`docs/whitepaper-v6.zh-CN.md`](docs/whitepaper-v6.zh-CN.md) —— **《mo2d 技术白皮书 v6.0（零冗余公理与异构硬件终极定稿）》**
 - [`docs/specs/`](docs/specs/index.zh-CN.md) —— RFC-001~005 SF 工程规范集（`01-stroke-arena-layout`、`02-field-sdf-gpu-pipeline`、`03-field-wast-abi`、`04-field-manifold-3d-4d`、`05-ai-stylus-protocol`）
 - [`docs/genesis-seed-world/`](docs/genesis-seed-world/index.zh-CN.md) —— [创世母本标准库（十全十美 SF 精简版 `standard-library.zh-CN.md`）](docs/genesis-seed-world/standard-library.zh-CN.md) 与象限蓝图
-- [`src/`](src/) —— TypeScript/Web Canvas + WGSL/WAST v5.0 SF 验证舞台（`server.ts`、`src/core/`、`src/render/`、`src/world/`、`src/ui/`）
+- [`src/`](src/) —— TypeScript/Web Canvas + WGSL/WAST v6.0 SF 验证舞台（`server.ts`、`src/core/`、`src/render/`、`src/world/`、`src/ui/`）
 - [`engine/`](engine/README.md) —— Rust 无头确定性引擎（CPU 参考路径**零外部依赖**；GPU 加速路径 **`wgpu` + `pollster`**，155 项测试全绿）
 - [`demo/`](demo/) —— 冻结命令流、渲染导出与哈希门（[`demo/frozen.json`](demo/frozen.json)）
 

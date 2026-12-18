@@ -551,8 +551,8 @@ function pushGhostProposal(
 }
 
 /**
- * Parses a single RFC-005 v1.1 stylus command (`push`, `draw`, `fork`, `snap`, `cut`, with optional `?` and `#tag`)
- * directly into a `TransactionEnvelope` without executing it.
+ * Parses a single v6.0 SF stylus command (`push`/`-push`, `draw`, `fork`, `erase`, `snap`, `unsnap`, `split`, `join`,
+ * plus legacy `cut` alias, with optional `?` and `#tag`) directly into a `TransactionEnvelope`.
  */
 export function parseStylusLineToEnvelope(
   rawLine: string,
@@ -572,9 +572,10 @@ export function parseStylusLineToEnvelope(
   }
   const opWord = line.split(/\s+/)[0]?.toLowerCase();
 
-  if (opWord === 'push') {
+  if (opWord === 'push' || opWord === '-push') {
+    const sign = opWord === '-push' ? -1 : 1;
     const m = line.match(
-      /^push\s+(\S+)\s+at\(\s*([^)]+?)\s*\)\s+vec\(\s*([^)]+?)\s*\)(?:\s+rad\s*=\s*([0-9.+-]+))?$/i
+      /^-?push\s+(\S+)\s+at\(\s*([^)]+?)\s*\)\s+vec\(\s*([^)]+?)\s*\)(?:\s+rad\s*=\s*([0-9.+-]+))?$/i
     );
     if (!m) return { error: 'Invalid push syntax' };
     const [, targetRaw, uRaw, vecRaw, radRaw] = m;
@@ -588,16 +589,19 @@ export function parseStylusLineToEnvelope(
     if (uVal === null) return { error: `Invalid u=${uRaw}` };
     let dtVal = 0;
     let dnVal = 0;
+    let dzVal = 0;
     let drVal = 0;
     const vecParts = vecRaw.split(',').map((p) => p.trim());
+    const hasFourPositional = vecParts.length >= 4 && !vecParts.some((p) => p.includes('='));
     for (let i = 0; i < vecParts.length; i++) {
-      const kv = vecParts[i].match(/^(dt|dn|dr)\s*=\s*(.+)$/i);
+      const kv = vecParts[i].match(/^(dt|dn|dz|dr)\s*=\s*(.+)$/i);
       if (kv) {
         const v = Number(kv[2]);
         if (Number.isFinite(v)) {
           const k = kv[1].toLowerCase();
           if (k === 'dt') dtVal = v;
           else if (k === 'dn') dnVal = v;
+          else if (k === 'dz') dzVal = v;
           else drVal = v;
         }
       } else {
@@ -605,7 +609,12 @@ export function parseStylusLineToEnvelope(
         if (Number.isFinite(v)) {
           if (i === 0) dtVal = v;
           else if (i === 1) dnVal = v;
-          else if (i === 2) drVal = v;
+          else if (hasFourPositional) {
+            if (i === 2) dzVal = v;
+            else if (i === 3) drVal = v;
+          } else if (i === 2) {
+            drVal = v;
+          }
         }
       }
     }
@@ -619,7 +628,7 @@ export function parseStylusLineToEnvelope(
           kind: 'push',
           target,
           atU: uVal,
-          deltaTnr: [dtVal, dnVal, drVal],
+          deltaTnzr: [dtVal * sign, dnVal * sign, dzVal * sign, drVal * sign],
           sigmaRad,
           prevOnly,
         },
@@ -684,6 +693,22 @@ export function parseStylusLineToEnvelope(
     };
   }
 
+  if (opWord === 'erase') {
+    const m = line.match(/^erase\s+(\S+)$/i);
+    if (!m) return { error: 'Invalid erase syntax' };
+    return {
+      envelope: {
+        envelopeId,
+        isGhost,
+        ghostTag,
+        op: {
+          kind: 'erase',
+          target: m[1],
+        },
+      },
+    };
+  }
+
   if (opWord === 'snap') {
     const m = line.match(/^snap\s+(\S+)\s*->\s*(\S+)$/i);
     if (!m) return { error: 'Invalid snap syntax' };
@@ -723,15 +748,18 @@ export function parseStylusLineToEnvelope(
     };
   }
 
-  if (opWord === 'cut') {
-    const m = line.match(/^cut\s+(\S+)(?:\s+at\(\s*([^)]+?)\s*\))?$/i);
-    if (!m) return { error: 'Invalid cut syntax' };
-    const target = m[1];
-    let atU: number | undefined;
-    if (m[2] !== undefined) {
-      const parsedU = parseFractionToken(m[2]);
-      if (parsedU === null) return { error: `Invalid cut parameter u=${m[2]}` };
-      atU = parsedU;
+  if (opWord === 'unsnap') {
+    const m = line.match(/^unsnap\s+(\S+)$/i);
+    if (!m) return { error: 'Invalid unsnap syntax' };
+    const leftRaw = m[1];
+    let source = leftRaw;
+    let sourceEnd: 'start' | 'end' = 'end';
+    if (leftRaw.toLowerCase().endsWith('.start')) {
+      sourceEnd = 'start';
+      source = leftRaw.slice(0, -'.start'.length);
+    } else if (leftRaw.toLowerCase().endsWith('.end')) {
+      sourceEnd = 'end';
+      source = leftRaw.slice(0, -'.end'.length);
     }
     return {
       envelope: {
@@ -739,10 +767,72 @@ export function parseStylusLineToEnvelope(
         isGhost,
         ghostTag,
         op: {
-          kind: 'cut',
-          target,
-          atU,
+          kind: 'unsnap',
+          source,
+          sourceEnd,
         },
+      },
+    };
+  }
+
+  if (opWord === 'split') {
+    const m = line.match(/^split\s+(\S+)\s+at\(\s*([^)]+?)\s*\)$/i);
+    if (!m) return { error: 'Invalid split syntax' };
+    const parsedU = parseFractionToken(m[2]);
+    if (parsedU === null) return { error: `Invalid split parameter u=${m[2]}` };
+    return {
+      envelope: {
+        envelopeId,
+        isGhost,
+        ghostTag,
+        op: {
+          kind: 'split',
+          target: m[1],
+          atU: parsedU,
+        },
+      },
+    };
+  }
+
+  if (opWord === 'join') {
+    const m = line.match(/^join\s+(\S+)\s+(\S+)$/i);
+    if (!m) return { error: 'Invalid join syntax' };
+    return {
+      envelope: {
+        envelopeId,
+        isGhost,
+        ghostTag,
+        op: {
+          kind: 'join',
+          first: m[1],
+          second: m[2],
+        },
+      },
+    };
+  }
+
+  // Backward-compatible v5.1 `cut` alias -> v6.0 `erase` (no at) or `split` (with at)
+  if (opWord === 'cut') {
+    const m = line.match(/^cut\s+(\S+)(?:\s+at\(\s*([^)]+?)\s*\))?$/i);
+    if (!m) return { error: 'Invalid cut syntax' };
+    if (m[2] === undefined) {
+      return {
+        envelope: {
+          envelopeId,
+          isGhost,
+          ghostTag,
+          op: { kind: 'erase', target: m[1] },
+        },
+      };
+    }
+    const parsedU = parseFractionToken(m[2]);
+    if (parsedU === null) return { error: `Invalid cut parameter u=${m[2]}` };
+    return {
+      envelope: {
+        envelopeId,
+        isGhost,
+        ghostTag,
+        op: { kind: 'split', target: m[1], atU: parsedU },
       },
     };
   }
@@ -972,7 +1062,7 @@ export function applyTransactionEnvelope(
     if (!target) {
       return { applied: false, ghostAdded: false, message: '', error: `Target ${op.target} not found` };
     }
-    const [dtVal, dnVal, drVal] = op.deltaTnr;
+    const [dtVal, dnVal, dzVal, drVal] = op.deltaTnzr;
     const rad = clamp(op.sigmaRad, 0.08, 1.5);
     const frame = evalFrenetAt(target, op.atU);
     const dxWorld =
@@ -1027,6 +1117,9 @@ export function applyTransactionEnvelope(
           target.nodes[idx].r = clamp(target.nodes[idx].r + drVal * w, 0.35, 32);
         }
       }
+      if (dzVal !== 0) {
+        target.depthZ = (target.depthZ ?? target.createdOrder * 0.01) + dzVal;
+      }
       state.arrangement = computeArrangement(state.strokes, zoom);
     }
 
@@ -1034,43 +1127,83 @@ export function applyTransactionEnvelope(
       applied: true,
       ghostAdded: false,
       lastStrokeId: target.id,
-      message: `push $${target.id}${op.prevOnly ? '.prev' : ''}`,
+      message: `push $${target.id}${op.prevOnly ? '.prev' : ''}${dzVal !== 0 ? ` (dz=${dzVal >= 0 ? '+' : ''}${dzVal.toFixed(2)})` : ''}`,
     };
   }
 
-  if (op.kind === 'cut') {
+  if (op.kind === 'erase') {
     const target = findStrokeRef(state, op.target, focusId);
     if (!target) {
-      return { applied: false, ghostAdded: false, message: '', error: `Cut target ${op.target} not found` };
+      return { applied: false, ghostAdded: false, message: '', error: `Erase target ${op.target} not found` };
     }
+    if (isGhost) {
+      pushGhostProposal(state, target.nodes, target.stiffness, '#f87171', `AI ?erase ${op.target}`, {
+        ghostTag,
+        envelope,
+        sourceStrokeId: target.id,
+      });
+      return { applied: false, ghostAdded: true, message: `?erase ${op.target} -> ghost superposition` };
+    }
+    commitThreePhase(state, { phase3Deletes: [target.id] }, zoom);
+    return {
+      applied: true,
+      ghostAdded: false,
+      message: `erase $${target.id}`,
+    };
+  }
+
+  if (op.kind === 'split') {
+    const target = findStrokeRef(state, op.target, focusId);
+    if (!target) {
+      return { applied: false, ghostAdded: false, message: '', error: `Split target ${op.target} not found` };
+    }
+    const u = clamp(op.atU, 0.05, 0.95);
     if (isGhost) {
       pushGhostProposal(
         state,
         target.nodes,
         target.stiffness,
         '#f87171',
-        op.atU !== undefined ? `AI ?cut ${op.target} at(${op.atU.toFixed(2)})` : `AI ?cut ${op.target}`,
+        `AI ?split ${op.target} at(${u.toFixed(2)})`,
         { ghostTag, envelope, sourceStrokeId: target.id }
       );
-      return { applied: false, ghostAdded: true, message: `?cut ${op.target} -> ghost superposition` };
+      return { applied: false, ghostAdded: true, message: `?split ${op.target} -> ghost superposition` };
     }
-
-    if (op.atU === undefined) {
-      commitThreePhase(state, { phase3Deletes: [target.id] }, zoom);
-      return {
-        applied: true,
-        ghostAdded: false,
-        message: `cut $${target.id} (annihilated)`,
-      };
-    }
-
-    const u = clamp(op.atU, 0.05, 0.95);
     commitThreePhase(state, { phase3Cuts: [{ strokeId: target.id, u }] }, zoom);
     return {
       applied: true,
       ghostAdded: false,
       lastStrokeId: target.id,
-      message: `cut $${target.id} at ${u.toFixed(2)}`,
+      message: `split $${target.id} at ${u.toFixed(2)}`,
+    };
+  }
+
+  if (op.kind === 'join') {
+    const first = findStrokeRef(state, op.first, focusId);
+    const second = findStrokeRef(state, op.second, focusId);
+    if (!first || !second || first.id === second.id) {
+      return { applied: false, ghostAdded: false, message: '', error: 'Invalid join targets' };
+    }
+    const lastA = first.nodes[first.nodes.length - 1];
+    const firstB = second.nodes[0];
+    const dist = Math.hypot(lastA.x - firstB.x, lastA.y - firstB.y);
+    const tailNodes = dist <= 12 ? second.nodes.slice(1) : second.nodes;
+    const weldedNodes = [...first.nodes.map((n) => ({ ...n })), ...tailNodes.map((n) => ({ ...n }))];
+    if (isGhost) {
+      pushGhostProposal(state, weldedNodes, first.stiffness, '#34d399', `AI ?join ${op.first} ${op.second}`, {
+        ghostTag,
+        envelope,
+        sourceStrokeId: first.id,
+      });
+      return { applied: false, ghostAdded: true, message: `?join ${op.first} ${op.second} -> ghost superposition` };
+    }
+    first.nodes = weldedNodes;
+    commitThreePhase(state, { phase3Deletes: [second.id] }, zoom);
+    return {
+      applied: true,
+      ghostAdded: false,
+      lastStrokeId: first.id,
+      message: `join $${first.id} + $${second.id}`,
     };
   }
 
@@ -1081,7 +1214,6 @@ export function applyTransactionEnvelope(
       return { applied: false, ghostAdded: false, message: '', error: 'Invalid snap targets' };
     }
     if (a.id === b.id) {
-      // Self-loop port wiring (e.g. $head.on_collide -> $head.synth_clang.trigger)
       if (!a.handler && (op.target.toLowerCase().includes('synth') || op.target.toLowerCase().includes('audio'))) {
         a.handler = 'audio-bus';
       }
@@ -1128,12 +1260,54 @@ export function applyTransactionEnvelope(
     };
   }
 
+  if (op.kind === 'unsnap') {
+    const a = findStrokeRef(state, op.source, focusId);
+    if (!a || a.nodes.length < 2) {
+      return { applied: false, ghostAdded: false, message: '', error: `Unsnap target ${op.source} not found` };
+    }
+    const endIdx = op.sourceEnd === 'start' ? 0 : a.nodes.length - 1;
+    const neighborIdx = op.sourceEnd === 'start' ? 1 : a.nodes.length - 2;
+    const endNode = a.nodes[endIdx];
+    const neighbor = a.nodes[neighborIdx];
+    const dx = neighbor.x - endNode.x;
+    const dy = neighbor.y - endNode.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const pull = Math.min(14, len * 0.35);
+    const nx = endNode.x + (dx / len) * pull;
+    const ny = endNode.y + (dy / len) * pull;
+    if (isGhost) {
+      const previewNodes = a.nodes.map((n) => ({ ...n }));
+      previewNodes[endIdx].x = nx;
+      previewNodes[endIdx].y = ny;
+      previewNodes[endIdx].prevX = nx;
+      previewNodes[endIdx].prevY = ny;
+      pushGhostProposal(state, previewNodes, a.stiffness, '#f59e0b', `AI ?unsnap ${op.source}`, {
+        ghostTag,
+        envelope,
+        sourceStrokeId: a.id,
+      });
+      return { applied: false, ghostAdded: true, message: `?unsnap ${op.source} -> ghost superposition` };
+    }
+    endNode.x = nx;
+    endNode.y = ny;
+    endNode.prevX = nx;
+    endNode.prevY = ny;
+    state.arrangement = computeArrangement(state.strokes, zoom);
+    return {
+      applied: true,
+      ghostAdded: false,
+      lastStrokeId: a.id,
+      message: `unsnap $${a.id}.${op.sourceEnd}`,
+    };
+  }
+
   return { applied: false, ghostAdded: false, message: '', error: 'Unhandled StrokeOp' };
 }
 
 /**
- * RFC-005 §4 Output Side: Line-by-line Streaming Virtual Stylus Executor.
- * Parses `push`, `draw`, `fork`, `snap`, `cut`, `?` superposition + `pick`, and single-line `wast`.
+ * v6.0 SF Output Side: Line-by-line Streaming Virtual Stylus Executor.
+ * Parses strictly reversible `push`/`-push`, `draw`, `fork`, `erase`, `snap`, `unsnap`, `split`, `join`,
+ * `?` superposition + `pick`, unary `field` (plus legacy `cut`/`wast` aliases).
  */
 export function executeAiStylusStream(
   state: WorldState,
@@ -1221,10 +1395,10 @@ export function executeAiStylusStream(
       continue;
     }
 
-    if (op === 'wast') {
-      const m = lineNoQuestion.match(/^wast\s+(\S+)\s+"(.+)"$/i);
+    if (op === 'field' || op === 'wast') {
+      const m = lineNoQuestion.match(/^(?:field|wast)\s+(\S+)\s+"(.+)"$/i);
       if (!m) {
-        result.errors.push(`L${lineIdx + 1}: Invalid wast syntax`);
+        result.errors.push(`L${lineIdx + 1}: Invalid ${op} syntax`);
         continue;
       }
       const host = findStrokeRef(state, m[1], focusId);
@@ -1242,7 +1416,7 @@ export function executeAiStylusStream(
         in2: 0,
       });
       host.wastFn = {
-        title: host.wastFn?.title || `AI WAST (${host.id})`,
+        title: host.wastFn?.title || `FieldFn (${host.id})`,
         source,
         lastValue: evalRes.value,
         lastError: evalRes.error,
@@ -1250,7 +1424,7 @@ export function executeAiStylusStream(
       };
       result.applied++;
       result.lastStrokeId = host.id;
-      result.messages.push(`wast $${host.id} = ${evalRes.value.toFixed(2)}`);
+      result.messages.push(`field $${host.id} = ${evalRes.value.toFixed(2)}`);
       continue;
     }
 

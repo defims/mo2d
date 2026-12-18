@@ -3,8 +3,8 @@ type: Design Document
 title: "mo2d 技术白皮书 v5.1：线–场架构（Stroke–Field Architecture, SF）定稿版"
 description: mo2d v5.1 顶层架构宪法——确立 Stroke（有形之笔画）与 Field（无形之统摄场）二元对偶总纲、零特权位双缓冲笔画、通用场—参考线双向标架公理、全栈唯一同构五原语（push / draw / fork / snap / cut 附 ? / pick 与 wast）、环膜局域性与三相分层归约，以及 GPU 常驻四核 SF 硬件协同拓扑。
 tags: [whitepaper, v5.1, stroke-field, sf-architecture, stroke-op, lineage-bucket, gpu-resident, nyquist-sdf, dual-target, hypergraph, sdf, smooth-min, membrane-locality, rbf, typography, 3d-4d-atlas, wast, verlet, xpbd]
-status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-18T09:26:00Z" }
+status: deprecated
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-18T16:06:58Z" }
 sources:
   - id: vision-doc
     resource: /vision.zh-CN.md

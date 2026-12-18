@@ -341,12 +341,14 @@ export type FieldPayload =
   | { kind: 'wast'; wastFn: WastFn };
 
 /**
- * The sole atomic substance in mo2d v5.0 SF (Stroke–Field Architecture):
- * s = (gamma_t, gamma_{t - dt}, r, k)
+ * The sole atomic substance in mo2d v6.0 SF (Stroke–Field Architecture):
+ * s = (gamma_t, gamma_{t - dt}, z, r, k)
  */
 export interface Stroke {
   id: string;
   createdOrder: number;
+  /** Continuous lifted depth z in R (replaces discrete Z-order pulses via Phase-1 push(dz)) */
+  depthZ?: number;
   nodes: SplineNode[];
   /** Semantic stiffness k in [0, 1] */
   stiffness: number;
@@ -472,15 +474,18 @@ export interface Arrangement {
 }
 
 /**
- * Full-stack unified atomic transaction primitive (RFC-001 v1.3 / RFC-005 v1.1):
+ * Full-stack strictly reversible atomic transaction primitives (v6.0 SF):
  * Human Gesture === AI Token === Kernel StrokeOp.
+ * Forward / Adjoint Inverse pairs:
+ *   push <-> -push | draw/fork <-> erase | snap <-> unsnap | split <-> join | ? <-> pick
  */
 export type StrokeOp =
   | {
       kind: 'push';
       target: string;
       atU: number;
-      deltaTnr: [number, number, number];
+      /** (dt, dn, dz, dr) — tangential, normal, continuous depth lift, radius delta */
+      deltaTnzr: [number, number, number, number];
       sigmaRad: number;
       prevOnly: boolean;
     }
@@ -500,6 +505,10 @@ export type StrokeOp =
       atAnchor?: string;
     }
   | {
+      kind: 'erase';
+      target: string;
+    }
+  | {
       kind: 'snap';
       source: string;
       sourceEnd: 'start' | 'end';
@@ -507,9 +516,19 @@ export type StrokeOp =
       pinHint?: number;
     }
   | {
-      kind: 'cut';
+      kind: 'unsnap';
+      source: string;
+      sourceEnd: 'start' | 'end';
+    }
+  | {
+      kind: 'split';
       target: string;
-      atU?: number;
+      atU: number;
+    }
+  | {
+      kind: 'join';
+      first: string;
+      second: string;
     };
 
 export interface TransactionEnvelope {

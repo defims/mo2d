@@ -138,7 +138,7 @@ const server = http.createServer((req, res) => {
   const pathname = url.pathname;
 
   if (req.method === 'GET' && pathname === '/api/health') {
-    sendJson(res, 200, { ok: true, engine: 'mo2d-v5.0-sf', port: PORT });
+    sendJson(res, 200, { ok: true, engine: 'mo2d-v6.0-sf', port: PORT });
     return;
   }
 
@@ -173,7 +173,7 @@ const server = http.createServer((req, res) => {
   }
 
   if (req.method === 'GET' && pathname === '/api/doc') {
-    const file = url.searchParams.get('name') || 'whitepaper-v5.md';
+    const file = url.searchParams.get('name') || 'whitepaper-v6.md';
     const full = safeResolveSubpath(DOCS_DIR, file);
     if (!full || !full.endsWith('.md') || !fs.existsSync(full) || !fs.statSync(full).isFile()) {
       sendError(res, 404, `Doc not found: ${file}`);
