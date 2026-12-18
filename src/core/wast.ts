@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-import type { EffectDelta } from './types.ts';
+import type { EffectDelta, WastLoweringTarget } from './types.ts';
 
 export type PendingEffect = Omit<EffectDelta, 'id' | 'sourceId' | 'age'>;
 
@@ -16,6 +16,9 @@ export interface WastEnv {
   pitch2?: number;
   w?: number;
   fov?: number;
+  q0?: number;
+  q1?: number;
+  q2?: number;
 }
 
 export interface WastResult {
@@ -110,6 +113,9 @@ export function evaluateWast(source: string, env: WastEnv): WastResult {
     pitch2: env.pitch2 ?? 0,
     w: env.w ?? 0,
     fov: env.fov ?? 0.38,
+    q0: env.q0 ?? 0,
+    q1: env.q1 ?? 0,
+    q2: env.q2 ?? 0,
     pi: Math.PI,
     tau: Math.PI * 2,
   };
@@ -280,34 +286,99 @@ export function evaluateWast(source: string, env: WastEnv): WastResult {
   }
 }
 
-export const RFC004_WAST_ABI = `;; RFC-004 Standard Manifold Guide Modules (Zero Kernel Intrusion)
-;; Module 1: SphericalGuide.wast (SO(3) 4-Pole RBF + Ellipsoidal Normal + ZOrderDelta)
-(module SphericalGuide
-  ;; ABI Imports (read/emit over Jordan Loop Portal Pins)
-  (func $read_base_point (param $loop_id i32) (result f32 f32)) ;; (u, v) in unit disk
-  (func $read_rbf_delta (param $pole_id i32) (param $node_idx i32) (result f32 f32))
-  (func $emit_covariant_offset (param $stroke_id i32) (param $node_idx i32) (param $dx f32) (param $dy f32))
-  (func $emit_z_order_swap (param $stroke_id i32) (param $sorted_order i32))
+export function classifyWastLoweringTarget(source: string): {
+  target: WastLoweringTarget;
+  workgroupSize: number;
+  reason: string;
+} {
+  const discreteTokens =
+    /\b(emit_fork|emit_cut|emit_proj_stroke|emit_projected_stroke|perform_spatial_effect|fork|splice|sound|spawn|project_3d_lineart|font_shaper)\b/i;
+  const hasDiscrete =
+    discreteTokens.test(source) || /'(?:sound|impulse!)(?=\s|$|\))/i.test(source);
+  if (hasDiscrete) {
+    return {
+      target: 'cpu-wasm-simd-jit',
+      workgroupSize: 1,
+      reason: 'Phase-2/3 discrete topology or spatial effect -> CPU Wasm SIMD 128-bit JIT (DirtyBufferSlice sync)',
+    };
+  }
+  return {
+    target: 'wgsl-compute-aot',
+    workgroupSize: 64,
+    reason: 'Pure Phase-1 continuous field -> AOT WGSL @compute @workgroup_size(64) in-VRAM',
+  };
+}
 
-  ;; Ellipsoidal coupling:
-  ;;   z_tilde = sqrt(max(0, 1 - rho_depth * (x_tilde^2 + y_tilde^2)))
-  ;;   theta = u * (pi/3), phi = v * (pi/3)
-  ;;   w_x = (sin(theta) * cos(phi)) / sin(pi/3),  w_y = sin(phi) / sin(pi/3)
-  ;;   Delta_persp = z_tilde * eta_persp * (R(theta, phi) * n_tilde - n_tilde)_xy
-  ;;   Z(l_k | theta, phi) = -x_k*sin(theta)*cos(phi) + y_k*sin(phi) + z_k*cos(theta)*cos(phi)
+export const RFC004_WAST_ABI = `;; RFC-003 v5.0 SF + RFC-004 v5.0 SF: Dual-Target Hardware Lowering, Lineage Batch Lifting & Reference Weight Field
+;; Dual-Target Dispatch (mo2d-field-wast):
+;;   - Pure Phase-1 continuous chips  -> AOT WGSL @compute @workgroup_size(64) (0 PCIe copy, in-VRAM SegmentBuffer)
+;;   - Phase-2/3 discrete / I/O chips -> CPU Wasm SIMD 128-bit JIT + DirtyBufferSlice (<4KB) upload
+;;   - Batch Kernel Lifting           -> eval_bucket_batch(bucket_ptr, count) sweeps LineageBucket SoA
+;; Module 1: ReferenceWeightField.wast (Boundary-SDF Dome + Geodesic Shepard-Voronoi + PSD + ZOrderDelta)
+(module $mo2d_reference_weight_field
+  (import "mo2d_stroke" "eval_ref_loop_sdf"  (func $ref_sdf        (param $ref_loop_id i32) (param $x f32) (param $y f32) (result f32)))
+  (import "mo2d_stroke" "read_anchor_meta"   (func $anchor_meta    (param $ref_loop_id i32) (param $idx i32) (result f32 f32 f32)))
+  (import "mo2d_stroke" "eval_psd_residual"  (func $eval_psd       (param $pose_ptr i32) (param $stroke_id i32) (param $sample_idx i32) (result f32 f32 f32)))
+
+  (import "mo2d_field"  "emit_weighted_delta"(func $emit_w_delta   (param $stroke_id i32) (param $sample_idx i32) (param $dx f32) (param $dy f32)))
+  (import "mo2d_field"  "emit_radius_scale"  (func $emit_r_scale   (param $stroke_id i32) (param $scale f32)))
+  (import "mo2d_field"  "emit_z_order_pair"  (func $emit_z_pair    (param $front_loop i32) (param $back_loop i32)))
+
+  (func (export "eval_reference_weights")
+    (param $ref_loop_id i32) (param $cursor_x f32) (param $cursor_y f32)
+    (param $gamma_profile f32) (param $anchor_count i32)
+    ;; 1. Boundary-SDF dome recovery: S_M(x) = (x_tilde, y_tilde, (delta(x)/delta_max)^gamma_profile)
+    ;;    s_hat(x) = S_M(x) / ||S_M(x)||_2   (circle -> SO(3), tall-ellipse -> fast yaw, squircle -> snap turn)
+    ;; 2. Geodesic Shepard-Voronoi cone weights: phi_i(u) = max(0, <s_hat(u), s_hat(a_i)> - cos(theta_i))^2
+    ;;    W_i(u) = phi_i(u) / (phi_0(u) + sum_{k=1..M} phi_k(u))  =>  sum_{i=1..M} W_i <= 1 strictly
+    ;; 3. Local-before-manifold composite + scattered PSD RBF residual + ZOrderDelta occlusion flip
+  )
 )
 
-;; Module 2: CyclicOrbit.wast (S^1 360° Cross-Topology Hermite SDF Relay)
-(module CyclicOrbit
+;; Module 2: CyclicOrbit.wast (S^1 360° Vitruvian Cross-Topology Hermite SDF Relay)
+(module $mo2d_cyclic_orbit
   ;; alpha(theta) = 3*tau^2 - 2*tau^3 across lateral seam cos(theta) in [-0.25, +0.25]
   ;; d_active(p) = (1 - alpha) * d_front(p) + alpha * d_back(p)
 )
 
 ;; Module 3: Rotor4D.wast (SO(4) Clifford Double-Rotation + Stereographic Tesseract)
-(module Rotor4D
+(module $mo2d_rotor_4d
   ;; Input: Compass A (theta_xy, theta_zw), Compass B (theta_xz, theta_yw)
   ;;   (x', y') = R(theta_xy)(x, y),   (z', w') = R(theta_zw)(z, w)
   ;;   (x'', z'') = R(theta_xz)(x', z'), (y'', w'') = R(theta_yw)(y', w')
   ;;   P_3D = (d_cam / (d_cam - w'')) * (x'', y'', z'')
-  ;; Evaluates 16 vertices & 32 Hamming-distance-1 edges strictly as 2D ribbon strokes
+)
+
+;; Module 4: AnalyticConicProjector.wast (Zero-Flag Quadratic Rational Bezier 3D Sphere & Perspective Rays)
+(module $mo2d_analytic_conic_projector
+  ;; Projects 3D sphere meridians, hairline/brow/nose latitude arcs, and +/-0.86R temporal cuts
+  ;; into ordinary Strokes with exact rational arc weights w1 = cos(delta_phi / 2).
+)
+
+;; Module 5: Project3DLineArt.wast (RFC-003 v5.0 SF + RFC-004 v5.0 SF Tensor-to-Stroke & CoW Soul Styling)
+(module $mo2d_project_3d_lineart
+  (import "mo2d_stroke" "read_tensor_bytes"     (func $read_bytes       (param $h i32) (param $off i32) (param $dst i32) (param $len i32)))
+  (import "mo2d_field"  "emit_projected_stroke" (func $emit_proj_stroke (param $feature_key i64) (param $seg_ptr i32) (param $seg_count i32) (param $k f32)))
+
+  (func (export "project_3d_lineart")
+    (param $ref_loop_id i32) (param $tensor_handle i32)
+    (param $guide_radius_scale f32) (param $xray_back_scale f32)
+    ;; 1. Filter silhouette edges ((n_a . v)(n_b . v) <= 0) & structural creases from Winged-Edge tensor
+    ;; 2. Analytic hidden-line visibility culling (or faded xray lines when xray_back_scale > 0)
+    ;; 3. Emit keyed baseline gamma_base,k; runtime composites CoW Delta_style(f_k) along Frenet (t_hat, n_hat)
+  )
+)
+
+;; Module 6: CurveSkinning.wast (@seed/chip_curve_skinning — Brushless SDF Capsule + Frenet Skinning)
+(module $mo2d_curve_skinning
+  (import "mo2d_stroke" "eval_bone_capsule_sdf" (func $bone_sdf  (param $bone_id i32) (param $x f32) (param $y f32) (result f32 f32 f32)))
+  (import "mo2d_stroke" "eval_frenet_frame"     (func $frenet    (param $bone_id i32) (param $u f32) (result f32 f32 f32 f32)))
+  (import "mo2d_field"  "emit_skinned_node"     (func $emit_skin (param $stroke_id i32) (param $idx i32) (param $x f32) (param $y f32)))
+
+  (func (export "eval_curve_skinning")
+    (param $skin_loop_id i32) (param $s_smooth f32) (param $bone_count i32)
+    ;; 1. Brushless SDF Capsule Weight: w_j(x0) from bone pressure radius r_b(u) & s_smooth
+    ;; 2. Frenet Curve Frame Transport: x'(x0) = w_rest*x0 + sum_j w_j*(gamma'_j(u0) + dt*t'_j + dn*n'_j)
+    ;; 3. Curvature-indexed CoW Delta_style(f_k) adds silhouette bulge/fold on bent poses without baking G_0
+  )
 )`;

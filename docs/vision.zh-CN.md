@@ -50,7 +50,7 @@ sources:
 按组件分表(SoA);图形、事件、样式、注册表项各有自己的组件形状,绝不强行塞进同一个
 `LineCore` 结构体([line-projection.md](line-projection.zh-CN.md) §5)。
 
-基于多尺度嵌套笔画超图的 mo2d v4.2 形式化技术白皮书（含连续 2D SDF 液态平滑融合与跨拓扑场插值、环膜局域性与虫洞引脚、二元原语坍缩 `TensorBuffer` + `WastFn`、现代字体无损双态兼容与按需破壳、无奇点 RBF 逆映射、3D/4D 高维流形二维纤维丛展开、协变编辑与三相分层代数归约）见 [whitepaper-v4.md](whitepaper-v4.zh-CN.md)。
+基于**线–场架构（SF）**的 mo2d v5.0 形式化技术白皮书（含双缓冲带刚度笔画 `Stroke`、`FieldPayload { None, TensorBuffer, WastFn }`、通用场—参考线双向标架公理、连续 2D SDF 液态平滑融合与跨拓扑场插值、环膜局域性与虫洞引脚、现代字体无损双态兼容与按需破壳、无奇点 RBF 逆映射、3D/4D 高维流形二维纤维丛展开、协变编辑、三相分层代数归约及 GPU 常驻四核 SF 拓扑）见 [whitepaper-v5.md](whitepaper-v5.zh-CN.md)。
 
 下文依次给出该原理对引擎形态(§2)、核心理念(§3)、硬件契合(§4)、内核(§5)、
 AI/引擎分工(§6)的推论。

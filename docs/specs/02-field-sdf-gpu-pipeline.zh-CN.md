@@ -1,28 +1,29 @@
 ---
 type: Reference
-title: "RFC-002：统一场、液态融合与 RBF 逆流形 GPU 渲染管线规范"
-description: 定义基于 16×16 像素瓦片裁剪加速的单趟 WebGPU（WGSL）统一渲染管线，覆盖二次有理贝塞尔精确胶囊 SDF、环绕数挖洞、尖角保护型 Smooth-Min 液态融合、RBF 微分同胚逆流形纹理采样、韦尔莱残影动态模糊与 AI 幽灵虚线。
-tags: [rfc-002, spec, wgsl, webgpu, sdf, smin, rbf, rendering]
+title: "RFC-002 (v5.0 SF)：统一场、液态融合、RBF 逆流形与奈奎斯特 SDF GPU 渲染管线规范"
+description: 定义 mo2d-field-gpu 基于 16×16 像素瓦片裁剪加速的单趟 WebGPU（WGSL）统一渲染管线，覆盖二次有理贝塞尔精确胶囊 SDF、环绕数挖洞、尖角保护型 Smooth-Min 液态融合、RBF 逆流形纹理采样、以及亚像素奈奎斯特 SDF 图集自动降级与瓦片硬熔断兜底。
+tags: [rfc-002, spec, stroke-field, mo2d-field-gpu, wgsl, webgpu, sdf, smin, rbf, nyquist, atlas, rendering]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-17T08:01:16Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-18T07:25:00Z" }
 sources:
-  - id: whitepaper-v4
-    resource: ../whitepaper-v4.zh-CN.md
-    title: mo2d 技术白皮书 v4.2
+  - id: whitepaper-v5
+    resource: ../whitepaper-v5.zh-CN.md
+    title: mo2d 技术白皮书 v5.0（线–场架构）
 ---
 
-[English](02-unified-sdf-shader.md) | **简体中文**
+[English](02-field-sdf-gpu-pipeline.md) | **简体中文**
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
 # RFC-002：统一场、液态融合与 RBF 逆流形 GPU 渲染管线规范
-**模块归属：`mo2d-render / wgsl` | 状态：Draft Standard | 架构：Tile-Culled Single-Pass SDF Evaluator**
+**版本：v5.0 SF（对齐 `mo2d-field-gpu`、单瓦片曲线熔断与亚像素奈奎斯特 SDF 图集自动降级）**
+**模块归属：`mo2d-field-gpu` | 状态：Draft Standard | 架构：Tile-Culled Single-Pass SDF Evaluator**
 
 ---
 
 ## 1. 两阶段瓦片裁剪管线拓扑（2-Stage Compute + Fullscreen Pass）
 
-彻底摒弃顶点着色器三角剖分（Tessellation）与多通道离屏渲染切换[^whitepaper-v4]：
+彻底摒弃顶点着色器三角剖分（Tessellation）与多通道离屏渲染切换[^whitepaper-v5]：
 
 1. **Stage A（16×16 屏幕瓦片裁剪 Compute Shader）**：
    每个 Workgroup 负责屏幕上一个 $16 \times 16$ 像素瓦片。利用闭合环森林 $\mathcal{T}_{\text{loop}}$ 的天然 BVH 包围盒（膨胀融合半径 $k_b$ 与残影包围盒）自顶向下快速剔除：若外包固化环未与当前瓦片相交，其内部上千根子曲线整棵子树一步跳过，最终为每个瓦片输出紧凑的局部活跃曲线索引列表 `tile_active_strokes`（通常每瓦片仅 2~12 段曲线）。
@@ -75,7 +76,7 @@ fn invert_single_rbf(y: vec2<f32>, center: vec2<f32>, v: vec2<f32>, sigma: f32) 
 
 fn sample_warped_tensor2d(world_pos: vec2<f32>, warp_offset: u32, warp_count: u32, uv_rect: vec4<f32>) -> vec4<f32> {
     var p = world_pos;
-    // 严格逆时间序回退所有 Morph 形变场：W_1^{-1} ∘ ... ∘ W_m^{-1}(world_pos)
+    // 严格逆时间序回退所有 push 形变场：W_1^{-1} ∘ ... ∘ W_m^{-1}(world_pos)
     for (var k = warp_count; k > 0u; k = k - 1u) {
         let op = rbf_ops[warp_offset + k - 1u];
         p = invert_single_rbf(p, op.center, op.displacement, op.sigma);
@@ -87,4 +88,15 @@ fn sample_warped_tensor2d(world_pos: vec2<f32>, warp_offset: u32, warp_count: u3
 
 ### 2.3 韦尔莱残影动态模糊与 AI 幽灵虚线渲染
 * **运行态速度线 / 动态模糊**：当 $\|\gamma_t(u^*) - \gamma_{t-\Delta t}(u^*)\| > r(u^*)$ 时，沿像素到时空扫掠四边形的距离积分输出半透明漫画速度残影尾迹；暂停编辑态下，将 $\gamma_{t-\Delta t}$ 渲染为可拖拽的弹弓琥珀色虚线。
-* **AI 幽灵场（Ghost Strokes）**：凡携带 `IS_GHOST` 标志的候选曲线，利用弧长参数高频正弦调制 $\sin(\text{arc\_len} \cdot \text{freq} - \text{time} \cdot \text{phase})$ 绘制流动呼吸虚线，零额外图层开销。
+* **AI 幽灵场（Ghost Strokes）**：凡携带 `IS_SUPERPOSITION` 标志的候选曲线，利用弧长参数高频正弦调制 $\sin(\text{arc\_len} \cdot \text{freq} - \text{time} \cdot \text{phase})$ 绘制流动呼吸虚线，零额外图层开销。
+
+---
+
+## 3. 极端密集场景帧预算兜底：奈奎斯特 SDF 图集降级（Nyquist Atlas Fallback）
+
+当海量精细闭合环被宏观缩小并重叠挤压于同一 $16 \times 16$ 屏幕像素瓦片内（即细节尺度低于屏幕像素奈奎斯特采样极限 $\rho(l, z) < \rho_{\text{nyquist}} = 8\,\text{px}$）时，为防止单瓦片三次方程求根次数爆炸，Stage A 瓦片裁剪器强制执行两级硬件保护，锁死 120fps 帧率底线[^whitepaper-v5]：
+
+1. **宏观环距离场代理（Macro-Loop SDF Proxy）**：
+   对于处于宏观固化态（$k_{\text{eff}} \to 1$）且屏幕投影小于 $\rho_{\text{nyquist}}$（或内部子曲线超过 $32$ 段）的闭合环，Stage A **整棵子树短路截断**，不再展开其内部子曲线，而是直接将该环标记为采样其惰性烘焙于全局 `global_sdf_proxy_atlas` 中的 $32 \times 32$ 双线性有向距离场瓦片（单次纹理采样耗时 $O(1)$，且依然完整支持环与环之间的 `smin_liquid` 液态融合！）；一旦用户双指放大视口突破 $\rho_{\text{nyquist}}$，无缝切回精确二次有理贝塞尔解析求值。
+2. **瓦片容量硬熔断（Hard Tile Budget Cap）**：
+   每个 $16 \times 16$ 瓦片活跃段列表设硬上限 `MAX_SEGS_PER_TILE = 64`，超出部分按 `z_timestamp` 遮挡不透明度从前向后提前终止（Early-Z Opacity Culling），严格锁死最坏情况下的单帧 GPU 耗时上限。

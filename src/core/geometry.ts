@@ -3,6 +3,7 @@ import type {
   Arrangement,
   AttachmentEdge,
   BBox,
+  LineageBucketMeta,
   MembranePortalPin,
   RbfWarpOp,
   RewriteRuleBinding,
@@ -323,8 +324,32 @@ export function segmentIntersect(a1: Vec2, a2: Vec2, b1: Vec2, b2: Vec2): Vec2 |
   return null;
 }
 
+function fnv1aLineageBit(protoKey: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < protoKey.length; i++) {
+    hash ^= protoKey.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash & 63;
+}
+
+export function formatLineageMask64(bitIndices: Iterable<number>): string {
+  let mask = 0n;
+  for (const bit of bitIndices) {
+    mask |= 1n << BigInt(bit & 63);
+  }
+  return '0x' + mask.toString(16).padStart(16, '0');
+}
+
+export function matchesLineageQuery(maskHex: string | undefined, queryHex: string): boolean {
+  if (!maskHex) return false;
+  const mask = BigInt(maskHex);
+  const query = BigInt(queryHex);
+  return (mask & query) === query;
+}
+
 /**
- * Extracts the complete 2D Planar Arrangement A(S) -> v4.1 ECS Hypergraph + Membrane Portal Pins.
+ * Extracts the complete 2D Planar Arrangement A(S) -> v4.4 ECS Hypergraph, Lineage SoA & Nyquist Proxies.
  */
 export function computeArrangement(strokes: Stroke[], zoom: number): Arrangement {
   const loops = new Set<string>();
@@ -510,9 +535,13 @@ export function computeArrangement(strokes: Stroke[], zoom: number): Arrangement
     }
   }
 
-  // Scale-dependent stiffness lock k_eff(s | z)
+  // Scale-dependent stiffness lock k_eff(s | z) + RFC-002 v1.1 Nyquist SDF Proxy fallback
   const rhoTh = 95;
   const eps = 22;
+  const nyquistProxyLoops = new Set<string>();
+  const strokeById = new Map<string, Stroke>();
+  for (const s of strokes) strokeById.set(s.id, s);
+
   for (const s of strokes) {
     const immediate = directParent.get(s.id);
     if (!immediate) {
@@ -522,6 +551,51 @@ export function computeArrangement(strokes: Stroke[], zoom: number): Arrangement
       const unlock = sigmoid((parentRatio - rhoTh) / eps);
       effectiveStiffness.set(s.id, clamp(1 - (1 - s.stiffness) * unlock, 0, 1));
     }
+  }
+
+  for (const lid of loops) {
+    const rho = loopScaleRatio.get(lid) ?? 200;
+    const keff = effectiveStiffness.get(lid) ?? 1;
+    const children = childrenOf.get(lid) || [];
+    let childSegCount = 0;
+    for (const cid of children) {
+      const cs = strokeById.get(cid);
+      if (cs) childSegCount += Math.max(0, cs.nodes.length - 1);
+    }
+    if (keff >= 0.85 && children.length > 0 && (rho < 8 || (rho < 26 && childSegCount > 32))) {
+      nyquistProxyLoops.add(lid);
+    }
+  }
+
+  // RFC-001 v1.2 Lineage-Bucketed Flat SoA & 64-bit child_lineage_mask per parent loop
+  const lineageBuckets = new Map<string, LineageBucketMeta>();
+  const childLineageMasks = new Map<string, string>();
+  let totalSegs = 0;
+  for (const s of strokes) {
+    totalSegs += Math.max(0, s.nodes.length - 1);
+    const protoKey = s.protoId || s.label?.split('(')[0]?.trim() || s.id;
+    let bucket = lineageBuckets.get(protoKey);
+    if (!bucket) {
+      bucket = {
+        protoKey,
+        bitIndex: fnv1aLineageBit(protoKey),
+        instanceIds: [],
+        sharedSegCount: Math.max(0, s.nodes.length - 1),
+      };
+      lineageBuckets.set(protoKey, bucket);
+    }
+    bucket.instanceIds.push(s.id);
+  }
+  for (const lid of loops) {
+    const bits: number[] = [];
+    for (const cid of childrenOf.get(lid) || []) {
+      const cs = strokeById.get(cid);
+      if (!cs) continue;
+      const key = cs.protoId || cs.label?.split('(')[0]?.trim() || cs.id;
+      const b = lineageBuckets.get(key);
+      if (b) bits.push(b.bitIndex);
+    }
+    childLineageMasks.set(lid, formatLineageMask64(bits));
   }
 
   return {
@@ -538,5 +612,9 @@ export function computeArrangement(strokes: Stroke[], zoom: number): Arrangement
     rewriteRules,
     effectiveStiffness,
     loopScaleRatio,
+    lineageBuckets,
+    childLineageMasks,
+    nyquistProxyLoops,
+    dirtySliceBytes: Math.min(4096, Math.max(64, totalSegs * 12)),
   };
 }

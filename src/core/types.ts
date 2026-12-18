@@ -36,15 +36,39 @@ export type EffectHandlerKind =
   | 'sandbox'
   | 'audio-bus';
 
+export interface Mesh3DEdge {
+  featureKey: string;
+  v0: number;
+  v1: number;
+  f0: number;
+  f1: number;
+  isCrease: boolean;
+  baseR: number;
+  label: string;
+}
+
+export interface Mesh3DTensorSpec {
+  title: string;
+  vertices: Array<[number, number, number]>;
+  faces: Array<[number, number, number]>;
+  edges: Mesh3DEdge[];
+}
+
+export interface CowStyleNodeDelta {
+  dt: number;
+  dn: number;
+  dr: number;
+}
+
 /**
  * Binary Primitive #1: Multi-dimensional Read-Only Sampling Field TensorBuffer<D, C>.
- * Collapses audio PCM, font tables (.ttf/.otf), RGBA images, and video volumes into one unified abstraction.
+ * Collapses audio PCM, font tables (.ttf/.otf), RGBA images, video volumes, and 3D Winged-Edge meshes into one unified abstraction.
  */
 export interface TensorBuffer {
   dim: 1 | 2 | 3;
   channels: number;
   shape: number[];
-  role: 'audio-pcm' | 'font-bytes' | 'image-rgba' | 'video-vol';
+  role: 'audio-pcm' | 'font-bytes' | 'image-rgba' | 'video-vol' | 'mesh-3d';
   title: string;
   samples?: number[];
   cursorU?: number;
@@ -57,7 +81,10 @@ export interface TensorBuffer {
     slnt: number;
     fontSize: number;
     expanded: boolean;
+    baselineStrokeId?: string;
+    toplineStrokeId?: string;
   };
+  audioGuideStrokeId?: string;
   imageSpec?: {
     motif: 'checker' | 'prism';
     restCenter: Vec2;
@@ -68,6 +95,7 @@ export interface TensorBuffer {
     fps: number;
     phase: number;
   };
+  mesh3d?: Mesh3DTensorSpec;
 }
 
 /**
@@ -100,7 +128,62 @@ export type ManifoldControllerMode =
   | 'spherical-so3'
   | 'cyclic-orbit'
   | 'manifold-4d'
-  | 'rotor-4d-tesseract';
+  | 'rotor-4d-tesseract'
+  | 'volume-squash'
+  | 'perspective-vanish'
+  | 'mesh-lineart';
+
+export type AnalyticConicKind = 'meridian' | 'latitude' | 'temporal-ellipse' | 'sphere-shell';
+
+export type ReferenceShapePreset = 'circle' | 'tall-ellipse' | 'squircle' | 'volume-squash';
+
+export interface ReferenceAnchor {
+  id: string;
+  label: string;
+  pos: Vec2;
+  radius: number;
+  color: string;
+  kind: 'ortho' | 'geodesic' | 'volume';
+  channelId?: string;
+}
+
+export interface ReferenceGeometrySpec {
+  preset: ReferenceShapePreset;
+  /** Deformable reference geometry loop l_M contour around local origin (0, 0) */
+  contour: Vec2[];
+  /** Boundary-SDF dome exponent gamma_profile (0.50 = spherical, 0.15 = anime snap plateau) */
+  profileGamma: number;
+  /** Reference anchors inside/on the loop contour */
+  anchors: ReferenceAnchor[];
+  /** Live cursor coordinate in local contour space */
+  cursor: Vec2;
+  /** Last evaluated normalized weights and scalar readouts */
+  lastWeights?: Record<string, number>;
+}
+
+export interface ActionChannel {
+  id: string;
+  label: string;
+  value: number;
+  color: string;
+}
+
+export interface BarycentricPadState {
+  /** Normalized cursor position inside unit simplex triangle */
+  cursor: Vec2;
+  labels: [string, string, string];
+  weights: [number, number, number];
+}
+
+export interface PsdResidualAnchor {
+  id: string;
+  label: string;
+  /** Pose vector [yaw, pitch, q0, q1, ...] */
+  pose: number[];
+  sigma: number;
+  /** Per-stroke residual offsets (x_sculpt - x_pred) relative to bundle center */
+  deltas: Record<string, Array<{ dx: number; dy: number }>>;
+}
 
 /**
  * Snapshot of a 2D key-view fiber stroke inside a higher-dimensional 2D Atlas loop.
@@ -124,8 +207,28 @@ export interface ManifoldFiberSnapshot {
     up: Array<{ dx: number; dy: number }>;
     down: Array<{ dx: number; dy: number }>;
   };
+  /** Local-frame expression/action deltas evaluated BEFORE spherical manifold warp (RFC-004 v1.1 §3.2) */
+  actionDeltas?: Record<string, Array<{ dx: number; dy: number }>>;
+  /** Per-action pseudo-depth offsets delta_z_action(q) for pairwise ZOrderDelta DAG */
+  actionDepthOffsets?: Record<string, number>;
+  /** Combo-conditional stroke modulated by PSD kernel psi_c(p) * r_0 */
+  conditionalAnchorId?: string;
+  /** Low-stiffness secondary Verlet follow-through stroke tethered at node 0 */
+  secondaryPhysics?: boolean;
   /** Endpoint 4D coordinates in {-1,+1}^4 for Rotor4D.wast 16-vertex / 32-edge Tesseract */
   tesseractEdge?: [[number, number, number, number], [number, number, number, number]];
+  /** Optional per-node rest Z coordinates for exact 3D sketch-on-sphere binding */
+  restZ?: number[];
+  /** Analytic 3D conic projection descriptor (AnalyticConicProjector.wast) for zero-flag reference strokes */
+  analyticConic?: {
+    kind: AnalyticConicKind;
+    param: number;
+    side?: -1 | 1;
+  };
+  /** Deterministic topological feature key f_k (RFC-003 v2.0) for CoW Soul Styling inheritance */
+  featureKey?: string;
+  /** Index into TensorBuffer.mesh3d.edges for Project3DLineArt.wast */
+  meshEdgeIndex?: number;
   depthZ: number;
   viewRole?: 'shell' | 'feature' | 'back-crest' | 'ear' | 'tesseract-edge';
   /** Enables Jordan-loop membrane clipping against the enclosing face contour */
@@ -133,9 +236,10 @@ export interface ManifoldFiberSnapshot {
 }
 
 /**
- * v4.2 / RFC-004 2D Fiber-Bundle Unfolding M^(2+D) ~= B^D x_g A(S_0).
- * Supports SphericalCompassLoop (SO(3)), CyclicOrbitLoop (S^1 360°), Manifold4DRig (3D x w),
- * and Dual-Compass Rotor4D.wast Tesseract eversion (SO(4)) with zero 3D mesh kernel primitives.
+ * v4.2 / RFC-004 v3.0 2D Fiber-Bundle Unfolding M^(2+N) ~= B^N x_g A(S_0).
+ * Supports deformable ReferenceGeometryModel weight fields, 3D Tensor Lineart projection
+ * (Project3DLineArt.wast + Frenet CoW styling), geodesic SimplexCage, constant-area VolumeSquash,
+ * CyclicOrbitLoop (S^1 360°), Manifold4DRig, scattered PSD kernels, and Rotor4D Tesseract.
  */
 export interface ManifoldFiberBundle {
   dim: 3 | 4;
@@ -148,6 +252,18 @@ export interface ManifoldFiberBundle {
   pitch2?: number;
   /** Normalized 4D phase rail w in [0, 1] or CyclicOrbit angle theta/(2*pi) in [0, 1) */
   wPhase: number;
+  /** Multi-action concurrent channels q_1..q_M in [0, 1] */
+  actionChannels?: ActionChannel[];
+  /** Optional 2D Simplex barycentric mood pad */
+  barycentricPad?: BarycentricPadState;
+  /** RFC-004 v2.0 deformable Reference Geometry Loop l_M weight field */
+  refGeometry?: ReferenceGeometrySpec;
+  /** RFC-004 v2.0 geodesic Shepard-Voronoi multi-action SimplexCage */
+  simplexCage?: ReferenceGeometrySpec;
+  /** N-D Pose-Space Deformation (PSD) scattered RBF residual anchors */
+  psdAnchors?: PsdResidualAnchor[];
+  /** RFC-003 v2.0 Feature-Keyed Copy-on-Write Soul Styling Delta_style(f_k) in Frenet frames */
+  cowStyleDeltas?: Record<string, CowStyleNodeDelta[]>;
   /** Double-buffered Verlet inertia cursor state on unit disk u^2 + v^2 <= 1 */
   cursorPos: Vec2;
   cursorPrev: Vec2;
@@ -162,6 +278,16 @@ export interface ManifoldFiberBundle {
   /** Current Hermite smoothstep alpha(theta) in [0, 1] for CyclicOrbitLoop 360° SDF relay */
   cyclicAlpha?: number;
   autoOrbit?: boolean;
+  /** Exposed pure-geometry thickness/visibility scale wire (0.0 vanishes guides without any IS_GUIDE flag) */
+  guideRadiusScale?: number;
+  /** Exposed X-ray back-face structural visibility scale in [0, 1] for Project3DLineArt.wast */
+  xrayAlpha?: number;
+  /** RFC-004 v2.1 Multi-vanishing-point cross-ratio perspective ray bundle */
+  perspectiveRig?: {
+    horizonY: number;
+    vanishingPoints: Array<{ id: string; label: string; pos: Vec2; color: string }>;
+    raySpan: number;
+  };
   compassOffset: Vec2;
   compassRadius: number;
   /** Second compass offset for Rotor4D dual-compass control */
@@ -172,7 +298,50 @@ export interface ManifoldFiberBundle {
 }
 
 /**
- * The sole atomic substance in mo2d v4.2:
+ * Seed 9 (@seed/chip_curve_skinning): Brushless Curve-Bone SDF Frenet Skinning Machine.
+ * Bone stroke radius r_b(u) acts directly as SDF capsule skinning weight falloff;
+ * curved bone splines drive G_0 via Frenet-Serret frames with curvature-indexed CoW Delta_style.
+ */
+export interface CurveSkinningBoneSpec {
+  id: string;
+  label?: string;
+  restNodes: Array<{ dx: number; dy: number; r: number; w: number }>;
+}
+
+export interface CurveSkinningRestStroke {
+  id: string;
+  featureKey: string;
+  baseOrder: number;
+  /** Low-stiffness strokes (k < 0.4) pin node 0 to skinned frame and trail via Position Verlet */
+  secondaryVerlet?: boolean;
+  restNodes: Array<{ dx: number; dy: number; r: number; w: number }>;
+}
+
+export interface CurveSkinningCowDelta {
+  sculptBend: number;
+  nodes: Array<{ dt: number; dn: number; dr: number }>;
+}
+
+export interface CurveSkinningRig {
+  /** Exposed belly wire s_smooth in [0.2, 1.5] controlling capsule falloff blend smoothness */
+  jointSmoothness: number;
+  /** Base radial falloff distance beyond bone radius r_b(u) */
+  baseFalloff: number;
+  bones: CurveSkinningBoneSpec[];
+  restStrokes: CurveSkinningRestStroke[];
+  cowStyleDeltas?: Record<string, CurveSkinningCowDelta>;
+}
+
+/**
+ * SF Architecture Binary External Field Payload (RFC-001 v5.0 SF / mo2d-stroke).
+ */
+export type FieldPayload =
+  | { kind: 'none' }
+  | { kind: 'tensor'; tensor: TensorBuffer }
+  | { kind: 'wast'; wastFn: WastFn };
+
+/**
+ * The sole atomic substance in mo2d v5.0 SF (Stroke–Field Architecture):
  * s = (gamma_t, gamma_{t - dt}, r, k)
  */
 export interface Stroke {
@@ -199,8 +368,12 @@ export interface Stroke {
   wastFn?: WastFn;
   /** v4.2 2D Fiber-Bundle Atlas descriptor for 3D/4D manifold manipulation */
   manifoldBundle?: ManifoldFiberBundle;
+  /** Seed 9 (@seed/chip_curve_skinning) brushless curve-bone SDF Frenet skinning rig */
+  curveSkinning?: CurveSkinningRig;
   /** Spatial Algebraic Effect Handler role */
   handler?: EffectHandlerKind;
+  /** v4.3 Universal Field-Guide: interior directed stroke driving continuous tangent force field */
+  forceGuideStrokeId?: string;
   /** Marks a wire acting as a visual rewrite rule (L => R) */
   isRewriteRuleWire?: boolean;
 }
@@ -222,6 +395,8 @@ export interface EffectDelta {
 
 export interface GhostStroke {
   id: string;
+  ghostTag?: string;
+  envelope?: TransactionEnvelope;
   nodes: SplineNode[];
   stiffness: number;
   color: string;
@@ -259,6 +434,15 @@ export interface RewriteRuleBinding {
   rightLoopId: string;
 }
 
+export type WastLoweringTarget = 'wgsl-compute-aot' | 'cpu-wasm-simd-jit';
+
+export interface LineageBucketMeta {
+  protoKey: string;
+  bitIndex: number;
+  instanceIds: string[];
+  sharedSegCount: number;
+}
+
 export interface Arrangement {
   loops: Set<string>;
   loopPolygons: Map<string, Vec2[]>;
@@ -277,6 +461,62 @@ export interface Arrangement {
   rewriteRules: RewriteRuleBinding[];
   effectiveStiffness: Map<string, number>;
   loopScaleRatio: Map<string, number>;
+  /** RFC-001 v1.2 Lineage-Bucketed Flat SoA buckets keyed by prototype lineage */
+  lineageBuckets?: Map<string, LineageBucketMeta>;
+  /** RFC-001 v1.2 64-bit child_lineage_mask (hex u64) per parent loop for O(1) ECS queries */
+  childLineageMasks?: Map<string, string>;
+  /** RFC-002 v1.1 Solidified loops short-circuited to Nyquist SDF Proxy Atlas (rho < 8px or dense >32 segs) */
+  nyquistProxyLoops?: Set<string>;
+  /** RFC-001 v1.2 Estimated incremental GPU DirtyBufferSlice byte footprint */
+  dirtySliceBytes?: number;
+}
+
+/**
+ * Full-stack unified atomic transaction primitive (RFC-001 v1.3 / RFC-005 v1.1):
+ * Human Gesture === AI Token === Kernel StrokeOp.
+ */
+export type StrokeOp =
+  | {
+      kind: 'push';
+      target: string;
+      atU: number;
+      deltaTnr: [number, number, number];
+      sigmaRad: number;
+      prevOnly: boolean;
+    }
+  | {
+      kind: 'draw';
+      newId: string;
+      parentLoop?: string;
+      guideBasis?: string;
+      anchors: Array<{ u: number; n: number; r: number }>;
+      closed: boolean;
+    }
+  | {
+      kind: 'fork';
+      protoId: string;
+      newId: string;
+      parentLoop?: string;
+      atAnchor?: string;
+    }
+  | {
+      kind: 'snap';
+      source: string;
+      sourceEnd: 'start' | 'end';
+      target: string;
+      pinHint?: number;
+    }
+  | {
+      kind: 'cut';
+      target: string;
+      atU?: number;
+    };
+
+export interface TransactionEnvelope {
+  envelopeId: number;
+  isGhost: boolean;
+  ghostTag?: string;
+  op: StrokeOp;
 }
 
 /**

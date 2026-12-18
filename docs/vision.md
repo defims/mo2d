@@ -57,7 +57,7 @@ instanced pipeline. At the storage/evaluation layer everything is an entity spli
 tables (SoA); shapes, events, styles and registry entries have their own component shapes and are
 never forced into a single `LineCore` struct ([line-projection.md](line-projection.md) §5).
 
-For the v4.2 formal specification unifying mo2d around the Multiscale Nested Stroke Hypergraph (double-buffered stiffened ribbon strokes, 2D SDF Smooth-Min liquid boolean fusion & cross-topology interpolation, Membrane Locality & Portal Pins, binary collapse into `TensorBuffer` + `WastFn`, lossless two-state typography, singularity-free RBF inverse diffeomorphism, 2D Fiber-Bundle unfolding for 3D/4D manifolds, covariant vs. contravariant editing, and Three-Phase Stratified Commit), see [whitepaper-v4.md](whitepaper-v4.md).
+For the v5.0 formal specification unifying mo2d around the **Stroke–Field Architecture (SF)** (double-buffered stiffened strokes, `FieldPayload { None, TensorBuffer, WastFn }`, Universal Field–Guide Frame Axiom, 2D SDF Smooth-Min liquid boolean fusion & cross-topology interpolation, Membrane Locality & Portal Pins, lossless two-state typography, singularity-free RBF inverse diffeomorphism, 2D Fiber-Bundle unfolding for 3D/4D manifolds, covariant vs. contravariant editing, Three-Phase Stratified Commit, and GPU-Resident Four-Core SF Topology), see [whitepaper-v5.md](whitepaper-v5.md).
 
 The rest of this document states what that principle implies for the engine's shape (§2), its core
 ideas (§3), its hardware fit (§4), its kernel (§5) and the AI/engine division of labor (§6).

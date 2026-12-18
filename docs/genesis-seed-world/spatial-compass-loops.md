@@ -1,42 +1,50 @@
 ---
 type: Reference
-title: "Genesis Seed Canvas Blueprint (Part 2): 3D/4D Spatial Manifold Unfolding Seed Set"
-description: Defines the 4 ready-to-use high-dimensional manifold unfolding seeds in the Genesis Spatial Observatory quadrant [0, -1000]..[1000, 0], instantiating RFC-004 controllers for spherical 3D head turnaround, 360° cross-topology turntable, 2.5D parallax camera, and 4D Tesseract eversion.
-tags: [genesis-seed-world, seeds, rfc-004, manifold, so3, so4, parallax, 4d]
+title: "Genesis Seed Canvas Blueprint (Part 2): Deformable Reference Geometry, 3D Tensor Lineart & 4D Seeds"
+description: Defines the 8 RFC-004 v3.0 seeds in the Genesis Spatial Observatory quadrant [0, -1000]..[1000, 0] — @seed/ref_sphere, @seed/ref_cylinder, @seed/ref_simplex_cage, @seed/ref_volume_squash, @seed/rig_tesseract_4d_rotor, @seed/guide_loomis_head_sphere, @seed/guide_perspective_vanish, and @seed/chip_3d_lineart_projector — unified by ReferenceWeightField.wast and Project3DLineArt.wast.
+tags: [genesis-seed-world, seeds, rfc-004, reference-geometry, weight-field, tensor-to-stroke, project3dlineart, cow-styling, manifold, so3, so4, 4d, loomis, perspective]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-17T08:01:16Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-18T07:25:00Z" }
 sources:
   - id: rfc-004
-    resource: ../specs/04-manifold-guides-3d-4d.md
-    title: RFC-004 3D/4D Manifold Unfolding Control Loops & Spherical Fusion Mathematical Specification
+    resource: ../specs/04-field-manifold-3d-4d.md
+    title: RFC-004 (v5.0 SF) 3D Tensor Lineart Projection & Deformable Reference Weight Field
 ---
 
 **English** | [简体中文](spatial-compass-loops.zh-CN.md)
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# Genesis Seed Canvas Blueprint (Part 2): 3D/4D Spatial Manifold Unfolding Seed Set
-**Quadrant: Genesis Spatial Observatory `[0, -1000] ~ [1000, 0]` | Normative Spec: [`docs/specs/04-manifold-guides-3d-4d.md`](../specs/04-manifold-guides-3d-4d.md)**
+# Genesis Seed Canvas Blueprint (Part 2): Deformable Reference Geometry & 3D/4D Manifold Seed Set
+**Quadrant: Genesis Spatial Observatory `[0, -1000] ~ [1000, 0]` | Normative Spec: [`docs/specs/04-field-manifold-3d-4d.md`](../specs/04-field-manifold-3d-4d.md)**
 
 ---
 
-## 1. `@seed/rig_spherical_head_3d` (Omnidirectional Spherical Head Turnaround Rig)
-* **Built-in Structure**: Left side holds a `SphericalCompassLoop` with orthogonal geodesics and an inertial Verlet cursor; center embeds a `SphericalGuide.wast` chip; right side connects a sample geometric head loop carrying front, right-profile, and upward-tilt pole RBF deltas (with automatic left/right ear `ZOrderDelta` depth flipping)[^rfc-004].
-* **Creator Workflow (Fork-and-Reskin)**:
-  1. Long-press and `Fork` the entire seed rig into an open workspace;
-  2. Delete the sample interior features inside the face loop and hand-draw your own anime character or dragon front face (`Inject`);
-  3. Flick the left compass cursor to the right pole, click the AI-projected profile ghost wire (`Collapse`), and nudge two strokes — **in under 20 seconds you obtain a live-3D vector character with non-collapsing $45^\circ$ oblique volume, automatic ear Z-occlusion flipping, and physical inertial sway**.
+All spatial turnaround, mood-cage, and constant-volume squash controllers below invoke **`ReferenceWeightField.wast`** and **`Project3DLineArt.wast`**[^rfc-004], deriving normalized weights from each closed loop's live boundary SDF $d_{l_{\mathcal{M}}}(\mathbf{x})$ and projecting zero-flag 2D rational Bézier lineart with Frenet-frame CoW Soul Styling.
 
-## 2. `@seed/rig_turntable_360` ($360^\circ$ Cross-Topology Full Turntable)
-* **Built-in Structure**: A closed circular track with angle ticks ($0^\circ \sim 360^\circ$) mounting topologically distinct front and rear cloak/head vector clusters at $0^\circ, 90^\circ, 180^\circ, 270^\circ$, driven by a singularity-transition Hermite SDF relay chip.
-* **Use Case**: Full-body turnarounds exceeding $\pm 90^\circ$, coin flips, and $360^\circ$ prop turntables.
+## 1. `@seed/ref_sphere` (Deformable Spherical Head Turnaround Reference Loop)
+* **Built-in Structure**: A deformable circular closed loop ($l_{\mathcal{M}}$) housing four orthogonal pole anchors (`L/R/U/D`), an inertial Verlet cursor, and an exposed `Pin_Profile_Gamma` wire ($\gamma_{\text{profile}} = 0.50$ default), driving a sample head loop with automatic $\pm 22^\circ$ ear `ZOrderDelta` flipping and Jordan-loop facial clipping.
+* **Reshape-to-Tune Feel**: Pinch $l_{\mathcal{M}}$ into a tall ellipse for snappy horizontal turns, square it or drop $\gamma_{\text{profile}} \to 0.15$ for anime snap-turn plateaus, or sculpt interior facial strokes at any angle to spawn a cuttable `a_fix` PSD anchor right inside $l_{\mathcal{M}}$.
 
-## 3. `@seed/rig_parallax_camera_25d` (Multi-Plane Depth-of-Field Parallax Camera Loop)
-* **Built-in Structure**: A rectangular viewfinder loop exposing a push/pull focal-length rail wire $s_z$ and a two-axis pan cursor; assigns pseudo-depth scalars $Z \in [-10, +10]$ to far mountain loops, mid-ground forest loops, and foreground character loops to scale parallax displacement rates and edge depth-of-field softening automatically.
-* **Use Case**: Drop layered 2D illustrations inside the viewfinder, adjust each layer's short depth wire, and sway the cursor to immediately evoke Ghibli-grade multi-plane 2.5D spatial depth.
+## 2. `@seed/ref_cylinder` ($360^\circ$ Periodic Cylindrical Turnaround Loop)
+* **Built-in Structure**: A closed circular phase ring ($S^1$, $0^\circ \sim 360^\circ$) mounting front and rear topologically distinct vector clusters routed through `ReferenceWeightField.wast` into Hermite SDF interpolation $d(\mathbf{x}, \alpha) = (1 - \alpha)d_A(\mathbf{x}) + \alpha d_B(\mathbf{x})$ across seam zones.
 
-## 4. `@seed/rig_tesseract_4d_rotor` (4D Hyperspace Dual-Compass Eversion Rig)
-* **Built-in Structure**: Two side-by-side 2D compass disks (controlling 3D Euclidean rotation planes and 4D hyperspace rotation planes) driving a `Rotor4D.wast` stereographic projection chip and a 32-edge Tesseract cell subgraph composed of rational Bézier strokes.
-* **Use Cases**:
-  * **Geometric Visualization & Educational Play**: Spin both 2D disks with two thumbs to interactively explore 4D inside-out eversion and hyperspace cross-sections like a Rubik's cube;
-  * **4D Spatiotemporal Character Morphing**: Replace the second compass with a 1D time/form phase rail $w \in [0, 1]$ (e.g., `juvenile -> awakened colossus`), allowing continuous cross-topology liquid morphing along the 4th dimension while freely rotating in 3D.
+## 3. `@seed/ref_simplex_cage` (Pentagon Geodesic Expression Cage)
+* **Built-in Structure**: A closed polygonal mood cage with rest frame 0 at center and mutually normalized emotion/phoneme anchors (`Joy`, `Surp`, `Blink`, `Shy`, `Grump`) evaluated by the geodesic Shepard-Voronoi partition ($\sum w_i \le 1$) and composed in child local space prior to parent spherical warping.
+
+## 4. `@seed/ref_volume_squash` (Constant-Area Coupled Volume Loop)
+* **Built-in Structure**: A coupled elastic ellipse loop whose horizontal stretch $a$ automatically enforces $b = 1/a$ vertical squash via `ReferenceWeightField.wast`, driving jelly bounce and breathing loops with strict 2D area conservation.
+
+## 5. `@seed/rig_tesseract_4d_rotor` (4D Hyperspace Dual-Compass Eversion Rig)
+* **Built-in Structure**: Side-by-side 2D compass disks driving `Rotor4D.wast` Clifford double-rotation $(\theta_{xy}, \theta_{zw}, \theta_{xz}, \theta_{yw})$ and stereographic projection of a 16-vertex / 32-edge Tesseract cell.
+
+## 6. `@seed/guide_loomis_head_sphere` (Zero-Flag Loomis 3D Head Sphere & Sketch-on-Sphere Rig)
+* **Built-in Structure**: Combines a deformable `@seed/ref_sphere` loop (`Pin_Profile_Gamma` + `Pin_Param_FoV` + exposed `guideRadiusScale` wire) with 6 deterministic-feature-keyed quadratic rational Bézier reference strokes projected via `Project3DLineArt.wast` (`AnalyticConicProjector`): outer shell, vertical facial meridian, hairline/brow/nose latitude arcs, and $\pm 0.86R$ temporal cuts.
+* **Live Homoiconic Rigging & CoW Styling**: Sliding the guide radius wire to `0` hides reference lines cleanly; sketching new facial strokes inside the sphere binds them to the 3D bundle; and directly `Morph`-pulling any projected meridian or brow arc records Frenet-frame CoW Soul Styling $\Delta_{\text{style}}(f_k)$ that stays attached across 3D rotations.
+
+## 7. `@seed/guide_perspective_vanish` (Dynamic Multi-Vanishing-Point Cross-Ratio Ray Bundle)
+* **Built-in Structure**: A horizon line stroke, movable vanishing-point anchor loops (`VP1`, `VP2`), and a cross-ratio projective ray bundle where every perspective ray is an ordinary unwired `Stroke`. Dragging `VP1`/`VP2` updates rays live; long-pressing (`Fork`) any ray promotes standalone thickened architectural geometry.
+
+## 8. `@seed/chip_3d_lineart_projector` (3D Mesh/SDF Hidden-Line Projector & CoW Soul Styling Chip)
+* **Built-in Structure**: Houses a compact read-only 3D Winged-Edge mesh `TensorBuffer<1, f32>` (faceted mechanical visor/crest prism) wired to `Project3DLineArt.wast` and a deformable `@seed/ref_sphere` compass (`Circle` ↔ `Tall Ellipse` ↔ `Squircle`), plus exposed `guideRadiusScale` and `xrayAlpha` back-face wires.
+* **Live Workflow**: Turning the compass extracts silhouette and hard crease edges with analytic back-face culling (or faded X-ray hidden lines) keyed by deterministic `feature_key` IDs; dragging any projected edge records Frenet-frame CoW hand-drawn styling $\Delta_{\text{style}}(f_k)$ that coherently rotates with the 3D model and sleeps/wakes seamlessly across occlusion transitions.

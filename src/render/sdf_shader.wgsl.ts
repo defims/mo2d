@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 /**
- * Core 2 Blueprint: WebGPU Tile-Culled Quadratic Rational Bézier Capsule SDF,
+ * mo2d-field-gpu (RFC-002 v5.0 SF Pipeline): WebGPU Tile-Culled Quadratic Rational Bézier Capsule SDF,
+ * Nyquist Sub-Pixel SDF Atlas Fallback, MAX_SEGS_PER_TILE=64 Early-Z Cap,
  * Corner-Preserving Smooth-Min (smin), Winding-Number Fill & RBF Inverse Diffeomorphism Shader (WGSL).
  */
 export const MO2D_V4_SDF_WGSL = /* wgsl */ `
@@ -15,6 +16,22 @@ struct Segment {
   color: vec4<f32>,
   loop_id: u32,
   blend_radius: f32,
+};
+
+struct LineageBucketHeader {
+  proto_id: u32,
+  instance_count: u32,
+  shared_seg_start: u32,
+  shared_seg_end: u32,
+  host_parents_ptr: u32,
+  scalar_slots_ptr: u32,
+};
+
+struct LoopAccelMeta {
+  child_lineage_mask_lo: u32,
+  child_lineage_mask_hi: u32,
+  cached_sdf_atlas_tile: u32,
+  dirty_epoch: u32,
 };
 
 struct RbfOp {
@@ -35,9 +52,18 @@ struct Viewport {
 @group(0) @binding(0) var<uniform> view: Viewport;
 @group(0) @binding(1) var<storage, read> segments: array<Segment>;
 @group(0) @binding(2) var<storage, read> rbf_ops: array<RbfOp>;
+@group(0) @binding(3) var<storage, read> loop_meta: array<LoopAccelMeta>;
+@group(0) @binding(4) var global_sdf_proxy_atlas: texture_2d<f32>;
+@group(0) @binding(5) var atlas_sampler: sampler;
 
-// 16x16 Screen-Space Tile Culling workgroup size
+// 16x16 Screen-Space Tile Culling + Nyquist Sub-Pixel SDF Proxy & Hard Tile Budget Cap (RFC-002 v1.1)
 const TILE_SIZE: u32 = 16u;
+const NYQUIST_MIN_PX: f32 = 8.0;
+const MAX_SEGS_PER_TILE: u32 = 64u;
+
+fn sample_nyquist_sdf_proxy(tile_uv: vec2<f32>) -> f32 {
+  return textureSampleLevel(global_sdf_proxy_atlas, atlas_sampler, tile_uv, 0.0).r;
+}
 
 fn eval_quad_rational(p0: vec2<f32>, p1: vec2<f32>, p2: vec2<f32>, w: f32, t: f32) -> vec2<f32> {
   let u = 1.0 - t;

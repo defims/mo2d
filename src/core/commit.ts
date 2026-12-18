@@ -106,9 +106,9 @@ function buildGlyphLoops(
 
 /**
  * Kernel 3: Three-Phase Stratified Algebraic Commit (U_t -> U_{t+dt}).
- * Phase 1: Abelian Group Geometry Displacements (Covariant & Contravariant).
- * Phase 2: Join-Semilattice Monotone Growth (Inject, Fork, Copy-on-Write Glyph Expansion).
- * Phase 3: Ordered Manifold Slicing (descending u) & Zero-Element Annihilation.
+ * Phase 1: Abelian Group Geometry Displacements (Covariant & Contravariant Push).
+ * Phase 2: Join-Semilattice Monotone Growth (Draw, Fork, Snap, Copy-on-Write Glyph Expansion).
+ * Phase 3: Ordered Manifold Slicing (descending u) & Zero-Element Annihilation (Cut).
  */
 export function commitThreePhase(
   state: WorldState,

@@ -1,17 +1,17 @@
 ---
 type: Reference
 title: "Genesis Seed Canvas Blueprint (Part 1): Core Physics, Media & Effect Seed Set"
-description: Defines the 8 minimal-complete physics, liquid SDF, sandbox, kinematic, audio synth, and variable-typography seed loops pre-populated in the Genesis Garden quadrant [-1000, -1000]..[0, 0] for zero-code Fork-and-Wire authoring.
-tags: [genesis-seed-world, seeds, physics, smin, wast, audio, typography]
+description: Defines the 9 minimal-complete physics, liquid SDF, sandbox, kinematic, curve-bone skinning, audio synth, and variable-typography seed loops pre-populated in the Genesis Garden quadrant [-1000, -1000]..[0, 0] for zero-code Fork-and-Wire authoring.
+tags: [genesis-seed-world, seeds, physics, smin, wast, audio, typography, skinning]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-17T08:01:16Z" }
+generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-18T07:25:00Z" }
 sources:
-  - id: whitepaper-v4
-    resource: ../whitepaper-v4.md
-    title: mo2d Technical Whitepaper v4.2
+  - id: whitepaper-v5
+    resource: ../whitepaper-v5.md
+    title: mo2d Technical Whitepaper v5.0 (Stroke–Field Architecture)
   - id: rfc-003
-    resource: ../specs/03-wast-effect-abi.md
-    title: RFC-003 Pure WAST Sandbox ABI & Spatial Algebraic Effect Protocol
+    resource: ../specs/03-field-wast-abi.md
+    title: RFC-003 (v5.0 SF) Pure WAST Field ABI & Tensor-to-Stroke Projection
 ---
 
 **English** | [简体中文](core-physics-loops.zh-CN.md)
@@ -25,7 +25,7 @@ sources:
 
 ## 1. Spatial Effect Handler Loops
 
-Drag any hand-drawn doodle or character inside these large loops to endow them with the corresponding physical laws[^whitepaper-v4][^rfc-003]:
+Drag any hand-drawn doodle or character inside these large loops to endow them with the corresponding physical laws[^whitepaper-v5][^rfc-003]:
 
 1. **`@seed/env_gravity_well` (Gravity Field Environment Loop)**
    * **Visual Form**: Large pale-blue rounded rectangle loop with a weighted plumb-bob wire $s_g$ hanging from its bottom wall center.
@@ -49,6 +49,38 @@ Drag any hand-drawn doodle or character inside these large loops to endow them w
 6. **`@seed/rule_collision_template` (Generic Collision Rewrite Seed `L => R`)**
    * **Visual Form**: Left loop depicts two colliding balls, connected by a thick rewrite arrow wire to a right loop (depicting rebounding balls plus a spark impulse pin).
    * **Usage**: `Fork` a copy, replace ball A inside the left loop with a hand-drawn flying sword, replace ball B with a monster, and weld the right loop's spark pin to an explosion audio seed — bespoke combat logic with zero code.
+9. **`@seed/chip_curve_skinning` (Brushless Curve-Bone Skinning Chip — Hand-Drawn Character "Auto-Line Machine")**
+   * **Mathematical Isomorphism**: Upgrades any static hand-drawn character loop into a **parametric dynamic container** strictly isomorphic to 3D projection and typography shaping loops—treating the frame-0 hand-drawn stroke set $G_0$ as the immutable rest baseline and high-stiffness bone curves $S_{\text{bone}}$ ($k=1.0$) as live control drivers to re-project skin and cloth strokes via differential curve frames.
+   * **Visual Form**: Translucent amber spine-capsule loop with a "Frame-0 Skin Lock Pin" on the left wall, a "Bone-Chain Binding Pin" on the right wall, and an exposed "Joint Smoothness Blend Wire $s_{\text{smooth}}$" protruding from its belly.
+   * **Four Zero-Threshold Mechanisms**:
+     1. **Pinch Bone Thickness = Brush Skin Weights (SDF Capsule Skinning)**: No triangle meshing or weight-painting brushes! Each bone stroke $s_b = (\gamma_b, r_b, k_b=1.0)$ defines its gravitational field directly via its pressure-width envelope $r_b(u)$. For any frame-0 skin sample $\mathbf{x}_0$, bone $j$'s normalized weight derives from smooth capsule SDF falloff:
+        $$w_j(\mathbf{x}_0) = \frac{\max\big(0,\; 1 - d_{s_{b,j}}(\mathbf{x}_0) / R_{\text{falloff}}\big)^2}{\sum_m \max\big(0,\; 1 - d_{s_{b,m}}(\mathbf{x}_0) / R_{\text{falloff}}\big)^2 + \epsilon}$$
+        *Want the shoulder bone to drive more chest lines? Pinch that shoulder segment wider with two fingers.*
+     2. **Frenet Curve Frame (Zero Candy-Wrapper Collapse)**: Bones themselves are smooth quadratic rational Bézier curves rather than rigid stick hinges. Each skin point records its closest arc parameter $u_{0,j}$ and local tangent/normal offsets $(\delta t_{0,j}, \delta n_{0,j})$ at frame 0, then re-synthesizes along the deformed bone's live Frenet frame $(\hat{\mathbf{t}}'_j(u_{0,j}), \hat{\mathbf{n}}'_j(u_{0,j}))$:
+        $$\mathbf{x}' = \sum_{j} w_j(\mathbf{x}_0) \Big( \gamma'_{b,j}(u_{0,j}) + \delta t_{0,j}\hat{\mathbf{t}}'_j(u_{0,j}) + \delta n_{0,j}\hat{\mathbf{n}}'_j(u_{0,j}) \Big)$$
+        Elbows and knees retain rounded volume even under extreme bending.
+     3. **Zero-Config XPBD IK + Verlet Secondary Follow-Through**: Bone curves run Phase-1 XPBD arc-length constraints ($k=1.0$), so dragging a wrist tip bends forearm and upper arm naturally (zero-config IK), while low-stiffness hair or skirt ribbons ($k \in [0.1, 0.3]$) attach only at their roots and trail automatically via double-buffered Verlet inertia.
+     4. **CoW Pose Residuals (`RFC-003 / RFC-004` Unified Soul Styling)**: Direct `Morph` or `Inject` edits made at an extreme bent pose are captured as curvature-indexed Copy-on-Write residuals $\Delta_{\text{style}}(f_k)$ on top of the skinned output.
+
+   **Companion `CurveSkinning.wast` Standard ABI (RFC-003 v5.0 SF)**:
+
+   ```wast
+   ;; mo2d Standard Seed: Curve-to-Curve SDF Frenet Skinning Machine
+   (module $mo2d_curve_skinning
+     (import "mo2d_stroke" "read_rest_pose_stroke" (func $read_rest (param $stroke_idx i32) (param $dst_ptr i32) (result i32)))
+     (import "mo2d_stroke" "read_bone_curve_curr"  (func $read_bone (param $bone_idx i32) (param $dst_ptr i32) (result i32)))
+     (import "mo2d_field"  "emit_projected_stroke" (func $emit_proj (param $feature_key i64) (param $seg_ptr i32) (param $seg_cnt i32) (param $k f32)))
+
+     (func (export "eval_curve_skinning")
+       (param $skin_group_id i32)
+       (param $bone_count i32)
+       (param $joint_smoothness f32) ;; arc length of exposed belly wire s_smooth
+       ;; 1. Compute frame-0 capsule-SDF weights w_j & rest Frenet coords (u_0, dt_0, dn_0)
+       ;; 2. Evaluate live XPBD-deformed bone Frenet frames (t', n') -> deformed skin knots
+       ;; 3. Emit deterministic feature_key strokes via $emit_proj (auto-applying CoW Delta_style)
+     )
+   )
+   ```
 
 ---
 

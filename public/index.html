@@ -330,6 +330,18 @@
     pre.wgsl-code.open {
       display: block;
     }
+    textarea.stylus-input {
+      width: 100%;
+      min-height: 76px;
+      background: var(--canvas-bg);
+      color: #93c5fd;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-family: "IBM Plex Mono", ui-monospace, monospace;
+      font-size: 12px;
+      resize: vertical;
+    }
   </style>
 </head>
 <body>
@@ -348,7 +360,7 @@
       <div class="stage-wrap">
         <canvas id="stage"></canvas>
         <div class="stage-bar-left">
-          <div class="stage-caption">Draw: Inject · Drag solid: Covariant Morph · Drag compass/4D ring: Orbit 3D/4D · Afterimage/Shift+drag: Slingshot · Hold 320ms: Fork · Fast slash: Splice</div>
+          <div class="stage-caption">Draw: Create · Hold: Fork · Drag/.prev: Push · Wire/Drop: Snap · Slash: Cut · Tap Ghost: Pick</div>
           <div id="statusReadout" class="stage-sub"></div>
         </div>
         <div class="stage-bar-right">
@@ -376,6 +388,20 @@
             <label for="wastInput" class="inspect-sub">WAST / S-Expression</label>
             <textarea id="wastInput" spellcheck="false"></textarea>
             <button id="applyWastBtn" type="button">Apply Expression</button>
+          </div>
+          <div class="inspect-block">
+            <div class="field-row">
+              <span class="inspect-sub">RFC-005 Textual Spatial Digest</span>
+              <button id="copyDigestBtn" type="button">Copy</button>
+            </div>
+            <pre id="spatialDigestCode" class="wgsl-code open"></pre>
+            <label for="stylusInput" class="inspect-sub">StrokeOp Stream (push · draw · fork · snap · cut · ? · pick · wast)</label>
+            <textarea id="stylusInput" class="stylus-input" spellcheck="false"></textarea>
+            <div class="inspect-actions">
+              <button id="applyStylusBtn" type="button">Run Stylus</button>
+              <button id="demoStylusBtn" type="button">Sample Stream</button>
+              <span id="stylusFeedback" class="inspect-sub"></span>
+            </div>
           </div>
           <div class="inspect-block">
             <div class="inspect-sub">Sandbox &amp; Membrane Portal Queue</div>
