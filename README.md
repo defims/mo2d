@@ -1,15 +1,15 @@
 **English** | [简体中文](README.zh-CN.md)
 
-# mo2d — Human–AI Isomorphic 2D Self-Bootstrapping Engine on the Stroke–Field Architecture (SF)
+# mo2d — AI-Native Tri-Isomorphic Engine on the Stroke–Field Architecture (SF)
 
-> **"In the entire universe there are only Strokes and Fields: open strokes form bodies, connected strokes form wires, closed strokes form loops; strokes generate fields to govern all things, and fields push strokes to evolve spacetime."**
-> *(Human & AI as Co-Equal First-Class Citizens · Modeless Draw–Clone Continuum · GPU-Resident Stroke–Field Engine)*
+> **"Human gives it soul, Code builds its bone, AI clothes it in living flesh — all three speak the Stroke as their mother tongue, guiding one another in symbiotic evolution."**
+> *(Human · Code · AI Tri-Equivalence · Projective $\mathbb{R}\mathbb{P}^3$ Stroke–Field · 120Hz $SE(2)$ Twist Field & MVCC Engine)*
 
-**mo2d** is a 2D dynamic authoring and computation engine derived from first principles in cognitive ergonomics, differential geometry, and category theory. It discards fractured scene graphs, layer trees, property inspectors, timelines, weight-painting brushes, and black-box scripts, collapsing the entire universe into a minimal binary duality: the **Stroke–Field Architecture (SF)**.
+**mo2d** is a first-principles runtime built for **AI-native games and dynamic authoring**. It ends the legacy split where humans send discrete keystrokes, code steps hidden rigid-body matrices, and AI emits static raster frames—collapsing the entire universe into the pure **Stroke–Field Architecture (SF)**:
 
-On a single infinite zoomable live canvas with zero blank-canvas anxiety and zero edit/runtime split:
-* **Humans** think directly with strictly reversible physical primitives (**`push`/`-push`**, **`draw`/`fork`/`erase`**, **`snap`/`unsnap`**, **`split`/`join`** + **`?`/`pick`**) and tune continuous physical, audio, typographic, and 3D/4D fields directly in place.
-* **AI** co-creates in the exact same primitive stream inside local Frenet guide frames `(u, n)` and projects translucent `IS_SUPERPOSITION` (`?`) ghost proposals without touching hidden state.
+* **Human (Active Agency)**: Sketches freehand or wires directional keys/joysticks via **Root Boundary Pins** on `World_0` to extrude directed **Intent Field Guides** directly on the canvas (zero legacy event-callback pipelines), steering decisions and aesthetic judgment;
+* **Code (Exact Physics `FieldFn`)**: Reads human intent lines and solves energy-conserving Verlet mechanics, penetration-free SDF collisions, and projective conics at **120Hz** on the GPU, driving rock-solid **Kinematic Bone Field Guides**;
+* **AI (Foundation Model Flesh)**: Anchors in static dimensionless `(u, n)` coordinates at **5–15Hz**, growing flowing drapery, VFX streamlines, and narrative terrain—carried smoothly at **120Hz by the $SE(2)$ Lie-Algebra Twist Exponential Field** ($\det(J) > 0$ even at **$160^\circ$ sharp folds**, zero normal caustic collapse and zero flicker), while every stroke AI draws becomes a real physical collider on the very next frame!
 
 ![mo2d tentacle demo](demo/out/tentacle.gif)
 
@@ -17,32 +17,11 @@ On a single infinite zoomable live canvas with zero blank-canvas anxiety and zer
 
 ---
 
-## Core Architecture: Stroke–Field Duality (v6.0 SF)
+## v8.0 Mathematical & Transactional Completions at a Glance
 
-1. **Unique Atomic Substance (`Stroke`)**: Every entity is a double-buffered directed quadratic rational Bézier stroke with continuous lifted depth $s = (\gamma_t, \gamma_{t-\Delta t}, z, r, k)$ and zero editor-privilege flags (only 3 pure topological/superposition bits: `IS_CLOSED_LOOP | CLIP_CHILDREN | IS_SUPERPOSITION`). Velocity is encoded losslessly by $(\gamma_t - \gamma_{t-\Delta t})$, continuous $z$ replaces deadlock-prone discrete Z-order pulses via Phase-1 `push(dz)`, and closed loops enforce the **Elastic Membrane Invariant** (keeping latched parent topology and visual containment 100% equivalent with zero physics-frame Point-in-Loop tests).
-2. **Unary External Field (`FieldFn`) & $O(1)$ Field Folding**: Binary asset/code separation is abolished—bitmaps, PCM audio, `.ttf` font tables, and 3D meshes/SDFs collapse into read-only constant lookup tables packaged inside stateless pure **`FieldFn`** fields. Periodic **Diffeomorphic Field Folding** bakes accumulated RBF inverse warps ($M_{\max} = 16$) into a compact $32 \times 32$ Bicubic UV Displacement Grid to lock $O(1)$ fragment cost.
-3. **Universal Field–Guide Frame Axiom**: Any directed stroke generates a continuous Frenet–SDF field $\mathcal{F}_s$ via its capsule radius $r(u)$ and tangent-normal frame $(\mathbf{T}(u), \mathbf{N}(u))$—governing curve-bone skinning, curved typography baselines/toplines, 3D tensor lineart projection, deformable reference weight loops, curved force streamlines, and audio pitch/amplitude envelopes with instant inverse dragging under the pointer.
-4. **Zero-Impedance Four-Core SF Topology**:
-   - **`mo2d-stroke`**: Double-buffered topological arena $(\gamma_t, \gamma_{t-\Delta t}, z, r, k)$, Lineage-Bucketed Flat SoA + 64-bit `child_lineage_mask`, Elastic Membrane latched pin tables, strictly reversible Prototype Delta DAG, and AI stylus interface (`docs/specs/01-stroke-arena-layout.md`).
-   - **`mo2d-field-gpu`**: VRAM-resident Phase-1 Memoryless Pure-SSA Compute, periodic RBF Field Folder ($M_{\max}=16 \to 32\times 32$ Bicubic UV grid), and $16 \times 16$ tile-culled single-pass WebGPU (WGSL) evaluator for capsule SDFs, sharp-preserving `smin` fusion, continuous depth, and Nyquist Sub-Pixel SDF Atlas Fallback (`docs/specs/02-field-sdf-gpu-pipeline.md`).
-   - **`mo2d-field-wast`**: `(L => R)` visual sugar compiler, Memoryless Pure-SSA WAST $\to$ WGSL AOT / CPU Wasm SIMD dual-target lowering, spatial algebraic effect router, and Three-Phase Stratified atomic committer (`docs/specs/03-field-wast-abi.md`).
-   - **`mo2d-field-audio`**: Lock-free 1D cursor acoustic field thread invoking unary `FieldFn` for arc-length derivative resampling or curvature-envelope synthesis (`docs/genesis-seed-world/standard-library.md`).
-
----
-
-## Full-Stack Strictly Reversible Primitives (`Human Gesture ≡ AI Token ≡ Kernel StrokeOp`)
-
-Zero toolbar buttons and zero API translation layers. Every forward op has a strictly closed **adjoint inverse $\text{op}^{-1}$** for genuine incremental time rewind ($\mathcal{U}_t = \mathcal{U}_{t+\Delta t} \ominus \delta_t$):
-
-| Reduction Phase | Forward Primitive | Adjoint Inverse | Physical & Geometric Meaning (Human Gesture / AI `(u, n)` Intrinsic Stylus) |
-| :--- | :--- | :--- | :--- |
-| **Phase 1**<br>*(Abelian Group)* | **`push`** `(dt, dn, dz, dr)` | **`-push`** `(-dt, -dn, -dz, -dr)` | Covariant RBF nudge, continuous depth lift `dz`, or guide radius pinch `dr`; targeting `.prev` injects contravariant Verlet slingshot momentum |
-| **Phase 2 / 3**<br>*(Creation/Annihilation)* | **`draw` / `fork`** | **`erase`** *(tombstone archive)* | Minimum-curvature spline creation (closing ends forms a Jordan loop) or zero-copy lineage clone; inverse annihilates in Phase-3 $D^-$ |
-| **Phase 2 / 3**<br>*(Graph Attachment)* | **`snap`** | **`unsnap`** | Magnetically latches endpoint attachments, `MembranePin` portal relays, or parent-loop containment; inverse unbinds the link |
-| **Phase 3 / 2**<br>*(Manifold Surgery)* | **`split`** *(1 → 2)* | **`join`** *(2 → 1)* | Descending-parameter De Casteljau split; inverse losslessly welds co-endpoint adjacent segments back into one manifold |
-| **Superposition Observation** | **`?` prefix** *(project ghost)* | **`pick`** *(collapse to truth)* | Prefixing any op with `?` sets `IS_SUPERPOSITION` to render a breathing ghost; `pick` clears the bit and commits atomically |
-
-*(Note: **`field`** is the sole unary field-authoring op for mounting `FieldFn` onto a closed loop.)*
+1. **True Projective Log-Radius `Stroke` (`64 Bytes = 1 Cache Line`)**: Piecewise $C^0/C^1$ quadratic rational Bézier spline $s = (\Gamma_t, \Gamma_{t-\Delta t}, z, k)$ in $\mathbb{R}\mathbb{P}^3$, storing `vec4<f32>` control points $(w x, w y, w \rho, w)$ with unbounded log-radius $\rho = \ln(r / r_{\text{unit}})$ so physical radius $r = r_{\text{unit}} e^{\rho} > 0$ strictly everywhere (zero Verlet $r \le 0$ singularity), decoupled continuous depth `z_profile`, and **2 pure geometric flags (`IS_CLOSED | IS_CLIP`, zero privilege bits)**.
+2. **120Hz $SE(2)$ Lie-Algebra Twist Field + Read-Only Storage SSA `FieldFn`**: Closed-form `se2_log` / `se2_exp_apply` twist blending prevents $n > 1/\kappa$ normal caustics at $160^\circ$ bends; unary `FieldFn` over Read-Only Storage SSA unifies textures, audio, fonts, 3D meshes, and physics with zero-impedance **GPU WGSL Compute + CPU SIMD** lowering and $O(1)$ **Periodic RBF Field Folding** ($M_{\max} = 16 \to 32 \times 32$ `RG16F` bicubic UV grid).
+3. **MVCC Time Branch Layer (`Committed` + `Overlay_k`) & Four Reversible Primitive Pairs**: Speculative AI `?` proposals run in isolated read-only `Overlay_k` branches (`commit_branch(k)` atomic merge) with zero pollution of physics, derived envelopes, or `child_lineage_mask`. Full-stack ops close into **`push / -push`** ($\Delta(t,n,z,\rho)$), **`split / join`** (exact $\mathbb{R}\mathbb{P}^3$ knot insertion vs. lossless slice concatenation), **`draw|fork / erase`**, and **`snap / unsnap`** (plus declarative `field` mounting).
 
 ---
 
@@ -60,12 +39,16 @@ cargo run --release -- stage --doc ../demo/out/tentacle.mo2d   # open http://127
 python3 ../demo/freeze.py          # re-freeze acceptance hashes (after intentional changes only)
 ```
 
-- [`docs/whitepaper-v6.md`](docs/whitepaper-v6.md) — **mo2d Technical Whitepaper v6.0 (Zero-Redundancy SF Ultimate Axiom Edition)**
-- [`docs/specs/`](docs/specs/index.md) — RFC-001~005 normative SF specifications (`01-stroke-arena-layout`, `02-field-sdf-gpu-pipeline`, `03-field-wast-abi`, `04-field-manifold-3d-4d`, `05-ai-stylus-protocol`)
-- [`docs/genesis-seed-world/`](docs/genesis-seed-world/index.md) — [Consolidated 10 Orthogonal SF Seeds (`standard-library.md`)](docs/genesis-seed-world/standard-library.md) & quadrant blueprints
-- [`src/`](src/) — Live TypeScript/Web Canvas + WGSL/WAST v6.0 SF verification stage (`server.ts`, `src/core/`, `src/render/`, `src/world/`, `src/ui/`)
-- [`engine/`](engine/README.md) — Rust headless deterministic engine (**zero external dependencies** on CPU oracle; **`wgpu` + `pollster`** GPU accelerator, 155 tests green)
-- [`demo/`](demo/) — Frozen command streams, renders, and hash gate ([`demo/frozen.json`](demo/frozen.json))
+* [`docs/whitepaper-v8.md`](docs/whitepaper-v8.md) — **Top-Level Architecture Constitution v8.0** (Projective $\mathbb{R}\mathbb{P}^3$ log-radius, $SE(2)$ Lie-algebra twist field, Root Boundary Pins, MVCC overlays & piecewise spline closure)
+* [`docs/specs/01-stroke-arena-layout.md`](docs/specs/01-stroke-arena-layout.md) — **RFC-001 (v3.0)**: 64-byte `ProjectiveRationalSegment` arena, 2-bit flags, Root Boundary Pins, MVCC `Overlay_k` & reordered 3-phase `StrokeOp`
+* [`docs/specs/02-field-sdf-gpu-pipeline.md`](docs/specs/02-field-sdf-gpu-pipeline.md) — **RFC-002 (v3.0)**: $16 \times 16$ tile-culled SDF, `se2_log` / `se2_exp_apply` WGSL kernels, `smin_liquid`, periodic RBF field folding, MVCC ghost pass & Nyquist Atlas fallback
+* [`docs/specs/03-field-wast-abi.md`](docs/specs/03-field-wast-abi.md) — **RFC-003 (v3.0)**: Read-Only Storage / Pure-SSA validation, universal projection-to-strokes CoW styling & WGSL/SIMD dual lowering
+* [`docs/specs/04-field-manifold-3d-4d.md`](docs/specs/04-field-manifold-3d-4d.md) — **RFC-004**: 3D tensor hidden-line projection bones & deformable reference-loop weight fields
+* [`docs/specs/05-ai-stylus-protocol.md`](docs/specs/05-ai-stylus-protocol.md) — **RFC-005**: Intrinsic spatial digest, zero-arithmetic symbolic anchors & tri-isomorphic stylus stream protocol
+* [`docs/genesis-seed-world/standard-library.md`](docs/genesis-seed-world/standard-library.md) — Ready-to-run 10 orthogonal Genesis SF seeds
+* [`src/`](src/) — Live TypeScript/Web Canvas + WGSL/WAST v8.0 SF verification stage (`server.ts`, `src/core/`, `src/render/`, `src/world/`, `src/ui/`)
+* [`engine/`](engine/README.md) — Rust headless deterministic engine (**zero external dependencies** on CPU oracle; **`wgpu` + `pollster`** GPU accelerator, 155 tests green)
+* [`demo/`](demo/) — Frozen command streams, renders, and hash gate ([`demo/frozen.json`](demo/frozen.json))
 
 ---
 

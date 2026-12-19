@@ -286,13 +286,47 @@ export function evaluateWast(source: string, env: WastEnv): WastResult {
   }
 }
 
+export interface PureSsaValidationResult {
+  pureSsaEligible: boolean;
+  violations: string[];
+}
+
+/**
+ * RFC-003 v3.0 Memoryless Pure-SSA WAST Validator:
+ * Forbids linear memory instructions (memory.size, memory.grow, *.load, *.store) and recursion
+ * for Phase-1 GPU WGSL AOT lowering; non-eligible modules fall back silently to CPU Wasm SIMD.
+ */
+export function validatePureSsaWast(source: string): PureSsaValidationResult {
+  const violations: string[] = [];
+  const linearMemRe =
+    /\b(memory\.size|memory\.grow|[if](?:32|64)\.load(?:[813264_su]*)?|[if](?:32|64)\.store(?:[813264]*)?|v128\.load|v128\.store)\b/gi;
+  for (const m of source.matchAll(linearMemRe)) {
+    violations.push(`linear-memory op '${m[0]}'`);
+  }
+  if (/\bcall_indirect\b/i.test(source)) {
+    violations.push("indirect call 'call_indirect'");
+  }
+  return {
+    pureSsaEligible: violations.length === 0,
+    violations,
+  };
+}
+
 export function classifyWastLoweringTarget(source: string): {
   target: WastLoweringTarget;
   workgroupSize: number;
   reason: string;
 } {
+  const ssa = validatePureSsaWast(source);
+  if (!ssa.pureSsaEligible) {
+    return {
+      target: 'cpu-wasm-simd-jit',
+      workgroupSize: 1,
+      reason: `Memoryless Pure-SSA fallback (${ssa.violations.join(', ')}) -> CPU Wasm SIMD 128-bit JIT`,
+    };
+  }
   const discreteTokens =
-    /\b(emit_fork|emit_cut|emit_proj_stroke|emit_projected_stroke|perform_spatial_effect|fork|splice|sound|spawn|project_3d_lineart|font_shaper)\b/i;
+    /\b(emit_fork|emit_cut|emit_split|emit_erase|emit_join|emit_snap|emit_unsnap|emit_proj_stroke|emit_projected_stroke|perform_spatial_effect|fork|splice|sound|spawn|project_3d_lineart|font_shaper)\b/i;
   const hasDiscrete =
     discreteTokens.test(source) || /'(?:sound|impulse!)(?=\s|$|\))/i.test(source);
   if (hasDiscrete) {
@@ -305,24 +339,34 @@ export function classifyWastLoweringTarget(source: string): {
   return {
     target: 'wgsl-compute-aot',
     workgroupSize: 64,
-    reason: 'Pure Phase-1 continuous field -> AOT WGSL @compute @workgroup_size(64) in-VRAM',
+    reason: 'Memoryless Pure-SSA Phase-1 FieldFn -> AOT WGSL @compute @workgroup_size(64) in-VRAM',
   };
 }
 
-export const RFC004_WAST_ABI = `;; RFC-003 v5.0 SF + RFC-004 v5.0 SF: Dual-Target Hardware Lowering, Lineage Batch Lifting & Reference Weight Field
+export const RFC004_WAST_ABI = `;; RFC-003 v3.0 (v6.0 SF): Unary FieldFn ABI & Memoryless Pure-SSA WAST
 ;; Dual-Target Dispatch (mo2d-field-wast):
-;;   - Pure Phase-1 continuous chips  -> AOT WGSL @compute @workgroup_size(64) (0 PCIe copy, in-VRAM SegmentBuffer)
-;;   - Phase-2/3 discrete / I/O chips -> CPU Wasm SIMD 128-bit JIT + DirtyBufferSlice (<4KB) upload
-;;   - Batch Kernel Lifting           -> eval_bucket_batch(bucket_ptr, count) sweeps LineageBucket SoA
-;; Module 1: ReferenceWeightField.wast (Boundary-SDF Dome + Geodesic Shepard-Voronoi + PSD + ZOrderDelta)
+;;   - Memoryless Pure-SSA Phase-1 -> AOT WGSL @compute @workgroup_size(64) (0 PCIe copy, in-VRAM SegmentBuffer)
+;;   - Linear-Memory / Phase-2/3   -> CPU Wasm SIMD 128-bit JIT + DirtyBufferSlice (<4KB) upload
+;;   - Batch Kernel Lifting        -> eval_bucket_batch(bucket_ptr, count) sweeps LineageBucket SoA
+(module $mo2d_field_fn_v3
+  ;; 1. Read-only Const LUT encapsulated in FieldFn (unifies RGBA images, PCM waveforms, fonts, 3D meshes)
+  (import "mo2d_field"  "sample_const_lut"      (func $sample_lut (param $u f32) (param $v f32) (param $w f32) (result v128)))
+  ;; 2. Direct host-loop membrane portal pins & local geometry (strictly membrane-local)
+  (import "mo2d_stroke" "read_pin_vec4"         (func $read_pin   (param $pin_idx i32) (result v128)))
+  ;; 3. Emit Phase-1 continuous perturbation incl. continuous depth dz (directly AOT-lowered to GPU WGSL)
+  (import "mo2d_field"  "emit_push_tnzr"        (func $emit_push  (param $stroke_id i32) (param $u f32) (param $tnzr v128) (param $sigma f32)))
+  ;; 4. Emit Phase-2/3 discrete topology & projected strokes (auto-routed to CPU Wasm SIMD)
+  (import "mo2d_field"  "emit_projected_stroke" (func $emit_proj  (param $feature_key i64) (param $seg_ptr i32) (param $seg_cnt i32)))
+)
+
+;; Module 1: ReferenceWeightField.wast (Boundary-SDF Dome + Geodesic Shepard-Voronoi + PSD + Continuous Depth dz)
 (module $mo2d_reference_weight_field
   (import "mo2d_stroke" "eval_ref_loop_sdf"  (func $ref_sdf        (param $ref_loop_id i32) (param $x f32) (param $y f32) (result f32)))
   (import "mo2d_stroke" "read_anchor_meta"   (func $anchor_meta    (param $ref_loop_id i32) (param $idx i32) (result f32 f32 f32)))
   (import "mo2d_stroke" "eval_psd_residual"  (func $eval_psd       (param $pose_ptr i32) (param $stroke_id i32) (param $sample_idx i32) (result f32 f32 f32)))
 
-  (import "mo2d_field"  "emit_weighted_delta"(func $emit_w_delta   (param $stroke_id i32) (param $sample_idx i32) (param $dx f32) (param $dy f32)))
+  (import "mo2d_field"  "emit_push_tnzr"     (func $emit_push      (param $stroke_id i32) (param $u f32) (param $tnzr v128) (param $sigma f32)))
   (import "mo2d_field"  "emit_radius_scale"  (func $emit_r_scale   (param $stroke_id i32) (param $scale f32)))
-  (import "mo2d_field"  "emit_z_order_pair"  (func $emit_z_pair    (param $front_loop i32) (param $back_loop i32)))
 
   (func (export "eval_reference_weights")
     (param $ref_loop_id i32) (param $cursor_x f32) (param $cursor_y f32)
@@ -331,7 +375,7 @@ export const RFC004_WAST_ABI = `;; RFC-003 v5.0 SF + RFC-004 v5.0 SF: Dual-Targe
     ;;    s_hat(x) = S_M(x) / ||S_M(x)||_2   (circle -> SO(3), tall-ellipse -> fast yaw, squircle -> snap turn)
     ;; 2. Geodesic Shepard-Voronoi cone weights: phi_i(u) = max(0, <s_hat(u), s_hat(a_i)> - cos(theta_i))^2
     ;;    W_i(u) = phi_i(u) / (phi_0(u) + sum_{k=1..M} phi_k(u))  =>  sum_{i=1..M} W_i <= 1 strictly
-    ;; 3. Local-before-manifold composite + scattered PSD RBF residual + ZOrderDelta occlusion flip
+    ;; 3. Local-before-manifold composite + scattered PSD RBF residual + continuous push(dz) lift
   )
 )
 

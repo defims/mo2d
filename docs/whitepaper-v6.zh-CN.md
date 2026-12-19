@@ -3,8 +3,8 @@ type: Design Document
 title: "mo2d 技术白皮书 v6.0：线–场架构（SF）终极公理版"
 description: mo2d v6.0 零冗余公理与异构硬件终极宪法——确立带连续抬升深度 z 的双缓冲笔画、弹性细胞膜不变量、一元外部纯函数场 FieldFn、O(1) 双三次 UV 微分同胚场定期折叠（M_max = 16）、严格可逆伴随算子代数（push/-push、draw/fork/erase、snap/unsnap、split/join、?/pick、field）、无内存纯值 SSA WAST 零阻抗 WGSL 转译与极简异构四核参考架构。
 tags: [whitepaper, v6.0, stroke-field, sf-architecture, continuous-depth-z, elastic-membrane, field-fn, field-folding, reversible-algebra, pure-ssa-wast, wgsl-aot, stroke-op, lineage-bucket, gpu-resident, nyquist-sdf, hypergraph, sdf, smooth-min, membrane-locality, rbf, typography, 3d-4d-atlas, verlet, xpbd]
-status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-18T16:06:58Z" }
+status: deprecated
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-18T18:08:17Z" }
 sources:
   - id: vision-doc
     resource: /vision.zh-CN.md

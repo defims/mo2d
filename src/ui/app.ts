@@ -2261,17 +2261,17 @@ async function openDocs(): Promise<void> {
         opt.textContent = `${d.file} — ${d.title}`;
         docSelect.appendChild(opt);
       }
-      if (data.docs?.some((d) => d.file === 'whitepaper-v6.md')) {
-        docSelect.value = 'whitepaper-v6.md';
-      } else if (data.docs?.some((d) => d.file === 'whitepaper-v5.md')) {
-        docSelect.value = 'whitepaper-v5.md';
+      if (data.docs?.some((d) => d.file === 'whitepaper-v8.md')) {
+        docSelect.value = 'whitepaper-v8.md';
+      } else if (data.docs?.some((d) => d.file === 'whitepaper-v7.md')) {
+        docSelect.value = 'whitepaper-v7.md';
       }
     } catch {
       docContent.textContent = 'Unable to load documentation list.';
       return;
     }
   }
-  await loadDoc(docSelect.value || 'whitepaper-v6.md');
+  await loadDoc(docSelect.value || 'whitepaper-v8.md');
   resizeCanvas();
 }
 
@@ -2296,7 +2296,7 @@ function openInspector(): void {
   }
   drawerMode = 'inspect';
   drawer.classList.add('open');
-  drawerTitle.textContent = 'v6.0 SF Stroke–Field Inspector';
+  drawerTitle.textContent = 'v8.0 SF Tri-Agent Inspector';
   docsPanel.style.display = 'none';
   inspectPanel.style.display = 'flex';
   inspectNav.dataset.active = 'true';
@@ -2366,7 +2366,7 @@ demoStylusBtn.addEventListener('click', () => {
     `?push ${guideRef}.prev at(mid) vec(-2.0, +4.2, 0.0, 0.0) rad=1.0 #ghost_high_arc`,
     `pick #ghost_high_arc`,
   ].join('\n');
-  stylusFeedback.textContent = 'Loaded v6.0 SF Reversible StrokeOp sample';
+  stylusFeedback.textContent = 'Loaded v8.0 SF Tri-Agent Reversible StrokeOp sample';
 });
 
 applyStylusBtn.addEventListener('click', () => {

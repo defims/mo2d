@@ -3,8 +3,8 @@ type: Design Document
 title: "mo2d Technical Whitepaper v6.0: Stroke–Field Architecture (SF) Ultimate Axiom Edition"
 description: Authoritative v6.0 zero-redundancy constitutional specification of the Stroke–Field Architecture (SF), establishing continuous lifted stroke depth z, the Elastic Membrane Invariant, unary external FieldFn collapse, O(1) Bicubic UV Diffeomorphic Field Folding (M_max = 16), strictly reversible adjoint operator algebra (push/-push, draw/fork/erase, snap/unsnap, split/join, ?/pick, field), Memoryless Pure-SSA WAST zero-impedance WGSL AOT lowering, and the Four SF Kernels.
 tags: [whitepaper, v6.0, stroke-field, sf-architecture, continuous-depth-z, elastic-membrane, field-fn, field-folding, reversible-algebra, pure-ssa-wast, wgsl-aot, stroke-op, lineage-bucket, gpu-resident, nyquist-sdf, hypergraph, sdf, smooth-min, membrane-locality, rbf, typography, 3d-4d-atlas, verlet, xpbd]
-status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-18T16:06:58Z" }
+status: deprecated
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-18T18:08:17Z" }
 sources:
   - id: vision-doc
     resource: /vision.md
