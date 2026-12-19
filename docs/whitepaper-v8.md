@@ -1,10 +1,10 @@
 ---
 type: Design Document
-title: "mo2d Technical Whitepaper v8.0: Projective Geometry, Lie-Algebra Twist Field & MVCC Complete Edition"
-description: Authoritative v8.0 constitutional specification of the Stroke–Field Architecture (SF), unifying Human · Code · AI tri-symbiosis with true projective log-radius homogeneous coordinates Gamma(u) = (wx, wy, w*rho, w) in RP^3 (r = r_unit * exp(rho) > 0 everywhere) & decoupled lifted depth z, 120Hz SE(2) Lie-algebra twist exponential field eliminating normal caustics at 160-degree sharp folds, Root Boundary Pins for peripherals, orthogonal MVCC Epoch Overlay time branches (Committed + Overlay_k with zero Stroke privilege bits), piecewise C^0/C^1 rational spline exact split/join closure, Read-Only Storage SSA unary FieldFn, and O(1) RBF field folding.
-tags: [whitepaper, v8.0, stroke-field, sf-architecture, tri-equivalence, projective-geometry, log-radius, se2-lie-algebra, twist-field, mvcc, epoch-overlay, root-boundary-pins, piecewise-spline, read-only-storage-ssa, field-folding, reversible-algebra, gpu-resident]
-status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-19T08:37:35Z" }
+title: "mo2d Technical Whitepaper v8.0: Mathematical Axiom Fixed-Point & Heterogeneous System Final Edition"
+description: Sealed standalone v8.0 constitutional specification of the Stroke–Field Architecture (SF), unifying Six First Principles, projective log-radius double-buffered Stroke Gamma(u) = (wx, wy, w*ln(r), w) in RP^3 with decoupled lifted depth z and 2 pure geometric flags (IS_CLOSED | IS_CLIP), fractal loop forest with orthogonal IS_CLIP clipping vs. derived smooth envelopes and Root Boundary Pins, sharp-preserving smin, 120Hz SE(2) Lie-algebra twist exponential reference field, unary FieldFn over Read-Only Storage SSA with Field Folding and Deformable Reference Ring Weight Field, MVCC Overlay Branches, four closed adjoint primitive pairs, and the Four GPU-Resident SF Kernels.
+tags: [whitepaper, v8.0, stroke-field, sf-architecture, tri-equivalence, projective-geometry, log-radius, se2-lie-algebra, twist-field, mvcc, epoch-overlay, root-boundary-pins, piecewise-spline, read-only-storage-ssa, field-fn, field-folding, reversible-algebra, gpu-resident]
+status: stable
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-19T09:09:40Z" }
 sources:
   - id: vision-doc
     resource: /vision.md
@@ -19,145 +19,121 @@ sources:
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
 # mo2d Technical Whitepaper
-## An AI-Native Tri-Isomorphic Engine Based on the Stroke–Field Architecture (SF)
-**Version: v8.0 (Projective Geometry, Lie-Algebra Twist Field & MVCC Complete Edition) | Formal Mathematical & System Architecture Specification**
+## An AI-Native Tri-Isomorphic Bootstrapped Engine Based on the Stroke–Field Architecture (SF)
+**Version: v8.0 (Mathematical Axiom Fixed-Point & Heterogeneous System Final Edition)**
 
 ---
 
 ### Abstract
 
-Traditional game engines and authoring tools are not only trapped in heterogeneous concept bloat—they are fundamentally incapable of hosting true **AI-Native Games**, where humans emit discrete key events, code steps hidden matrices, and AI outputs static pixel frames. Locked in three incompatible representations, pure pixel world models suffer from latency, physical interpenetration, and sluggish controls.
+Traditional authoring tools and game engines have long been mired in heterogeneous concept bloat and spatial fragmentation: representing entities with opaque integer IDs (ECS), managing layers via sidebar panels, painting bone weights on triangle meshes, manipulating high-dimensional spaces through mechanical orthographic views, and driving logic with black-box scripts carrying implicit side effects. This not only erects steep cognitive barriers and blank-canvas anxiety for humans, but also blocks the road to **AI-Native Games**—where humans emit discrete key events, code runs hidden rigid-body matrices, and AI outputs static pixel frames. Trapped in three incompatible media, real-time generative worlds suffer from chronic latency, physical interpenetration, and sluggish controls.
 
-Building on the Stroke–Field Architecture (SF)[^vision-doc][^whitepaper-v7-doc], **v8.0** closes every remaining differential-geometric, physical, and transactional singularity with five rigorous completions:
+Derived from first principles in cognitive science, projective geometry, Lie-group diffeomorphisms, Lagrangian mechanics, and category theory, **mo2d** strips away legacy software-engineering baggage and introduces the binary duality of the **Stroke–Field Architecture (SF)**, establishing a homoiconic, edit-equals-runtime universe where **Human (active agency)**, **Code (exact physical laws)**, and **AI (high-dimensional expressive flesh)** coexist as co-equal citizens[^vision-doc][^whitepaper-v7-doc]:
 
-1. **True Projective Log-Radius Homogeneous Coordinates (`RP^3`) & Decoupled Depth `z`**: The sole atomic entity is a double-buffered piecewise $C^0/C^1$ quadratic rational Bézier spline $s = (\Gamma_t, \Gamma_{t-\Delta t}, z, k)$ whose control points reside natively in **real projective 3-space $\mathbb{R}\mathbb{P}^3$** as `vec4<f32>` tuples $\Gamma(u) = (w x,\, w y,\, w \rho,\, w)$. Encoding log-radius $\rho(u) = \ln(r(u) / r_{\text{unit}}) \in (-\infty, +\infty)$ allows unbounded second-order Verlet oscillation ($\rho_{t+\Delta t} = 2\rho_t - \rho_{t-\Delta t} + a_\rho \Delta t^2$) while strictly guaranteeing positive physical stroke thickness $r(u) = r_{\text{unit}} e^{\rho(u)} > 0$ everywhere—eliminating $r \le 0$ inversion singularities forever. Continuous lifted depth $z: [0, 1] \to \mathbb{R}$ is decoupled from planar Euclidean arc length $L = \int \sqrt{\dot{x}^2 + \dot{y}^2}\,du$.
-2. **$SE(2)$ Lie-Algebra Twist Exponential Field (Zero Caustic Self-Intersection)**: AI authors expressive flesh strokes once in static dimensionless intrinsic `(u, n)` coordinates at rest; during **120Hz** motion, code's physical skeleton drives flesh via a **Log-Euclidean $SE(2)$ Lie-Algebra Twist Exponential Field**:
-   $$\mathbf{x}_t = \exp_{\mathfrak{se}(2)}\!\left(\sum_m w_m(\mathbf{x}_0) \cdot \log_{SE(2)}\!\big(T_t(u_m)\,T_0^{-1}(u_m)\big)\right)\mathbf{x}_0$$
-   guaranteeing a global orientation-preserving diffeomorphism ($\det(J) > 0$) that completely eliminates normal caustic overlap ($n > 1/\kappa$) and elbow/joint candy-wrapper collapse even under extreme **$160^\circ$ sharp folds**.
-3. **Root Boundary Pins (Pure Peripheral & Viewport Closure)**: Hardware inputs (keyboards, joysticks, styluses, hardware clocks) are formalized as **exterior Root World Loop boundary pins** explicitly wired through Membrane Portal Pins into target loops—eliminating hidden `InputEvent` dispatch tables while keeping viewport export 100% pure and homoiconic.
-4. **MVCC Time Branch Layer (Epoch Overlay)**: AI draft proposals and speculative physics previews live on orthogonal read-only **MVCC Time Branches (`Overlay_k`)** layered over the single deterministic **`Committed`** world—atomically merged via `commit_branch(k)`. `Stroke.flags` remains locked at **2 pure geometric bits (`IS_CLOSED | IS_CLIP`, zero privilege flags)** with zero pollution of physics envelopes or `child_lineage_mask`.
-5. **Piecewise Rational Spline Exact Closure**: Every `Stroke` is an explicit piecewise $C^0/C^1$ quadratic rational Bézier spline backed by cache-line-aligned 64-byte `ProjectiveRationalSegment` records. `split` (De Casteljau knot insertion) and `join` (lossless segment-slice concatenation with zero degree reduction) are **100% arc-length and curvature exact inverses**, closing all four reversible adjoint primitive pairs alongside Read-Only Storage SSA unary `FieldFn` and $O(1)$ Periodic RBF Field Folding.
+1. **Unique Tangible Substance — `Stroke`**: Zero hidden object trees, zero layer panels, zero velocity registers, zero discrete event buses, and zero editor-privilege flags. The sole atomic entity is a **true projective log-radius homogeneous double-buffered directed stroke** $s = (\Gamma_t, \Gamma_{t-\Delta t}, z, k)$. Its skeleton uses $\Gamma(u) = (w x, w y, w \ln r, w) \in \mathbb{R}\mathbb{P}^3$ (natively `vec4`-aligned, analytically exact for conics, with log-radius undergoing unbounded second-order Verlet oscillation while strictly preserving $r > 0$); the dual-frame geometric difference losslessly encodes all momentum; **open strokes form bodies, connected strokes form wires, closed strokes form loops**.
+2. **Unique Intangible Law — `Field`**: A guide stroke is a tangible control handle; its field is the invisible governing manifold cast across its neighborhood. Dynamic transport uses the **$SE(2)$ Lie-Algebra Twist Exponential Field**, eliminating normal caustic self-intersection and joint candy-wrapper collapse at sharp bends ($n > 1/\kappa$) by mathematical theorem; external complex assets (fonts, audio, bitmaps, video, 3D meshes) and dense algorithms collapse into a single unary stateless pure function field **`FieldFn`**.
+3. **Tri-Agent Cross-Rate Flicker-Free Symbiosis**: Peripheral hardware inputs are formalized as exterior boundary pins on the Root World Loop; code physics evolves rigid skeleton guide lines at **120Hz**; AI anchors in intrinsic `(u, n)` frames with zero floating-point mental arithmetic to asynchronously grow expressive flesh strokes, carried smoothly at **120Hz with zero latency and zero flicker** by the $SE(2)$ reference field—while every stroke AI draws becomes a real physical collider on the very next frame.
+4. **MVCC Temporal Orthogonality & Heterogeneous Hardware Lowering**: AI ghost candidate branches and Undo history live in a top-level **MVCC Multi-Version Overlay View** (0 privilege bits on the substance layer, 0 envelope pollution on the `Committed` world); continuous fields over **Read-Only Storage SSA** compile AOT with zero impedance into GPU-resident **WGSL Compute**, and frame-end commits execute lock-free reordered three-phase stratified reduction over four strictly closed adjoint reversible primitive pairs.
 
 ---
 
-### 1. First Principles & Tri-Agent Symbiosis (The Tri-Agent SF Principle)
+### 1. Design Philosophy & Six First Principles
 
-#### 1.1 Tri-Agent Complementarity Axiom for AI-Native Games
-A living AI-native interactive world emerges from three co-equal operators speaking one geometric language:
-* **Human (Active Consciousness & Soul)**: Provides free will, tactical intent, and aesthetic judgment. Human input is never a hidden `KeyCode` event—it is either a direct freehand stroke or a directed **Intent Field Guide** extruded from a character loop wired to **Root Boundary Pins**.
-* **Code (`FieldFn` — Exact Physics & Skeleton)**: Enforces energy-conserving Verlet dynamics, penetration-free SDF collisions, and exact projective conics at **120Hz** on GPU, sculpting rock-solid **Kinematic Bone Field Guides**.
-* **AI (Foundation Model — Aesthetic Emergence & Living Flesh)**: Anchors onto code's skeleton and human intent guides in dimensionless `(u, n)` coordinates at **5–15Hz**, growing flowing drapery, cracks, VFX streamlines, and narrative terrain. Carried by the **120Hz $SE(2)$ Twist Exponential Field**, AI flesh tracks every sharp bend smoothly with zero flicker, while every new stroke AI draws immediately enters the physical collision manifold on the next frame.
-
-#### 1.2 Root Boundary Pins (Zero Hidden Event Bus)
-Every external hardware peripheral (keyboard vector, analog stick, stylus pressure, wall-clock step $\Delta t$, audio microphone) is represented strictly as a **Boundary Pin mounted on the interior wall of the Root World Loop** (`World_0`):
-* Connecting a character's thruster guide stroke to `RootPin::StickL` via standard Membrane Portal Pins (`snap`) grants player control with **zero hidden input listener registries**;
-* Disconnecting (`unsnap`) or setting `RootPin::Clock_dt = 0` cleanly pauses time without introducing any `IS_PAUSED` or `IS_EDITOR_MODE` privilege flag;
-* Framing any sub-region with a Viewport Loop exports the exact visible geometry with zero hidden debug widgets.
-
-#### 1.3 Stroke–Field Binary Duality
-* **Tangible Stroke (`Stroke`)**: Open strokes represent bodies, bones, trajectories, and signal wires; closed strokes ($\Gamma(0) = \Gamma(1)$) form fractal loop membranes (unifying components, clipping masks, badge containers, and algebraic effect scopes)—**a loop is not a separate entity; it is simply a closed stroke**.
-* **Intangible Field (`Field`)**: The stroke is the 1D geometric cause; the field is the 2D/3D continuous transport law cast by the stroke and unary pure function `FieldFn`.
+1. **Medium Intuition & Tri-Agent Mother Tongue (Everything Is Strokes)**: The sole native output of a pen, twig, or finger on a plane is a continuous 1D trajectory. A directed curve with a width envelope is both humanity's most instinctive medium and the unique universal equivalent connecting human intent lines, code physics skeletons, and AI expressive flesh strokes.
+2. **Field-Control Dimensional Reduction (Strokes Generate Fields; Fields Shepherd Everything)**: Neither humans nor AI can directly grasp invisible high-dimensional continuous fields (3D rotation fields, elastic deformation fields, fluid force fields, time-frequency audio fields); the canonical way to tame any field is placing tangible **Field Guide Strokes** inside it—locking perspective proportions against drift while allowing bidirectional sculpting of the entire field by pulling its guides.
+3. **Cognitive Evolution (The Draw–Clone Continuum)**: Eliminates blank-canvas paralysis and toolbar mode-switching, allowing freehand drawing when a form is clear (`draw`) to flow seamlessly under one modeless tip into tearing/cloning living seeds (`fork`), soft sculpting (`push`), and selecting AI candidate branches when ideation is fluid.
+4. **Homoiconicity & Edit-Equals-Runtime**: 2D geometric topology is the sole ground truth, with zero chasm between "edit mode" and "runtime/export mode" (pause is simply top-level clock step $\Delta t = 0$; export is simply spatial framing by a camera Viewport Loop).
+5. **Lagrangian Gauge Invariance**: Nature has no "velocity register"; second-order dynamical state is carried completely by adjacent spatial configurations $(\Gamma_t, \Gamma_{t-\Delta t})$. Static shape editing acts as a gauge-covariant simultaneous shift of both frames, strictly orthogonal to physical time evolution.
+6. **Physical Locality & Spatiotemporal Orthogonality**: Cross-scope signals never teleport through boundaries—they relay explicitly through closed-loop membrane portal pins; speculative candidate branches (`Draft`) and deterministic reality (`Committed`) remain orthogonally separated along the MVCC time axis; continuous metric perturbations, spline knot refinement, and hypergraph birth/death reduce deterministically in stratified phases according to their algebraic group structures.
 
 ---
 
-### 2. Axioms of the `Stroke`: Projective $\mathbb{R}\mathbb{P}^3$ Log-Radius & Piecewise Spline Closure
+### 2. Axioms of the `Stroke`: Projective Log-Radius Homogeneous Curves & Fractal Membranes
 
-#### 2.1 True Projective Log-Radius Homogeneous Coordinates ($\mathbb{R}\mathbb{P}^3$)
-The sole atomic substance in the universe is the minimal quadruple:
+#### 2.1 True Projective Log-Radius Homogeneous Double-Buffered Stroke
+The sole atomic entity in the background manifold $\mathbb{R}^2$ is defined as the piecewise rational spline quadruple:
+
 $$s = (\Gamma_t,\; \Gamma_{t-\Delta t},\; z,\; k)$$
-where each control vertex of the quadratic rational Bézier spline is stored in **true projective homogeneous coordinates** natively aligned to `vec4<f32>`:
-$$\mathbf{P}_i^{\text{hom}} = \big(w_i x_i,\; w_i y_i,\; w_i \rho_i,\; w_i\big) \in \mathbb{R}\mathbb{P}^3, \qquad w_i > 0$$
-Evaluating the homogeneous curve $\Gamma(u) = (1-u)^2 \mathbf{P}_0^{\text{hom}} + 2u(1-u)\mathbf{P}_1^{\text{hom}} + u^2 \mathbf{P}_2^{\text{hom}} = (X(u), Y(u), R_{\log}(u), W(u))$ and dehomogenizing yields:
-$$x(u) = \frac{X(u)}{W(u)}, \qquad y(u) = \frac{Y(u)}{W(u)}, \qquad \rho(u) = \frac{R_{\log}(u)}{W(u)}$$
-with **strictly positive physical capsule radius**:
-$$r(u) = r_{\text{unit}} \cdot \exp\big(\rho(u)\big) > 0, \qquad \forall\,\rho(u) \in (-\infty, +\infty)$$
 
-* **Why Log-Radius $\rho(u)$ Solves Verlet Singularity**: In linear radius space $r(u)$, second-order Verlet momentum ($r_{t+\Delta t} = 2r_t - r_{t-\Delta t} + a_r \Delta t^2$) easily overshoots into $r \le 0$, inverting capsule normals and crashing SDF evaluation. In log-radius space $\rho(u) = \ln(r(u) / r_{\text{unit}})$, the domain is unconstrained $(-\infty, +\infty)$: multiplicative scale ratios become linear additions ($\Delta \rho$), energetic jelly/sound-wave pulsation never hits a boundary clamp, and $r(u) = r_{\text{unit}} e^{\rho(u)}$ remains strictly positive everywhere.
-* **True Projective Conic Precision**: Storing $w_i$ directly in the fourth lane of `vec4<f32>` means lines, exact circular arcs ($w_1 = \cos(\theta/2)$), ellipses, and 3D projective conic projections share one SIMD-native projective interpolation kernel without separate weight unpacking.
-* **Decoupled Continuous Lifted Depth $z(u)$**: Continuous depth $z: [0, 1] \to \mathbb{R}$ is stored as a separate quadratic profile `(z0, z1, z2)` per segment (packed into the same 64-byte cache line with `rest_arc_len`). Planar arc length $L = \int_0^1 \sqrt{\dot{x}^2 + \dot{y}^2}\,du$ and XPBD stretch constraints remain strictly invariant under 2.5D depth lifts `push(dz)`, preventing accidental rubber-band stretching when sorting strokes in front/behind one another.
+1. **Projective Homogeneous Skeleton & Log-Radius Envelope $\Gamma_t, \Gamma_{t-\Delta t}: [0, 1] \to \mathbb{R}\mathbb{P}^3$**:
+   Each stroke consists of $N \ge 1$ end-to-end piecewise quadratic rational Bézier segments, with every control vertex encoded natively as a `vec4<f32>` true projective homogeneous vector:
+   $$\Gamma(u) = \Big( w(u)\,x(u),\;\; w(u)\,y(u),\;\; w(u)\,\rho(u),\;\; w(u) \Big), \qquad \rho(u) = \ln\!\left(\frac{r(u)}{r_{\text{unit}}}\right) \in \mathbb{R}$$
+   * **Zero-Error Conic Representation**: The fourth lane explicitly carries the rational weight $w(u) > 0$ (e.g., $w_1 = \cos(\Delta\varphi/2)$), so dehomogenized $(x, y)$ analytically represents straight lines, circular arcs, 3D spherical meridians/parallels, and all perspective projective conics without polygonal approximation.
+   * **Strictly Positive Second-Order Verlet Inertia**: Log-radius $\rho \in (-\infty, +\infty)$ forms an unbounded Abelian group sharing the double-buffered Position Verlet equation with planar coordinates (satisfying $\Gamma_{t-\Delta t} \equiv \Gamma_t$ at rest). Decoded physical half-width $r(u) = r_{\text{unit}} e^{\rho(u)} > 0$ remains **strictly positive everywhere** under arbitrary jelly impacts or acoustic overshoot oscillations, permanently eliminating negative-radius SDF inversion singularities while endowing every curve with non-zero Lebesgue picking area $\mu(\Omega(s)) > 0$.
+2. **Decoupled Lifted Occlusion Section $z: [0, 1] \to \mathbb{R}$**:
+   A continuous fiber section strictly decoupled from 2D Euclidean arc length $L = \int \sqrt{\dot{x}^2 + \dot{y}^2}\,du$ and viewport similarity zoom. Changing front/back occlusion order (such as ears swapping depth during a 3D head turn) collapses into Phase-1 Abelian addition `push(dz)`, permanently eliminating directed-cycle deadlocks from discrete `z_timestamp` or pairwise ordering pulses while natively enabling smooth 2.5D depth interpenetration inside liquid fusion fields.
+3. **Semantic Stiffness $k \in [0, 1]$ & Minimal 2-Bit Geometric Flags**:
+   Flesh and soft bodies use $k \to 0$; physical skeleton guides, loop membranes, and signal wires use $k \to 1$. The entire struct carries **only 2 pure geometric boolean flags**: `IS_CLOSED` (end-to-end Jordan loop) and `IS_CLIP` (interior winding-number clipping domain), with **0 editor-privilege flags**.
 
-#### 2.2 Piecewise $C^0/C^1$ Rational Quadratic Spline Closure
-A `Stroke` is explicitly defined as a contiguous slice of **piecewise $C^0/C^1$ quadratic rational Bézier segments** (`curr_seg_range: (u32, u32)`):
-* **`split` (Exact Knot Insertion)**: Applying De Casteljau subdivision in homogeneous $\mathbb{R}\mathbb{P}^3$ coordinates splits one segment at $u^*$ into two exact rational quadratic segments whose union is bit-for-bit geometrically identical to the original curve.
-* **`join` (Lossless Segment-Slice Concatenation)**: Joining two endpoint-adjacent strokes concatenates their segment slices in the arena (preserving internal knot positions and $C^0/C^1$ continuity) with **zero lossy degree-reduction fitting**. Consequently, `join(split(s, u*)) ≡ s` with **0.0 arc-length and curvature drift**.
-
-#### 2.3 Minimal 2-Bit Geometric Flags & Orthogonal Clipping vs. Derived Envelopes
-* **`Stroke.flags` (Zero Privilege Bits)**: Locked strictly to **2 pure geometric predicates**:
-  * `IS_CLOSED = 1 << 0`: Geometric Jordan loop predicate ($\|\gamma(1) - \gamma(0)\| \le \min(r(0), r(1))$);
-  * `IS_CLIP = 1 << 1`: Intrinsic winding-number clipping switch (clips children escaping $D(l)$ via SDF).
-  * All editor-mode or AI-branch privilege flags (`IS_GUIDE`, `IS_EDITOR_ONLY`, `IS_SUPERPOSITION`) are permanently abolished.
-* **Intrinsic Clipping vs. Unidirectional Derived Smooth Envelope**: A loop's true geometric boundary $l$ governs winding clipping and exact collision; smooth liquid outer envelopes (e.g., `smin_liquid` metaball skinning or inflated aura contours) are **purely unidirectional GPU-derived read-only views** over the committed child set—never mutating `parent_loop` topology or feeding back into Phase-1 containment loops.
+#### 2.2 Closed Strokes Form Loops: Fractal Forest, Intrinsic Clipping & Membrane Locality
+Whenever endpoint distance satisfies $\|\gamma_t(1)-\gamma_t(0)\|_2 \le \max(\epsilon, \min(r_0, r_1))$, a stroke undergoes topological phase transition into a Jordan loop $l \in \mathcal{L}(S)$—**a loop is not a new primitive; it is simply a closed stroke**.
+1. **Fractal Nested Forest & Orthogonal Envelope Decoupling**: Direct ownership pointers `parent_loop` (latched silently during ordinary physics frames with zero per-frame geometric point-in-loop tests) form a fractal tree forest $\mathcal{T}_{\text{loop}}$ that simultaneously serves as component scopes, layer hierarchy, algebraic effect handlers, and GPU tile-culling BVH:
+   * **`IS_CLIP = true` (Clipping Mask Loop, e.g., face silhouette clipping eyes)**: Allows child coordinates to slide past the wall and vanish cleanly outside the winding-number domain $W_L(\mathbf{x}) > 0$ (supporting 3D head-turn edge self-occlusion with zero physical bounce conflict);
+   * **`IS_CLIP = false` (Group / Environment Envelope Loop)**: The parent boundary is defined as a **unidirectional derived smooth outer envelope** of its `Committed` child capsule fields, keeping latched ownership and visual containment 100% identical.
+2. **Outer Loops Define Environments; Inner Loops Mount Badges**: Enclosing outer loops define physical ambient effects; miniature **Active Badge child loops** dropped inside an entity loop enable $O(1)$ multi-component orthogonal composition via the parent header's 64-bit `child_lineage_mask: u64` and magnetic slot empowerment across sibling loops.
+3. **Membrane Locality & Root Peripheral Boundary Pins**:
+   * Cross-loop piercing wires are strictly forbidden; cross-scale signals relay explicitly on both sides of the parent wall at a shared arc-length parameter $u^*$ via **Membrane Portal Pins**. Viewport zoom $z_{\text{view}}$ dynamically modulates effective stiffness $k_{\text{eff}}(s \mid z_{\text{view}})$, yielding macroscopic rigid capsule solidification and microscopic pinch-zoom shell cracking.
+   * **Peripherals as World Boundaries**: Keyboards, analog sticks, microphones, and the system clock are mounted uniformly as **hardware boundary pins on the exterior wall of the Root World Loop**, materialized in the off-frame dashboard region as genuine directional vector and pulse strokes explicitly wired to target entities—abolishing implicit `InputEvent` routing tables and guaranteeing 100% pure exported frames.
 
 ---
 
-### 3. Axioms of the `Field`: $SE(2)$ Lie-Algebra Twist Field & Read-Only Storage SSA
+### 3. Axioms of the `Field`: $SE(2)$ Twist Reference Field, Unary `FieldFn` & Field Folding
 
-#### 3.1 Static Intrinsic `(u, n)` Authoring + 120Hz $SE(2)$ Lie-Algebra Twist Transport
-Naive Frenet-frame normal extrusion $\mathbf{x}_t = \gamma_t(u) + n\,\mathbf{N}_t(u)$ suffers from a classic differential-geometry singularity: whenever a physical guide bends tightly so that local curvature exceeds offset distance ($n > 1/\kappa(u)$), offset normals cross, forming **caustic self-intersections** and collapsing character elbows or flowing robes inside out.
+#### 3.1 Sharp-Preserving Liquid Fusion Field
+When a closed loop exposes a non-zero blend radius $k_b > 0$, polynomial smooth union `smin` activates strictly within the child contact neighborhood $|d_A(\mathbf{x}) - d_B(\mathbf{x})| < k_b$, generating infinite-resolution vector metaball bridging, smooth color transitions, and synchronized physical collisions while keeping distant geometric corners 100% razor-sharp—and supporting arbitrary cross-topology signed-distance morphing.
 
-**mo2d v8.0** resolves this cleanly by separating **static placement** from **dynamic transport**:
-1. **Static Intrinsic Authoring (Rest Pose $t = 0$)**: AI and humans specify stroke anchors in dimensionless local Frenet coordinates `(u, n)` relative to a rest guide stroke $\gamma_0$ (zero absolute coordinate mental arithmetic for LLMs). At binding time, the kernel caches each vertex's rest world position $\mathbf{x}_0$ and compact guide-sample weights $w_m(\mathbf{x}_0) \ge 0$ ($\sum_m w_m = 1$, derived automatically from capsule SDF falloff).
-2. **120Hz Dynamic Transport via $SE(2)$ Lie-Algebra Twist Exponential**: At each physics frame $t$, every guide sample $u_m$ has a rest rigid frame $T_0(u_m) \in SE(2)$ and a live frame $T_t(u_m) \in SE(2)$ determined by the guide's tangent and position. The relative rigid motion $\Delta T_m = T_t(u_m) T_0^{-1}(u_m) \in SE(2)$ is mapped into the planar Lie algebra $\mathfrak{se}(2)$ via the exact closed-form logarithm $\xi_m = (\omega_m, v_{x,m}, v_{y,m}) = \log_{SE(2)}(\Delta T_m)$, blended linearly in the vector space $\mathfrak{se}(2)$, and exponentiated back onto $\mathbf{x}_0$:
-   $$\bar{\xi}(\mathbf{x}_0) = \sum_m w_m(\mathbf{x}_0)\,\log_{SE(2)}\!\big(T_t(u_m)\,T_0^{-1}(u_m)\big) \in \mathfrak{se}(2)$$
-   $$\mathbf{x}_t = \exp_{\mathfrak{se}(2)}\!\big(\bar{\xi}(\mathbf{x}_0)\big)\,\mathbf{x}_0$$
-   * **Exact Closed-Form GPU Math**: Both `se2_log` and `se2_exp_apply` require only one `sin`/`cos` pair and $O(1)$ flops per vertex, with smooth second-order Taylor guards (`abs(theta) < 1e-3`) eliminating $0/0$ division noise near pure translation.
-   * **Global Diffeomorphism Guarantee ($\det(J) > 0$)**: Because blending occurs in the Lie algebra $\mathfrak{se}(2)$ rather than linearly interpolating matrices (which shrinks volumes in LBS) or projecting along raw normals (which creates caustics at $n > 1/\kappa$), volume is preserved across **$160^\circ$ sharp bends** with zero elbow pinching, zero normal flip, and zero flicker between 120Hz code bones and 5–15Hz async AI flesh.
+#### 3.2 $SE(2)$ Lie-Algebra Twist Exponential Reference Field (Eliminating Caustics & AI Flicker)
+Any directed stroke $s_g$ can act as a field guide casting a continuous reference field—unifying typography baselines, 2D curve-bone skinning, image warp pins, audio pitch envelopes, fluid wind streamlines, and 3D perspective meridian skeletons:
+1. **Rest-Frame Intrinsic Placement ($t = 0$)**: Human strokes, tools, and AI anchor points are placed using zero-arithmetic dimensionless local coordinates `(u, n)` to establish rest position $\mathbf{x}_0$, while the guide's capsule-distance falloff automatically induces normalized sample weights $w_m(\mathbf{x}_0)$ (**thickening the guide's log-radius $\Delta \rho_g$ directly expands its gravitational weight domain, abolishing triangle meshing and bone weight painting**).
+2. **120Hz Log-Euclidean $SE(2)$ Twist Field Transport**: As the guide bends sharply from rest $\gamma_0$ to live $\gamma_t$, bound points never use naive Euclidean normal offsets (which inevitably cross and tear whenever $n > 1/\kappa$). Instead, relative rigid transforms are mapped into the planar rigid-motion Lie algebra $\mathfrak{se}(2)$ (angular and linear twist $\xi_m = \log_{SE(2)}(T_t(u_m)T_0^{-1}(u_m))$), blended linearly, and exponentiated back onto the plane:
+   $$\mathbf{x}_t = \exp_{\mathfrak{se}(2)}\!\left( \sum_{m} w_m(\mathbf{x}_0) \cdot \xi_m \right) \mathbf{x}_0$$
+   * **Global Diffeomorphism Guarantee**: By the uniqueness theorem for ODE flows, $\det(J) > 0$ holds everywhere—even when an arm skeleton folds to an extreme **$160^\circ$ acute angle**, elbow streamlines curve smoothly like incompressible potential flow with **zero caustic self-intersection and zero candy-wrapper collapse**. Meanwhile, it carries asynchronously refreshed AI flesh strokes at 120Hz with zero flicker; inversely pushing or pulling the guide directly solves 2D IK (via XPBD arc-length constraints) or 3D orientation (via Jacobian pseudoinverse).
 
-#### 3.2 Unary `FieldFn` (Read-Only Storage SSA) & $O(1)$ Periodic RBF Field Folding
-* **Unary `FieldFn` over Read-Only Storage SSA**: External media (textures, PCM audio buffers, `.ttf` glyph tables, `.glb` 3D meshes) and procedural laws are unified as a single unary stateless function handle `FieldFnHandle`. Its WAST body uses **Read-Only Storage SSA**—banning mutable linear memory (`memory.grow`, `*.store`) while permitting indexed read-only constant storage lookups (`sample_const_lut`)—compiling with zero impedance to both **GPU WGSL Compute** and **CPU Wasm SIMD**.
-* **Periodic Diffeomorphic RBF Field Folding**: Interactive freehand elastic warps (`push` Gaussian RBF kernels enforcing $\|\mathbf{v}\| < \sqrt{e}\,\sigma \implies \det(J) > 0$) are capped at **`MAX_ACTIVE_RBF_OPS = 16`** per loop. Exceeding 16 active kernels triggers a GPU Compute pass that folds the accumulated inverse displacement chain into a persistent $32 \times 32$ `RG16F` bicubic UV grid (`FoldedDisplacementGrid`), locking fragment-shader warp cost strictly to **$O(1)$** regardless of editing session length.
+#### 3.3 Unary External `FieldFn`, Read-Only Storage SSA & High-Dimensional Fusion
+Abolishing media-type enums and the `TensorBuffer` binary split, the kernel recognizes **only one external primitive—the stateless pure function field `FieldFn`**:
+1. **Read-Only Storage SSA**: Bans mutable global memory writes and raw-byte pointer punning while natively exposing dual read-only channels encapsulated inside `FieldFn`: **strongly typed read-only vector arrays (`u32` random indexing for `.ttf` glyph tables and `.glb` 3D winged-edge topology meshes)** and **continuous sampled fields (floating-point `uvw` interpolation for bitmaps, PCM audio, and video volumes)**—enabling 100% zero-impedance translation to **GPU WGSL** and **CPU SIMD**.
+2. **Universal Projection-to-Strokes & Shell-Crack Soul Inheritance**: Complex typography (HarfBuzz shaping), audio waveforms, and external 3D models project in real time through `FieldFn` into first-class strokes carrying deterministic `feature_key` IDs; microscopic pulling triggers Copy-on-Write shell cracking, recording local-frame stylistic deltas $\Delta_{\text{style}}(f_k)$ that ride effortlessly across 3D rotations or curved baselines.
+3. **Periodic Diffeomorphic Field Folding**: Single-step `push` edits on image/video loops apply fold-free Gaussian RBF inverse warps enforcing $\|\mathbf{v}_j\| < \sqrt{e}\sigma_j$; when active kernels reach $M_{\max} = 16$, GPU Compute folds the chain into a persistent $32 \times 32$ bicubic displacement grid and resets the active chain, locking **$O(1)$** rendering cost across unlimited kneading edits.
+4. **Deformable Reference-Ring Weight Field (Beyond Live2D & Moho)**: Multi-view / multi-expression rigs store only rest-subtracted pure deltas $\Delta_i = G_i - G_0$. A directly sculptable **Reference Geometry Loop $l_{\mathcal{M}}$** induces a 3D dome via its boundary SDF, automatically deriving normalized conserved weights $\mathcal{W}_i(\mathbf{u})$ and continuous depth lifts $\Delta z$—**pinching a circular reference ring into a superellipse square shifts smooth spherical head turns into crisp comic snap-cuts, while sculpting any combined pose pins a PSD residual anchor directly at the corresponding coordinate inside the ring**.
 
 ---
 
-### 4. MVCC Time Branch Layer & Four Closed Reversible Primitive Pairs
+### 4. Strictly Closed Primitives, MVCC Timeline & Zero-Arithmetic Tri-Agent Creation
 
-#### 4.1 Orthogonal MVCC Time Branch Layer (`Committed` + `Overlay_k`)
-Instead of tagging speculative strokes with a mutable `IS_SUPERPOSITION` flag inside the main arena (which risked leaking ghost strokes into physics colliders, derived envelopes, or 64-bit `child_lineage_mask` bitsets), v8.0 elevates concurrency and AI suggestion staging into an orthogonal **Multi-Version Concurrency Control (MVCC) Epoch Overlay**:
-* **`Committed` World**: The single authoritative epoch consumed by 120Hz Verlet/XPBD physics, `FieldFn` collision queries, derived smooth envelopes, and `child_lineage_mask`.
-* **Read-Only Draft Branches (`Overlay_k`)**: Each AI agent or speculative tool writes `?` proposals into an isolated lightweight delta overlay `Overlay_k` referencing a base `Committed` epoch. The GPU renderer renders `Overlay_k` in a dedicated read-only breathing-dash ghost pass with zero impact on deterministic physics.
-* **Atomic Collapse (`commit_branch(k)` / `pick`)**: Accepting proposal branch `k` atomically merges `Overlay_k`'s `StrokeOp` records into the next `Committed` frame commit; discarding branch `k` drops `Overlay_k` in $O(1)$ with zero tombstone residue.
+At startup, the engine boots directly into the **Genesis Seed Canvas ($\mathcal{U}_0 = S_{\text{genesis}}$)** pre-populated with 10 orthogonal seeds, whose evolutionary history forms a **Prototype Delta DAG**.
 
-#### 4.2 Four Closed Reversible Adjoint Primitive Pairs (Plus Unary `field`)
-Human gestures, Root Boundary Pin inputs, AI streaming stylus tokens (`RFC-005`), and the kernel reducer share **one zero-translation, strictly reversible algebra** ($\mathcal{U}_t = \mathcal{U}_{t+\Delta t} \ominus \delta_t$):
+1. **Gauge-Covariant Editing vs. Contravariant Slingshot Impulse**: Cloning and clay-like sculpting apply by default to the dual-frame diagonal $(\mathcal{W}(\Gamma_t), \mathcal{W}(\Gamma_{t-\Delta t}))$ to keep momentum invariant (zero spurious physics explosions); only explicitly dragging the translucent afterimage $\Gamma_{t-\Delta t}$ mutates history alone to inject slingshot velocity, depth momentum, or radius pulsation impulse.
+2. **MVCC Multi-Version Branch Overlays (Zero-Pollution Candidate Preview)**: AI heuristic proposals and human experimental drafts execute inside an isolated read-only **`Overlay Branch`**, rendered at the end of the pipeline as breathing dashes—**never inflating `Committed` parent derived envelopes or polluting `child_lineage_mask` component counts**; one tap atomically commits the branch.
+3. **AI Zero-Arithmetic Math-Offloading Protocol**: The storage kernel exports a compact **Textual Spatial Digest** including 3D foreshortening ratios and boundary safety margins; AI emits single-line streaming virtual stylus commands using symbolic fractional anchors (`quarter / mid / cross($g1, $g2) / mirror(...)`), offloading 100% of root-finding, spline curvature fitting, and capsule separation to the kernel—while human gestures serialize in reverse into isomorphic stylus streams for few-shot AI style imitation.
 
-| Primitive Pair | Reduction Phase | Forward Semantics | Exact Adjoint Inverse |
+#### 4.1 Full-Stack Unique Four Adjoint Closed Primitive Pairs (Human Gesture $\equiv$ AI Stylus $\equiv$ Kernel `StrokeOp`)
+
+| Stratified Reduction Phase | Forward Primitive | Adjoint Inverse | Exact Geometric, Manifold & Hypergraph Closure Semantics |
 | :--- | :--- | :--- | :--- |
-| **`push` / `-push`** | Phase 1 (Metric) | Abelian 4D perturbation $\Delta(t, n, z, \rho)$ in Frenet + depth + log-radius space (`prev_only` toggles covariant edit vs. contravariant Verlet impulse) | Negated perturbation $-\Delta(t, n, z, \rho)$ |
-| **`split` / `join`** | Phase 2 (Spline Knot) | Homogeneous $\mathbb{R}\mathbb{P}^3$ De Casteljau knot insertion at descending $u^*$ ($1 \to 2$) | Lossless segment-slice concatenation at shared endpoint ($2 \to 1$, exact curvature/arc-length inverse) |
-| **`draw\|fork` / `erase`** | Phase 3A (Birth/Death) | Create new spline (`draw`) or lineage-bucketed CoW prototype clone (`fork`) | Zero-absorption removal archiving pre-state in `tombstone_slot` (`erase`) |
-| **`snap` / `unsnap`** | Phase 3B (Topology) | Latch endpoint, Membrane Portal Pin (incl. Root Boundary Pins), or `parent_loop` containment | Detach endpoint, portal pin, or parent latch (`unsnap`) |
-| **`field`** *(declarative)* | Phase 3B (Binding) | Mount or swap unary Read-Only Storage SSA `FieldFnHandle` on a closed loop | Restore previous `Option<FieldFnHandle>` |
+| **Phase 1: 4D Metric Perturbation**<br>*(Abelian Commutative Group)* | **`push`** `Δ(t,n,z,ρ)` | **`-push`** `-Δ(t,n,z,ρ)` | Continuous field perturbation: covariant shape sculpting, occlusion lift `dz`, log-radius shift `dρ` (expanding guide weights), or afterimage impulse |
+| **Phase 2: Spline Knot Reparameterization**<br>*(Piecewise Spline Knot Lattice)* | **`split`** *(knot insertion)* | **`join`** *(boundary weld)* | `split` inserts a lossless De Casteljau knot splitting one spline into two; `join` concatenates shared-endpoint segment slices into one multi-segment spline (**zero lossy degree reduction; 100% exact arc-length & curvature inverse**) |
+| **Phase 3A: Hypergraph Birth / Death**<br>*(Tombstone Poset Semilattice)* | **`draw` / `fork`** | **`erase`** *(zero absorption)* | Native stroke creation or zero-copy lineage clone; `erase` acts as absorbing zero swallowing same-frame edits and archiving into an MVCC tombstone slot |
+| **Phase 3B: Topological Attachment**<br>*(Pointer Binding Duality)* | **`snap`** | **`unsnap`** | Latch / detach endpoint attachments, two-sided membrane portal pins (including Root Boundary Pins), or cross-loop scope migration |
+
+*(Note: Mounting or replacing a unary pure function field on a closed loop uses the declarative primitive **`field`**.)*
 
 ---
 
-### 5. Reordered Lock-Free Three-Phase Stratified Reduction
+### 5. Heterogeneous Hardware Dual-Target Lowering, Spatial Algebraic Effects & Four-Core Architecture
 
-At frame boundary `commit_frame(dt_curr, dt_prev)`, all committed `StrokeOp` deltas reduce deterministically with zero global locks:
+1. **Visual Sugar Lowering & Spatial Algebraic Effects**: On-canvas $(L \Rightarrow R)$ visual rewrite loop pairs compile on release directly into `FieldFn`; pure functions ban hidden side effects—ambient queries (e.g., local gravity/buoyancy) and sensitive external I/O (network requests / cross-loop destruction) bubble outward along the fractal loop tree to enclosing **Effect Handler Loops** or pause inside security sandbox loops awaiting approval.
+2. **Lineage-Bucketed Flat SoA & Dual-Target Compilation Pipeline**:
+   * Logically a fractal loop tree, physically clustered by prototype lineage into 64-byte cache-line-aligned **Lineage-Bucketed SoA** slices; the compiler automatically lifts single-instance `FieldFn` code into vectorized batch kernels matching top native ECS throughput.
+   * **Pure Phase-1 continuous field operators** compile AOT into **GPU WGSL Compute Shaders**, running zero-copy in VRAM alongside time-corrected Position Verlet and XPBD; **Phase-2/3 discrete topological surgery and stateful reducers** run on **CPU Wasm SIMD**, woken on demand by input or GPU narrow-band collision queues and syncing kilobyte-scale dirty slices back to VRAM.
 
-1. **Phase 1 — Continuous Projective Metric & Verlet/XPBD Phase (`Push` / `-Push`)**:
-   * Accumulate all 4-component perturbations $\sum (\Delta t, \Delta n, \Delta z, \Delta \rho)$ in parallel inside the Abelian group.
-   * Execute time-corrected Position Verlet on `(x, y)` and unbounded log-radius `rho` (plus optional `z` lift inertia), computing physical radius $r = r_{\text{unit}} e^\rho > 0$ strictly everywhere.
-   * Run 4–8 local XPBD iterations preserving planar Euclidean arc length `rest_arc_len` (decoupled from `z`), sibling SDF separation, and the **Elastic Membrane Invariant** (keeping latched `parent_loop` visually and topologically synchronized without Point-in-Loop re-inference).
-   * Evaluate 120Hz $SE(2)$ Lie-algebra twist transport (`se2_log` / `se2_exp_apply`) for all guide-bound flesh strokes, then swap double-buffer snapshots.
-2. **Phase 2 — Piecewise Spline Knot Reparameterization Phase (`Split` / `Join`)**:
-   * Execute descending-parameter homogeneous De Casteljau `Split` subdivisions ($1.0 > u_{(m)} > \dots > u_{(1)} > 0.0$) and lossless segment-slice `Join` concatenations, updating `curr_seg_range` / `prev_seg_range` while preserving exact geometry and momentum continuity.
-3. **Phase 3 — Hypergraph Birth/Death & Topological Rewiring (`Phase 3A` + `Phase 3B`)**:
-   * **Phase 3A (`Draw` / `Fork` / `Erase`)**: Allocate new strokes or lineage-bucketed CoW clones; apply absorbing-zero `Erase` (archiving snapshots in `tombstone_slot` and absorbing any ops targeting erased IDs).
-   * **Phase 3B (`Snap` / `Unsnap` / `Field`)**: Update `MembranePin` relays (including Root Boundary Pins), `parent_loop` pointers, 64-bit `child_lineage_mask` bitsets, and unary `FieldFnHandle` mounts. Package sparse CPU mutations into `< 4 KB` `DirtyBufferSlice` uploads to the GPU-resident arena.
+#### 5.1 Minimal Heterogeneous Four-Core Module Topology (The Four GPU-Resident SF Kernels)
+* **`mo2d-stroke` (Stroke Storage & MVCC Core)**: Lineage-Bucketed Flat SoA Arena, true projective log-radius curve pool $(wx, wy, w\rho, w)$ + depth section $z$, 64-bit lineage bitsets, Root Boundary Pin table, MVCC Branch Overlay engine, and tri-isomorphic stylus codec.
+* **`mo2d-field-gpu` (Continuous Field & Rendering Core)**: GPU-resident Phase-1 ($SE(2)$ twist reference field transport + Read-Only Storage SSA field operators + Verlet/XPBD Compute), periodic RBF Field Folder, and $16 \times 16$ tile-culled (with sub-pixel Nyquist SDF Atlas fallback) single-pass unified SDF / sharp-preserving liquid fusion rendering pipeline.
+* **`mo2d-field-wast` (Pure Function Field & Reduction Core)**: `(L => R)` visual syntax compiler, WGSL/SIMD dual-target dispatcher, spatial algebraic effect bubbling router, and reordered three-phase lock-free atomic committer.
+* **`mo2d-field-audio` (1D Cursor Audio Field Core)**: Dedicated lock-free real-time audio thread tracking playhead cursors along audio guide strokes, driving unary `FieldFn` for arc-length-derivative resampling or native log-radius pulsation synthesis.
 
 ---
 
-### 6. GPU-Resident Heterogeneous Four-Core Reference Architecture
+### 6. Conclusion
 
-| Core Module | Role in v8.0 SF | Normative Spec |
-| :--- | :--- | :--- |
-| **`mo2d-stroke`** | 64-byte cache-line `ProjectiveRationalSegment` SoA arena, Lineage-Bucketed Flat SoA, 2-bit `IS_CLOSED \| IS_CLIP` flags, MVCC `Overlay_k`, Root Boundary Pins, and 3-phase reducer | [`RFC-001 (v3.0)`](specs/01-stroke-arena-layout.md) |
-| **`mo2d-field-gpu`** | $16 \times 16$ tile-culled single-pass WGSL SDF evaluator, projective log-radius decoding ($r = r_{\text{unit}} e^\rho$), `se2_log` / `se2_exp_apply` 120Hz twist field, continuous-$z$ `smin_liquid`, $O(1)$ `FoldedDisplacementGrid`, MVCC ghost pass & Nyquist SDF Atlas fallback | [`RFC-002 (v3.0)`](specs/02-field-sdf-gpu-pipeline.md) |
-| **`mo2d-field-wast`** | Read-Only Storage / Pure-SSA unary `FieldFn` validator, dual-target WGSL Compute + CPU Wasm SIMD lowering, universal projection-to-strokes CoW styling & Lineage Batch Lifting | [`RFC-003 (v3.0)`](specs/03-field-wast-abi.md) |
-| **`mo2d-field-audio`** | Phase-1 continuous stroke envelope sampling directly to real-time lock-free PCM audio buffers via `FieldFn` const LUTs | [`Genesis Seeds`](genesis-seed-world/standard-library.md) |
-
----
-
-### Appendix: Engineering Validation Readiness (Stage 1 Target)
-
-With v8.0 achieving full mathematical and transactional closure, the architecture is ready for **Stage 1 interactive verification**: a zero-dependency single-file browser prototype demonstrating live $SE(2)$ Lie-algebra twist field $160^\circ$ sharp-fold stability (contrasted directly against naive Frenet normal collapse), double-buffered Verlet log-radius afterimages, and 2.5D liquid SDF fusion at 120Hz.
+*mo2d Technical Whitepaper v8.0* establishes an exception-free, singularity-free, self-closed axiom system for modern interactive computing: **true projective directed strokes as the sole substance, Lie-algebra twists and pure functions as the governing field, MVCC as parallel time, and four reversible primitive pairs as the tri-agent tongue**. Human gives it soul, Code builds its bone, AI clothes it in living flesh—all phenomena coexist, and all return to the Stroke.

@@ -39,7 +39,7 @@ cargo run --release -- stage --doc ../demo/out/tentacle.mo2d   # 打开 http://1
 python3 ../demo/freeze.py          # 仅在有意变更输出后重新冻结验收哈希
 ```
 
-* [`docs/whitepaper-v8.zh-CN.md`](docs/whitepaper-v8.zh-CN.md) — **顶层架构宪法 v8.0**（射影 $\mathbb{R}\mathbb{P}^3$ 对数半径、$SE(2)$ 李代数旋量场、顶层边界外设引脚、MVCC 叠层与分段样条闭合）
+* [`WHITEPAPER.zh-CN.md`](WHITEPAPER.zh-CN.md)（[OKF 知识库归档孪生](docs/whitepaper-v8.zh-CN.md)）— **正式封存版顶层架构宪法 v8.0**（六大第一性原理、射影 $\mathbb{R}\mathbb{P}^3$ 对数半径 `Stroke`、$SE(2)$ 李代数旋量场、顶层边界外设引脚、MVCC 叠层与显存常驻异构四核）
 * [`docs/specs/01-stroke-arena-layout.zh-CN.md`](docs/specs/01-stroke-arena-layout.zh-CN.md) — **RFC-001 (v3.0)**：64 字节 `ProjectiveRationalSegment` 存储池、2 位纯标志、边界外设引脚、MVCC `Overlay_k` 与重整三相 `StrokeOp`
 * [`docs/specs/02-field-sdf-gpu-pipeline.zh-CN.md`](docs/specs/02-field-sdf-gpu-pipeline.zh-CN.md) — **RFC-002 (v3.0)**：$16 \times 16$ 瓦片 SDF、`se2_log` / `se2_exp_apply` WGSL 核、`smin_liquid`、RBF 定期折叠、MVCC 幽灵通道与奈奎斯特降级
 * [`docs/specs/03-field-wast-abi.zh-CN.md`](docs/specs/03-field-wast-abi.zh-CN.md) — **RFC-003 (v3.0)**：Read-Only Storage / Pure-SSA 校验、万物降维成线破壳继承与 WGSL/SIMD 双编译

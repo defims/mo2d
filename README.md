@@ -39,7 +39,7 @@ cargo run --release -- stage --doc ../demo/out/tentacle.mo2d   # open http://127
 python3 ../demo/freeze.py          # re-freeze acceptance hashes (after intentional changes only)
 ```
 
-* [`docs/whitepaper-v8.md`](docs/whitepaper-v8.md) — **Top-Level Architecture Constitution v8.0** (Projective $\mathbb{R}\mathbb{P}^3$ log-radius, $SE(2)$ Lie-algebra twist field, Root Boundary Pins, MVCC overlays & piecewise spline closure)
+* [`WHITEPAPER.md`](WHITEPAPER.md) ([OKF archival twin](docs/whitepaper-v8.md)) — **Sealed Top-Level Architecture Constitution v8.0** (Six First Principles, projective $\mathbb{R}\mathbb{P}^3$ log-radius `Stroke`, $SE(2)$ Lie-algebra twist field, Root Boundary Pins, MVCC overlays & Four GPU-Resident SF Kernels)
 * [`docs/specs/01-stroke-arena-layout.md`](docs/specs/01-stroke-arena-layout.md) — **RFC-001 (v3.0)**: 64-byte `ProjectiveRationalSegment` arena, 2-bit flags, Root Boundary Pins, MVCC `Overlay_k` & reordered 3-phase `StrokeOp`
 * [`docs/specs/02-field-sdf-gpu-pipeline.md`](docs/specs/02-field-sdf-gpu-pipeline.md) — **RFC-002 (v3.0)**: $16 \times 16$ tile-culled SDF, `se2_log` / `se2_exp_apply` WGSL kernels, `smin_liquid`, periodic RBF field folding, MVCC ghost pass & Nyquist Atlas fallback
 * [`docs/specs/03-field-wast-abi.md`](docs/specs/03-field-wast-abi.md) — **RFC-003 (v3.0)**: Read-Only Storage / Pure-SSA validation, universal projection-to-strokes CoW styling & WGSL/SIMD dual lowering
