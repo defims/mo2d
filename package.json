@@ -8,7 +8,9 @@
     "dev": "node server.ts",
     "start": "node server.ts",
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.web.json",
-    "lint": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit"
+    "lint": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "verify:lean": "lake -d formal build",
+    "verify": "lake -d formal build && node verify/check_spec_sync.ts && node verify/formal_model_check.ts && node verify/falsify_continuous.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

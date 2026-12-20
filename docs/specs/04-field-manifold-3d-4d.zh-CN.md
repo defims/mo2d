@@ -1,14 +1,14 @@
 ---
 type: Reference
-title: "RFC-004 (v5.0 SF)：高维流形二维操控场规范 —— 3D 张量投影成线与可形变参考几何自动权重场"
-description: 整合 RFC-003 v5.0 SF 与可形变参考几何模型的 RFC-004 统一工程规范：以单一二维罗盘环串联“正向 3D 张量/解析圆锥降维投影成线与破壳手绘差分（Project3DLineArt.wast）”与“逆向可形变参考环边界 SDF 自动权重场（ReferenceWeightField.wast）”，全面对齐 mo2d_stroke::* 与 mo2d_field::emit_*。
-tags: [rfc-004, spec, stroke-field, mo2d-seeds, reference-geometry, weight-field, tensor-to-stroke, project3dlineart, cow-styling, manifold, so3, so4, psd, sdf, wast]
+title: "RFC-004 (v5.1 / v8.1 SF)：高维流形二维操控场规范 —— 3D FieldFn 投影成线与可形变参考几何自动权重场"
+description: 对齐 v8.1 SF 的 RFC-004 统一工程规范：以单一二维罗盘环串联“正向 3D 只读结构化存储 SSA FieldFn 降维投影成线与破壳手绘差分（Project3DLineArt.wast）”与“逆向可形变参考环边界 SDF 自动权重场（ReferenceWeightField.wast）”及连续深度抬升 push(dz)。
+tags: [rfc-004, spec, stroke-field, v8.1, mo2d-seeds, reference-geometry, weight-field, field-fn, project3dlineart, cow-styling, manifold, so3, so4, psd, sdf, wast]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-18T07:25:00Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T07:53:43Z" }
 sources:
   - id: rfc-003
     resource: ./03-field-wast-abi.zh-CN.md
-    title: RFC-003 (v5.0 SF) 纯函数 WAST 场 ABI 与张量降维成线协议
+    title: RFC-003 (v3.1 / v8.1 SF) 一元 FieldFn ABI 与只读结构化存储 SSA 规范
 ---
 
 [English](04-field-manifold-3d-4d.md) | **简体中文**
@@ -38,9 +38,9 @@ sources:
 
 ### 2.1 三维几何源的两种标准输入形态
 * **内禀解析流形（零外部字节）**：参数化三维球面经纬网（路米斯头骨球）、圆柱截面环、三维空间灭点透视射线束。所有三维圆弧在二维射影变换下严格保持为**圆锥曲线（椭圆弧/双曲线弧/直线）**，直接映射为有理权重 $w_1 = \cos(\Delta \varphi / 2)$ 的二次有理贝塞尔曲线，达数学零误差解析精度。
-* **外部 3D 模型张量（`TensorBuffer`）**：
-  * 离散多边形网格流（`TensorBuffer<1, f32>` 紧凑存储顶点、法线与翼边拓扑表 Winged-Edge Table）；
-  * 连续隐式三维体素场（`TensorBuffer<3, f32>` 存储 3D SDF 标量网格）。
+* **封装于一元 `FieldFn` 的外部 3D 资产（只读结构化存储 SSA，替代已废除的 `TensorBuffer`）**：
+  * 离散多边形网格流（经 `read_const_vec4(u32)` 读取的强类型只读 `vec4` 向量数组，承载顶点、法线与翼边拓扑表 Winged-Edge Table）；
+  * 连续隐式三维体素场（经 `sample_const_lut(u, v, w)` 连续采样的只读 3D SDF 标量场）。
 
 ### 2.2 三维特征线提取与遮挡消隐纯函数流水线
 给定操纵环输入的方位参数 $(u_{\text{yaw}}, v_{\text{pitch}}, w_{\text{roll}})$ 与透视焦距短线弧长 $\eta_{\text{fov}}$，`Project3DLineArt.wast` 在纯函数沙盒内执行三步降维：
@@ -75,7 +75,7 @@ $$G(\mathbf{u}) = G_0 \oplus \sum_{i=1}^{M} \mathcal{W}_i\!\big(\mathbf{u} \;\bi
 ### 3.3 分形局部复合、随手残差钉入（PSD）与成对伪深度遮挡
 * **局部先于流形复合**：子环表情差分 $\sum \mathcal{W}_m \Delta_{\text{expr}, m}$ 先在子环局部空间叠加，再整体随父环受球面流形弯曲并受父环边界裁剪消隐。
 * **随手修图即钉入残差锚点**：游标停在任意斜角组合位置 $\mathbf{u}_c$ 时，直接在角色脸上推拉或补画褶皱线，系统自动在参考环 $\mathbf{u}_c$ 处生成微型残差锚点 $\mathbf{a}_{\text{fix}}$（无需任何 Moho 式隐藏修正骨骼；捏粗该锚点即扩大生效范围，一刀划断即移除补丁）。
-* **无冲突成对 Z-Order 翻转**：由参考曲面切法向连续导出子部件伪深度 $Z(l_k \mid \mathbf{u})$，仅对同级重叠环对发射细粒度偏序脉冲 `ZOrderDelta(l_a \succ l_b)`，头部左右耳翻转与躯干手臂翻转完全正交不互踩；同时支持 `CyclicOrbitLoop` ($S^1$) 跨拓扑 SDF 插值与 `Rotor4D.wast` ($SO(4)$) 超立方体空间翻转。
+* **连续深度抬升 `push(dz)`（替代已废除的成对 `ZOrderDelta` 偏序脉冲）**：由参考曲面切法向连续导出子部件 Phase-1 阿贝尔深度位移 $\Delta z$（含闭合环内部 MVC 调和深度插值），彻底杜绝有向环死锁；头部左右耳翻转与躯干手臂翻转完全正交不互踩，同时支持 `CyclicOrbitLoop` ($S^1$) 跨拓扑 SDF 插值与 `Rotor4D.wast` ($SO(4)$) 超立方体空间翻转。
 
 ---
 

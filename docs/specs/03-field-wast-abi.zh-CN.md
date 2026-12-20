@@ -1,14 +1,14 @@
 ---
 type: Reference
-title: "RFC-003 (v3.0 / v6.0 SF)：一元 FieldFn ABI、无内存纯值 SSA WAST 与异构硬件双目标下沉规范"
-description: 确立 mo2d-field-wast v3.0 无内存纯值 SSA WAST（Memoryless Pure-SSA）静态校验铁律（打通 CPU SIMD 与 GPU WGSL 零阻抗 1:1 转译并支持线性内存与 Phase-2/3 自动回退）、合并 mo2d_tensor 与 mo2d_wast 为统一一元 FieldFn ABI（$mo2d_field_fn_v3）、Const LUT 降维成线与特征键 CoW 灵魂差分继承、几何引脚绑定、(L => R) 降维编译及同血缘批处理核提升。
-tags: [rfc-003, spec, stroke-field, mo2d-field-wast, field-fn, pure-ssa, wast, wasm, wgsl, abi, dual-target, batch-lifting, cow-styling, effects]
+title: "RFC-003 (v3.1 / v8.1 SF)：一元 FieldFn ABI、只读结构化存储 SSA WAST 与异构硬件双目标下沉规范"
+description: 确立 mo2d-field-wast v3.1（对齐 v8.1 SF）只读结构化存储 SSA（Read-Only Storage SSA）静态校验铁律——原生支持强类型 u32 下标只读数组（read_const_vec4）与连续 uvw 采样（sample_const_lut），实现 WGSL/SIMD 零阻抗转译与自动 CPU 回退，统一 $mo2d_field_fn_v4 ABI、特征键 CoW 灵魂差分、(L => R) 降维编译及同血缘批处理核提升。
+tags: [rfc-003, spec, stroke-field, v8.1, mo2d-field-wast, field-fn, read-only-storage-ssa, wast, wasm, wgsl, abi, dual-target, batch-lifting, cow-styling, effects]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-18T16:21:02Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T07:53:43Z" }
 sources:
-  - id: whitepaper-v6
-    resource: ../whitepaper-v6.zh-CN.md
-    title: mo2d 技术白皮书 v6.0（零冗余公理与异构硬件终极定稿）
+  - id: whitepaper-v8
+    resource: ../whitepaper-v8.zh-CN.md
+    title: "mo2d 技术白皮书 v8.1（形式化验证与数值反例门禁闭合版）"
 ---
 
 [English](03-field-wast-abi.md) | **简体中文**
@@ -23,34 +23,37 @@ sources:
 
 ## 1. Memoryless Pure-SSA WAST 校验规则（Phase-1 GPU 下沉铁律）
 
-任何申请自动下沉至 GPU Compute Shader（`WGSL`）显存常驻执行的 Phase-1 `FieldFn` 模块，在加载期必须通过**无内存纯值 SSA 校验器（Pure-SSA Validator）**[^whitepaper-v6]：
+任何申请自动下沉至 GPU Compute Shader（`WGSL`）显存常驻执行的 Phase-1 `FieldFn` 模块，在加载期必须通过**只读结构化存储 SSA 校验器（Read-Only Storage SSA Validator）**[^whitepaper-v8]：
 
-1. **严禁线性内存指令**：字节码中禁止出现任何 `memory.size`、`memory.grow`、`*.load`、`*.store` 指令（彻底消除 Wasm 字节寻址与 WGSL 强类型数组之间的内存模型鸿沟）。
-2. **仅限纯值寄存器与常量查找表**：只允许使用 `local.get / local.set / local.tee`、结构化控制流（`block / loop / if`，禁止递归）、`f32 / i32 / v128` 向量算术，以及内置的强类型常量查找表采样导入 `mo2d_field::sample_const_lut`。
-3. **自动回退机制**：凡包含动态堆/线性内存操作（如 HarfBuzz 复杂连字状态机或 Phase-2/3 拓扑手术 `emit_fork / emit_split / emit_erase / emit_projected_stroke`）的 `FieldFn`，校验器自动将其路由至 **CPU Wasm SIMD** 队列执行，零报错、零人工干预。
+1. **严禁可变线性内存写入**：字节码中禁止出现任何 `memory.size`、`memory.grow`、`*.store` 与裸字节指针双关。
+2. **双通道只读结构化存储**：允许纯值寄存器、结构化无递归控制流、`f32 / i32 / v128` 向量算术，以及内置的**强类型 `u32` 下标只读向量数组** `mo2d_field::read_const_vec4`（承载 `.ttf` 字体表与 `.glb` 翼边拓扑网格）和**连续浮点 `uvw` 采样场** `mo2d_field::sample_const_lut`（承载位图、PCM 声波与视频体素流）。
+3. **自动回退机制**：凡包含动态堆/可变线性内存操作（如 HarfBuzz 复杂连字状态机）或 Phase-2/3 拓扑手术（`emit_fork / emit_split / emit_erase / emit_projected_stroke`）的 `FieldFn`，校验器自动将其路由至 **CPU Wasm SIMD** 队列执行，零报错、零人工干预。
 4. **环膜局域访问隔离**：无论落入 GPU 还是 CPU 目标，`FieldFn` 均只能通过 `mo2d_stroke::*` 读取当前直接父环膜引脚与局部几何测度，严禁跨膜全局 ID 检索与跨帧可变全局状态。
 
 ---
 
-## 2. 一元 `FieldFn` 统一导入 ABI（`$mo2d_field_fn_v3`）
+## 2. 一元 `FieldFn` 统一导入 ABI（`$mo2d_field_fn_v4`）
 
-将原 `mo2d_tensor` 与 `mo2d_wast` 彻底合并为统一的一元 `FieldFn` ABI——图像像素、PCM 波形、字体字节表与 3D 网格常量均作为只读常量查找表（`const_lut_binding`）封装于 `FieldFnHandle` 内部：
+将外部资产统一封装于 `FieldFnHandle` 内部的只读结构化存储段，经 `read_const_vec4`（离散索引）与 `sample_const_lut`（连续插值）双通道读取：
 
 ```wast
-(module $mo2d_field_fn_v3
-  ;; 1. 读取本 FieldFn 封装的只读常量查找表（统一涵盖图像像素、PCM 波形、字体字节表、3D 网格常量）
+(module $mo2d_field_fn_v4
+  ;; 1A. 强类型 u32 下标随机读取只读向量数组（.ttf 字体表、.glb 三维翼边拓扑网格）
+  (import "mo2d_field"  "read_const_vec4"       (func $read_vec4  (param $idx i32) (result v128)))
+
+  ;; 1B. 连续浮点 uvw 采样只读场（RGBA 位图、PCM 音频波形、3D 视频/SDF 体素流）
   (import "mo2d_field"  "sample_const_lut"      (func $sample_lut (param $u f32) (param $v f32) (param $w f32) (result v128)))
 
   ;; 2. 读取当前直接父环膜引脚与局部几何（严禁越界）
   (import "mo2d_stroke" "read_pin_vec4"         (func $read_pin   (param $pin_idx i32) (result v128)))
 
-  ;; 3. 发射 Phase-1 连续微扰（含连续深度 dz，可直接下沉至 GPU WGSL）
+  ;; 3. 发射 Phase-1 连续微扰（含连续深度 dz 与对数半径 drho，可直接下沉至 GPU WGSL）
   (import "mo2d_field"  "emit_push_tnzr"        (func $emit_push  (param $stroke_id i32) (param $u f32) (param $tnzr v128) (param $sigma f32)))
 
   ;; 4. 发射 Phase-2/3 离散拓扑与降维投影流（自动路由至 CPU Wasm SIMD）
   (import "mo2d_field"  "emit_projected_stroke" (func $emit_proj  (param $feature_key i64) (param $seg_ptr i32) (param $seg_cnt i32)))
 
-  ;; 5. 空间代数效应向上冒泡请求（由最近外包 Handler Loop 拦截重载或沙盒挂起，CPU Wasm SIMD）
+  ;; 5. 空间代数效应向上冒泡请求（采用 tail-resumptive 同步单次恢复语义，由最近外包 Handler Loop 拦截或沙盒挂起）
   (import "mo2d_field"  "perform_spatial_effect"(func $perform    (param $effect_tag i32) (param $payload v128) (result v128)))
 )
 ```
@@ -95,7 +98,7 @@ $$\Pi_{\text{field}} : \text{FieldFn}\langle \text{ConstLUT} \rangle \times \mat
 
 ## 5. 异构硬件双目标下沉与批处理向量化（Dual-Target Lowering & Batch Lifting）
 
-创作者与 AI 统一编写硬件无关的一元纯函数 `FieldFn`；加载器运行 **Pure-SSA 静态校验器** 并按以下规则自动分流编译至最优硬件执行单元[^whitepaper-v6]：
+创作者与 AI 统一编写硬件无关的一元纯函数 `FieldFn`；加载器运行 **Read-Only Storage SSA 静态校验器** 并按以下规则自动分流编译至最优硬件执行单元[^whitepaper-v8]：
 
 ### 5.1 基于 Pure-SSA 校验结果的 CPU / GPU 自动分流
 

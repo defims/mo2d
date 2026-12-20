@@ -1,14 +1,14 @@
 ---
 type: Reference
-title: "RFC-004 (v5.0 SF): 2D Manifold Field Controls — 3D Tensor Lineart Projection & Deformable Reference Weight Field"
-description: Unified v5.0 SF engineering specification combining forward 3D Tensor-to-Stroke projection (Project3DLineArt.wast with silhouette/crease extraction, analytic hidden-line removal, and Frenet Feature-Keyed CoW Soul Styling) with reverse deformable Reference Geometry Loop automatic weight distribution (ReferenceWeightField.wast) using mo2d_stroke::* and mo2d_field::emit_*.
-tags: [rfc-004, spec, stroke-field, mo2d-seeds, reference-geometry, weight-field, tensor-to-stroke, project3dlineart, cow-styling, manifold, so3, so4, psd, sdf, wast]
+title: "RFC-004 (v5.1 / v8.1 SF): 2D Manifold Field Controls — 3D FieldFn Lineart Projection & Deformable Reference Weight Field"
+description: Unified v8.1 SF engineering specification combining forward 3D Read-Only Storage SSA FieldFn-to-Stroke projection (Project3DLineArt.wast with silhouette/crease extraction, analytic hidden-line removal, and Frenet Feature-Keyed CoW Soul Styling) with reverse deformable Reference Geometry Loop automatic weight distribution (ReferenceWeightField.wast) and continuous depth lifting push(dz).
+tags: [rfc-004, spec, stroke-field, v8.1, mo2d-seeds, reference-geometry, weight-field, field-fn, project3dlineart, cow-styling, manifold, so3, so4, psd, sdf, wast]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-18T07:25:00Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T07:53:43Z" }
 sources:
   - id: rfc-003
     resource: ./03-field-wast-abi.md
-    title: RFC-003 (v5.0 SF) Pure WAST Field ABI & Tensor-to-Stroke Projection
+    title: RFC-003 (v3.1 / v8.1 SF) Unary FieldFn ABI & Read-Only Storage SSA Projection
 ---
 
 **English** | [简体中文](04-field-manifold-3d-4d.zh-CN.md)
@@ -38,9 +38,9 @@ Built directly on `RFC-003 v5.0 SF` Tensor-to-Stroke projection and zero-privile
 
 ### 2.1 Two Standard 3D Geometric Sources
 * **Intrinsic Analytic Manifolds (Zero External Bytes)**: Parameterized spherical latitude/longitude cages (Loomis head spheres), cylindrical shells, and multi-vanishing-point perspective ray bundles. Every 3D circle maps under 2D perspective projection to an exact **conic section** encoded as quadratic rational Bézier arcs ($w_1 = \cos(\Delta\varphi / 2)$).
-* **External 3D Model Tensors (`TensorBuffer`)**:
-  * Compact polygonal mesh streams (`TensorBuffer<1, f32>` storing vertices, face normals, and Winged-Edge topology);
-  * Continuous implicit 3D SDF voxel scalar fields (`TensorBuffer<3, f32>`).
+* **External 3D Assets Encapsulated in Unary `FieldFn` (Read-Only Storage SSA, replacing legacy `TensorBuffer`)**:
+  * Compact polygonal mesh streams (strongly typed `u32`-indexed read-only `vec4` arrays via `read_const_vec4` storing vertices, face normals, and Winged-Edge topology);
+  * Continuous implicit 3D SDF voxel scalar fields (continuous `uvw` read-only sampling via `sample_const_lut`).
 
 ### 2.2 Pure Functional Feature Extraction & Hidden-Line Removal Pipeline
 Given compass orientation $(u_{\text{yaw}}, v_{\text{pitch}}, w_{\text{roll}})$ and perspective wire $\eta_{\text{fov}}$, `Project3DLineArt.wast` executes three pure stages:
@@ -52,7 +52,7 @@ Given compass orientation $(u_{\text{yaw}}, v_{\text{pitch}}, w_{\text{roll}})$ 
    Tests visibility along view rays to split/cull occluded back-side edges cleanly; when an optional exposed **X-ray back-face thickness wire** is extended, back-facing structure edges emit at low radius and reduced opacity instead of disappearing.
 3. **Deterministic Feature-Key Binding & CoW Soul Composite**:
    Invokes `mo2d_field::emit_projected_stroke` with a stable edge/conic ID `feature_key: i64`.
-   * **Zero-Flag Live Homoiconicity**: Projected strokes are ordinary `Stroke`s (`stroke_flags` stays locked to `IS_CLOSED_LOOP | CLIP_CHILDREN | IS_SUPERPOSITION`). They neither carry physics collision pins nor block real strokes; sliding `guideRadiusScale` to `0.0` vanishes guides cleanly for camera export, long-pressing `fork` promotes standalone thickened geometry, and dragging (`push`) directly on a projected curve injects Frenet-frame **CoW Soul Styling $\Delta_{\text{style}}(f_k)$** that rotates coherently across 3D angles and survives temporary back-face occlusion!
+   * **Zero-Flag Live Homoiconicity**: Projected strokes are ordinary `Stroke`s (`stroke_flags` stays strictly locked to the 2 pure geometry bits `IS_CLOSED | IS_CLIP`, with zero editor-privilege flags). They neither carry physics collision pins nor block real strokes; sliding `guideRadiusScale` to `0.0` vanishes guides cleanly for camera export, long-pressing `fork` promotes standalone thickened geometry, and dragging (`push`) directly on a projected curve injects Frenet-frame **CoW Soul Styling $\Delta_{\text{style}}(f_k)$** that rotates coherently across 3D angles and survives temporary back-face occlusion!
 
 ---
 
@@ -76,7 +76,7 @@ Projecting cursor $\mathbf{u}$, rest origin $\mathbf{a}_0 = \mathbf{o}$, and anc
 ### 3.3 Fractal Local-Before-Manifold Cascading, Direct `a_fix` PSD & Pairwise Z-Order
 * **Local-Before-Manifold Composite**: Child expression differentials sum in local rest space ($\mathbf{x}_0 + \sum \mathcal{W}_m \Delta_{\text{expr}, m}$) before parent spherical diffeomorphism $\Phi_{\text{sphere}}$ warps and clips features against $\mathcal{D}(l_{\text{face}})$.
 * **Direct Pose Sculpting (`a_fix`)**: Sculpting facial lines at any oblique angle spawns a cuttable miniature PSD residual anchor `a_fix` inside $l_{\mathcal{M}}$ with Gram-matrix exact solve across scattered poses (thickening widens reach; slashing splices it away).
-* **Orthogonal Pairwise `ZOrderDelta`**: Surface normal inclination emits pairwise partial orders (e.g., $\pm 22^\circ$ ear flip) without disturbing unrelated layer stacks, while `CyclicOrbitLoop` ($S^1$) and `Rotor4D.wast` ($SO(4)$ Clifford Tesseract eversion) handle $360^\circ$ cross-topology SDF interpolation and 4D hyperspace rotation.
+* **Continuous Depth Lifting `push(dz)` (Replacing Legacy Pairwise `ZOrderDelta`)**: Surface normal inclination continuously emits Phase-1 Abelian depth shifts $\Delta z$ (e.g., smooth $\pm 22^\circ$ ear front/back swap with MVC harmonic interior lifting) without directed-cycle deadlocks, while `CyclicOrbitLoop` ($S^1$) and `Rotor4D.wast` ($SO(4)$ Clifford Tesseract eversion) handle $360^\circ$ cross-topology SDF interpolation and 4D hyperspace rotation.
 
 ---
 

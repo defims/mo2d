@@ -1,20 +1,20 @@
 ---
 type: Reference
-title: "RFC-005 (v5.1 SF)：人机同构虚拟笔触协议与零翻译直通规范"
-description: 定义 AI 零心算卸载原则（Math-Offloading）、mo2d-stroke 导出的内禀拓扑空间摘要（Textual Spatial Digest，<150 Tokens/环）、局部 Frenet 标架无量纲坐标 (u, n) 与引擎解析锚点（cross / mirror / center_of / canvas）、零翻译直通 StrokeOp/TransactionEnvelope 的单行原语流（push / draw / fork / snap / cut 附 ? / pick 与 wast）及人手反向序列化少样本模仿闭环。
-tags: [rfc-005, spec, stroke-field, stroke-op, ai-stylus, math-offloading, frenet, spatial-digest, streaming, few-shot]
+title: "RFC-005 (v8.1 SF)：人机同构虚拟笔触协议与零翻译直通规范"
+description: 定义 v8.1 SF 下 AI 零心算卸载原则、mo2d-stroke 导出的内禀拓扑空间摘要（<150 Tokens/环）、无量纲坐标 (u, n) 与解析锚点、零翻译直通四对可逆原语（push/-push、split/join 附闭合环 1->1 open/close、draw|fork/erase、snap/unsnap、field）与 MVCC branch_id（? / pick）的流式语法及反向手势序列化闭环。
+tags: [rfc-005, spec, stroke-field, v8.1, stroke-op, ai-stylus, math-offloading, frenet, spatial-digest, mvcc, streaming, few-shot]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-18T09:26:00Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T07:53:43Z" }
 sources:
-  - id: whitepaper-v5
-    resource: ../whitepaper-v5.zh-CN.md
-    title: mo2d 技术白皮书 v5.1（线–场架构）
+  - id: whitepaper-v8
+    resource: ../whitepaper-v8.zh-CN.md
+    title: "mo2d 技术白皮书 v8.1（形式化验证与数值反例门禁闭合版）"
   - id: rfc-001
     resource: ./01-stroke-arena-layout.zh-CN.md
-    title: RFC-001 (v5.1 SF) 笔画存储核布局与 StrokeOp 三相归约规范
+    title: RFC-001 (v3.0 / v8.1 SF) 射影笔画存储核布局、MVCC 叠层与严格可逆 StrokeOp 规范
   - id: rfc-003
     resource: ./03-field-wast-abi.zh-CN.md
-    title: RFC-003 (v5.0 SF) 纯函数 WAST 场 ABI 与张量降维成线协议
+    title: RFC-003 (v3.1 / v8.1 SF) 一元 FieldFn ABI 与只读结构化存储 SSA 规范
 ---
 
 [English](05-ai-stylus-protocol.md) | **简体中文**
@@ -28,7 +28,7 @@ sources:
 
 ## 1. 第一性原理洞察：大语言模型的几何盲区与算力卸载
 
-自回归大语言模型（LLM / VLM）具有极强的**拓扑关系推理、母本组合联想与符号公式编写能力**，但其**全局笛卡尔绝对像素心算、三角函数旋转与贝塞尔切线控制点计算能力极差**。同时，若为 AI 专门发明一套包含数十个高级语义动词的外部命令集（如 `bulge / smile / align_grid`），不仅会陷入有限词汇表膨胀陷阱，更会制造“人类用笔、AI 调特权 API”的双轨制割裂[^whitepaper-v5]。
+自回归大语言模型（LLM / VLM）具有极强的**拓扑关系推理、母本组合联想与符号公式编写能力**，但其**全局笛卡尔绝对像素心算、三角函数旋转与贝塞尔切线控制点计算能力极差**。同时，若为 AI 专门发明一套包含数十个高级语义动词的外部命令集（如 `bulge / smile / align_grid`），不仅会陷入有限词汇表膨胀陷阱，更会制造“人类用笔、AI 调特权 API”的双轨制割裂[^whitepaper-v8]。
 
 **mo2d 破局公理（Parametric Virtual Stylus & Math Offloading）**：
 > **废除 AI 专属高级动词库！** AI 拥有一根与人类物理手指严格同构的“参数化虚拟笔尖”——人类在屏幕空间挥动笔尖，AI 在参考线内禀 Frenet 标架空间 `(u, n)` 挥动笔尖；AI 仅输出定性分位比例与拓扑意图，一切精确交点求根、三维透视缩短、样条平滑拟合与防重叠排布 **100% 卸载至引擎“线–场内核”代算**！
@@ -75,14 +75,13 @@ AI 流式输出的每一行文本均**无中间 AST 转换或映射表**，按�
 
 | 原语指令 | 对应内核 `StrokeOp` 与相序 | 语法签名与引擎代算职责 |
 | :--- | :--- | :--- |
-| **`push`** | `StrokeOp::Push` *(Phase 1)* | `push $target[.prev] at($u) vec(dt, dn, [dr]) [rad=0.3]`<br>一令统摄一切连续几何微扰：推法向 `dn` 即协变 RBF 软泥变形；改 `dr` 即捏粗参考线扩权重域；目标指定 `$target.prev` 时仅拉拽残影线执行逆变弹弓赋初速。 |
-| **`draw`** | `StrokeOp::Draw` *(Phase 2)* | `draw $id [into $loop] on $guide [(u0,n0,r0) -> (u1,n1,r1) ...] [closed]`<br>穿过 2~4 个粗略比例点，由最小曲率能量样条拟合器自动生成光滑 $C^1$ 二次有理贝塞尔曲线段；带 `closed` 自动首尾磁吸成环。 |
-| **`fork`** | `StrokeOp::Fork` *(Phase 2)* | `fork @seed_or_id as $new_id [into $loop] [at $anchor]`<br>零拷贝建立原型血缘（支持 `canvas(mid, mid)` 与 `mirror(...)`）；多实体 `fork` 至同一锚点且未锁定时，由 Phase-1 XPBD 胶囊排斥场自动均匀推开。 |
-| **`snap`** | `StrokeOp::Snap` *(Phase 2)* | `snap $a[.end] -> $b[.pin_or_loop]`<br>无需精确引脚坐标，内核自动磁吸锁存至类型匹配的最近环壁虫洞引脚或父环作用域。 |
-| **`cut`** | `StrokeOp::Cut` *(Phase 3)* | `cut $target [at($u)]`<br>省略 `at($u)` 时进入销毁零元集 $D^-$ 整条消除；带 `at($u)` 时按逆参数序执行德卡斯特里奥精确细分（`RFC-001`）。 |
-| **`?` / `pick`** | `TransactionEnvelope.is_ghost` | `?push ... #ghost_id` \| `?draw ...` \| `?fork ...` \| `?snap ...` \| `?cut ...` 与 `pick #ghost_id`<br>`?` 前缀置位 `is_ghost = true`（`IS_SUPERPOSITION`）渲染呼吸虚线；人类点选或 `pick` 指令原子转正。 |
+| **`push` / `-push`** | `StrokeOp::Push` *(Phase 1)* | `push $target[.prev] at($u) vec(dt, dn, [dz], [drho]) [rad=0.3]`<br>基于快照标架的四维度量微扰（同标架下与 `-push` 严格互逆）：推法向 `dn`、调深度 `dz`、改对数半径 `drho`，或指定 `$target.prev` 注入逆变弹弓冲量。 |
+| **`split` / `join`** | `StrokeOp::Split` / `Join` *(Phase 2)* | `split $target at($u) as $right_id` / `join $first $second`（闭合环剪开/重闭使用 `1->1` 态射 `open` / `close`）<br>无损段切片重分并同步迁移 `MembranePin` 参数（替代已废除的 `StrokeOp::Cut`）。 |
+| **`draw` / `fork` / `erase`** | `StrokeOp::Draw` / `Fork` / `Erase` *(Phase 3A)* | `draw $id [into $loop] on $guide [...] [closed]`、`fork @proto as $new_id [...]`、`erase $target`<br>落线、零拷贝克隆，或归档至 MVCC 墓碑槽执行零元吸收销毁（`0 ⊗ δ = 0`）。 |
+| **`snap` / `unsnap`** | `StrokeOp::Snap` / `Unsnap` *(Phase 3B)* | `snap $a[.end] -> $b[.pin_or_loop]` / `unsnap $a[.end]`<br>磁吸锁存或解绑 `MembranePin` / 顶层外设边界引脚，并发冲突按 `(envelopeId, agentId)` 确定性全序仲裁。 |
+| **`?` / `pick`** | `TransactionEnvelope.branch_id` *(MVCC 叠层)* | `?push ... #branch_k` \| `?draw ...` \| `?fork ...` 与 `pick #branch_k`<br>`?` 前缀将指令路由至正交只读的 MVCC `Overlay_k` 分支（彻底废除 `IS_SUPERPOSITION` 标志位）；人类点选或 `pick` 执行受检三路合并 `commit_branch(k)`。 |
 
-*(附：向闭合环挂载无状态纯函数场的唯一造场原语全栈统一为 `wast $host_loop "(module ...)"`，严格遵循 `RFC-003` 沙盒铁律[^rfc-003]，由内核自动双目标编译至 GPU WGSL 或 CPU SIMD。)*
+*(附：向闭合环挂载一元只读结构化存储 SSA 纯函数场的声明原语为 `field $host_loop "(module ...)"`，严格遵循 `RFC-003` 沙盒铁律[^rfc-003]，由内核自动双目标编译至 GPU WGSL 或 CPU SIMD。)*
 
 ---
 

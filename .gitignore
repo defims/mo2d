@@ -3,6 +3,7 @@
 
 # 构建产物
 engine/target/
+formal/.lake/
 **/__pycache__/
 *.pyc
 

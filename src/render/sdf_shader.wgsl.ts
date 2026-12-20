@@ -120,8 +120,9 @@ fn eval_projective_segment(seg: ProjectiveRationalSegment, u: f32, r_unit: f32) 
   return vec3<f32>(pos, r_unit * exp(rho));
 }
 
-// RFC-002 v3.0: Map relative planar rigid transform T = (rot_angle in [-pi, pi], trans) in SE(2)
-// into Lie algebra twist xi = (omega, vx, vy) in se(2) with abs(rot_angle) < 1e-3 Taylor guard.
+// RFC-002 v3.1 (v8.1 SF): Single-rigid SE(2) helper (NOTE: pointwise blending of se2_log
+// across space is NOT a diffeomorphism and folds at 160° bends; see verify/falsify_continuous.ts).
+// Use se2_ode_flow_rk4 below for true ODE-flow diffeomorphic transport (det(J) > 0 everywhere).
 fn se2_log(rot_angle: f32, trans: vec2<f32>) -> vec3<f32> {
   let half_th = 0.5 * rot_angle;
   var c: f32;
@@ -135,8 +136,6 @@ fn se2_log(rot_angle: f32, trans: vec2<f32>) -> vec3<f32> {
   return vec3<f32>(rot_angle, vx, vy);
 }
 
-// RFC-002 v3.0: Exponentiate blended Lie algebra twist xi = (th, vx, vy) in se(2) onto rest point x0,
-// guaranteeing global det(J) > 0 diffeomorphism even at 160-degree sharp folds.
 fn se2_exp_apply(twist: vec3<f32>, x0: vec2<f32>) -> vec2<f32> {
   let th = twist.x;
   let v = twist.yz;
@@ -156,6 +155,62 @@ fn se2_exp_apply(twist: vec3<f32>, x0: vec2<f32>) -> vec2<f32> {
   let tx = a * v.x - b * v.y;
   let ty = b * v.x + a * v.y;
   return vec2<f32>(rx + tx, ry + ty);
+}
+
+// RFC-002 v3.1 (Verified by Gate 1B): Stationary Velocity Field (Polyrigid) SE(2) ODE Flow.
+// Integrates dx/ds = sum_m w_m(x) * (omega_m * perp(x) + u_m) over s in [0, 1] via 16-step RK4
+// with unwrapped rotation angles (no ±pi branch-cut discontinuity, det(J) > 0 globally).
+fn se2_velocity_two_guide(
+  p: vec2<f32>,
+  w0: f32, omega0: f32, u0: vec2<f32>,
+  w1: f32, omega1: f32, u1: vec2<f32>
+) -> vec2<f32> {
+  let v0 = vec2<f32>(-omega0 * p.y + u0.x, omega0 * p.x + u0.y);
+  let v1 = vec2<f32>(-omega1 * p.y + u1.x, omega1 * p.x + u1.y);
+  return w0 * v0 + w1 * v1;
+}
+
+fn se2_ode_flow_rk4(
+  x0: vec2<f32>,
+  omega0: f32, u0: vec2<f32>,
+  omega1: f32, u1: vec2<f32>,
+  sigma: f32
+) -> vec2<f32> {
+  let inv2s2 = 1.0 / max(1e-6, 2.0 * sigma * sigma);
+  var p = x0;
+  let h = 1.0 / 16.0;
+  for (var i = 0u; i < 16u; i = i + 1u) {
+    // Evaluate normalized capsule weights at current flow position p (autonomous ODE)
+    let c0 = vec2<f32>(clamp(p.x, -1.0, 0.0), 0.0);
+    let c1 = vec2<f32>(clamp(p.x, 0.0, 1.0), 0.0);
+    let d0 = p - c0;
+    let d1 = p - c1;
+    let g0 = exp(-dot(d0, d0) * inv2s2);
+    let g1 = exp(-dot(d1, d1) * inv2s2);
+    let inv_sum = 1.0 / (g0 + g1 + 1e-12);
+    let k1 = se2_velocity_two_guide(p, g0 * inv_sum, omega0, u0, g1 * inv_sum, omega1, u1);
+
+    let p2 = p + 0.5 * h * k1;
+    let g0_2 = exp(-dot(p2 - vec2<f32>(clamp(p2.x, -1.0, 0.0), 0.0), p2 - vec2<f32>(clamp(p2.x, -1.0, 0.0), 0.0)) * inv2s2);
+    let g1_2 = exp(-dot(p2 - vec2<f32>(clamp(p2.x, 0.0, 1.0), 0.0), p2 - vec2<f32>(clamp(p2.x, 0.0, 1.0), 0.0)) * inv2s2);
+    let is2 = 1.0 / (g0_2 + g1_2 + 1e-12);
+    let k2 = se2_velocity_two_guide(p2, g0_2 * is2, omega0, u0, g1_2 * is2, omega1, u1);
+
+    let p3 = p + 0.5 * h * k2;
+    let g0_3 = exp(-dot(p3 - vec2<f32>(clamp(p3.x, -1.0, 0.0), 0.0), p3 - vec2<f32>(clamp(p3.x, -1.0, 0.0), 0.0)) * inv2s2);
+    let g1_3 = exp(-dot(p3 - vec2<f32>(clamp(p3.x, 0.0, 1.0), 0.0), p3 - vec2<f32>(clamp(p3.x, 0.0, 1.0), 0.0)) * inv2s2);
+    let is3 = 1.0 / (g0_3 + g1_3 + 1e-12);
+    let k3 = se2_velocity_two_guide(p3, g0_3 * is3, omega0, u0, g1_3 * is3, omega1, u1);
+
+    let p4 = p + h * k3;
+    let g0_4 = exp(-dot(p4 - vec2<f32>(clamp(p4.x, -1.0, 0.0), 0.0), p4 - vec2<f32>(clamp(p4.x, -1.0, 0.0), 0.0)) * inv2s2);
+    let g1_4 = exp(-dot(p4 - vec2<f32>(clamp(p4.x, 0.0, 1.0), 0.0), p4 - vec2<f32>(clamp(p4.x, 0.0, 1.0), 0.0)) * inv2s2);
+    let is4 = 1.0 / (g0_4 + g1_4 + 1e-12);
+    let k4 = se2_velocity_two_guide(p4, g0_4 * is4, omega0, u0, g1_4 * is4, omega1, u1);
+
+    p = p + (h / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4);
+  }
+  return p;
 }
 
 // Analytical/Newton quadratic Bézier capsule SDF returning vec2(dist, continuous_z)

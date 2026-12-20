@@ -1,14 +1,14 @@
 ---
 type: Reference
-title: "RFC-002 (v3.0 / v8.0 SF)：统一场 SDF、SE(2) 李代数旋量场与射影 GPU 渲染管线规范"
-description: 定义 mo2d-field-gpu 在 v8.0 SF 架构下的单趟 WebGPU（WGSL）渲染与计算管线：64 字节 ProjectiveRationalSegment 射影对数半径解码（r = r_unit * exp(rho) > 0）、120Hz SE(2) 李代数旋量指数场 WGSL 核（se2_log 与 se2_exp_apply 含 abs(theta) < 1e-3 泰勒保护，彻底消除 160° 剧烈弯折法向焦散坍缩）、连续深度 z(u*) 2.5D 液态穿插融合、O(1) RBF 定期场折叠（MAX_ACTIVE_RBF_OPS = 16 -> 32×32 RG16F 双三次网格）、MVCC 只读 Overlay_k 幽灵通道与亚像素奈奎斯特 SDF 图集降级。
-tags: [rfc-002, spec, stroke-field, v8.0, mo2d-field-gpu, wgsl, webgpu, se2-lie-algebra, twist-field, projective-segment, log-radius, mvcc, sdf, smin, rbf, field-folding, continuous-z, nyquist, atlas, rendering]
+title: "RFC-002 (v3.1 / v8.1 SF)：统一场 SDF、SE(2) 速度场 ODE 流与射影 GPU 渲染管线规范"
+description: 定义 mo2d-field-gpu 在 v8.1 SF 架构下的单趟 WebGPU（WGSL）渲染与计算管线：64 字节 ProjectiveRationalSegment 对数半径/对数权重解码（r > 0, w > 0, |dr/ds| < 1 包络域）、120Hz RK4 SE(2) 速度场 ODE 流（se2_ode_flow_rk4，展开角度跨 ±π 无割线且 210° 弯折 det(J) > 0）、闭合环均值坐标（MVC）调和内部深度 z(x)、有界误差 O(1) RBF 定期场折叠、MVCC 只读 Overlay_k 幽灵通道与亚像素奈奎斯特 SDF 图集降级。
+tags: [rfc-002, spec, stroke-field, v8.1, mo2d-field-gpu, wgsl, webgpu, se2-ode-flow, projective-segment, log-radius, mvcc, sdf, smin, rbf, field-folding, continuous-z, mvc-depth, nyquist, atlas, rendering]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-19T08:37:35Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T07:53:43Z" }
 sources:
   - id: whitepaper-v8
     resource: ../whitepaper-v8.zh-CN.md
-    title: "mo2d 技术白皮书 v8.0（射影几何、李代数旋量场与 MVCC 完备终极版）"
+    title: "mo2d 技术白皮书 v8.1（形式化验证与数值反例门禁闭合版）"
 ---
 
 [English](02-field-sdf-gpu-pipeline.md) | **简体中文**
@@ -42,9 +42,10 @@ $$\Gamma(u) = (1-u)^2 \mathbf{P}_0^{\text{hom}} + 2u(1-u)\mathbf{P}_1^{\text{hom
 $$\mathbf{p}(u) = \frac{(X(u), Y(u))}{W(u)}, \qquad r(u) = r_{\text{unit}} \cdot \exp\!\left(\frac{R_{\log}(u)}{W(u)}\right) > 0$$
 $$z(u^*) = (1 - u^*)^2 z_0 + 2u^*(1 - u^*) z_1 + (u^*)^2 z_2$$
 
-**连续深度 $z$ 排序与液态穿插**：
-* **硬边遮挡**：严格按最近投影点深度 $z(u^*)$ 浮点大小判定前后（值大者居前）；
-* **液态融合交界区（`smin_liquid`）**：仅在接触桥接区 $|d_A - d_B| < k_{\text{blend}}$ 内同步平滑插值色彩与连续深度 $z$，实现自然 2.5D 深度穿插融合，同时保持远端几何尖角绝对锋利。
+**连续深度 $z$ 排序、包络有效域与 MVC 环内调和抬升**：
+* **管状包络有效域（$|dr/ds| < 1$）**：单投影公式 $\|\mathbf{x}-\mathbf{p}(u^*)\|-r(u^*)$ 在缓变半径（$|dr/ds| < 1$）下保真；陡变半径采用多采样管面最小化求解。
+* **硬边遮挡与闭合环内部深度**：开放笔画按 $z(u^*)$ 判定前后；填充闭合环 $D(l)$ 内部禁止直接取最近边界 $z(u^*)$（已在 `verify/falsify_continuous.ts` Gate 4A 证伪，会在中轴线产生深度跳变），统一采用**均值坐标（MVC）调和插值** $z_{\text{MVC}}(\mathbf{x}) \in C^\infty(D(l))$。
+* **液态融合交界区（`smin_liquid`）**：在接触桥接区 $|d_A - d_B| < k_{\text{blend}}$ 内同步平滑插值显式笔画色彩（`ColorRGBA`）与连续深度 $z$。
 
 ```wgsl
 // 严格 64 Bytes（1 条 CPU Cache Line / 4 个 vec4<f32>），与 RFC-001 v3.0 1:1 零拷贝对齐
@@ -99,58 +100,15 @@ fn smin_liquid(
 }
 ```
 
-### 2.2 120Hz $SE(2)$ 李代数旋量指数场（彻底消灭法向焦散坍缩）
-**v3.0 核心新增**：以平面李代数 $\mathfrak{se}(2)$ 闭式旋量混合取代朴素 Frenet 法向偏移（后者在 $n > 1/\kappa$ 时必然发生法向焦散自交）：
+### 2.2 120Hz $SE(2)$ 速度场 ODE 流（经反例门禁验证的全局微分同胚）
+**v3.1 数学修正（Gate 1A/1B）**：旧版逐点 Log-Euclidean 旋量混合 $\exp(\sum_m w_m(\mathbf{x}_0)\xi_m)\mathbf{x}_0$ **不是**自治 ODE 流——权重空间梯度 $\nabla w_m(\mathbf{x}_0)$ 在 $160^\circ$ 弯折处导致 $\det(J) < 0$ 折叠自交且 $\pm\pi$ 存在分支割线撕裂。现改为在伪时间 $s \in [0, 1]$ 上对光滑**定常速度场（Polyrigid）ODE** 执行 16 步 RK4 积分（配合展开角 $\theta_m \in \mathbb{R}$）：
 
-$$\bar{\xi}(\mathbf{x}_0) = \sum_m w_m(\mathbf{x}_0)\,\log_{SE(2)}\!\big(T_t(u_m)\,T_0^{-1}(u_m)\big), \qquad \mathbf{x}_t = \exp_{\mathfrak{se}(2)}\!\big(\bar{\xi}(\mathbf{x}_0)\big)\,\mathbf{x}_0$$
+$$\frac{d\mathbf{x}}{ds} = \sum_m w_m\big(\mathbf{x}(s)\big)\,\big(\omega_m\,\mathbf{x}(s)^\perp + \mathbf{u}_m\big), \qquad \mathbf{x}(0) = \mathbf{x}_0, \quad \mathbf{x}_t = \mathbf{x}(1)$$
 
-`se2_log` 与 `se2_exp_apply` 均在 $|\theta| < 10^{-3}$ 小角区内置二阶泰勒展开保护，并在全定义域 $[-\pi, +\pi]$（含 $160^\circ$ 及 $\pm 180^\circ$ 剧烈弯折）保持解析精确与零溢出：
+由 Picard–Lindelöf 常微分方程流唯一性定理保证全局 $\det(J) > 0$（已由 `verify/falsify_continuous.ts` Gate 1B 在 $[-210^\circ, +210^\circ]$ 范围 10,000 组弯折中验证，WGSL 实现见 `src/render/sdf_shader.wgsl.ts` 的 `se2_ode_flow_rk4`）。
 
-```wgsl
-// 将相对平面刚体变换 T = (rot_angle ∈ [-pi, pi], trans) ∈ SE(2)
-// 映射为李代数旋量 xi = (omega, vx, vy) ∈ se(2)
-fn se2_log(rot_angle: f32, trans: vec2<f32>) -> vec3<f32> {
-    let half_th = 0.5 * rot_angle;
-    var c: f32;
-    if (abs(rot_angle) < 1e-3) {
-        // (theta / 2) * cot(theta / 2) 的二阶泰勒保护，消除 0/0 除零奇点
-        c = 1.0 - (rot_angle * rot_angle) / 12.0;
-    } else {
-        // 使用 cos(half_th) / sin(half_th) 避免在 +/-180° 时 tan(pi/2) 溢出
-        c = half_th * (cos(half_th) / sin(half_th));
-    }
-    let vx = c * trans.x + half_th * trans.y;
-    let vy = -half_th * trans.x + c * trans.y;
-    return vec3<f32>(rot_angle, vx, vy);
-}
-
-// 对混合后的李代数旋量 xi = (th, vx, vy) ∈ se(2) 求指数映射并作用于静止点 x0：
-// x_t = R(th) * x0 + V(th) * v，保证 160° 剧烈弯折下全局 det(J) > 0 微分同胚不坍缩
-fn se2_exp_apply(twist: vec3<f32>, x0: vec2<f32>) -> vec2<f32> {
-    let th = twist.x;
-    let v = twist.yz;
-    let s = sin(th);
-    let c = cos(th);
-    var a: f32;
-    var b: f32;
-    if (abs(th) < 1e-3) {
-        // sin(th)/th 与 (1 - cos(th))/th 的二阶泰勒保护
-        a = 1.0 - (th * th) / 6.0;
-        b = 0.5 * th;
-    } else {
-        a = s / th;
-        b = (1.0 - c) / th;
-    }
-    let rx = c * x0.x - s * x0.y;
-    let ry = s * x0.x + c * x0.y;
-    let tx = a * v.x - b * v.y;
-    let ty = b * v.x + a * v.y;
-    return vec2<f32>(rx + tx, ry + ty);
-}
-```
-
-### 2.3 微分同胚 RBF 场定期折叠（$O(1)$ 恒定耗时逆流形采样）
-单环活跃高斯 RBF 核超过 `MAX_ACTIVE_RBF_OPS = 16` 时，触发 GPU Compute 将历史逆形变链折叠进 $32 \times 32$ `RG16F` 双三次位移场网格（保持 $\det(J) > 0$），并清空活跃核计数：
+### 2.3 微分同胚 RBF 场定期折叠（有界误差 $O(1)$ 逆流形采样）
+单环活跃高斯 RBF 核超过 `MAX_ACTIVE_RBF_OPS = 16` 时，触发 GPU Compute 将历史逆形变链折叠进 $32 \times 32$ `RG16F` 双三次位移场网格并清空活跃核计数。**诚实边界**：该折叠属于有界误差有损近似（Gate 3B 实测 $L_\infty \approx 5\times 10^{-3}$），跨折叠边界的精确撤销依赖关键帧快照而非代数逆元 `-push`：
 
 ```wgsl
 const MAX_ACTIVE_RBF_OPS: u32 = 16u;

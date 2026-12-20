@@ -1,20 +1,20 @@
 ---
 type: Reference
-title: "RFC-005 (v5.1 SF): Human–AI Isomorphic Virtual Stylus Protocol & Zero-Arithmetic Math Offloading"
-description: Defines the AI Math-Offloading Principle, Textual Spatial Digest exported by mo2d-stroke (<150 tokens/loop), dimensionless intrinsic Frenet coordinates (u, n) with engine-evaluated anchors (cross, mirror, center_of, canvas), direct zero-translation StrokeOp/TransactionEnvelope streaming ops (push, draw, fork, snap, cut, ? / pick, wast), and the Reverse Stylus Serializer for few-shot human imitation.
-tags: [rfc-005, spec, stroke-field, stroke-op, ai-stylus, math-offloading, frenet, spatial-digest, streaming, few-shot]
+title: "RFC-005 (v8.1 SF): Human–AI Isomorphic Virtual Stylus Protocol & Zero-Arithmetic Math Offloading"
+description: Defines the v8.1 SF AI Math-Offloading Principle, Textual Spatial Digest exported by mo2d-stroke (<150 tokens/loop), dimensionless intrinsic coordinates (u, n) with engine-evaluated anchors, direct zero-translation TransactionEnvelope streaming ops aligned with the four reversible primitive pairs (push/-push, split/join + openLoop/closeLoop, draw|fork/erase, snap/unsnap, field) and MVCC branch_id (? / pick), plus the Reverse Stylus Serializer.
+tags: [rfc-005, spec, stroke-field, v8.1, stroke-op, ai-stylus, math-offloading, frenet, spatial-digest, mvcc, streaming, few-shot]
 status: draft
-generated: { by: zcode-agent/gemini-4-hydrogen, at: "2026-12-18T09:26:00Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T07:53:43Z" }
 sources:
-  - id: whitepaper-v5
-    resource: ../whitepaper-v5.md
-    title: mo2d Technical Whitepaper v5.1 (Stroke–Field Architecture)
+  - id: whitepaper-v8
+    resource: ../whitepaper-v8.md
+    title: "mo2d Technical Whitepaper v8.1 (Formally Verified & Falsification-Gated Edition)"
   - id: rfc-001
     resource: ./01-stroke-arena-layout.md
-    title: RFC-001 (v5.1 SF) Stroke Arena Layout & StrokeOp Reduction
+    title: RFC-001 (v3.0 / v8.1 SF) Stroke Arena Layout, MVCC Overlays & Reversible StrokeOp
   - id: rfc-003
     resource: ./03-field-wast-abi.md
-    title: RFC-003 (v5.0 SF) Pure WAST Field ABI & Tensor-to-Stroke Projection
+    title: RFC-003 (v3.1 / v8.1 SF) Unary FieldFn ABI & Read-Only Storage SSA Projection
 ---
 
 **English** | [简体中文](05-ai-stylus-protocol.zh-CN.md)
@@ -28,7 +28,7 @@ sources:
 
 ## 1. First Principles: LLM Geometric Blind Spots & Math Offloading
 
-Autoregressive language models excel at topological reasoning, seed composition, and symbolic algebra, yet struggle with absolute Cartesian pixel arithmetic, trigonometric rotations, and Bézier tangent handles. Meanwhile, inventing dozens of AI-only semantic verbs (e.g., `bulge`, `smile`, `align_grid`) causes vocabulary bloat and breaks human–AI isomorphism[^whitepaper-v5].
+Autoregressive language models excel at topological reasoning, seed composition, and symbolic algebra, yet struggle with absolute Cartesian pixel arithmetic, trigonometric rotations, and Bézier tangent handles. Meanwhile, inventing dozens of AI-only semantic verbs (e.g., `bulge`, `smile`, `align_grid`) causes vocabulary bloat and breaks human–AI isomorphism[^whitepaper-v8].
 
 **The Parametric Virtual Stylus & Math-Offloading Axiom**:
 > **Abolish AI-only semantic verb APIs.** AI wields a *Parametric Virtual Stylus* strictly isomorphic to a human finger: humans draw in screen space while AI draws in the local Frenet frame `(u, n)` of reference guide strokes. AI emits qualitative fractions and topological intent; exact ray/curve intersections, 3D perspective foreshortening, $C^1$ spline fitting, and overlap avoidance are **100% offloaded to the Stroke–Field kernel**.
@@ -75,14 +75,13 @@ AI emits a flat, line-by-line plain-text stream with **no intermediate AST or tr
 
 | Stylus Op | Kernel `StrokeOp` & Phase | Signature & Offloaded Kernel Work |
 | :--- | :--- | :--- |
-| **`push`** | `StrokeOp::Push` *(Phase 1)* | `push $target[.prev] at($u) vec(dt, dn, [dr]) [rad=0.3]`<br>Covariant RBF push (`dn`), guide radius pinch (`dr`), or targeting `$target.prev` to inject contravariant slingshot momentum. |
-| **`draw`** | `StrokeOp::Draw` *(Phase 2)* | `draw $id [into $loop] on $guide [(u0,n0,r0) -> (u1,n1,r1) ...] [closed]`<br>Minimum-curvature-energy spline fitter synthesizes smooth $C^1$ quadratic rational Bézier arcs; `closed` welds endpoints into a Jordan loop. |
-| **`fork`** | `StrokeOp::Fork` *(Phase 2)* | `fork @seed_or_id as $new_id [into $loop] [at $anchor]`<br>Zero-copy lineage clone (supports `canvas(mid, mid)` and `mirror(...)`); multiple unpinned clones forked to the same anchor separate via Phase-1 XPBD capsule repulsion. |
-| **`snap`** | `StrokeOp::Snap` *(Phase 2)* | `snap $a[.end] -> $b[.pin_or_loop]`<br>Magnetically latches endpoints onto the nearest compatible `MembranePin` or drops a child into a target parent loop. |
-| **`cut`** | `StrokeOp::Cut` *(Phase 3)* | `cut $target [at($u)]`<br>Omitting `at($u)` enters the zero-element annihilation set $D^-$; specifying `at($u)` applies descending-parameter De Casteljau subdivision (`RFC-001`). |
-| **`?` / `pick`** | `TransactionEnvelope.is_ghost` | `?push ... #ghost_id` \| `?draw ...` \| `?fork ...` \| `?snap ...` \| `?cut ...` and `pick #ghost_id`<br>`?` sets `is_ghost = true` (`IS_SUPERPOSITION`); human tap or `pick` collapses it atomically into deterministic truth. |
+| **`push` / `-push`** | `StrokeOp::Push` *(Phase 1)* | `push $target[.prev] at($u) vec(dt, dn, [dz], [drho]) [rad=0.3]`<br>Snapshot-anchored 4D metric push (strictly reversible via `-push`), continuous depth lift `dz`, log-radius pinch `drho`, or targeting `$target.prev` to inject contravariant slingshot momentum. |
+| **`split` / `join`** | `StrokeOp::Split` / `Join` *(Phase 2)* | `split $target at($u) as $right_id` / `join $first $second` (and `1->1` closed-loop seam `open` / `close`)<br>Lossless segment-slice reparameterization with functorial `MembranePin` migration (replacing legacy `StrokeOp::Cut`). |
+| **`draw` / `fork` / `erase`** | `StrokeOp::Draw` / `Fork` / `Erase` *(Phase 3A)* | `draw $id [into $loop] on $guide [...] [closed]`, `fork @proto as $new_id [...]`, `erase $target`<br>Creates/clones strokes or archives into an MVCC tombstone slot (`0 ⊗ δ = 0` zero absorption). |
+| **`snap` / `unsnap`** | `StrokeOp::Snap` / `Unsnap` *(Phase 3B)* | `snap $a[.end] -> $b[.pin_or_loop]` / `unsnap $a[.end]`<br>Magnetically latches/detaches endpoints onto `MembranePin` / Root Boundary Pins with deterministic `(envelopeId, agentId)` conflict arbitration. |
+| **`?` / `pick`** | `TransactionEnvelope.branch_id` *(MVCC Overlay)* | `?push ... #branch_k` \| `?draw ...` \| `?fork ...` and `pick #branch_k`<br>`?` routes ops into an isolated read-only MVCC `Overlay_k` branch (abolishing legacy `IS_SUPERPOSITION` flag); human tap or `pick` runs 3-way checked `commit_branch(k)`. |
 
-*(When authoring new physical or generative laws, AI uses the sole field-authoring op `wast $host_loop "(module ...)"` obeying `RFC-003` sandbox rules[^rfc-003], automatically dual-targeted to GPU WGSL or CPU SIMD.)*
+*(When mounting or replacing unary Read-Only Storage SSA pure function fields, AI uses `field $host_loop "(module ...)"` obeying `RFC-003` sandbox rules[^rfc-003], automatically dual-targeted to GPU WGSL or CPU SIMD.)*
 
 ---
 

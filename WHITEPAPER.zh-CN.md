@@ -1,137 +1,177 @@
-[English](WHITEPAPER.md) | **简体中文**
-
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# mo2d 技术白皮书
-## 基于线–场架构（Stroke–Field Architecture）的 AI 原生三元同构自举引擎
-**版本：v8.0（数学公理不动点与异构系统终极定稿）**
+[English](WHITEPAPER.md) | **简体中文**
 
-> OKF v0.2 知识库归档孪生：[`docs/whitepaper-v8.zh-CN.md`](docs/whitepaper-v8.zh-CN.md) | 工程规格书目录：[`docs/specs/index.zh-CN.md`](docs/specs/index.zh-CN.md)
+# mo2d 技术白皮书 v9.0
+## 五公理正交内核与 Lean 4 构造性机证版
+
+**版本：** `v9.0`（五公理正交底座 · Lean 4 构造性验证定稿版）  
+**形式化内核：** `formal/Mo2dV9/`（`0 sorry`、`0 Classical.choice`、`0 自定义 axiom`，Lean 4.14.0 实证通过）  
+**连续数值反例门禁：** `verify/falsify_continuous.ts`
 
 ---
 
 ### 摘要（Abstract）
 
-传统创作工具与游戏引擎长期深陷于异构概念膨胀与空间割裂的架构泥潭：用空洞的整数 ID 表示实体（ECS），用侧边栏面板管理图层，用三角网格刷骨骼权重，用机械三视图操控高维空间，再用带有隐式副作用的黑盒脚本驱动逻辑。这不仅为人类筑起高昂的认知壁垒与空白画布焦虑，更阻塞了通往 **AI 原生游戏（AI-Native Games）** 的道路——在旧范式中，人发送离散按键事件、代码运行隐藏刚体矩阵、AI 输出静态像素帧，三者锁死在互不相通的介质中，导致实时生成世界面临高延迟、物理穿模与操控不跟手的死结。
+当代 2D 交互世界——覆盖复杂渐变笔触矢量人物、Live2D 级实时数字人、2D 影视动画管线与 AI 原生游戏——长期受困于两极割裂：传统软件将世界撕碎在互不相通的孤岛中（图层面板、三角网格蒙皮、黑盒时间轴与隐式副作用脚本）；而过度激进的“万物塞进单一结构体”方案又把几何拓扑、合成层级、裁剪遮罩、物理碰撞与 3D 操控器强行耦合在同一个超载记录上，一旦进入形式化证明便暴露出环引用、逆映射不存在与拓扑漂移等结构裂缝。
 
-**mo2d** 从认知科学、射影几何、李群微分同胚、拉格朗日力学与范畴论第一性原理出发，剥离一切软件工程历史包袱，提出二元对偶的 **线–场架构（Stroke–Field Architecture, SF）**，实现 **人（主动意识）、代码（精确物理定律）、AI 大模型（高维生动表象）** 三者平权共生的查改一体宇宙：
+基于 Lean 4.14.0 对 v8.1 的全量形式化审计（`formal/Mo2d/WhitepaperAudit.lean` 共机证 9 个结构性反例），**mo2d v9.0** 从第一性原理出发，以极简且严格解耦的 **五条正交公理（Five Orthogonal Axioms）** 重新奠基：
 
-1. **唯一有形物质——线（`Stroke`）**：全宇宙无隐藏对象树、无图层面板、无速度寄存器、无离散事件系统、无编辑器特权标志位。唯一原子实体是**真射影对数半径齐次双缓冲有向笔画** $s = (\Gamma_t, \Gamma_{t-\Delta t}, z, k)$。其中骨架采用 $\Gamma(u) = (w x, w y, w \ln r, w) \in \mathbb{R}\mathbb{P}^3$（`vec4` 原生对齐，精确解析表达圆锥曲线，且对数半径在全实数域做二阶韦尔莱弹性振荡恒保正 $r > 0$）；双帧几何差无损编码全部动量；**线开为体、线连为系、线闭成环**。
-2. **唯一无形定律——场（`Field`）**：参考线是有形的控制柄，参考场是其向邻域张开的无形统摄网。动态随动采用 **$SE(2)$ 李代数旋量指数映射场**，在数学定理层面彻底根除骨架锐角大弯折（$n > 1/\kappa$）时的法线焦散自交撕裂与关节折瘪；外部复杂资产（字体、声波、位图、视频、3D 网格）与密集算法统一坍缩为一元无状态纯函数场 **`FieldFn`**。
-3. **三元跨速率无闪烁共生**：外设输入规范化为顶层世界环膜边界引脚；代码物理场以 **120Hz** 驱动参考线骨架刚性演进；AI 锚定在内禀标架 `(u, n)` 上零浮点心算异步生长血肉笔触，由 $SE(2)$ 参考场裹挟着以 **120Hz 零延迟、零闪烁丝滑随动**，且 AI 生成的每一根线下一帧即成为真实物理碰撞边界。
-4. **MVCC 时间正交与异构硬件下沉**：AI 幽灵候选分支与 Undo 历史收归顶层 **MVCC 多版本叠加视图**（物质层 0 特权位、主世界 0 包络污染）；基于**只读结构化存储（Read-Only Storage SSA）** 的连续场自动 AOT 转译为 **GPU WGSL Compute** 显存常驻执行，帧末按严格闭合的四对伴随可逆原语执行重整三相分层无锁归约。
-
----
-
-### 1. 设计哲学与六大第一性原理（First Principles）
-
-1. **媒介直觉与三元母语原理（一切皆线）**：笔、树枝与手指在平面上的唯一原生输出是一维连续运动轨迹。带宽度包络的有向曲线既是人类最本能的直觉载体，也是连接“人类意图线、代码物理龙骨线、AI 生动血肉线”的唯一通用等价物。
-2. **场控降维原理（线生场，场牧万物）**：人类与 AI 均难以直接抓握看不见的高维连续场（三维旋转场、弹性形变场、流体力场、时频声场）；驯服任何“场”的本质方式是在场中放置几根具象的**参考线（Field Guide Strokes）**——靠参考线锁死透视比例防止走样，靠推拉参考线双向反解重塑整个场。
-3. **认知演进原理（绘–抄连续体）**：消灭空白画布恐惧与工具栏模式切换，让脑中有形时的“提笔直画（`draw`）”与脑中模糊时的“撕扯克隆母本（`fork`）、推拉软变形（`push`）、点选 AI 候选分支”在同一根无模式笔尖下无缝流转。
-4. **同像与查改一体原理（Homoiconicity）**：二维几何拓扑即是唯一底层真值，不设“编辑态”与“运行/导出态”鸿沟（暂停仅是顶层时钟步长 $\Delta t = 0$，导出仅是相机闭合环空间取景）。
-5. **拉格朗日规范不变性原理**：自然界无“速度寄存器”，二阶动力学状态完全由相邻两时刻空间位形 $(\Gamma_t, \Gamma_{t-\Delta t})$ 承载；静态造型编辑作为双帧同步平移的规范协变变换，与物理时间演化严格正交。
-6. **物理学局域性与时空正交原理**：跨层级信号不得超距穿透，必须在闭合环膜引脚显式中继；“可能世界候选分支（Draft）”与“确定性现实（Committed）”在 MVCC 时间轴正交隔离；连续度量微扰、样条重分与超图生灭按各自代数群结构分相确定性归约。
+1. **公理 1 — 纯粹 2D 曲线复形（`CurveComplex`）**：以 `Vertex` + `CurveEdge` + `Face` 构成纯几何真值，原生支持**共边填色**（定向 `HalfEdge` 零缝隙边界与 T/Y 型分叉）、**静态严格正有理权**（`PosWeight > 0`，对 `Stage3DMatter` 透视单应性闭合且去除冗余二阶动力学）、**无界对数半径**（`rho`，恒保 $r = r_{\text{unit}} e^\rho > 0$）以及统一的逐点 $(u, v)$ 光学纤维与双边扩散曲线 `(leftColor, rightColor, softness)`。
+2. **公理 2 — 内禀无环场景树（`SceneTree`）、正交 `Clip` 与四态 `BlendMode`**：以归纳代数树 `SceneNode` 从类型论层面彻底消灭父子环引用；正交挂载 `clipFace : Option FaceId` 与极简四态混合模式 **`Normal | Multiply | Screen | Add`**；通过 `Visualizable` 类型类确立**“视觉一元论，本体正交论”**（万物皆可投影为 2D 线供人与 AI 观察交互，但绝不混淆正交的数学本体）。
+3. **公理 3 — 无形载体 `Matter`、`LawfulLens`、统一 `BlendSpace` 与 `WarpDAG`**：以可复合的**合法双向透镜 `LawfulLens M V`**（`GetPut` / `PutGet` / `PutPut`）彻底取代不存在的场逆映射 $\Pi^\dagger$；以 **`SimplexWeights k`（`BlendDomain`）** 将 3D 球头任意转向、翻面自叠、互斥多骨架热切换与 Live2D 离散表情切换大一统于同一套单纯形权重模型，并机证手绘锚点 100% 比特精确复现；所有连续形变沿无环 **`WarpDAG`** 归约至单一的 16 步 RK4 $SE(2)$ 定常速度场（SVF）ODE 流（全局 $\det(J) > 0$）。
+4. **公理 4 — 三元平权 `Op`、人机往复共创与造车/开车权限封装**：以正交三类算子（`Deform` 快照标架阿贝尔群、`Edit` 逐实体 `topoEpoch` 与降序多切合流、`Branch` MVCC 零污染三路合并）支撑**“AI 先改 → 人直接手改 → AI 精准理解人的改动并往复讨论修正”**（无损拖拽折叠 `Coalesce` 生成 `SemanticDiff`、不相交改动自动 Rebase 交换律、`human_protected_safety` 严防 AI 静默覆盖人类精修）；并以 **`EncapsulatedAsset` + `PublicInterface` + `Capability`（`builder | driver`）** 机证“一波人造车，另一波人只开车”的严格隔离与内部升级向后兼容。
+5. **公理 5 — 两层机证完备性**：A 层（`formal/Mo2dV9/`）在 Lean 4.14.0 内核中以 100% 构造性证明守护全部离散代数、拓扑、协作与封装不变量；B 层（`verify/falsify_continuous.ts`）对连续微分几何雅可比、管状包络域与调和深度执行自动化数值证伪门禁，如实声明有效域与误差上界。
 
 ---
 
-### 2. “线”之公理：射影对数齐次曲线与分形环膜（The `Stroke`）
+### 1. 第一性原理基座
 
-#### 2.1 真射影对数半径齐次双缓冲笔画
-背景流形 $\mathbb{R}^2$ 中唯一存在的原子实体定义为分段有理样条四元组：
+#### 1.1 世界即受控动力系统
+一切 2D 动画、实时数字人与交互游戏，本质上都是同一个受控状态演进系统：
 
-$$s = (\Gamma_t,\; \Gamma_{t-\Delta t},\; z,\; k)$$
+$$\mathcal{W}_{t+1} = \mathsf{Step}\big(\mathcal{W}_t,\; \Delta t,\; \mathcal{I}_t\big)$$
 
-1. **射影齐次骨架与对数半径包络 $\Gamma_t, \Gamma_{t-\Delta t}: [0, 1] \to \mathbb{R}\mathbb{P}^3$**：
-   每条笔画由 $N \ge 1$ 段首尾相接的分段二次有理贝塞尔曲线（Piecewise Quadratic Rational Bézier Spline）组成，每个控制点采用 `vec4<f32>` 真射影齐次编码：
-   $$\Gamma(u) = \Big( w(u)\,x(u),\;\; w(u)\,y(u),\;\; w(u)\,\rho(u),\;\; w(u) \Big), \qquad \rho(u) = \ln\!\left(\frac{r(u)}{r_{\text{unit}}}\right) \in \mathbb{R}$$
-   * **零误差圆锥曲线表达**：第四分量显式持有有理权重 $w(u) > 0$（如 $w_1 = \cos(\Delta\varphi/2)$），除权投影 $(x, y)$ 精确解析表达直线、圆弧及一切三维球面经纬圆与透视射影圆锥曲线。
-   * **保正二阶韦尔莱惯性**：对数半径 $\rho \in (-\infty, +\infty)$ 构成无界阿贝尔群，与平面坐标共享双缓冲位置韦尔莱动力学方程（静止态满足 $\Gamma_{t-\Delta t} \equiv \Gamma_t$）。还原物理半宽 $r(u) = r_{\text{unit}} e^{\rho(u)} > 0$ 在任意剧烈果冻撞击或声波过冲振荡下**恒严格为正**，彻底消除负半径距离场外翻奇点，同时赋予曲线非零勒贝格测度拾取面积 $\mu(\Omega(s)) > 0$。
-2. **解耦遮挡抬升截面 $z: [0, 1] \to \mathbb{R}$**：
-   独立于二维欧氏弧长度量 $L = \int \sqrt{\dot{x}^2 + \dot{y}^2}\,du$ 与视口相似缩放之外的连续纤维截面。修改前后遮挡层级（如 3D 转头时耳朵前后翻转）直接退化为 Phase-1 的 `push(dz)` 阿贝尔加法，彻底根除离散 `z_timestamp` 或成对偏序脉冲引发的有向环死锁，并原生支持液态融合场的 2.5D 深度平滑穿插。
-3. **语义刚度 $k \in [0, 1]$ 与极简二元几何位**：
-   表皮血肉与软体线 $k \to 0$；物理龙骨参考线、环膜边界与逻辑连线 $k \to 1$。全结构体仅含 **2 个纯几何布尔位**：`IS_CLOSED`（首尾闭合约当环）与 `IS_CLIP`（开启环内环绕数裁剪域），**0 编辑器特权位**。
+其中 $\mathcal{W}_t$ 是唯一规范真值，$\Delta t$ 是时间步长，$\mathcal{I}_t$ 是**三类平权公民**注入的统一操作流：
+- **人（Human）**：直觉画布拖拽、艺术造型与审美决策；
+- **代码（Code）**：120Hz 精确运动学、约束求解、时间轴与游戏规则；
+- **AI**：语义构建、异步细节生长、意图理解与迭代修正。
 
-#### 2.2 线闭成环：分形森林、内禀裁剪与环膜局域性
-当首尾距离满足 $\|\gamma_t(1)-\gamma_t(0)\|_2 \le \max(\epsilon, \min(r_0, r_1))$ 时，笔画发生拓扑相变闭合为约当环 $l \in \mathcal{L}(S)$——**环非新物，乃闭之线**。
-1. **分形嵌套森林与包络正交解耦**：直接归属指针 `parent_loop`（常规物理帧静默锁存，零每帧几何包含求交开销）构成树状分形森林 $\mathcal{T}_{\text{loop}}$，一树兼任组件作用域、图层树、代数效应处理器与 GPU 瓦片裁剪 BVH：
-   * **`IS_CLIP = true`（蒙版裁剪环，如脸廓裁剪眼珠）**：允许子实体局部坐标滑出边界并由环绕数域 $W_L(\mathbf{x}) > 0$ 自然裁切消隐（完美支持 3D 转面边缘自遮挡，零物理弹回冲突）；
-   * **`IS_CLIP = false`（群组/环境包络环）**：父环边界定义为内部已提交（`Committed`）子实体胶囊场的**单向派生光滑外包络**，保证锁存归属与视觉包含 100% 恒等一致。
-2. **外环定环境，内环挂徽章**：外包大环定义物理环境效应；扔进实体环内部的微缩**活体徽章子环（Active Badges）**通过父环头部缓存的 64 位母本血缘位集 `child_lineage_mask: u64` 实现 $O(1)$ 多组件正交组合与同父环槽位自动磁吸赋能。
-3. **环膜局域性与顶层外设边界引脚（Membrane Locality & Root Pins）**：
-   * 严禁跨环超距穿透飞线，跨尺度通信必须在父环壁同一弧长参数 $u^*$ 处通过**环壁虫洞引脚（Portal Pins）**双侧附着中继；视口缩放倍率 $z_{\text{view}}$ 动态调制有效刚度 $k_{\text{eff}}(s \mid z_{\text{view}})$，实现宏观刚体胶囊固化与微观双指放大破壳。
-   * **外设即世界边界**：键盘、手柄摇杆、麦克风与系统时钟统一固定为**最顶层世界闭合环（Root World Loop）外壁的硬件边界引脚**，在取景框外仪表区具象化为真实的方向矢量线与脉搏线，经显式连线驱动目标角色——彻底废除隐式 `InputEvent` 路由表，确保导出成片 100% 纯净。
+三者共同读写同一套规范真值与操作原语，零双轨翻译表、零隐藏编辑器专有对象树。
+
+#### 1.2 视觉一元论 vs. 本体正交论
+v9.0 最关键的架构跃迁，是将**“呈现形态”**与**“代数本体”**彻底解耦：
+
+- **视觉一元论（`class Visualizable`）**：mo2d 中的一切实体——角色笔触、共边填色面、3D 参考球、骨骼关节、3D 相机视锥与时间轴游标——都统一投影为舞台上的 2D 可视化线。人类直接看线改线，AI 直接读写结构化线与端口语义。
+- **本体正交论**：在统一的 2D 线投影之下，几何复形（`CurveComplex`）、渲染合成树（`SceneTree`）、高维驱动载体（`Matter`）与事务分支（`Op` / `Branch`）各自保持独立纯净的类型与代数公理，杜绝任何“万能大对象”导致的公理打架。
 
 ---
 
-### 3. “场”之公理：参考与控制的双向一体对偶律（The `Field`）
+### 2. 公理 1 — 纯粹 2D 曲线复形（`CurveComplex`）
 
-> **“场借线以显其律（参考），线驭场以塑万象（控制）——轮廓即提线，所见即所控。”**
-> *(Field projects into Stroke for Reference; Stroke inverts into Field for Control.)*
+`formal/Mo2dV9/CurveComplex.lean` 定义了全引擎唯一的几何真值——平面 2D 曲线复形 $\mathcal{C} = (V, E, F)$，不包含任何图层层级、裁剪标记或编辑器特权位。
 
-在传统创作软件中，“参考”与“控制”被割裂于互不相通的界面：音频波形、三维辅助网格与动作轨迹仅作为只读的视觉参考，而真正的控制权却被锁死在抽象的属性表单、曲线面板与骨骼权重刷中。
+#### 2.1 共边填色与零缝隙边界
+- **`Vertex`**：双缓冲 $(x, y, \rho)$ 与 $(x_{\text{prev}}, y_{\text{prev}}, \rho_{\text{prev}})$，以拉格朗日位置差编码动量，天然支持 T 型与 Y 型拓扑分叉。
+- **`CurveEdge`**：带内部控制点 `(ctrlX, ctrlY, ctrlRho)`、静态严格正有理权 `PosWeight`（$w = \text{posVal} + 1 > 0$）与逐边拓扑纪元 `topoEpoch` 的二次有理贝塞尔边。
+- **`HalfEdge` 与 `Face`**：每个闭合区域（`Face`）由非空循环定向半边链（`edgeId`, `forward`）围成。相邻色块（如面部肤色与腮红阴影、层叠发丝、赛璐璐衣褶）通过相反方向的 `he` 与 `he.flip` 共享同一条 `EdgeId`。拖拽任意共享顶点或边时，两侧区域必然完全同步变形，从拓扑层彻底杜绝缝隙与抗锯齿漏底（机证定理 `shared_edge_deform_zero_gap`）。
 
-在 mo2d 的 **线–场架构（SF）** 中，任何复杂负载（音频、视频、现代字体、3D 模型、物理流场与矢量群组）均封装为一元纯函数场 `FieldFn`，并通过**同一根有向笔画**实现感知与操纵的伴随闭合：
+#### 2.2 静态正有理权 `PosWeight > 0` 与无界对数半径 `rho`
+- **对数半径参数化**：物理线宽半半径解码为 $r = r_{\text{unit}} e^{\rho} > 0$。由于 $\rho$ 在无界加法空间中演进，任意韦尔莱冲量或手势拖拽永远不会产生负半径或零半径奇点。
+- **静态正有理权**：`PosWeight.always_pos` 保证 $w > 0$ 恒成立，既可精确表达圆弧与二次曲线，又在 3D 相机透视单应投影（`Stage3DMatter`）下保持严格闭合，同时彻底剔除在 $w$ 上施加无意义二阶韦尔莱动力学的冗余自由度。
 
-1. **正向投射为“参考”（$\Pi: \text{Field} \longrightarrow \text{Stroke}$ —— 降维显影，消解盲猜）**  
-   无形的高维场将自身的内禀结构实时投射为画布上可见的一维特征笔画（3D 场的透视经纬与消隐轮廓线、声场的振幅节拍波纹线、排版场的基线、动力学场的历史残影线）。被动观测时，这些线是人手起稿防走样、动画音画卡点与 AI 内禀定位 `(u, n)` 的绝对几何基准。
-2. **逆向反演为“控制”（$\Pi^\dagger: \text{Stroke} \longrightarrow \text{Field}$ —— 执线牧场，查改一体）**  
-   投射出的参考线绝非死板的只读预览，它本身即是场的唯一控制柄。一旦人类手指、外设信号或 AI 的 `push` 原语作用于该线（掰弯弧度、拉长弧长、捏粗对数半径 $\Delta\rho$、或捏扁外包参考环），因果流向即刻反转——经由 $SE(2)$ 李代数旋量场正演广播或雅可比伪逆反解，直接驱动三维视角旋转、无折叠像素网格扭曲、音频变速移调与多动作归一化权重重塑。
+#### 2.3 统一渐变笔触与双边扩散曲线
+每条 `CurveEdge` 端点携带双边光学纤维 `BilateralColor = (left, right, softness)`：
+- 当 `left = right` 时，退化为标准**单遍（Single-Pass）平滑渐变笔触**，支持沿线长度 $u$ 与法向剖面 $v$ 的连续色彩/不透明度调制，彻底告别传统印章叠画造成的半透明交叠黑斑；
+- 当 `left ≠ right` 时，自动充当**扩散曲线（Diffusion Curve）**边界，左右两侧色彩在相邻 `Face` 内部按调和方程平滑过渡（`FillStyle.diffusionHarmonic`），以单一几何原语同时覆盖平涂赛璐璐、厚涂柔和光影与复杂渐变水墨笔触。
 
-#### 3.1 尖角保护型液态融合场
-闭合环挂载外露融合半径 $k_b > 0$ 时，仅在子笔画交界邻域 $|d_A(\mathbf{x}) - d_B(\mathbf{x})| < k_b$ 内启用多项式平滑并集 `smin`，在 100% 保护远端几何锋利尖角的前提下涌现无限矢量锐度的液态拉丝粘连（Metaball）、色彩平滑过渡与物理碰撞同步，并支持任意跨拓扑形状的距离场线性插值蜕变。
-
-#### 3.2 $SE(2)$ 李代数旋量指数参考场（根除锐角焦散自交与 AI 异步闪烁）
-任意有向笔画 $s_g$ 皆可作为参考线张成连续参考场，统摄文字排版基线、2D 曲线骨骼蒙皮、图像变形钉线、音频音高包络、流体风向流线与 3D 透视经纬龙骨：
-1. **0 帧内禀定位态**：人类手绘、工具与 AI 落笔时使用零心算的无量纲局部坐标 `(u, n)` 确定基准点 $\mathbf{x}_0$，并由参考线胶囊距离衰减核导出对沿线各采样段 $m$ 的归一化权重 $w_m(\mathbf{x}_0)$（**捏粗参考线对数半径 $\Delta \rho_g$ 即直观扩大权重引力域，彻底免除三角剖分与刷骨骼权重**）。
-2. **120Hz 李代数旋量流随动态（Log-Euclidean $SE(2)$ Twist Field）**：当参考线从基准态 $\gamma_0$ 剧烈弯曲演化至当前态 $\gamma_t$ 时，受控点绝不执行在曲率半径外（$n > 1/\kappa$）必然交叉刺穿的欧氏直线法向偏移，而是在二维刚体运动李代数旋量空间 $\mathfrak{se}(2)$（角速度与线速度旋量 $\xi_m = \log_{SE(2)}(T_t(u_m)T_0^{-1}(u_m))$）中加权积分，再经指数映射投回平面：
-   $$\mathbf{x}_t = \exp_{\mathfrak{se}(2)}\!\left( \sum_{m} w_m(\mathbf{x}_0) \cdot \xi_m \right) \mathbf{x}_0$$
-   * **全局微分同胚保证**：常微分方程流唯一性定理保证雅可比行列式 $\det(J) > 0$ 处处成立——即便手臂骨架折叠至 $160^\circ$ 极限锐角，肘窝流线亦如不可压缩势流般平滑贴合转向，**零焦散自交撕裂、零关节糖纸折瘪**；同时以 120Hz 带着 AI 异步刷新的精细血肉笔画做刚柔并济的零闪烁随动；反向直接推拉参考线即通过 XPBD 弧长约束或雅可比伪逆反解操控 2D IK 与 3D 旋转。
-
-#### 3.3 一元外部场 `FieldFn`、只读存储 SSA 与高维融合
-废除多媒体类型枚举与 `TensorBuffer` 二元分裂，内核仅承认**唯一外部原语——无状态纯函数场 `FieldFn`**：
-1. **只读结构化存储（Read-Only Storage SSA）**：严禁可变全局内存写入与裸字节指针双关，原生开放对封装在 `FieldFn` 内的**只读强类型向量数组（`u32` 下标随机读取，承载 `.ttf` 字体表与 `.glb` 三维翼边拓扑网格）**与**连续采样场（浮点 `uvw` 插值，承载位图、PCM 声波与视频体积流）**的双通道只读访问，实现向 **GPU WGSL** 与 **CPU SIMD** 的 100% 零阻抗直译。
-2. **万物降维成线与破壳灵魂继承**：现代复杂字体（HarfBuzz 塑形核）、音频波形与外部 3D 模型经 `FieldFn` 实时降维投射为携带确定性 `feature_key` 的一等公民笔画；微观推拉即触发 Copy-on-Write 破壳，记录局部标架风格差分 $\Delta_{\text{style}}(f_k)$，随 3D 旋转或基线弯曲自动贴合流转。
-3. **微分同胚场定期折叠（Field Folding）**：图像/视频环单步 `push` 施加满足 $\|\mathbf{v}_j\| < \sqrt{e}\sigma_j$ 的无折叠高斯 RBF 逆映射；活跃核达 $M_{\max} = 16$ 时由 GPU Compute 自动折叠烘焙入 $32 \times 32$ 双三次位移网格并清空历史链，锁死任意次揉捏的 $O(1)$ 恒定渲染开销。
-4. **可形变参考环自动权重场（超越 Live2D & Moho）**：多视角/多表情动作仅存减 0 帧纯差分 $\Delta_i = G_i - G_0$；由画布上可自由捏变形的**参考几何闭合环 $l_{\mathcal{M}}$** 依边界 SDF 诱导三维穹顶曲面，自动导出归一化守恒权重 $\mathcal{W}_i(\mathbf{u})$ 与连续深度位移 $\Delta z$——**把圆形参考环捏成超椭圆方块即将平滑球面转头切换为硬派漫画快切，在任意组合姿态下随手修图即在参考环对应坐标自动钉入 PSD 残差锚点**。
+#### 2.4 快照标架阿贝尔 `Deform` 群
+顶点形变 `Vertex.deform` 严格基于显式快照标架执行，区分协变编辑（`prevOnly = false`，同步平移现帧与前帧，零多余动量反弹）与逆变冲量（`prevOnly = true`）。`CurveComplex.lean` 机证了单位元（`deform_zero`）、精确可逆（`deform_inv`）、交换律（`deform_comm`）与无损加法折叠（`deform_coalesce`）。
 
 ---
 
-### 4. 严格闭合原语、MVCC 时间轴与零心算三元共创
+### 3. 公理 2 — 内禀无环场景树（`SceneTree`）、正交 `Clip` 与四态 `BlendMode`
 
-系统启动即运行预置 10 颗正交母本的**创世线场画布（$\mathcal{U}_0 = S_{\text{genesis}}$）**，演化历史构成**原型差分 DAG**。
+`formal/Mo2dV9/SceneTree.lean` 将遮挡顺序、显隐切换、区域裁剪与混合合成从曲线几何中正交剥离。
 
-1. **规范协变编辑 vs 逆变弹弓冲量**：克隆与软泥造型微调默认同步作用于双帧对角空间 $(\mathcal{W}(\Gamma_t), \mathcal{W}(\Gamma_{t-\Delta t}))$ 保持动量差不变（零虚假物理炸飞）；唯独显式拾取拖拽半透明残影线 $\Gamma_{t-\Delta t}$ 时单独改写残影注入弹弓初速、深度动量或半径脉动冲量。
-2. **MVCC 多版本分支叠加（零污染候选预演）**：AI 的启发式建议与人类的实验性草稿运行于独立的只读叠加事务层 `Overlay Branch`，在渲染末端绘制为呼吸虚线，**绝不撑破主世界 `Committed` 层的父环派生包络、亦不污染 `child_lineage_mask` 组件统计**；轻点采纳即执行原子分支合并。
-3. **AI 零心算几何卸载协议**：存储核向 AI 自动导出含三维透视缩短率与边界安全余量的**内禀空间拓扑摘要**；AI 全程使用免小数分位锚点（`quarter / mid / cross($g1, $g2) / mirror(...)`）输出单行流式虚拟笔触，一切交点求根、样条曲率拟合与胶囊防重叠松弛 100% 由内核代算；人类手势亦可实时反向序列化为同构笔触流供 AI 少样本风格模仿。
+#### 3.1 构造期绝对无环
+`SceneNode` 采用归纳代数树定义（`children : List SceneNode`）。相比扁平 `parentId` 指针表，父子环在 Lean 类型论层面**根本无法构造**，所有树遍历与修改函数（`size`、`contains`、`setVisible`、`setBlend`、`setClip`、`collectSceneVisuals`）均为结构递归，天然停机，无需任何运行时环检测或递归燃料兜底。
 
-#### 4.1 全栈唯一四对伴随闭合原语（Human Gesture $\equiv$ AI Stylus $\equiv$ Kernel `StrokeOp`）
+#### 3.2 正交 `Clip(FaceId)` 与极简四态 `BlendMode`
+每个 `SceneNode` 持有正交的合成属性：
+- `visible : Bool` 与 `opacity : Nat`（定点 $0\text{..}1000$）；
+- `blend : BlendMode` 严格收敛为四态最小正交基：**`Normal | Multiply | Screen | Add`**，完整覆盖常规叠画、赛璐璐/Live2D 阴影正片叠底、空气滤色与高光发光叠加；
+- `clipFace : Option FaceId`，仅允许引用 `CurveComplex` 中的闭合 `Face`（永不引用开放边，永不与物理碰撞墙混为一谈）；
+- `payload : DrawPayload`（`empty | edges | faces | matterVisual`）。
 
-| 归属重整相序 | 正向原语（Forward） | 伴随逆元（Inverse） | 严格几何、流形与超图闭合语义 |
-| :--- | :--- | :--- | :--- |
-| **Phase 1：四维度量微扰相**<br>*(阿贝尔交换群)* | **`push`** `Δ(t,n,z,ρ)` | **`-push`** `-Δ(t,n,z,ρ)` | 连续场微扰：协变改造型、调遮挡深度 `dz`、改对数半径 `dρ`（扩参考场权重）、或拉残影赋冲量 |
-| **Phase 2：样条节点重分相**<br>*(分段样条节点格)* | **`split`** *(插入节点分裂)* | **`join`** *(移除边界缝合)* | `split` 按德卡斯特里奥算法无损插入节点分裂为两条样条；`join` 将共端点样条段切片无损拼接回单一多段样条（**不强行降阶，100% 弧长曲率精确可逆**） |
-| **Phase 3A：超图生灭相**<br>*(墓碑偏序半格)* | **`draw` / `fork`** | **`erase`** *(零元吸收)* | 原生落线或零拷贝原型血缘克隆；`erase` 作为代数零元吸收同帧局部修改并归档至 MVCC 墓碑槽 |
-| **Phase 3B：拓扑附着相**<br>*(指针连接对偶)* | **`snap`** | **`unsnap`** | 锁存/解绑端点附着、环壁虫洞引脚双侧中继（含顶层外设边界引脚）或跨环作用域迁移 |
-
-*(附：向闭合环绑定或替换一元纯函数场的声明原语为 **`field`**。)*
+定理 `setVisible_preserves_clip_blend`、`setBlend_preserves_clip` 与 `invisible_node_emits_empty` 机证了显隐切换、混合模式切换与裁剪遮罩之间 100% 互不干扰。
 
 ---
 
-### 5. 异构硬件双目标下沉、空间代数效应与四核参考架构
+### 4. 公理 3 — 无形载体 `Matter`、`LawfulLens`、统一 `BlendSpace` 与 `WarpDAG`
 
-1. **视觉糖降维与空间代数效应**：画布上的 $(L \Rightarrow R)$ 视觉重写环对松手即时编译为 `FieldFn`；纯函数严禁内部隐式副作用，环境请求（如局部重力/浮力）与敏感外部 IO（如网络请求/跨环销毁）沿分形环树向外层闭合环（Effect Handler Loop）冒泡重载或被安全沙盒环挂起待批。
-2. **血缘平坦分桶与异构双编译流水线**：
-   * 逻辑上保持分形环树，物理内存按原型血缘聚簇为 64 字节缓存行对齐的**血缘平坦分桶（Lineage-Bucketed SoA）**，编译器自动将单实例 `FieldFn` 向量化提升为批处理循环核（追平顶级原生 ECS 吞吐）；
-   * **纯 Phase-1 连续场算子**自动 AOT 转译为 **GPU WGSL Compute Shader**，协同时间校正位置韦尔莱与 XPBD 在显存原地零拷贝运行；**Phase-2/3 离散拓扑手术与重状态机**留驻 **CPU Wasm SIMD**，仅由输入或 GPU 窄带碰撞队列按需唤醒并增量同步千字节级脏切片。
+`formal/Mo2dV9/MatterLens.lean` 从数学根源解决了高维驱动系统（3D 球头、多段骨骼、3D 相机、时间轴、位图贴图）与 2D 画布直接拽线之间的双向映射难题。
 
-#### 5.1 极简异构四核模块拓扑（The Four GPU-Resident SF Kernels）
-* **`mo2d-stroke`（线存储与 MVCC 核）**：血缘平坦分桶 Arena、真射影对数齐次曲线池 $(wx, wy, w\rho, w)$ + 深度截面 $z$、64 位血缘位集、顶层边界外设引脚表、MVCC 分支叠加器与三元同构笔触流编解码器。
-* **`mo2d-field-gpu`（连续场与渲染核）**：显存常驻 Phase-1（$SE(2)$ 旋量参考场随动 + Read-Only Storage SSA 场算子 + 韦尔莱 XPBD Compute）、RBF 定期折叠器，以及 $16 \times 16$ 瓦片裁剪（含亚像素奈奎斯特 SDF 图集降级兜底）单趟统一 SDF / 尖角保护液态融合渲染管线。
-* **`mo2d-field-wast`（纯函数场与归约核）**：`(L => R)` 视觉语法糖编译器、WGSL/SIMD 双目标分流器、空间代数效应冒泡路由器与重整三相分层原子提交器。
-* **`mo2d-field-audio`（一维游标声场核）**：独立无锁实时音频线程追踪声道参考线唱针游标，驱动一元 `FieldFn` 执行弧长导数重采样或对数半径脉动原生振荡合成。
+#### 4.1 可复合合法双向透镜 `LawfulLens M V`（取代不存在的 $\Pi^\dagger$）
+当无形高维载体 $M$（如含 `yaw / pitch / roll / 关键帧集` 的 3D 球头，或含关节角、骨长与弯折符号的骨骼）向低维 2D 控制线 $V$ 投影时，因 $\dim(M) > \dim(V)$，数学逆映射 $\Pi^\dagger : V \to M$ 根本不存在。
+
+mo2d v9.0 以**合法双向透镜 `LawfulLens M V`**（`get : M → V` 与 `put : M → V → M`）取而代之，并强制满足三条透镜律：
+1. **`GetPut`**：$\mathsf{put}(m, \mathsf{get}(m)) = m$（只观察不修改，状态零漂移）；
+2. **`PutGet`**：$\mathsf{get}(\mathsf{put}(m, v)) = v$（拖拽控制柄后，投影立即精确落到目标值）；
+3. **`PutPut`**：$\mathsf{put}(\mathsf{put}(m, v_1), v_2) = \mathsf{put}(m, v_2)$（连续拖拽无历史污染，且所有未投影的正交自由度如 `roll` 或骨骼长度原封不动保留）。
+
+定理 **`LawfulLens.compose`** 进一步证明：任意层级嵌套的合法透镜（如 `Stage3D → 角色总控 → 头部球体`）复合后依然严格合法。
+
+#### 4.2 统一 `BlendSpace`：连续单纯形与离散独热权重的大一统
+2D 动画中诸多看似割裂的高级能力——**3D 参考球任意转头、翻面自叠、互斥多骨架热切换、Live2D 离散表情/手势切换**——在 v9.0 中完全统一为同一数学对象：**单纯形权重 `SimplexWeights k`**（$\mathbf{w} \in \Delta^{k-1}$，$\sum_{i=0}^{k-1} w_i = 1000$，$w_i \ge 0$），并由类型安全的 **`BlendDomain k`** 守卫拓扑合法性：
+- **`.isomorphic (weights : SimplexWeights k)`**：同构拓扑之间的连续凸组合权重混合（3D 球头转向、表情融合、姿态渐变）；
+- **`.heteromorphic (active : Fin k)`**：异构拓扑（正反面翻折、互斥前/侧身骨架、离散手型口型）静态锁定为 **`oneHotSimplex active`** 单纯形顶点，彻底禁止跨异构拓扑非法插值导致几何撕裂。
+
+`MatterLens.lean` 机证了 **`oneHotSimplex`** 恒为合法单纯形权重，并机证 **`anchor_reproduction_exact`**：在每一个手绘锚点姿态处，权重求值结果与画师原始手绘 **100% 比特精确一致**，零混合模糊。
+
+#### 4.3 无环 `WarpDAG` 上的单一连续形变算子
+一切连续空间形变（无论来自骨骼、参考球还是形变笼）在底层统一收敛为单一算子：**无分支跳变展开角的 16 步 RK4 $SE(2)$ 定常速度场（SVF）ODE 流**，保证大弯折下全域 $\det(J) > 0$ 且永不出现“糖果纸坍缩”。`Matter` 之间的驱动依赖构成严格无环的 **`WarpDAG`**（`WarpDagAcyclic`、`warpDag_no_2cycle`），保证每帧单遍确定性求值、永不震荡死循环。
+
+#### 4.4 标准 `Matter` 载体库
+所有复杂动画与游戏能力均以正交 `Matter` 模块插拔组合，零污染公理 1 与公理 2：
+- **`SphereRigMatter`**：3D 参考球头部/躯干绑骨（`sphereLens` 双向绑定 `(yaw, pitch)` 并守恒 `roll`，结合 `BlendDomain` 实现任意方向 2.5D 丝滑转头与正反翻面）。
+- **`SkeletonMatter`**：FK/IK 参考骨骼载体（`skeletonAnglesLens`、`skeletonVariantLens`），原生支持 `activeVariant : Fin n` 互斥多骨架热切换与胶囊半径自动影响域。
+- **`Stage3DMatter`**：3D 相机、多层视差景深与焦点距离（`focusDist`）参考载体，以 3D 参考指导纯 2D 图层，并可与 `SphereRigMatter` 组合联动（相机绕拍自动驱动角色球头相对视角）。`projectPositiveWeight_exact` 机证：只要 2D 图层位于相机近平面之前（`zNear < layerZ`），透视投影后的有理权重恒为严格正值 `PosWeight > 0`，二次有理贝塞尔曲线闭合性永不破坏。
+- **`TimelineMatter`**：参数化关键帧与缓动曲线求值载体（`timelineScrubLens`）——动画制作模式下支持 **$O(1)$ 任意帧随机拖拽（Scrubbing）**，游戏/交互模式下作为确定性动作片段（Action Clip）播放器运行。
+- **`ParticleMatter`**：固定容量的确定性粒子池，运行于 `Op` 事务日志之外（零 Undo 与历史记录膨胀）。
+- **`BitmapMatter`**：只读外部图像/PSD 纹理，通过 `FillStyle.matterTexture` 绑定至 `Face` 并共享同一套 `WarpDAG` SVF 丝滑形变。
+- **可选有状态 `PhysicsStep`**：发丝/布料次级惯性与碰撞作为显式有状态模拟步独立运行；v9.0 诚实解耦有状态物理与 $O(1)$ 时间轴拖拽（拖拽回放依赖关键帧快照检查点或烘焙缓存，不伪称耗散物理严格可逆）。
 
 ---
 
-### 6. 结语（Conclusion）
+### 5. 公理 4 — 三元平权 `Op`、人机往复共创与造车/开车权限封装
 
-《mo2d 技术白皮书 v8.0》确立了一套无特例、无奇点、自指闭合的现代互动计算公理体系：**以真射影有向笔画立唯一之物质，以李代数旋量与纯函数建统摄之场，以 MVCC 演平行之时，以四对可逆原语通三元之语**。人类执笔赋魂，代码铸骨守律，AI 织肉生辉——万象共生，皆归于线。
+`formal/Mo2dV9/CoCreateAndCaps.lean` 为“人机反复协作”与“专业分工生态”提供强形式化护栏。
+
+#### 5.1 三类正交 `Op` 算子
+1. **`Deform`**：作用于顶点或合法透镜端口的连续阿贝尔群微扰（`Vertex.deform`、`LawfulLens.put`）。
+2. **`Edit`**：由逐实体 **`topoEpoch`** 守卫的离散拓扑编辑（切分/合并边、绑定面、树节点调整），并发多点切分采用**降序归约**（`descending_multi_split_exact` 机证任意并发切点按降序切分后列表拼接与原表 100% 恒等，彻底消除索引漂移）。
+3. **`Branch`**：MVCC 多版本隔离叠层（`Committed` + `Overlay_k`），候选试错对主世界零污染，合入时执行显式三路冲突检查。
+
+#### 5.2 人机往复共创闭环（AI 先改 → 人直接手改 → AI 理解并继续共创）
+要让人与 AI 像两位坐在同一张画桌前的创作者一样反复拉锯精修，内核机证了三大支柱：
+1. **无损拖拽折叠（`coalesce_deform_exact`）**：人类在画布上连续拖拽 240 帧的细碎 `VertexDelta` 流，可无损折叠为单条精确净增量，生成高语义、极低 Token 消耗的 **`SemanticDiff`** 喂给 AI 精准理解，且结果与逐帧执行比特一致。
+2. **不相交改动的无损自动 Rebase（`disjoint_human_ai_commute`）**：当人类精修区域 $A$ 而 AI 并发润色不相交区域 $B$ 时，两人操作严格满足交换律，自动 Rebase 零冲突、零丢改。
+3. **人类保护锁与拓扑过期拦截（`human_protected_safety`、`versioned_merge_catches_split`）**：凡人类亲手修改或钉住的实体（`isHumanProtected = true`），AI 分支合入绝不可能将其静默覆盖；凡底层拓扑已因切分或删除而推进 `topoEpoch` 的陈旧叠层，合并器确定性拦截并返回 `.rejectedStaleTopology`。
+
+#### 5.3 “一波人造车，另一波人只开车”的权限与封装机制
+在动画制作、Live2D 虚拟主播与游戏团队中，模型/绑定师（**Builder 造车人**）与动画师/中之人/游戏玩法/导演 AI（**Driver 开车人**）必须职责隔离、互不误伤。
+
+v9.0 引入 **`EncapsulatedAsset`** 与 **`Capability`（`builder | driver`）**：
+- **造车人（`builder`）** 将私有 `CurveComplex` 拓扑与内部 `Matter` 绑定图封装在资产内部，仅向外暴露一组命名稳定、带范围约束的 **`PublicInterface`（`List PortSpec`）** 透镜端口（如 `head.yaw`、`head.pitch`、`mouth.open`、`arm.ik_target`、`expression.variant`）。
+- **开车人绝不破坏车体（`driver_preserves_private_rig`）**：对任意长度的合法 `driver` 脚本归纳证明，开车人无论如何操控端口，都不可能篡改造车人私有 `CurveComplex` 中的哪怕一个顶点、一条边或一个面。
+- **造车人升级发动机，开车人脚本零失效（`upgrade_preserves_driver_script`）**：只要造车人在将资产从 v1 彻底重绘/升级到 v2 时保持 `publicPorts` 接口签名不变，所有既有的动画时间轴、直播驱动与游戏脚本在 v2 资产上 **100% 保证合法运行、零报错**。
+
+---
+
+### 6. 公理 5 — 两层机证完备性
+
+mo2d v9.0 严守数学诚实性，清晰划分**构造性代数证明**与**连续数值界定**两层边界。
+
+#### 6.1 A 层：Lean 4.14.0 构造性内核（`formal/Mo2dV9/`）
+下表全部定理均通过 `lake -d formal build` 零错误零警告编译，并经 `#print axioms` 实证 **0 `sorryAx`、0 `Classical.choice`、0 自定义 `axiom`**：
+
+| 模块 | 机证定理列表 | 守护的不变量 |
+|---|---|---|
+| `CurveComplex.lean` | `PosWeight.always_pos`, `HalfEdge.flip_inv`, `Vertex.deform_zero`, `Vertex.deform_inv`, `Vertex.deform_comm`, `Vertex.deform_coalesce`, `shared_edge_deform_zero_gap` | 共边填色零缝隙、正有理权恒正、快照标架阿贝尔无损形变群 |
+| `SceneTree.lean` | `SceneNode.setVisible_preserves_clip_blend`, `SceneNode.setBlend_preserves_clip`, `invisible_node_emits_empty` | 构造期无环场景树、显隐/裁剪/混合模式正交隔离、干净视觉投影 |
+| `MatterLens.lean` | `LawfulLens.compose`, `oneHotSimplex`, `anchor_reproduction_exact`, `sphereLens`, `skeletonAnglesLens`, `skeletonVariantLens`, `stage3DCamPosLens`, `projectPositiveWeight_exact`, `timelineScrubLens`, `warpDag_no_2cycle` | 可复合合法透镜、连续/离散大一统单纯形与 100% 锚点复现、3D 相机近平面正权闭合、无环 `WarpDAG` |
+| `CoCreateAndCaps.lean` | `coalesce_deform_exact`, `disjoint_human_ai_commute`, `human_protected_safety`, `versioned_merge_catches_split`, `descending_multi_split_exact`, `driver_preserves_private_rig_step`, `driver_preserves_private_rig`, `upgrade_preserves_driver_script` | 无损人机 `SemanticDiff` 折叠、不相交自动 Rebase、严防 AI 覆盖人改、降序多切合流、造车/开车严格隔离与跨版本升级兼容 |
+| `WorldMachine.lean` | `warpDag_no_cycle`, `splitEdge_preserves_shared_seam`, `splitEdge_preserves_walk`, `worldStep_preserves_wf`, `worldRun_preserves_wf`, `worldStep_human_protected_safety`, `worldBranch_zero_pollution`, `worldBranch_merge_preserves_wf`, `worldDriver_preserves_rig`, `worldUpgrade_preserves_driver_script` | 端到端统一 `World` 状态机：任意长度 $k \ge 1$ `WarpDAG` 无环、共享边切分保持全图面严格闭合（`StrictFaceClosed`）与零缝隙、任意步操作保持 `WorldWellFormed`、全局 MVCC 分支隔离与受检合并、全状态机造车/开车隔离与升级兼容 |
+
+#### 6.2 B 层：连续数值反例门禁（`verify/falsify_continuous.ts`）
+对连续微分几何与 GPU 运行时近似执行自动化数值证伪检验：
+- **SVF RK4 ODE 流**：覆盖 $[-210^\circ, +210^\circ]$ 区间 10,000 组弯折姿态，验证全局 $\min \det(J) > 0$（同时复现朴素逐点 $SE(2)$ 混合在 $160^\circ$ 处的负雅可比折叠反例）；
+- **管状包络有效域**：守卫 $|dr/ds| < 1$ 胶囊笔画非退化条件；
+- **闭合面 MVC 调和连续性**：验证面内插值的 $C^\infty$ 光滑性；
+- **有界近似显式披露**：GPU $32\times 32$ 双三次位移网格折叠与迭代式 XPBD 碰撞归类为有界误差/耗散运行时阶段，与 A 层精确可逆原语严格区分。
+
+#### 6.3 明确的架构非目标
+为保证五公理底座长期精简与可验证：
+- **拒绝任意隐式副作用宿主脚本**：不引入可任意篡改全局状态的黑盒脚本引擎，一切自动化均通过纯函数 `Matter` 求值器或标准 `AssetOp` 端口驱动；
+- **重型后处理滤镜归为可选渲染扩展**：辉光（Bloom）、高斯模糊与色差等像素后处理作为下游可选渲染通道扩展存在，不侵入核心几何真值层。

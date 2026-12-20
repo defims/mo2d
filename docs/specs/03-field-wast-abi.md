@@ -1,14 +1,14 @@
 ---
 type: Reference
-title: "RFC-003 (v3.0 / v6.0 SF): Unary FieldFn ABI, Memoryless Pure-SSA WAST & Dual-Target Lowering"
-description: Defines the v3.0 unified unary FieldFn ABI (mo2d-field-wast, merging legacy mo2d_tensor and mo2d_wast into Const LUTs + pure functions), Memoryless Pure-SSA WAST static validation rules for zero-impedance 1:1 CPU SIMD / GPU WGSL AOT translation, automatic CPU Wasm SIMD fallback for linear-memory or Phase-2/3 ops, Universal Field-to-Stroke Projection with Feature-Keyed CoW Soul Styling, geometric pin bindings, (L => R) lowering, and Lineage Batch Kernel Lifting.
-tags: [rfc-003, spec, stroke-field, mo2d-field-wast, field-fn, pure-ssa, wast, wasm, wgsl, abi, dual-target, batch-lifting, cow-styling, effects]
+title: "RFC-003 (v3.1 / v8.1 SF): Unary FieldFn ABI, Read-Only Storage SSA WAST & Dual-Target Lowering"
+description: Defines the v3.1 unified unary FieldFn ABI (mo2d-field-wast) for v8.1 SF: Read-Only Storage SSA static validation (supporting strongly typed u32-indexed read-only arrays read_const_vec4 and continuous uvw sampling sample_const_lut for zero-impedance WGSL/SIMD translation), automatic CPU Wasm SIMD fallback, Feature-Keyed CoW Soul Styling, (L => R) lowering, and Lineage Batch Kernel Lifting.
+tags: [rfc-003, spec, stroke-field, v8.1, mo2d-field-wast, field-fn, read-only-storage-ssa, wast, wasm, wgsl, abi, dual-target, batch-lifting, cow-styling, effects]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-18T16:21:02Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T07:53:43Z" }
 sources:
-  - id: whitepaper-v6
-    resource: ../whitepaper-v6.md
-    title: mo2d Technical Whitepaper v6.0 (Zero-Redundancy SF Ultimate Axiom Edition)
+  - id: whitepaper-v8
+    resource: ../whitepaper-v8.md
+    title: "mo2d Technical Whitepaper v8.1 (Formally Verified & Falsification-Gated Edition)"
 ---
 
 **English** | [简体中文](03-field-wast-abi.zh-CN.md)
@@ -23,35 +23,37 @@ sources:
 
 ## 1. Memoryless Pure-SSA WAST Validation Rules (Phase-1 GPU Lowering Iron Law)
 
-Any Phase-1 `FieldFn` module requesting automatic VRAM-resident AOT lowering to a GPU Compute Shader (`WGSL`) must pass the static **Memoryless Pure-SSA Validator** at load time[^whitepaper-v6]:
+Any Phase-1 `FieldFn` module requesting automatic VRAM-resident AOT lowering to a GPU Compute Shader (`WGSL`) must pass the static **Read-Only Storage SSA Validator** at load time[^whitepaper-v8]:
 
-1. **Linear Memory Instructions Strictly Forbidden**: Bytecode must contain zero `memory.size`, `memory.grow`, `*.load`, or `*.store` instructions — permanently eliminating the memory-model impedance mismatch between byte-addressable Wasm linear memory and WGSL strongly-typed storage buffers.
-2. **Pure Value Registers & Strongly-Typed Const LUTs Only**: Permits only `local.get / local.set / local.tee`, structured control flow (`block / loop / if`, strictly no recursion), `f32 / i32 / v128` scalar/vector arithmetic, and the built-in strongly-typed constant lookup table sampler `mo2d_field::sample_const_lut`.
-3. **Zero-Error Automatic CPU Fallback**: Any `FieldFn` that uses linear memory / dynamic heap buffers (such as HarfBuzz complex glyph shaping state machines) or emits Phase-2/3 discrete topology mutations (`emit_fork / emit_split / emit_erase / emit_projected_stroke`) is automatically routed by the validator to the **CPU Wasm SIMD 128-bit** queue — zero errors, zero manual annotations.
+1. **Mutable Linear Memory Forbidden**: Bytecode must contain zero `memory.size`, `memory.grow`, or `*.store` instructions; raw byte-pointer punning is forbidden.
+2. **Dual Read-Only Storage Channels**: Permits pure value registers (`local.get / local.set / local.tee`), structured non-recursive control flow, `f32 / i32 / v128` arithmetic, **strongly typed `u32`-indexed read-only vector arrays** (`mo2d_field::read_const_vec4`, carrying `.ttf` glyph tables and `.glb` 3D winged-edge topology), and **continuous `uvw`-sampled fields** (`mo2d_field::sample_const_lut`, carrying bitmaps, PCM audio, and video volumes).
+3. **Zero-Error Automatic CPU Fallback**: Any `FieldFn` that uses mutable linear memory / dynamic heap buffers (such as HarfBuzz complex glyph shaping state machines) or emits Phase-2/3 discrete topology mutations (`emit_fork / emit_split / emit_erase / emit_projected_stroke`) is automatically routed by the validator to the **CPU Wasm SIMD 128-bit** queue — zero errors, zero manual annotations.
 4. **Membrane-Local Isolation**: Regardless of lowering target, a `FieldFn` may read only its host loop's **Membrane Portal Pins** and direct child geometric measures via `mo2d_stroke::*`; global out-of-membrane ID lookups and cross-frame hidden mutable globals remain strictly prohibited.
 
 ---
 
-## 2. Unified Unary `FieldFn` Import ABI (`$mo2d_field_fn_v3`)
+## 2. Unified Unary `FieldFn` Import ABI (`$mo2d_field_fn_v4`)
 
-Merges legacy `mo2d_tensor` and `mo2d_wast` into a single unary `FieldFn` ABI where images, PCM waveforms, font byte tables, and 3D mesh buffers live as read-only Const LUTs / GPU Texture Bindings (`const_lut_binding`) inside `FieldFnHandle`:
+Unifies all external assets inside `FieldFnHandle` via dual Read-Only Storage SSA imports (`read_const_vec4` for structured arrays and `sample_const_lut` for continuous fields):
 
 ```wast
-(module $mo2d_field_fn_v3
-  ;; 1. Sample the read-only Const LUT encapsulated by this FieldFn
-  ;;    (unifies RGBA image pixels, PCM audio waveforms, font byte tables, and 3D mesh constants)
+(module $mo2d_field_fn_v4
+  ;; 1A. Random-index strongly typed read-only vector array (.ttf glyph tables, .glb winged-edge topology)
+  (import "mo2d_field"  "read_const_vec4"       (func $read_vec4  (param $idx i32) (result v128)))
+
+  ;; 1B. Sample continuous read-only field (RGBA bitmaps, PCM audio waveforms, 3D video/SDF volumes)
   (import "mo2d_field"  "sample_const_lut"      (func $sample_lut (param $u f32) (param $v f32) (param $w f32) (result v128)))
 
   ;; 2. Read direct host-loop membrane portal pins and local geometry (strictly membrane-local)
   (import "mo2d_stroke" "read_pin_vec4"         (func $read_pin   (param $pin_idx i32) (result v128)))
 
-  ;; 3. Emit Phase-1 continuous perturbation including continuous depth dz (directly AOT-lowered to GPU WGSL)
+  ;; 3. Emit Phase-1 continuous perturbation (dx, dy, dz, drho) (directly AOT-lowered to GPU WGSL)
   (import "mo2d_field"  "emit_push_tnzr"        (func $emit_push  (param $stroke_id i32) (param $u f32) (param $tnzr v128) (param $sigma f32)))
 
   ;; 4. Emit Phase-2/3 discrete topology & projected strokes (automatically routed to CPU Wasm SIMD)
   (import "mo2d_field"  "emit_projected_stroke" (func $emit_proj  (param $feature_key i64) (param $seg_ptr i32) (param $seg_cnt i32)))
 
-  ;; 5. Bubble spatial algebraic effect request upward to nearest intercepting Handler Loop (CPU Wasm SIMD)
+  ;; 5. Bubble spatial algebraic effect request upward to nearest intercepting Handler Loop (tail-resumptive)
   (import "mo2d_field"  "perform_spatial_effect"(func $perform    (param $effect_tag i32) (param $payload v128) (result v128)))
 )
 ```
@@ -96,7 +98,7 @@ where $\mathbf{u}_{\text{pin}}$ supplies external control pin inputs (typography
 
 ## 5. Heterogeneous Dual-Target Hardware Lowering & Batch Kernel Lifting
 
-Creators and AI author hardware-agnostic pure `FieldFn` modules; at load time, `mo2d-field-wast` runs the **Pure-SSA Validator** and lowers each module to the optimal execution unit[^whitepaper-v6]:
+Creators and AI author hardware-agnostic pure `FieldFn` modules; at load time, `mo2d-field-wast` runs the **Read-Only Storage SSA Validator** and lowers each module to the optimal execution unit[^whitepaper-v8]:
 
 ### 5.1 Pure-SSA Signature-Driven CPU / GPU Dispatch
 

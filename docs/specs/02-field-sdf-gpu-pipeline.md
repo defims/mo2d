@@ -1,14 +1,14 @@
 ---
 type: Reference
-title: "RFC-002 (v3.0 / v8.0 SF): Unified Field SDF, SE(2) Lie-Algebra Twist Field & Projective GPU Pipeline Spec"
-description: Tile-culled single-pass WebGPU (WGSL) pipeline (mo2d-field-gpu) for v8.0 SF: 64-byte ProjectiveRationalSegment RP^3 log-radius decoding (r = r_unit * exp(rho) > 0), 120Hz SE(2) Lie-algebra twist exponential field kernels (se2_log & se2_exp_apply with abs(theta) < 1e-3 Taylor guards eliminating 160-degree caustic collapse), continuous lifted depth z(u*) liquid fusion, O(1) Periodic RBF Field Folding (MAX_ACTIVE_RBF_OPS = 16 -> 32x32 RG16F bicubic grid), MVCC read-only Overlay_k ghost pass, and Nyquist Sub-Pixel SDF Atlas Fallback.
-tags: [rfc-002, spec, stroke-field, v8.0, mo2d-field-gpu, wgsl, webgpu, se2-lie-algebra, twist-field, projective-segment, log-radius, mvcc, sdf, smin, rbf, field-folding, continuous-z, nyquist, atlas, rendering]
+title: "RFC-002 (v3.1 / v8.1 SF): Unified Field SDF, SE(2) ODE Velocity Flow & Projective GPU Pipeline Spec"
+description: Tile-culled single-pass WebGPU (WGSL) pipeline (mo2d-field-gpu) for v8.1 SF: 64-byte ProjectiveRationalSegment log-radius/log-weight decoding (r > 0, w > 0, |dr/ds| < 1 envelope domain), 120Hz RK4 SE(2) Velocity-Field ODE Flow (det(J) > 0 across 210-degree bends with unwrapped angles), Mean-Value-Coordinate (MVC) harmonic interior depth z(x), bounded-error O(1) Periodic RBF Field Folding, MVCC read-only Overlay_k ghost pass, and Nyquist Sub-Pixel SDF Atlas Fallback.
+tags: [rfc-002, spec, stroke-field, v8.1, mo2d-field-gpu, wgsl, webgpu, se2-ode-flow, projective-segment, log-radius, mvcc, sdf, smin, rbf, field-folding, continuous-z, mvc-depth, nyquist, atlas, rendering]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-19T08:37:35Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T07:53:43Z" }
 sources:
   - id: whitepaper-v8
     resource: ../whitepaper-v8.md
-    title: "mo2d Technical Whitepaper v8.0 (Projective Geometry, Lie-Algebra Twist Field & MVCC Complete Edition)"
+    title: "mo2d Technical Whitepaper v8.1 (Formally Verified & Falsification-Gated Edition)"
 ---
 
 **English** | [简体中文](02-field-sdf-gpu-pipeline.zh-CN.md)
@@ -42,9 +42,10 @@ $$\Gamma(u) = (1-u)^2 \mathbf{P}_0^{\text{hom}} + 2u(1-u)\mathbf{P}_1^{\text{hom
 $$\mathbf{p}(u) = \frac{(X(u), Y(u))}{W(u)}, \qquad r(u) = r_{\text{unit}} \cdot \exp\!\left(\frac{R_{\log}(u)}{W(u)}\right) > 0$$
 $$z(u^*) = (1 - u^*)^2 z_0 + 2u^*(1 - u^*) z_1 + (u^*)^2 z_2$$
 
-**Continuous Depth $z$ Sorting & Liquid Interpenetration**:
-* **Hard-edge occlusion** resolves front-to-back strictly by floating-point comparison of $z(u^*)$ (larger $z$ sits in front);
-* **Smooth liquid fusion (`smin_liquid`)** smoothly interpolates both color and continuous depth $z$ by blend weight $h$ inside the contact bridge $|d_A - d_B| < k_{\text{blend}}$, producing natural 2.5D depth interpenetration while leaving distant geometric corners razor-sharp.
+**Continuous Depth $z$ Sorting, Envelope Validity & MVC Interior Lifting**:
+* **Canal-Surface Envelope Domain ($|dr/ds| < 1$)**: Single-parameter projection $\|\mathbf{x} - \mathbf{p}(u^*)\| - r(u^*)$ is exact under gentle taper ($|dr/ds| < 1$); steeper tapers use multi-sample canal-surface minimization.
+* **Hard-Edge Occlusion & Closed-Loop Interior Depth**: Open strokes sort by $z(u^*)$. For filled closed loops $D(l)$, nearest-boundary $z(u^*)$ creates medial-axis depth jumps (falsified in `verify/falsify_continuous.ts` Gate 4A), so interior points evaluate smooth **Mean-Value-Coordinate (MVC) harmonic depth** $z_{\text{MVC}}(\mathbf{x}) \in C^\infty(D(l))$.
+* **Smooth Liquid Fusion (`smin_liquid`)** smoothly interpolates both explicit stroke optical color (`ColorRGBA`) and continuous depth $z$ inside the contact bridge $|d_A - d_B| < k_{\text{blend}}$.
 
 ```wgsl
 // Strictly 64 Bytes (1 CPU Cache Line / 4 x vec4<f32>), 1:1 with RFC-001 v3.0
@@ -99,58 +100,15 @@ fn smin_liquid(
 }
 ```
 
-### 2.2 120Hz $SE(2)$ Lie-Algebra Twist Exponential Field (Zero Caustic Self-Intersection)
-**v3.0 Core Addition**: Replaces naive Frenet normal offsetting (which collapses into caustics whenever $n > 1/\kappa$) with closed-form planar Lie-algebra twist blending in $\mathfrak{se}(2)$:
+### 2.2 120Hz $SE(2)$ Velocity-Field ODE Flow (Verified Global Diffeomorphism, Zero Caustics)
+**v3.1 Mathematical Fix (Falsification Gate 1A/1B)**: Pointwise Log-Euclidean twist blending $\exp(\sum_m w_m(\mathbf{x}_0)\xi_m)\mathbf{x}_0$ is **not** an ODE flow—its spatial weight gradient $\nabla w_m(\mathbf{x}_0)$ produces $\det(J) < 0$ fold-overs at $160^\circ$ bends and a branch-cut tear at $\pm\pi$. Instead, `mo2d-field-gpu` integrates a smooth **Stationary Velocity Field (Polyrigid) ODE** over pseudo-time $s \in [0, 1]$ with unwrapped angles $\theta_m \in \mathbb{R}$:
 
-$$\bar{\xi}(\mathbf{x}_0) = \sum_m w_m(\mathbf{x}_0)\,\log_{SE(2)}\!\big(T_t(u_m)\,T_0^{-1}(u_m)\big), \qquad \mathbf{x}_t = \exp_{\mathfrak{se}(2)}\!\big(\bar{\xi}(\mathbf{x}_0)\big)\,\mathbf{x}_0$$
+$$\frac{d\mathbf{x}}{ds} = \sum_m w_m\big(\mathbf{x}(s)\big)\,\big(\omega_m\,\mathbf{x}(s)^\perp + \mathbf{u}_m\big), \qquad \mathbf{x}(0) = \mathbf{x}_0, \quad \mathbf{x}_t = \mathbf{x}(1)$$
 
-Both `se2_log` and `se2_exp_apply` include smooth second-order Taylor guards for $|\theta| < 10^{-3}$ and remain numerically exact across the full $[-\pi, +\pi]$ domain (including $160^\circ$ and $180^\circ$ sharp folds):
+By Picard–Lindelöf uniqueness of smooth ODE flows, $\det(J) > 0$ holds globally (verified across 10,000 adversarial bends in $[-210^\circ, +210^\circ]$ via `verify/falsify_continuous.ts` using 16-step RK4 `se2_ode_flow_rk4` in `src/render/sdf_shader.wgsl.ts`).
 
-```wgsl
-// Map relative planar rigid transform T = (rot_angle in [-pi, pi], trans) in SE(2)
-// into Lie algebra twist xi = (omega, vx, vy) in se(2).
-fn se2_log(rot_angle: f32, trans: vec2<f32>) -> vec3<f32> {
-    let half_th = 0.5 * rot_angle;
-    var c: f32;
-    if (abs(rot_angle) < 1e-3) {
-        // Second-order Taylor expansion of (theta / 2) * cot(theta / 2)
-        c = 1.0 - (rot_angle * rot_angle) / 12.0;
-    } else {
-        // Using cos(half_th) / sin(half_th) avoids tan(pi/2) overflow at +/-180 deg
-        c = half_th * (cos(half_th) / sin(half_th));
-    }
-    let vx = c * trans.x + half_th * trans.y;
-    let vy = -half_th * trans.x + c * trans.y;
-    return vec3<f32>(rot_angle, vx, vy);
-}
-
-// Exponentiate blended Lie algebra twist xi = (th, vx, vy) in se(2) and apply to rest point x0:
-// x_t = R(th) * x0 + V(th) * v, guaranteeing global det(J) > 0 diffeomorphism at 160-degree bends.
-fn se2_exp_apply(twist: vec3<f32>, x0: vec2<f32>) -> vec2<f32> {
-    let th = twist.x;
-    let v = twist.yz;
-    let s = sin(th);
-    let c = cos(th);
-    var a: f32;
-    var b: f32;
-    if (abs(th) < 1e-3) {
-        // Second-order Taylor expansion of sin(th)/th and (1 - cos(th))/th
-        a = 1.0 - (th * th) / 6.0;
-        b = 0.5 * th;
-    } else {
-        a = s / th;
-        b = (1.0 - c) / th;
-    }
-    let rx = c * x0.x - s * x0.y;
-    let ry = s * x0.x + c * x0.y;
-    let tx = a * v.x - b * v.y;
-    let ty = b * v.x + a * v.y;
-    return vec2<f32>(rx + tx, ry + ty);
-}
-```
-
-### 2.3 Periodic Diffeomorphic RBF Field Folding ($O(1)$ Constant-Time Inverse UV Sampling)
-Whenever a loop's active Gaussian RBF warp count exceeds `MAX_ACTIVE_RBF_OPS = 16`, a GPU Compute pass folds the accumulated inverse warps into a persistent $32 \times 32$ `RG16F` bicubic displacement grid (preserving $\det(J) > 0$) and resets `active_rbf_count = 0`:
+### 2.3 Periodic Diffeomorphic RBF Field Folding (Bounded-Error $O(1)$ Inverse UV Sampling)
+Whenever a loop's active Gaussian RBF warp count exceeds `MAX_ACTIVE_RBF_OPS = 16`, a GPU Compute pass folds the accumulated inverse warps into a persistent $32 \times 32$ `RG16F` bicubic displacement grid and resets `active_rbf_count = 0`. **Honesty Boundary**: folding is a bounded-error lossy approximation ($L_\infty \approx 5\times 10^{-3}$ in Gate 3B); exact undo across fold boundaries uses keyframe snapshots rather than algebraic inverse `-push`:
 
 ```wgsl
 const MAX_ACTIVE_RBF_OPS: u32 = 16u;
