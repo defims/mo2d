@@ -63,7 +63,19 @@ Whenever endpoint distance satisfies $\|\gamma_t(1)-\gamma_t(0)\|_2 \le \max(\ep
 
 ---
 
-### 3. Axioms of the `Field`: $SE(2)$ Twist Reference Field, Unary `FieldFn` & Field Folding
+### 3. Axioms of the `Field`: The Reference–Control Bidirectional Duality Law (The `Field`)
+
+> **"Field projects into Stroke to reveal its law (Reference); Stroke inverts into Field to sculpt all forms (Control) — contours are marionette strings; what you see is what you steer."**
+> *(Field projects into Stroke for Reference; Stroke inverts into Field for Control.)*
+
+In traditional authoring software, **Reference** and **Control** are split across incompatible interfaces: audio waveforms, 3D helper grids, and motion paths serve solely as read-only visual guides, while true control stays locked inside abstract property inspectors, curve panels, and bone-weight brushes.
+
+In mo2d's **Stroke–Field Architecture (SF)**, every complex payload (audio, video, modern fonts, 3D models, physical flow fields, and vector groups) is encapsulated as a unary pure function field `FieldFn` and achieves adjoint closure of perception and manipulation on **one and the same directed stroke**:
+
+1. **Forward Projection as "Reference" ($\Pi: \text{Field} \longrightarrow \text{Stroke}$ — Dimensional Revelation, Zero Blind Guesswork)**  
+   An invisible high-dimensional field continuously projects its intrinsic structure into visible 1D characteristic strokes on the canvas (perspective meridians and hidden-line silhouettes of a 3D field, amplitude beat ripples of an audio field, typographic baselines, and historical afterimage trails of a dynamical field). Under passive observation, these strokes act as exact geometric ground truth for anti-drift human sketching, audio-visual beat alignment, and AI intrinsic `(u, n)` anchoring.
+2. **Adjoint Inversion as "Control" ($\Pi^\dagger: \text{Stroke} \longrightarrow \text{Field}$ — Pull the Line to Shepherd the Field, Edit Equals Runtime)**  
+   A projected reference stroke is never a dead read-only preview—it is itself the sole handle of the field. The instant a human finger, peripheral vector, or AI `push` primitive acts on that stroke (bending curvature, stretching arc length, thickening log-radius $\Delta\rho$, or pinching an enclosing reference ring), causality reverses immediately: via forward $SE(2)$ Lie-algebra twist broadcast or Jacobian pseudoinverse inversion, it directly drives 3D camera rotation, fold-free pixel-grid warping, audio time-stretch/pitch-shift, and normalized multi-pose weight reshaping.
 
 #### 3.1 Sharp-Preserving Liquid Fusion Field
 When a closed loop exposes a non-zero blend radius $k_b > 0$, polynomial smooth union `smin` activates strictly within the child contact neighborhood $|d_A(\mathbf{x}) - d_B(\mathbf{x})| < k_b$, generating infinite-resolution vector metaball bridging, smooth color transitions, and synchronized physical collisions while keeping distant geometric corners 100% razor-sharp—and supporting arbitrary cross-topology signed-distance morphing.
