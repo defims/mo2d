@@ -4,14 +4,18 @@ title: "Survey: h2o-video-decompose — measuring a 2D animation for 1:1 canvas2
 description: Source-level survey of the h2o-video-decompose skill — a measurement + dispatch + acceptance system (no canvas template; the AI authors JS from measured data). Pipeline, classical-CV measurement layer, the canvas contract, four acceptance gates with anti-gaming mechanics, and the curve-drawing vision/measurement division of labor.
 tags: [h2o, survey, measurement, canvas2d, acceptance, reference]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
 sources:
   - id: h2o-repo
     resource: https://github.com/Poseima/h2o-video-decompose
     title: "h2o-video-decompose (public repository + tree; no LICENSE file found — treat as all-rights-reserved: reference ideas/public documentation only, zero code)"
 ---
 
+**English** | [简体中文](h2o-decompose-survey.zh-CN.md)
+
 # Survey: h2o-video-decompose
+
+> **v9.0 Alignment Note (2026-12-20):** Under **[Whitepaper v9.0](whitepaper-v9.md)**, external video/image decomposition outputs enter mo2d strictly across two clean boundaries: raster layers as read-only **`BitmapMatter`** blobs (`FillStyle.matterTexture`), and traced vector contours/color regions as pure 2D **`CurveComplex`** shared-edge faces + **`TimelineMatter`** keyframes.
 
 A Claude skill that decomposes a provided video (shots, cuts, per-frame motion, fonts,
 colors, audio-visual alignment) so an AI can **rebuild it 1:1 as an editable project**

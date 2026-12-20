@@ -4,7 +4,7 @@ title: "主流矢量编辑器工具清单对比与最小工具集"
 description: 主流矢量编辑器逐个工具清单(Illustrator ~35、Inkscape ~22、Affinity/CorelDRAW ~25、Figma ~10、Boxy SVG ~14、Vectr ~8),跨编辑器交集,以及推导出的最小工具集——六个交互工具+四个面板+撤销,每个都映射到 mo2d 原语并标注落地状态;在 mo2d 中四面板即四组按需展开的投影线,绝不是常驻界面(§4)。
 tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison, d34, d38, d39, d41, d42, d44]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T07:32:19Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
 sources:
   - id: adobe-tools
     resource: https://helpx.adobe.com/illustrator/desktop/get-started/learn-the-basics/select-and-use-tools-in-the-toolbar.html
@@ -35,6 +35,12 @@ sources:
 [English](vector-tools.md) | **简体中文**
 
 # 主流矢量编辑器工具清单对比与最小工具集
+
+> **v9.0 架构对齐与映射（2026-12-20）：** 下文外部矢量编辑器的工具事实清单持续有效；文内涉及的 Era 1 映射（`LineCore`、`macro.draw_shape`、`Gen`、`D34–D44`）统一由《**[技术白皮书 v9.0](whitepaper-v9.zh-CN.md)**》替代：
+> - **钢笔 / 铅笔 / 节点 / 裁刀工具** → `CurveComplex`（`Vertex`、静态正权 `CurveEdge`、原子共享边 `splitEdge`、原生 T/Y 节点）
+> - **实时上色 / 填色 / 渐变 / 柔边画笔** → 共边半边 `Face` 零缝隙填色 + `BilateralColor` 单遍渐变笔刷与调和扩散曲线
+> - **图层 / 剪切蒙版 / 混合模式** → 内禀无环 `SceneTree`、正交 `clipFace : Option FaceId` 与四态 `BlendMode`（`Normal | Multiply | Screen | Add`）
+> - **网格变形 / 操控变形 / 变换面板** → 无形 `Matter`（`SkeletonMatter`/`SphereRigMatter`/`Stage3DMatter`）+ `Visualizable` 二维控制线 + 双向 `LawfulLens` + RK4 $SE(2)$ SVF `WarpDAG`
 
 [landscape.md](landscape.zh-CN.md)(动画软件)的姊妹篇:这里是**矢量编辑器**——各家装了什么工具、跨编辑器交集是什么、推导出的**最小工具集**与 mo2d 映射。调研日期 2026-11-22。
 

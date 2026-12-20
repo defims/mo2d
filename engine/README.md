@@ -1,8 +1,8 @@
-# mo2d engine — A 2D engine for humans and AI as first-class users (bootstrapped ECS truth, 2D line visualization)
+# mo2d engine (Era 1 / Rust v1 Prototype)
 
-> **mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an entity, every entity is visualizable, hence everything is lines).**
+> **Scope notice (v9.0 alignment):** This `engine/` crate is the shipped **Era 1 (bootstrapped ECS / D1–D7)** Rust deterministic headless prototype & `wgpu` parity oracle (see archived Era 1 docs in [`docs/archive/ecs-v1/`](../docs/archive/ecs-v1/kernel-spec.md)). The active top-level architecture for mo2d is **Whitepaper v9.0** ([`WHITEPAPER.md`](../WHITEPAPER.md), formal kernel in [`formal/Mo2dV9/`](../formal/Mo2dV9/)).
 
-MVP + Phase B: performance & vocabulary rollout (docs/mvp.md Phase A archive, docs/roadmap.md). Headless implementation: **performance machinery (B1 CPU side), the vocabulary
+MVP + Phase B: performance & vocabulary rollout (docs/archive/ecs-v1/mvp.md Phase A archive). Headless implementation: **performance machinery (B1 CPU side), the vocabulary
 rollout (B2 brush / B3 gradient / B4 groups / B5 bitmap mesh / B6
 simulation), format formalization (B7 packages, pack/unpack, schema,
 migration chain), and the B1 GPU half on the **owner-approved wgpu path**

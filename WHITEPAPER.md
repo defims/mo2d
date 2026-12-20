@@ -7,7 +7,8 @@
 
 **Version:** `v9.0` (Orthogonal Core · Lean 4 Constructively Verified Edition)  
 **Formal Kernel:** `formal/Mo2dV9/` (`0 sorry`, `0 Classical.choice`, `0 custom axioms`, Lean 4.14.0)  
-**Continuous Falsification Gate:** `verify/falsify_continuous.ts`
+**Continuous Falsification Gate:** `verify/falsify_continuous.ts`  
+**OKF Knowledge-Base Twin:** [`docs/whitepaper-v9.md`](docs/whitepaper-v9.md) *(keep root and OKF twin strictly synchronized)*
 
 ---
 

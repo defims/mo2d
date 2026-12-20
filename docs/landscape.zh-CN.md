@@ -4,7 +4,7 @@ title: "动画软件全景调研:传统与 AI 工具及概念"
 description: 对 20+ 款传统与 AI 时代动画工具的第一性原理调研——范式、概念清单、本质/偶然而判定、新手学习成本证据、AI 工具的五维可控性判定;提炼动画创作的不可约内核,支撑生活概念层(vernacular.md)。
 tags: [landscape, survey, first-principles, essential-incidental, ai-tools, learning-cost, interactivity]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
 sources:
   - id: adobe-animate
     resource: https://helpx.adobe.com/animate/desktop.html
@@ -140,9 +140,11 @@ sources:
     title: "Deep Geometrized Cartoon Line Inbetweening(线条几何派)"
 ---
 
-**English** | [landscape.md](landscape.md)
+[English](landscape.md) | **简体中文**
 
 # 动画软件全景调研:传统与 AI 工具及概念
+
+> **v9.0 架构对齐说明（2026-12-20）：** 下文外部竞品事实、学习成本证据与“本质 vs 偶然”拆解长期有效。正文偶见的 Era 1 自举 ECS（`LineCore`/`RenderNode`/`D1–D46`）旧术语已被《**[技术白皮书 v9.0](whitepaper-v9.zh-CN.md)**》替代——mo2d v9.0 相对竞品的核心差异化收敛为：① 纯 2D `CurveComplex` 共边零缝隙填色与双边扩散曲线；② 大一统 `SimplexWeights` `BlendSpace`（一套代数同时覆盖 Live2D 级连续转头、Moho 切换层与多骨架热切换）；③ `EncapsulatedAsset` 造车/开车能力隔离；④ 无损 `SemanticDiff` + `human_protected_safety` 人机往复共创。
 
 会话目标(owner,2026-11-17):严格按照第一性原理,深入调研现有传统及 AI 动画软件各种工具、概念,从 0 规划 mo2d——最终愿景是,小白用户不用理解各种专业术语,仅凭生活常见基础概念结合 AI 就能制作、调整、播放**交互**动画,且额外学习成本做到最少、可控性熟悉度最高。规范表述收录于 [vernacular.zh-CN.md](vernacular.zh-CN.md) §0;本文档是该目标的调研半边。
 

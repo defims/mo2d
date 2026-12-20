@@ -173,7 +173,7 @@ const server = http.createServer((req, res) => {
   }
 
   if (req.method === 'GET' && pathname === '/api/doc') {
-    const file = url.searchParams.get('name') || 'whitepaper-v8.md';
+    const file = url.searchParams.get('name') || 'whitepaper-v9.md';
     const full = safeResolveSubpath(DOCS_DIR, file);
     if (!full || !full.endsWith('.md') || !fs.existsSync(full) || !fs.statSync(full).isFile()) {
       sendError(res, 404, `Doc not found: ${file}`);

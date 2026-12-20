@@ -7,7 +7,8 @@
 
 **版本：** `v9.0`（五公理正交底座 · Lean 4 构造性验证定稿版）  
 **形式化内核：** `formal/Mo2dV9/`（`0 sorry`、`0 Classical.choice`、`0 自定义 axiom`，Lean 4.14.0 实证通过）  
-**连续数值反例门禁：** `verify/falsify_continuous.ts`
+**连续数值反例门禁：** `verify/falsify_continuous.ts`  
+**OKF 知识库孪生：** [`docs/whitepaper-v9.zh-CN.md`](docs/whitepaper-v9.zh-CN.md) *（与根目录保持严格同步）*
 
 ---
 

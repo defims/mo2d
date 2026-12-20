@@ -2,9 +2,7 @@
 
 # mo2d Engineering Rules (read this first — every session / contributor)
 
-**mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style
-bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an
-entity, every entity is visualizable, hence everything is lines).**
+**mo2d is a 2D engine built for humans, code, and AI as co-equal citizens — governed by Whitepaper v9.0's Five Orthogonal Axioms (`CurveComplex`, intrinsically acyclic `SceneTree`, invisible `Matter`/`LawfulLens`/`WarpDAG`, tri-equal `Op`/`Capability`, and constructive Lean 4 verification in `formal/Mo2dV9/`): Visual Monism, Ontological Orthogonality.**
 **The documentation library lives in [`docs/`](docs/index.md)**, organized per
 Open Knowledge Format v0.2. Read [docs/AGENTS.md](docs/AGENTS.md) before editing
 any .md under docs/; after every edit run `python3 docs/check-okf.py`
@@ -51,6 +49,7 @@ any .md under docs/; after every edit run `python3 docs/check-okf.py`
 
 ## Quality gates
 
-- `cd engine && cargo test` must stay 47+ green; `python3 docs/check-okf.py` must report 0 errors;
-- Anything that breaks byte-level determinism (hashes/timestamps/iteration order) will be
-  caught by the frozen gate ([demo/frozen.json](demo/frozen.json)) — never bypass it; fix the cause.
+- `lake -d formal build` (Lean 4.14.0 `formal/Mo2dV9/` constructive proofs: 0 errors, 0 `sorry`, 0 `Classical.choice`, 0 custom axioms);
+- `npm run verify` (`verify/falsify_continuous.ts` continuous numerical falsification + `verify/check_spec_sync.ts` governance gate);
+- `python3 docs/check-okf.py` must report 0 errors (bilingual OKF v0.2 compliance);
+- `cd engine && cargo test` must stay green for the Era 1 Rust prototype & frozen hash gate ([demo/frozen.json](demo/frozen.json)) — never bypass determinism gates; fix the cause.

@@ -56,24 +56,26 @@ if (failures === 0) {
   pass(`Lean 4 formal kernels (Mo2d + Mo2dV9, ${totalLeanModules} modules): 0 'sorry', 0 'axiom'`);
 }
 
-// 2. Check active specs & whitepapers for deprecated normative symbols
+// 2. Check active v9.0 specs & whitepapers for deprecated normative symbols
 const activeDocs = [
   'WHITEPAPER.md',
   'WHITEPAPER.zh-CN.md',
   'docs/whitepaper-v9.md',
   'docs/whitepaper-v9.zh-CN.md',
-  'docs/whitepaper-v8.md',
-  'docs/whitepaper-v8.zh-CN.md',
-  'docs/specs/01-stroke-arena-layout.md',
-  'docs/specs/01-stroke-arena-layout.zh-CN.md',
-  'docs/specs/02-field-sdf-gpu-pipeline.md',
-  'docs/specs/02-field-sdf-gpu-pipeline.zh-CN.md',
-  'docs/specs/03-field-wast-abi.md',
-  'docs/specs/03-field-wast-abi.zh-CN.md',
-  'docs/specs/04-field-manifold-3d-4d.md',
-  'docs/specs/04-field-manifold-3d-4d.zh-CN.md',
-  'docs/specs/05-ai-stylus-protocol.md',
-  'docs/specs/05-ai-stylus-protocol.zh-CN.md',
+  'docs/specs/01-curve-complex-and-scene-layout.md',
+  'docs/specs/01-curve-complex-and-scene-layout.zh-CN.md',
+  'docs/specs/02-diffusion-render-and-warp-gpu.md',
+  'docs/specs/02-diffusion-render-and-warp-gpu.zh-CN.md',
+  'docs/specs/03-matter-library-and-blendspace.md',
+  'docs/specs/03-matter-library-and-blendspace.zh-CN.md',
+  'docs/specs/04-cocreate-diff-and-asset-protocol.md',
+  'docs/specs/04-cocreate-diff-and-asset-protocol.zh-CN.md',
+  'docs/architecture.md',
+  'docs/architecture.zh-CN.md',
+  'docs/file-format.md',
+  'docs/file-format.zh-CN.md',
+  'docs/genesis-seed-world/standard-library.md',
+  'docs/genesis-seed-world/standard-library.zh-CN.md',
 ];
 
 // Deprecated symbols may only appear inside explicit "abolished/replaced/banned" clauses
@@ -82,9 +84,11 @@ const deprecatedPatterns: Array<{ name: string; regex: RegExp }> = [
   { name: 'ZOrderDelta', regex: /\bZOrderDelta\b/ },
   { name: 'IS_SUPERPOSITION', regex: /\bIS_SUPERPOSITION\b/ },
   { name: 'StrokeOp::Cut', regex: /\bStrokeOp::Cut\b/ },
+  { name: 'se2_log', regex: /\bse2_log\b/ },
+  { name: 'parent_loop', regex: /\bparent_loop\b/ },
 ];
 
-const deprecationContextRegex = /(废除|严禁|淘汰|取代|替代|禁止|零\s*`?IS_SUPERPOSITION|零\s*`?TensorBuffer|abolish|ban|forbid|replace|deprecat|zero\s+`?IS_SUPERPOSITION|no\s+`?IS_SUPERPOSITION|zero\s+`?TensorBuffer|legacy)/i;
+const deprecationContextRegex = /(废除|严禁|淘汰|取代|替代|禁止|证伪|旧版|旧式|历史|零\s*`?IS_SUPERPOSITION|零\s*`?TensorBuffer|abolish|ban|forbid|replace|deprecat|falsif|supersed|legacy|contrast|zero\s+`?IS_SUPERPOSITION|no\s+`?IS_SUPERPOSITION|zero\s+`?TensorBuffer)/i;
 
 let specErrors = 0;
 for (const rel of activeDocs) {
@@ -106,7 +110,7 @@ for (const rel of activeDocs) {
 }
 
 if (specErrors === 0) {
-  pass(`All ${activeDocs.length} active whitepaper & RFC-001..005 documents are free of deprecated normative symbols`);
+  pass(`All ${activeDocs.length} active v9.0 whitepaper, RFC-001..004 & core spec documents are free of deprecated normative symbols`);
 }
 
 if (failures > 0) {

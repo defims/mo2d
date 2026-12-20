@@ -2261,17 +2261,17 @@ async function openDocs(): Promise<void> {
         opt.textContent = `${d.file} — ${d.title}`;
         docSelect.appendChild(opt);
       }
-      if (data.docs?.some((d) => d.file === 'whitepaper-v8.md')) {
-        docSelect.value = 'whitepaper-v8.md';
-      } else if (data.docs?.some((d) => d.file === 'whitepaper-v7.md')) {
-        docSelect.value = 'whitepaper-v7.md';
+      if (data.docs?.some((d) => d.file === 'whitepaper-v9.md')) {
+        docSelect.value = 'whitepaper-v9.md';
+      } else if (data.docs?.some((d) => d.file === 'archive/whitepapers/whitepaper-v8.md')) {
+        docSelect.value = 'archive/whitepapers/whitepaper-v8.md';
       }
     } catch {
       docContent.textContent = 'Unable to load documentation list.';
       return;
     }
   }
-  await loadDoc(docSelect.value || 'whitepaper-v8.md');
+  await loadDoc(docSelect.value || 'whitepaper-v9.md');
   resizeCanvas();
 }
 

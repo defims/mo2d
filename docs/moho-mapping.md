@@ -4,7 +4,7 @@ title: "Moho Concept-by-Concept Mapping: Complete Table of Point/Line Attributes
 description: Every concept of Moho Pro 14.4 understood one by one and classified into mo2d's lines/nodes/three attribute levels (line-level/node-level/segment-level)/the predefined relation library/channels/payloads — covering 31 top-level keys, 25 project_data keys, 10 layer types and 49 common keys, the mesh three-layer structure, 61 Bone keys, 34 style keys, and 135 channel codes, producing a complete mo2d-side list of attribute values and relation parameters.
 tags: [moho, mapping, attributes, segment, relations, reference-table]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
 sources:
   - id: mohoscripting
     resource: https://mohoscripting.com
@@ -14,6 +14,16 @@ sources:
 **English** | [简体中文](moho-mapping.zh-CN.md)
 
 # Moho Concept-by-Concept Mapping: Complete Table of Point/Line Attributes and Relations
+
+> **v9.0 Alignment & Mapping (2026-12-20):** All clean-room format facts below remain valid industry reference data (strictly observing the Moho corpus & trademark redlines in [`legal-risks.md`](legal-risks.md)). Inline Era-1 ECS slots (`LineCore`, `RenderNode`, three-level attributes, four operators) are superseded by **[Whitepaper v9.0](whitepaper-v9.md)**:
+> - **Vector curves, shapes & shared points** → `CurveComplex` (`Vertex`, `CurveEdge` with `PosWeight > 0`, shared-edge `HalfEdge` `Face`, `BilateralColor` Diffusion Curves)
+> - **Groups, Masks & Layer Blending** → Intrinsically acyclic `SceneTree`, orthogonal `clipFace : Option FaceId`, 4-state `BlendMode` (`Normal | Multiply | Screen | Add`)
+> - **Smart Bones / Actions / Head Turns** → `SphereRigMatter` + `.isomorphic` `SimplexWeights` (`BlendSpace`) with 100% exact anchor fidelity (`anchor_reproduction_exact`)
+> - **Switch Layers / Vitruvian Bones** → `.heteromorphic` `BlendDomain` (`oneHotSimplex`) + `SkeletonMatter.activeVariant`
+> - **Bone Rigging, Constraints & Mesh Warp** → `SkeletonMatter` + unified 16-step RK4 $SE(2)$ SVF ODE flow on acyclic `WarpDAG`
+> - **3D Camera / Z-Depth Parallax** → `Stage3DMatter` (`projectPositiveWeight_exact` projecting onto pure 2D layers)
+> - **Timelines / Particles / Images / Bone Dynamics** → `TimelineMatter`, `ParticleMatter`, `BitmapMatter`, and honestly decoupled stateful `PhysicsStep`
+> - **Character Rig Handoff** → `EncapsulatedAsset` (`Capability::Builder` vs `Capability::Driver` `PublicInterface`)
 
 This document takes **every single concept** of Moho Pro 14.4, understands it, and classifies it into a mo2d
 model slot, then compiles a **complete list of attribute values and relation parameters** on the mo2d side.

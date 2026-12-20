@@ -1,60 +1,64 @@
 **English** | [简体中文](README.zh-CN.md)
 
-# mo2d — AI-Native Tri-Isomorphic Engine on the Stroke–Field Architecture (SF)
+# mo2d — Five-Axiom Orthogonal 2D Engine for Humans, Code & AI
 
-> **"Human gives it soul, Code builds its bone, AI clothes it in living flesh — all three speak the Stroke as their mother tongue, guiding one another in symbiotic evolution."**
-> *(Human · Code · AI Tri-Equivalence · Projective $\mathbb{R}\mathbb{P}^3$ Stroke–Field · 120Hz $SE(2)$ Twist Field & MVCC Engine)*
+> **Visual Monism, Ontological Orthogonality.**
+> Everything in mo2d projects into 2D lines for humans and AI—while geometry (`CurveComplex`), compositing (`SceneTree`), high-dimensional drivers (`Matter` / `LawfulLens`), and collaboration (`Op` / `Capability`) stay strictly decoupled and constructively verified in Lean 4.
 
-**mo2d** is a first-principles runtime built for **AI-native games and dynamic authoring**. It ends the legacy split where humans send discrete keystrokes, code steps hidden rigid-body matrices, and AI emits static raster frames—collapsing the entire universe into the pure **Stroke–Field Architecture (SF)**:
+**mo2d v9.0** is a first-principles 2D engine designed for complex vector illustration, Live2D-class interactive avatars, 2D animation pipelines, and AI-native games. Instead of tangling layer trees, mesh cages, timelines, and opaque scripts—or collapsing incompatible invariants into one overloaded struct—mo2d builds on **Five Orthogonal Axioms** backed by a zero-`sorry`, zero-`Classical.choice` Lean 4.14.0 formal kernel (`formal/Mo2dV9/`):
 
-* **Human (Active Agency)**: Sketches freehand or wires directional keys/joysticks via **Root Boundary Pins** on `World_0` to extrude directed **Intent Field Guides** directly on the canvas (zero legacy event-callback pipelines), steering decisions and aesthetic judgment;
-* **Code (Exact Physics `FieldFn`)**: Reads human intent lines and solves energy-conserving Verlet mechanics, penetration-free SDF collisions, and projective conics at **120Hz** on the GPU, driving rock-solid **Kinematic Bone Field Guides**;
-* **AI (Foundation Model Flesh)**: Anchors in static dimensionless `(u, n)` coordinates at **5–15Hz**, growing flowing drapery, VFX streamlines, and narrative terrain—carried smoothly at **120Hz by the $SE(2)$ Lie-Algebra Twist Exponential Field** ($\det(J) > 0$ even at **$160^\circ$ sharp folds**, zero normal caustic collapse and zero flicker), while every stroke AI draws becomes a real physical collider on the very next frame!
+1. **Pure 2D `CurveComplex`** (`Vertex`, `CurveEdge`, `HalfEdge`, `Face`): Shared-edge zero-gap coloring (T/Y-junctions), static strictly positive rational weights (`PosWeight > 0`), unbounded log-radius `rho` ($r = r_{\text{unit}} e^{\rho} > 0$), unified single-pass gradient brushstrokes & bilateral **Diffusion Curves**, and an Abelian snapshot-basis `Deform` group.
+2. **Intrinsically Acyclic `SceneTree`**: Inductive `SceneNode` eliminating parent cycles by construction, orthogonal `clipFace : Option FaceId`, minimal 4-state `BlendMode` (`Normal | Multiply | Screen | Add`), and the `Visualizable` typeclass.
+3. **Invisible `Matter`, Composable `LawfulLens`, Unified `BlendSpace` & `WarpDAG`**: Composable bidirectional `LawfulLens M V` (`GetPut`/`PutGet`/`PutPut`), unified `SimplexWeights` (`BlendDomain`: continuous `.isomorphic` + discrete `.heteromorphic` `oneHotSimplex` with 100% bit-exact anchor reproduction), a single 16-step RK4 $SE(2)$ SVF ODE deformation operator ($\det(J) > 0$) on an acyclic `WarpDAG`, and the standard `Matter` library (`SphereRigMatter`, `SkeletonMatter`, `Stage3DMatter`, `TimelineMatter`, `ParticleMatter`, `BitmapMatter`, plus honestly decoupled stateful `PhysicsStep`).
+4. **Tri-Equal `Op`, Human↔AI Round-Trip Co-Creation & Builder/Driver Capabilities**: Orthogonal `Deform`, `Edit` (per-entity `topoEpoch` & descending multi-split confluence), and `Branch` (MVCC overlays + 3-way merge), lossless drag coalescing (`Coalesce → SemanticDiff`), disjoint auto-rebase, `human_protected_safety`, and `EncapsulatedAsset` (`PublicInterface` + `Capability (builder | driver)` with backward-compatible internal rig upgrades).
+5. **Two-Tier Machine-Checked Completeness**: Layer A constructive Lean 4.14.0 proofs (`formal/Mo2dV9/`, 5 modules incl. end-to-end `WorldMachine.lean`) + Layer B automated continuous numerical falsification gates (`verify/falsify_continuous.ts`).
 
 ![mo2d tentacle demo](demo/out/tentacle.gif)
 
-*The tentacle demo: 48 frames from a frozen command stream, exported as a PNG sequence + GIF.*
+*Deterministic render showcase from the `engine/` v1 prototype command stream (PNG sequence + GIF).*
 
 ---
 
-## v8.0 Mathematical & Transactional Completions at a Glance
-
-1. **True Projective Log-Radius `Stroke` (`64 Bytes = 1 Cache Line`)**: Piecewise $C^0/C^1$ quadratic rational Bézier spline $s = (\Gamma_t, \Gamma_{t-\Delta t}, z, k)$ in $\mathbb{R}\mathbb{P}^3$, storing `vec4<f32>` control points $(w x, w y, w \rho, w)$ with unbounded log-radius $\rho = \ln(r / r_{\text{unit}})$ so physical radius $r = r_{\text{unit}} e^{\rho} > 0$ strictly everywhere (zero Verlet $r \le 0$ singularity), decoupled continuous depth `z_profile`, and **2 pure geometric flags (`IS_CLOSED | IS_CLIP`, zero privilege bits)**.
-2. **120Hz $SE(2)$ Lie-Algebra Twist Field + Read-Only Storage SSA `FieldFn`**: Closed-form `se2_log` / `se2_exp_apply` twist blending prevents $n > 1/\kappa$ normal caustics at $160^\circ$ bends; unary `FieldFn` over Read-Only Storage SSA unifies textures, audio, fonts, 3D meshes, and physics with zero-impedance **GPU WGSL Compute + CPU SIMD** lowering and $O(1)$ **Periodic RBF Field Folding** ($M_{\max} = 16 \to 32 \times 32$ `RG16F` bicubic UV grid).
-3. **MVCC Time Branch Layer (`Committed` + `Overlay_k`) & Four Reversible Primitive Pairs**: Speculative AI `?` proposals run in isolated read-only `Overlay_k` branches (`commit_branch(k)` atomic merge) with zero pollution of physics, derived envelopes, or `child_lineage_mask`. Full-stack ops close into **`push / -push`** ($\Delta(t,n,z,\rho)$), **`split / join`** (exact $\mathbb{R}\mathbb{P}^3$ knot insertion vs. lossless slice concatenation), **`draw|fork / erase`**, and **`snap / unsnap`** (plus declarative `field` mounting).
-
----
-
-## Quickstart & Repository Layout
+## Verification & Quickstart
 
 ```bash
-# WebGPU/Canvas SF Live Stage (Port 3000)
+# 1. Constructive Lean 4.14.0 Formal Kernel (Layer A: 0 sorry, 0 Classical.choice, 0 custom axioms)
+lake -d formal build
+
+# 2. Continuous Numerical Falsification & Spec-Sync Gates (Layer B)
 npm install
+npm run verify
+
+# 3. Interactive Web Stage (Port 3000)
 npm run dev
 
-# Rust Deterministic Headless Engine & Parity Gates
-cd engine
-cargo test                         # 155 tests: unit + gates A1–A6, B1–B7, C7/C8 + SVG + regressions + GPU parity + demos + throughput
-cargo run --release -- stage --doc ../demo/out/tentacle.mo2d   # open http://127.0.0.1:7788
-python3 ../demo/freeze.py          # re-freeze acceptance hashes (after intentional changes only)
+# 4. OKF v0.2 Bilingual Documentation Compliance
+python3 docs/check-okf.py
+
+# 5. Legacy Rust v1 Deterministic Headless Prototype (Era 1 reference)
+cd engine && cargo test
 ```
 
-* [`WHITEPAPER.md`](WHITEPAPER.md) ([OKF archival twin](docs/whitepaper-v8.md)) — **Sealed Top-Level Architecture Constitution v8.0** (Six First Principles, projective $\mathbb{R}\mathbb{P}^3$ log-radius `Stroke`, $SE(2)$ Lie-algebra twist field, Root Boundary Pins, MVCC overlays & Four GPU-Resident SF Kernels)
-* [`docs/specs/01-stroke-arena-layout.md`](docs/specs/01-stroke-arena-layout.md) — **RFC-001 (v3.0)**: 64-byte `ProjectiveRationalSegment` arena, 2-bit flags, Root Boundary Pins, MVCC `Overlay_k` & reordered 3-phase `StrokeOp`
-* [`docs/specs/02-field-sdf-gpu-pipeline.md`](docs/specs/02-field-sdf-gpu-pipeline.md) — **RFC-002 (v3.0)**: $16 \times 16$ tile-culled SDF, `se2_log` / `se2_exp_apply` WGSL kernels, `smin_liquid`, periodic RBF field folding, MVCC ghost pass & Nyquist Atlas fallback
-* [`docs/specs/03-field-wast-abi.md`](docs/specs/03-field-wast-abi.md) — **RFC-003 (v3.0)**: Read-Only Storage / Pure-SSA validation, universal projection-to-strokes CoW styling & WGSL/SIMD dual lowering
-* [`docs/specs/04-field-manifold-3d-4d.md`](docs/specs/04-field-manifold-3d-4d.md) — **RFC-004**: 3D tensor hidden-line projection bones & deformable reference-loop weight fields
-* [`docs/specs/05-ai-stylus-protocol.md`](docs/specs/05-ai-stylus-protocol.md) — **RFC-005**: Intrinsic spatial digest, zero-arithmetic symbolic anchors & tri-isomorphic stylus stream protocol
-* [`docs/genesis-seed-world/standard-library.md`](docs/genesis-seed-world/standard-library.md) — Ready-to-run 10 orthogonal Genesis SF seeds
-* [`src/`](src/) — Live TypeScript/Web Canvas + WGSL/WAST v8.0 SF verification stage (`server.ts`, `src/core/`, `src/render/`, `src/world/`, `src/ui/`)
-* [`engine/`](engine/README.md) — Rust headless deterministic engine (**zero external dependencies** on CPU oracle; **`wgpu` + `pollster`** GPU accelerator, 155 tests green)
+---
+
+## Architecture Constitution & Core Specs
+
+* [`WHITEPAPER.md`](WHITEPAPER.md) ([OKF twin](docs/whitepaper-v9.md)) — **Technical Whitepaper v9.0**: Constitutional five-axiom architecture & complete Lean 4 theorem ledger
+* [`formal/Mo2dV9/`](formal/Mo2dV9/) — **Constructive Lean 4.14.0 Formal Kernel**: `CurveComplex.lean`, `SceneTree.lean`, `MatterLens.lean`, `CoCreateAndCaps.lean`, `WorldMachine.lean`
+* [`docs/specs/01-curve-complex-and-scene-layout.md`](docs/specs/01-curve-complex-and-scene-layout.md) — **RFC-001 (v9.0)**: `CurveComplex` SoA/arena layout, `SceneTree`, `WorldMachine` & tri-equal `Op`
+* [`docs/specs/02-diffusion-render-and-warp-gpu.md`](docs/specs/02-diffusion-render-and-warp-gpu.md) — **RFC-002 (v9.0)**: Bilateral Diffusion Curve / SDF rendering, 4-state `BlendMode`, `clipFace` & 16-step RK4 $SE(2)$ SVF `WarpDAG` GPU pipeline
+* [`docs/specs/03-matter-library-and-blendspace.md`](docs/specs/03-matter-library-and-blendspace.md) — **RFC-003 (v9.0)**: Standard `Matter` library (`SphereRig`, `Skeleton`, `Stage3D`, `Timeline`, `Particle`, `Bitmap`, `PhysicsStep`), composable `LawfulLens` & unified `BlendSpace`
+* [`docs/specs/04-cocreate-diff-and-asset-protocol.md`](docs/specs/04-cocreate-diff-and-asset-protocol.md) — **RFC-004 (v9.0)**: Human↔AI round-trip co-creation, `SemanticDiff`, MVCC `Branch` & Builder/Driver `EncapsulatedAsset` port protocol
+* [`docs/genesis-seed-world/standard-library.md`](docs/genesis-seed-world/standard-library.md) — v9.0 standard `EncapsulatedAsset` & `Matter` starter library
+* [`docs/index.md`](docs/index.md) — Full OKF v0.2 knowledge base (architecture, file format, roadmap, glossary, surveys, legal register & historical archives)
+* [`engine/`](engine/README.md) — Archived Era 1 Rust headless deterministic prototype (`wgpu` + CPU parity oracle)
 * [`demo/`](demo/) — Frozen command streams, renders, and hash gate ([`demo/frozen.json`](demo/frozen.json))
 
 ---
 
-## Documentation & OKF Validation
+## Documentation & Governance
 
-Docs are bilingual (**English** primary + 简体中文 twins), organized per [Open Knowledge Format v0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format) under [`docs/`](docs/index.md). Maintenance rules: [docs/AGENTS.md](docs/AGENTS.md) — run `python3 docs/check-okf.py` after every edit (0 errors required).
+Docs are bilingual (**English** primary + 简体中文 twins), organized per [Open Knowledge Format v0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format) under [`docs/`](docs/index.md). Read [AGENTS.md](AGENTS.md) and [docs/AGENTS.md](docs/AGENTS.md) before contributing, and run `python3 docs/check-okf.py` after every documentation edit (0 errors required).
 
 ## License
 

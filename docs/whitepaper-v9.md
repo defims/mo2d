@@ -10,8 +10,8 @@ sources:
     resource: /vision.md
     title: "This bundle: Vision"
   - id: whitepaper-v8-doc
-    resource: /whitepaper-v8.md
-    title: "This bundle: Whitepaper v8.1 (superseded)"
+    resource: /archive/whitepapers/whitepaper-v8.md
+    title: "This bundle: Whitepaper v8.1 (archived, superseded)"
 ---
 
 **English** | [简体中文](whitepaper-v9.zh-CN.md)

@@ -4,7 +4,7 @@ title: "Mainstream Vector Editors: Tool Inventory Comparison and the Minimal Too
 description: Tool-by-tool inventory of the mainstream vector editors (Illustrator ~35 tools, Inkscape ~22, Affinity/CorelDRAW ~25, Figma ~10, Boxy SVG ~14, Vectr ~8), the cross-editor intersection, and the derived minimal tool set — six interaction tools + four panels + undo — each mapped to mo2d's primitives with landed/pending status; in mo2d the four panels are four on-demand projection-line groups, never resident UI (§4).
 tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison, d34, d38, d39, d41, d42, d44]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-16T07:32:19Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
 sources:
   - id: adobe-tools
     resource: https://helpx.adobe.com/illustrator/desktop/get-started/learn-the-basics/select-and-use-tools-in-the-toolbar.html
@@ -35,6 +35,12 @@ sources:
 **English** | [简体中文](vector-tools.zh-CN.md)
 
 # Mainstream Vector Editors: Tool Inventory Comparison and the Minimal Tool Set
+
+> **v9.0 Alignment & Mapping (2026-12-20):** The external vector-editor tool inventory below remains valid reference data; inline Era-1 mappings (`LineCore`, `macro.draw_shape`, `Gen`, `D34–D44`) are superseded by **[Whitepaper v9.0](whitepaper-v9.md)**:
+> - **Pen / Pencil / Node / Knife tools** → `CurveComplex` (`Vertex`, `CurveEdge` with `PosWeight > 0`, atomic shared-edge `splitEdge`, T/Y-junctions)
+> - **Live Paint / Fill / Gradient / Soft Brush** → Shared-edge `HalfEdge` `Face` fills + `BilateralColor` single-pass gradient strokes & harmonic Diffusion Curves
+> - **Layers / Clipping Masks / Blend Modes** → Intrinsically acyclic `SceneTree`, orthogonal `clipFace : Option FaceId`, 4-state `BlendMode` (`Normal | Multiply | Screen | Add`)
+> - **Warp / Puppet / Transform Panels** → Invisible `Matter` (`SkeletonMatter`, `SphereRigMatter`, `Stage3DMatter`) + `Visualizable` 2D lines + bidirectional `LawfulLens` + RK4 $SE(2)$ SVF `WarpDAG`
 
 Companion to [landscape.md](landscape.md) (which covers *animation* software). Here: *vector
 editors* — what tools they ship, what the cross-editor intersection is, and the derived

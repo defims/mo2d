@@ -4,7 +4,7 @@ title: "AI 时代替代审计:动画软件全部概念与环节,按 SVML 模式�
 description: 对动画软件全部概念与环节(14 个流水线阶段+16 个机制)的细致排查,以 Hypit 的 SVML 模式为参照(词锚定声明式源、时间轴降为投影、确定性编译器、agent 写源);每项给出 AI 时代替代候选或保留判定,附 mo2d 状态与路线图提案——全部待 owner 确认。
 tags: [ai-era, svml, hypit, replacement-audit, timeline, authoring, intent, anchors]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
 sources:
   - id: hypit-components
     resource: https://hypit.ai/developers/custom-components
@@ -38,6 +38,8 @@ sources:
 [English](ai-era.md) | **简体中文**
 
 # AI 时代替代审计:动画软件全部概念与环节,按 SVML 模式逐项判定
+
+> **v9.0 架构对齐说明（2026-12-20）：** 下文关于传统动画各环节为何需要面向 AI 时代重构的战略论证依然成立；文内涉及的 Era 1 ECS/宏提案（`macro.*`、`D1–D46`）已由《**[技术白皮书 v9.0](whitepaper-v9.zh-CN.md)**》公理四与 **[RFC-004](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md)** 正式收口：AI 在结构化 `CurveComplex` + `SceneTree` + `Matter` 真值上经由无损 `Coalesce → SemanticDiff`、不相交自动 Rebase、`human_protected_safety`、MVCC 隔离 `Branch` 预览与 `EncapsulatedAsset` 公开端口（`Builder`/`Driver`）实现高精度往复共创。
 
 owner 指令(2026-11-22):细致排查动画软件所有概念和环节，参考 hypit 用 svml 替代时间轴的方式，
 看哪个环节可以用 ai 时代的概念代替。本文档就是这次排查。以下所有替代提案均为

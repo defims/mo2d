@@ -4,7 +4,7 @@ title: "Moho 概念逐项映射:点线属性关系全表"
 description: Moho Pro 14.4 全部概念逐个理解并归入 mo2d 的线/节点/三级属性(线级/节点级/段级)/预定义关系库/通道/载荷——覆盖 31 顶层键、project_data 25 键、10 层型 49 公共键、mesh 三层结构、Bone 61 键、styles 34 键、通道码 135 项,产出 mo2d 侧完整属性值与关系参数清单。
 tags: [moho, mapping, attributes, segment, relations, reference-table]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
 sources:
   - id: mohoscripting
     resource: https://mohoscripting.com
@@ -14,6 +14,16 @@ sources:
 [English](moho-mapping.md) | **简体中文**
 
 # Moho 概念逐项映射:点线属性关系全表
+
+> **v9.0 架构对齐与映射（2026-12-20）：** 下文净室采集的行业格式事实持续有效（严守 [`legal-risks.zh-CN.md`](legal-risks.zh-CN.md) 语料与商标红线）。文内旧版 Era 1 映射槽位（`LineCore`、`RenderNode`、三级属性、四算子）统一由《**[技术白皮书 v9.0](whitepaper-v9.zh-CN.md)**》替代：
+> - **矢量曲线、填色块与共享点** → `CurveComplex`（`Vertex`、静态正权 `CurveEdge`、共边半边 `Face`、`BilateralColor` 扩散曲线）
+> - **分组、遮罩与混合模式** → 内禀无环 `SceneTree`、正交 `clipFace : Option FaceId` 与四态 `BlendMode`（`Normal | Multiply | Screen | Add`）
+> - **智能骨骼 / 动作 / 转头** → `SphereRigMatter` + `.isomorphic` `SimplexWeights`（`BlendSpace`），100% 精确锚点复现（`anchor_reproduction_exact`）
+> - **切换层 / 维特鲁威骨骼** → `.heteromorphic` `BlendDomain`（`oneHotSimplex`）+ `SkeletonMatter.activeVariant`
+> - **骨骼绑定、约束与网格变形** → `SkeletonMatter` + 无环 `WarpDAG` 上的统一 16 步 RK4 $SE(2)$ SVF 速度场 ODE 流
+> - **3D 相机 / Z 深度视差** → `Stage3DMatter`（近平面保正闭合 `projectPositiveWeight_exact` 投射至纯 2D 图层）
+> - **时间轴 / 粒子 / 位图 / 骨骼动力学** → `TimelineMatter`、`ParticleMatter`、`BitmapMatter` 与诚实解耦的有状态 `PhysicsStep`
+> - **角色绑定交付隔离** → `EncapsulatedAsset`（`Capability::Builder` vs `Capability::Driver` `PublicInterface`）
 
 本文把 Moho Pro 14.4 的**每一个概念**理解后归入 mo2d 的模型槽位,并整理出
 mo2d 侧**完整的属性值与关系参数清单**。事实全部来自 maohou 知识库的实证归档

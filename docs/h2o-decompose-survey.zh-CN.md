@@ -4,7 +4,7 @@ title: "调研:h2o-video-decompose——为 1:1 canvas2d+js 复刻测量 2D 动�
 description: h2o-video-decompose skill 的源码级调研——测量+派工+验收系统(无 canvas 模板;AI 依据测量数据手写 JS)。管线、经典 CV 测量层、canvas 合同、四道验收门与反作弊机制、曲线绘制的视觉/测量分工。
 tags: [h2o, survey, measurement, canvas2d, acceptance, reference]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
 sources:
   - id: h2o-repo
     resource: https://github.com/Poseima/h2o-video-decompose
@@ -15,6 +15,8 @@ sources:
 
 
 # 调研:h2o-video-decompose
+
+> **v9.0 架构对齐说明（2026-12-20）：** 在《**[技术白皮书 v9.0](whitepaper-v9.zh-CN.md)**》下，外部视频/图像分层拆解结果通过两条清晰边界接入 mo2d：栅格分层作为只读 **`BitmapMatter`**（`FillStyle.matterTexture`），矢量化轮廓与色块作为纯 2D **`CurveComplex`** 共边面 + **`TimelineMatter`** 关键帧。
 
 一个 Claude skill:拆解用户提供的视频(镜头、切点、逐帧运动、字体、颜色、声画对齐),
 让 AI 能**以可编辑工程 1:1 重建**(Remotion / AE / CSS / **Canvas** / Blender / 3DGS)。

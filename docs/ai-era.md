@@ -4,7 +4,7 @@ title: "The AI-era Replacement Audit: Every Animation Concept & Stage, Judged Ag
 description: Careful sweep of all animation software concepts and stages (14 pipeline stages + 16 mechanisms), judged against Hypit's SVML pattern (word-anchored declarative source, timeline demoted to a projection, deterministic compiler, agent-writes-source); each entry gets an AI-era replacement candidate or a keep verdict, with the mo2d status and roadmap proposals — all pending owner confirmation.
 tags: [ai-era, svml, hypit, replacement-audit, timeline, authoring, intent, anchors]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
 sources:
   - id: hypit-components
     resource: https://hypit.ai/developers/custom-components
@@ -38,6 +38,8 @@ sources:
 **English** | [简体中文](ai-era.zh-CN.md)
 
 # The AI-era Replacement Audit: Every Animation Concept & Stage, Judged Against the SVML Pattern
+
+> **v9.0 Alignment Note (2026-12-20):** The strategic audit of traditional animation stages vs. declarative AI-era authoring below remains valid. Inline Era-1 ECS/macro proposals (`macro.*`, `D1–D46`) are superseded by **[Whitepaper v9.0](whitepaper-v9.md)** Axiom 4 & **[RFC-004](specs/04-cocreate-diff-and-asset-protocol.md)**, where AI collaborates directly on structured `CurveComplex` + `SceneTree` + `Matter` truth via lossless `Coalesce → SemanticDiff`, disjoint auto-rebase, `human_protected_safety`, isolated MVCC `Branch` previews, and `EncapsulatedAsset` `PublicInterface` ports (`Builder` vs `Driver`).
 
 Owner directive (2026-11-22): 细致排查动画软件所有概念和环节，参考 hypit 用 svml 替代时间轴的方式，
 看哪个环节可以用 ai 时代的概念代替。This document is the sweep. All replacement proposals below are

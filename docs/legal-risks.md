@@ -4,14 +4,14 @@ title: "Legal Risk Register (2026-11-12 audit)"
 description: Ten legal risks for the mo2d project — GPL isolation (BUI/Blender), the Moho trademark and "mo" naming, EULA/clean-room discipline, the tutorial-corpus redline, copyright in format fact tables, reference-project licenses (MIT/Apache verified on disk), a no-patent-search disclosure, the landed MIT OR Apache-2.0 dual license + NOTICE, AI privacy as a long-term item; each with level/mitigation/redline and a to-do list.
 tags: [legal, risk-register, license, gpl, trademark, clean-room]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
 sources:
   - id: bui-repo
     resource: https://github.com/ppmpreetham/BUI
     title: "BUI(GPL-3.0,含 Blender GPL-2+ 衍生代码——仅设计参照)"
   - id: arch-doc
     resource: /architecture.md
-    title: "本 bundle:架构草案(§3.1 BUI 借鉴红线)"
+    title: "This bundle: v9.0 System Architecture (§2 clean-room damage-rendering redline)"
 ---
 
 **English** | [简体中文](legal-risks.zh-CN.md)
@@ -49,8 +49,8 @@ with **LICENSE-MIT + LICENSE-APACHE dual licensing and the root NOTICE** in plac
 ### R1 GPL contamination (BUI / Blender) — highest priority
 
 - **Facts**: BUI is GPL-3.0 and self-describes as containing Blender GPL-2+ derivative code [^bui-repo];
-  this project once referenced its performance design (damage rendering/instanced uber-shader/parity gate,
-  [architecture.md](architecture.md) §3.1).
+  this project references only its public performance design ideas (damage rendering / instanced GPU pipeline / parity gate,
+  [architecture.md](architecture.md) §2).
 - **Current state**: the documents only describe its design ideas in our own words and cite the source — ideas/facts are not
   copyright-protected, so the risk is low; **the redline already written in §3.1 is "borrow the design only, never the implementation"**.
 - **Residual risk**: "casually" consulting BUI source code, or translating its implementation section by section, when writing code in the

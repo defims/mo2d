@@ -4,7 +4,7 @@ title: "Animation Software Landscape Survey: Traditional & AI Tools and Concepts
 description: First-principles survey of 20+ traditional and AI-era animation tools — paradigms, concept inventories, essential-vs-incidental decomposition, novice learning-cost evidence, and a control-dimension verdict on AI tools; distills the irreducible core of animation authoring and feeds the everyday-concept layer (vernacular.md).
 tags: [landscape, survey, first-principles, essential-incidental, ai-tools, learning-cost, interactivity]
 status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: 2026-12-13T15:09:35Z }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
 sources:
   - id: adobe-animate
     resource: https://helpx.adobe.com/animate/desktop.html
@@ -143,6 +143,8 @@ sources:
 **English** | [简体中文](landscape.zh-CN.md)
 
 # Animation Software Landscape Survey: Traditional & AI Tools and Concepts
+
+> **v9.0 Alignment Note (2026-12-20):** All external industry tool facts, learning-cost evidence, and essential-vs-incidental findings below remain valid reference material. Any inline Era-1 ECS (`LineCore`/`RenderNode`/`D1–D46`) references are superseded by **[Technical Whitepaper v9.0](whitepaper-v9.md)**, where mo2d differentiates itself across the surveyed landscape via: (1) pure 2D `CurveComplex` shared-edge zero-gap coloring & bilateral Diffusion Curves (solving Flash/Moho/Illustrator seam gaps), (2) unified `SimplexWeights` `BlendSpace` (covering Live2D-class continuous head turns, Moho switch layers, and Spine/DragonBones multi-skeleton hot-swaps in one algebra), (3) `EncapsulatedAsset` Builder/Driver encapsulation (`PublicInterface`), and (4) lossless Human↔AI `SemanticDiff` + `human_protected_safety`.
 
 Session goal (owner, 2026-11-17): strictly by first principles, deeply survey the tools and concepts of
 existing traditional and AI animation software, and plan mo2d from zero — the final vision being that a

@@ -10,8 +10,8 @@ sources:
     resource: /vision.zh-CN.md
     title: "本 bundle:愿景"
   - id: whitepaper-v8-doc
-    resource: /whitepaper-v8.zh-CN.md
-    title: "本 bundle:技术白皮书 v8.1（已替代）"
+    resource: /archive/whitepapers/whitepaper-v8.zh-CN.md
+    title: "本 bundle:技术白皮书 v8.1（已归档替代）"
 ---
 
 [English](whitepaper-v9.md) | **简体中文**
