@@ -14,7 +14,7 @@ sources:
     title: "This bundle: Whitepaper v7.0 (superseded)"
 ---
 
-**English** | [简体中文](whitepaper-v8.zh-CN.md)
+**English** *(archived primary — Chinese twin retired to reduce archive maintenance overhead)*
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 

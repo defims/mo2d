@@ -29,7 +29,7 @@ sources:
     title: "本 bundle:变更日志(2026-11-17 hull 探针:转面→视觉外壳→三轴派生时间线)"
 ---
 
-**English** | [简体中文](lines.zh-CN.md)
+**English** *(archived primary — Chinese twin retired to reduce archive maintenance overhead)*
 
 # Lines All the Way: Space, Time, Generation, Stream
 

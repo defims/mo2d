@@ -14,7 +14,7 @@ sources:
     title: "This bundle: Whitepaper v3.0 (superseded)"
 ---
 
-**English** | [简体中文](whitepaper-v4.zh-CN.md)
+**English** *(archived primary — Chinese twin retired to reduce archive maintenance overhead)*
 
 # mo2d Technical Whitepaper v4.4: Universal Field-Guide & GPU-Resident Heterogeneous Kernel Edition
 

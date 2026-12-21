@@ -20,7 +20,7 @@ sources:
     title: "本 bundle:Phase A MVP 已完成归档记录(A1–A6 交付物与验收门)"
 ---
 
-**English** | [简体中文](3d-extension.zh-CN.md)
+**English** *(archived primary — Chinese twin retired to reduce archive maintenance overhead)*
 
 # 3D Extension Path
 

@@ -100,10 +100,12 @@ def main() -> int:
                     errors.append(f"{rel}: sources 条目缺 resource:{line.strip()[:60]}")
                     break
     reserved_seen = {p.name for p in BUNDLE.rglob("*.md") if p.name in ("index.md", "log.md")}
-    # 规则 7:双语成对完整性(X.md ↔ X.zh-CN.md;log.md 豁免)
+    # 规则 7:双语成对完整性(X.md ↔ X.zh-CN.md;log.md 及 archive/ 子目录历史归档文件豁免)
     for path in sorted(BUNDLE.rglob("*.md")):
         rel = path.relative_to(BUNDLE)
         if rel == Path("log.md"):
+            continue
+        if rel.parts[0] == "archive" and len(rel.parts) > 2:
             continue
         name = path.name
         if name.endswith(".zh-CN.md"):

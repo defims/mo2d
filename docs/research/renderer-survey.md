@@ -34,7 +34,7 @@ sources:
 
 # Renderer survey: Rive pipeline & Grease Pencil comparison
 
-> **v9.0 Alignment Note (2026-12-20):** The Rive and GPv3 source/architecture findings below remain valid engineering reference. Under **[Whitepaper v9.0](whitepaper-v9.md)** and **[RFC-002](specs/02-diffusion-render-and-warp-gpu.md)**, mo2d's target renderer shifts from Era 1 3D-vertex polygons to pure-2D `CurveComplex` tile-culled quadratic rational Bézier SDFs (`PosWeight > 0`), shared-edge zero-gap `Face` fills, bilateral **Diffusion Curves** (`BilateralColor`), 4-state `BlendMode`, orthogonal `clipFace`, and a 16-step RK4 $SE(2)$ SVF `WarpDAG` compute pass—retaining Rive's tile/coverage discipline and clean-room incremental damage-tile principles.
+> **v9.0 Alignment Note (2026-12-20):** The Rive and GPv3 source/architecture findings below remain valid engineering reference. Under **[Whitepaper v9.0](../whitepaper-v9.md)** and **[RFC-002](../specs/02-diffusion-render-and-warp-gpu.md)**, mo2d's target renderer shifts from Era 1 3D-vertex polygons to pure-2D `CurveComplex` tile-culled quadratic rational Bézier SDFs (`PosWeight > 0`), shared-edge zero-gap `Face` fills, bilateral **Diffusion Curves** (`BilateralColor`), 4-state `BlendMode`, orthogonal `clipFace`, and a 16-step RK4 $SE(2)$ SVF `WarpDAG` compute pass—retaining Rive's tile/coverage discipline and clean-room incremental damage-tile principles.
 
 Source-level survey (public Rive runtime repositories; both MIT — verified in-tree, on the
 trees — legally reference-able per [AGENTS.md](../AGENTS.md)). Blender/GPv3 material is

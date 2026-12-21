@@ -1,10 +1,10 @@
 ---
 type: Design Document
-title: "RFC-004 (v9.0): Human-AI Round-Trip Co-Creation, SemanticDiff, MVCC Branch & Builder/Driver EncapsulatedAsset Protocol"
-description: Normative collaboration and AI protocol for mo2d v9.0 Axiom 4 — compact topology digests, lossless drag coalescing into SemanticDiff, disjoint auto-rebase, human_protected_safety, topoEpoch guards, MVCC Branch overlays, and Builder vs. Driver PublicInterface capability isolation.
-tags: [rfc-004, v9.0, ai-protocol, cocreation, semantic-diff, mvcc, capabilities, builder-driver, encapsulated-asset]
+title: "RFC-004 (v9.0): Human-AI Round-Trip Co-Creation, Stage Interaction, SemanticDiff, MVCC Branch & Builder/Driver Protocol"
+description: Normative collaboration, stage interaction, and AI protocol for mo2d v9.0 Axiom 4 — compact topology digests, direct Visualizable canvas interaction, lossless drag coalescing into SemanticDiff, disjoint auto-rebase, human_protected_safety, topoEpoch guards, MVCC Branch overlays, and Builder vs. Driver PublicInterface capability isolation.
+tags: [rfc-004, v9.0, ai-protocol, ai-interaction, cocreation, semantic-diff, mvcc, capabilities, builder-driver, encapsulated-asset, ux]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -82,3 +82,19 @@ pub struct EncapsulatedAsset {
 ### Formally Proven Capability Guarantees
 - **`driver_preserves_private_rig` / `worldDriver_preserves_rig`**: Any finite script emitted with `Capability::Driver` can only emit typed `AssetOp::SetPort(port_name, value)` calls through `public_ports`. It is mathematically impossible for a Driver (human animator, gameplay loop, or director AI) to mutate private vertices, break shared-edge faces, or alter `public_ports`.
 - **`upgrade_preserves_driver_script` / `worldUpgrade_preserves_driver_script`**: A Builder (`Capability::Builder`) may completely redraw or upgrade `private_complex` and `private_matters` (e.g., artwork v1 → v2 overhaul). As long as `public_ports` remains backward-compatible, every existing Driver timeline clip, game script, and AI performance prompt executes identically with zero breakage.
+
+---
+
+## 5. Stage Interaction Model & Workspace Modes
+
+Because mo2d v9.0 treats the 2D canvas itself as the primary shared interface for humans and AI alike, the protocol above surfaces directly in the studio workflow:
+
+1. **End-to-End Stage Co-Creation Loop**:
+   - **AI Drafts on an Isolated `Branch`**: AI reads the compact v9.0 Scene Digest and builds a candidate scene or local refinement inside an MVCC `Branch` overlay (`worldBranch_zero_pollution`). The human sees the proposal immediately on stage with zero risk to committed artwork.
+   - **Human Refines Directly on Canvas**: After accepting the branch (or parts of it), the human directly sculpts curves, tunes shared-edge Diffusion Curve colors, or drags `Visualizable` `LawfulLens` handles (`SphereRigMatter` meridians, `SkeletonMatter` IK targets, `TimelineMatter` scrubber).
+   - **Lossless Feedback & Safe Continuation**: Continuous pointer frames fold via `Coalesce → SemanticDiff` so AI receives exact intent; disjoint human/AI edits auto-rebase, human-refined entities remain locked by `human_protected_safety`, and topology splits increment `topoEpoch` to force stale proposals to re-anchor cleanly.
+2. **Two Workspace Modes (`Builder` vs. `Driver`)**:
+   - **Builder Mode (`Capability::Builder`)**: Exposes full `CurveComplex` topology, `BilateralColor` boundaries, `SceneTree` `clipFace`/`BlendMode`, internal `Matter` graphs, and `WarpDAG` wiring for authoring and sealing `EncapsulatedAsset` packages.
+   - **Driver Mode (`Capability::Driver`)**: Presents a clean performance & animation stage exposing only named `PublicInterface` ports (`head.yaw`, `mouth.open`, `body.pose_variant`, `timeline.tick`) so animators, performers, game code, and director AIs can drive assets safely.
+3. **Security Without Sandbox Bloat**:
+   - Excluding arbitrary stateful host scripting ensures AI agents and external tools operate strictly through typed `Op` (`Deform`, `Edit`, `Branch`) and `AssetOp` port streams—eliminating script-injection attack surfaces while guaranteeing full undoability and deterministic replay.

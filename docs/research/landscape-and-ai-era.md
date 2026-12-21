@@ -1,10 +1,10 @@
 ---
 type: Reference
-title: "Animation Software Landscape Survey: Traditional & AI Tools and Concepts"
-description: First-principles survey of 20+ traditional and AI-era animation tools — paradigms, concept inventories, essential-vs-incidental decomposition, novice learning-cost evidence, and a control-dimension verdict on AI tools; distills the irreducible core of animation authoring and feeds the everyday-concept layer (vernacular.md).
-tags: [landscape, survey, first-principles, essential-incidental, ai-tools, learning-cost, interactivity]
+title: "Animation Software Landscape & AI-Era Replacement Audit"
+description: Consolidated first-principles survey of 20+ traditional & AI-era animation tools alongside the SVML-pattern AI-era replacement audit (14 pipeline stages + 16 mechanisms), informing mo2d v9.0 positioning and creator concepts.
+tags: [research, landscape, ai-era, svml, survey, first-principles, essential-incidental, ai-tools, replacement-audit]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
 sources:
   - id: adobe-animate
     resource: https://helpx.adobe.com/animate/desktop.html
@@ -138,27 +138,61 @@ sources:
   - id: line-inbetween
     resource: https://arxiv.org/abs/2309.16643
     title: "Deep Geometrized Cartoon Line Inbetweening(线条几何派)"
+  - id: hypit-components
+    resource: https://hypit.ai/developers/custom-components
+    title: "Hypit:Custom Components(SVML Source/Script/Selections/Moments/Recipe)"
+  - id: hypit-docs
+    resource: https://docs.magnific.com
+    title: "(navi) Hypit/AI video docs hub"
+  - id: opentrend-hypit
+    resource: https://opentrend.org/project/hypit
+    title: "Open Trend:Hypit 开源项目(SVML 词锚定)"
+  - id: remotion
+    resource: https://www.remotion.dev
+    title: "Remotion:Make videos programmatically (React)"
+  - id: vision-doc
+    resource: /overview.md
+    title: "本 bundle:vision §6.1 精度与表现力两层+AI 三无"
+  - id: line-model-doc
+    resource: /line-model.md
+    title: "本 bundle:万物皆线(十大映射)"
+  - id: relations-doc
+    resource: /relations.md
+    title: "本 bundle:关系即函数(C7/C8 事件与手势)"
+  - id: decisions-doc
+    resource: /decisions.md
+    title: "本 bundle:架构决策注册表(D7 tick 时间真值/D10 手势时间线)"
 ---
 
-**English** | [简体中文](landscape.zh-CN.md)
+**English** | [简体中文](landscape-and-ai-era.zh-CN.md)
 
-# Animation Software Landscape Survey: Traditional & AI Tools and Concepts
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-> **v9.0 Alignment Note (2026-12-20):** All external industry tool facts, learning-cost evidence, and essential-vs-incidental findings below remain valid reference material. Any inline Era-1 ECS (`LineCore`/`RenderNode`/`D1–D46`) references are superseded by **[Technical Whitepaper v9.0](whitepaper-v9.md)**, where mo2d differentiates itself across the surveyed landscape via: (1) pure 2D `CurveComplex` shared-edge zero-gap coloring & bilateral Diffusion Curves (solving Flash/Moho/Illustrator seam gaps), (2) unified `SimplexWeights` `BlendSpace` (covering Live2D-class continuous head turns, Moho switch layers, and Spine/DragonBones multi-skeleton hot-swaps in one algebra), (3) `EncapsulatedAsset` Builder/Driver encapsulation (`PublicInterface`), and (4) lossless Human↔AI `SemanticDiff` + `human_protected_safety`.
+# Animation Software Landscape & AI-Era Replacement Audit
+
+> *(Consolidated Research Reference — combines the former `landscape.md` and `ai-era.md` background surveys. For active normative v9.0 architecture, see [`docs/whitepaper-v9.md`](../whitepaper-v9.md) and [`docs/overview.md`](../overview.md).)*
+
+---
+
+## Part I — Animation Software Landscape Survey
+
+## Animation Software Landscape Survey: Traditional & AI Tools and Concepts
+
+> **v9.0 Alignment Note (2026-12-20):** All external industry tool facts, learning-cost evidence, and essential-vs-incidental findings below remain valid reference material. Any inline Era-1 ECS (`LineCore`/`RenderNode`/`D1–D46`) references are superseded by **[Technical Whitepaper v9.0](../whitepaper-v9.md)**, where mo2d differentiates itself across the surveyed landscape via: (1) pure 2D `CurveComplex` shared-edge zero-gap coloring & bilateral Diffusion Curves (solving Flash/Moho/Illustrator seam gaps), (2) unified `SimplexWeights` `BlendSpace` (covering Live2D-class continuous head turns, Moho switch layers, and Spine/DragonBones multi-skeleton hot-swaps in one algebra), (3) `EncapsulatedAsset` Builder/Driver encapsulation (`PublicInterface`), and (4) lossless Human↔AI `SemanticDiff` + `human_protected_safety`.
 
 Session goal (owner, 2026-11-17): strictly by first principles, deeply survey the tools and concepts of
 existing traditional and AI animation software, and plan mo2d from zero — the final vision being that a
 novice user, without understanding professional terminology, can create, adjust, play **interactive**
 animations using only everyday basic concepts combined with AI, with minimal extra learning cost and
 maximal controllability and familiarity. The normative statement is recorded in
-[vernacular.md](vernacular.md) §0; this document is the survey half of that goal.
+[vernacular.md](../glossary.md) §0; this document is the survey half of that goal.
 
-## 0. Purpose and method
+### 0. Purpose and method
 
 - **Purpose**: extract, across the whole industry, (a) the complete inventory of user-facing concepts,
   (b) which are **essential** (any system that "makes things change over time / respond to input" needs
   them) vs **incidental** (historical/GUI/architecture artifacts), (c) the documented learning cost, and
-  (d) what AI-era tools prove about novice authoring. The output feeds [vernacular.md](vernacular.md)
+  (d) what AI-era tools prove about novice authoring. The output feeds [vernacular.md](../glossary.md)
   (the everyday-concept layer) and the roadmap;
 - **Method**: per tool — paradigm in one sentence; concept inventory; essential/incidental judgment;
   learning-cost evidence. AI tools are additionally scored on five **control dimensions**:
@@ -168,9 +202,9 @@ maximal controllability and familiarity. The normative statement is recorded in
 - **Scope**: 3 families — traditional timeline/frame tools (§1), rig-based & interactive tools (§2),
   AI-era tools (§3). Moho's deep coverage lives in [moho-mapping.md](moho-mapping.md) (§1.5 here is a stub).
 
-## 1. Traditional timeline/frame tools
+### 1. Traditional timeline/frame tools
 
-### 1.1 Adobe Flash / Animate[^adobe-animate]
+#### 1.1 Adobe Flash / Animate[^adobe-animate]
 
 **Paradigm**: layer-based vector timeline; reusable **symbols** on the stage animated by **tweens**
 between keyframes; historically coupled to an interactive runtime (Flash Player → HTML5).
@@ -191,7 +225,7 @@ tween systems* (classic + motion), which Adobe itself calls transitional.
 **Learning cost**: the manual's animation section alone teaches ~20 topics (three tween types, motion
 editor, motion paths, bone tool, masks…) before any interactivity[^adobe-animate].
 
-### 1.2 Adobe After Effects[^adobe-ae]
+#### 1.2 Adobe After Effects[^adobe-ae]
 
 **Paradigm**: layer-and-composition compositing; every animatable property is a function of time
 (keyframes or expressions), evaluated through a render-order DAG of nested compositions.
@@ -210,7 +244,7 @@ the layer-bar/graph dual mental model.
 **Learning cost**: community consensus ≈ weeks for basics, 6–8 months to competence, years to mastery;
 beginner threads call it "the steepest learning curve of any editing software"[^school-motion].
 
-### 1.3 Toon Boom Harmony[^toonboom]
+#### 1.3 Toon Boom Harmony[^toonboom]
 
 **Paradigm**: professional cut-out rigging with **two UIs over one model** — a timeline/xsheet for
 animating and a **node graph** defining rig structure and compositing.
@@ -228,7 +262,7 @@ grouping conventions.
 **Learning cost**: rigging competency is structured into 3+ sequential official courses; community
 threads document "node hell" and "winning the fight against Harmony"[^reddit-harmony].
 
-### 1.4 Frame-by-frame family — OpenToonz · TVPaint · Krita · Procreate Dreams
+#### 1.4 Frame-by-frame family — OpenToonz · TVPaint · Krita · Procreate Dreams
 
 - **OpenToonz**[^opentoonz]: digital emulation of the paper pipeline — xsheet (cell grid), columns,
   levels, drawings+exposure, **pegbars** (hierarchy, from physical animation stands), camera+table,
@@ -251,13 +285,13 @@ threads document "node hell" and "winning the fight against Harmony"[^reddit-har
   flipbook, and especially **perform-recording** (capture-then-edit — a genuinely alternative authoring
   model). Incidental: the three-mode split as touch adaptation, "theater" naming.
 
-### 1.5 Moho (stub)[^moho-features]
+#### 1.5 Moho (stub)[^moho-features]
 
 Bone-based cut-out over vectors + point-level animation; **Smart Bones** (dial a bone → arbitrary
 correction animation), **Switch Layers** (swap artwork states — phonemes/poses), physics/particles for
 secondary motion. Full mapping: [moho-mapping.md](moho-mapping.md).
 
-### 1.6 Mass-market beginner tools — Pivot · Scratch
+#### 1.6 Mass-market beginner tools — Pivot · Scratch
 
 - **Pivot Animator**[^pivot]: pose jointed stick figures, "Add Frame", repeat. Total concept count ≈ 5
   (figure, joint, frame, add-frame, play); interpolation exists but is implicit — the user never learns
@@ -268,9 +302,9 @@ secondary motion. Full mapping: [moho-mapping.md](moho-mapping.md).
   control flow, not a timeline. Proof that **everyday mechanics (picture + patience) can replace the
   keyframe machinery** when syntax disappears.
 
-## 2. Rig-based and interactive tools
+### 2. Rig-based and interactive tools
 
-### 2.1 Spine[^spine-guide][^spine-constraints]
+#### 2.1 Spine[^spine-guide][^spine-constraints]
 
 **Paradigm**: keyframe a hierarchy of **bones**; images attach through **slots** (slot controls which
 attachment shows + draw order); one rig plays back cheaply at runtime.
@@ -284,7 +318,7 @@ graph) / events (named time markers → host) / runtimes (Unity/Unreal/Cocos/Pix
 **Judgment**: essential — bone hierarchy, the slot/attachment indirection, keys+curves, events;
 derivable — IK, mesh/weights; incidental — skins, path/point attachments, physics constraints.
 
-### 2.2 Live2D Cubism[^live2d-glossary][^live2d-auto]
+#### 2.2 Live2D Cubism[^live2d-glossary][^live2d-auto]
 
 **Paradigm**: rig a layered illustration into a **parameter space** — every parameter value maps to
 stored **keyforms** (deformations); a pose *is* a parameter vector; "2.5D" without 3D models.
@@ -302,7 +336,7 @@ live — the timeline is optional, the parameter space is not. This is why VTube
 physics, skinning, motion files as such. Note: its own docs say auto-generated meshes/deformers need
 manual checking[^live2d-auto] — **AI proposes, human validates** as an official workflow.
 
-### 2.3 Rive[^rive-sm][^rive-listeners][^rive-data]
+#### 2.3 Rive[^rive-sm][^rive-listeners][^rive-data]
 
 **Paradigm**: state machines authored *inside the design file*, so timelines, rigging, and interaction
 logic ship together and respond to inputs with no playback code.
@@ -322,7 +356,7 @@ timeline+keys, state machine, one symbolic input parameter, listeners; incidenta
 (optional depth), events-as-URL/audio, nested artboards. Rive deprecated bespoke inputs in favor of
 typed data binding — hierarchy-free named data is easier for code *and AI agents* to target.
 
-### 2.4 Lottie / Bodymovin[^lottie-spec]
+#### 2.4 Lottie / Bodymovin[^lottie-spec]
 
 **Paradigm**: a **baked export format** — AE compositions compiled to JSON (Bézier path data, hierarchy,
 keyframes with easing tangents) re-rendered by player libraries.
@@ -331,7 +365,7 @@ keyframes with easing tangents) re-rendered by player libraries.
 reduced to external code scrubbing play ranges. The lesson: **bake nothing you can evaluate** — exporting
 keys-only amputates exactly what makes animation alive.
 
-### 2.5 Game engines + the rest (brief)
+#### 2.5 Game engines + the rest (brief)
 
 - **Unity Mecanim**[^unity-animator]: animation clips; Animator Controller = flow-chart of states +
   guarded transitions on **parameters (int·float·bool·trigger)**; blend trees mix clips continuously
@@ -344,9 +378,9 @@ keys-only amputates exactly what makes animation alive.
 - **Creature**[^creature]: procedural rigging — auto-meshing, auto-weighting, **motors** (bone/deform/
   physics motors with keyable attributes, phase offsets).
 
-## 3. AI-era tools
+### 3. AI-era tools
 
-### 3.1 Generative video (prompt → pixels)
+#### 3.1 Generative video (prompt → pixels)
 
 - **Runway Gen-4**[^runway-gen4]: prompt + reference images → video ("world consistency" across shots);
   the old Motion Brush (paint a region, drive it with direction/speed sliders) was dropped.
@@ -364,7 +398,7 @@ keys-only amputates exactly what makes animation alive.
 **Verdict**: E✗ D✗ I(re-prompt only) C✗ X✗. **Zero terminology, near-zero control** — the artifact is a
 dead end. Natural language removes the terminology barrier; the flat artifact removes everything after.
 
-### 3.2 Motion capture & synthesis (AI → editable rig data)
+#### 3.2 Motion capture & synthesis (AI → editable rig data)
 
 - **DeepMotion SayMotion**[^deepmotion]: text→3D motion; exports **FBX/GLB/BVH** — fully editable
   downstream. E✓ D✓ I✓(layered prompts) C✓(retarget) X✓.
@@ -380,7 +414,7 @@ dead end. Natural language removes the terminology barrier; the flat artifact re
   AutoPhysics corrects trajectories for balance/momentum — **AI as constraint solver inside the user's
   document, not artifact factory**. Closest existing model to what mo2d needs.
 
-### 3.3 2D-specific AI
+#### 3.3 2D-specific AI
 
 - **Adobe Sensei in-product**[^sensei-lipsync][^roto-brush]: Auto Lip-Sync (visemes mapped onto the
   timeline), Roto Brush 2/3 (brush once, AI propagates, human refines) — AI performs one tedious step
@@ -400,7 +434,7 @@ dead end. Natural language removes the terminology barrier; the flat artifact re
   output. Research split: raster-generative vs **stroke-geometric**[^line-inbetween] — the geometric
   branch emits structures a vector editor can represent.
 
-### 3.4 AI-native design tools (interaction patterns)
+#### 3.4 AI-native design tools (interaction patterns)
 
 - **Spline AI**[^spline-ai]: prompt → **four preview images** → pick one → generated *into the editable
   scene*; newer editor lets AI "read the scene, write to it". Preview-as-menu absorbs non-determinism
@@ -413,14 +447,14 @@ dead end. Natural language removes the terminology barrier; the flat artifact re
 - **v0 / Lovable**[^v0-loop]: prompt→artifact→refine loop; always-visible inspectable artifact;
   **versioned rewindable history** around every AI action — the trust mechanism.
 
-### 3.5 Academic frontier (brief)
+#### 3.5 Academic frontier (brief)
 
 Motion Diffusion Models (text→motion, transformer backbone)[^mdm]; sketch-to-rig (Animated Drawings
 pipeline)[^animated-drawings]; LLM→SVG vector generation (StarVector etc. — output editable by
 construction); cartoon in-betweening split into raster-generative vs stroke-geometric
 [^tooncrafter][^line-inbetween].
 
-### 3.6 The control-dimension verdict
+#### 3.6 The control-dimension verdict
 
 | Family | E editable | D deterministic | I incremental | C composable | X export editable | Pattern |
 |---|---|---|---|---|---|---|
@@ -434,11 +468,11 @@ construction); cartoon in-betweening split into raster-generative vs stroke-geom
 **The inversion every trusted tool shares**: AI output is deposited into **the same editable, deterministic
 representation the user then manipulates by hand** — never a side artifact.
 
-## 4. Consolidated concept inventory (essential vs incidental → mo2d reduction)
+### 4. Consolidated concept inventory (essential vs incidental → mo2d reduction)
 
 Judgment keys: **E** = essential, **D** = derivable/optional depth, **I** = incidental. "mo2d" column
-references the ten mappings of [line-model.md](line-model.md) §3 (N1–N10) and the relation library of
-[relations.md](relations.md) §1.
+references the ten mappings of [line-model.md](../archive/ecs-v1/line-model.md) §3 (N1–N10) and the relation library of
+[relations.md](../archive/ecs-v1/relations.md) §1.
 
 | Concept | Tools | Fundamental role | Jdg | mo2d reduction |
 |---|---|---|---|---|
@@ -478,7 +512,7 @@ considers essential. Two capability clusters are not yet first-class in the rela
 **interaction cluster** (events, state machines, listeners) and the **capture cluster** (perform-record).
 Both are addressed in §6.
 
-## 5. First-principles findings
+### 5. First-principles findings
 
 - **F1 — The irreducible core is tiny and identical everywhere.** Time axis · layered content streams ·
   states (frames/keyframes) · interpolation · rate control · hierarchy · reuse · deformation · discrete
@@ -523,7 +557,7 @@ Both are addressed in §6.
   deterministic and hand-editable. Non-determinism is contained at **choice points**, never leaked into
   playback. Generation must **land as native objects** (keys/curves/constraints) — never baked pixels.
 
-## 6. What this survey means for mo2d
+### 6. What this survey means for mo2d
 
 - **R1 — Kernel coverage confirmed.** Every essential concept of §4 reduces via the ten mappings; no
   format change is implied by the survey (consistent with the streaming conclusion of architecture §3.2:
@@ -551,9 +585,9 @@ Both are addressed in §6.
   auto-key).
 - **R7 — The novice surface is a separate concern from the kernel**: the everyday-concept layer — which
   words AI accepts, what is never shown, the acceptance gates — is specified in
-  [vernacular.md](vernacular.md).
+  [vernacular.md](../glossary.md).
 
-## 7. Sources
+### 7. Sources
 
 Consolidated from the per-claim footnotes; fetched during the 2026-11-17 survey. See `sources` in the
 frontmatter for the full id → URL mapping. Key clusters: Adobe Animate/AE helpx manuals; Toon Boom docs +
@@ -563,3 +597,153 @@ listeners/data binding); Lottie spec; Unity/Godot manuals; Runway/Luma/Kling/Sor
 generative-video failure analyses; DeepMotion/Plask/Move AI/Mixamo/Cascadeur; Adobe Sensei blog+help;
 Meta Animated Drawings; EbSynth; ToonCrafter + line-inbetweening papers; Spline/Figma/Motiff/v0 pages;
 MDM (ICLR 2023).
+
+---
+
+## Part II — The AI-Era Replacement Audit (SVML Pattern)
+
+## The AI-era Replacement Audit: Every Animation Concept & Stage, Judged Against the SVML Pattern
+
+> **v9.0 Alignment Note (2026-12-20):** The strategic audit of traditional animation stages vs. declarative AI-era authoring below remains valid. Inline Era-1 ECS/macro proposals (`macro.*`, `D1–D46`) are superseded by **[Whitepaper v9.0](../whitepaper-v9.md)** Axiom 4 & **[RFC-004](../specs/04-cocreate-diff-and-asset-protocol.md)**, where AI collaborates directly on structured `CurveComplex` + `SceneTree` + `Matter` truth via lossless `Coalesce → SemanticDiff`, disjoint auto-rebase, `human_protected_safety`, isolated MVCC `Branch` previews, and `EncapsulatedAsset` `PublicInterface` ports (`Builder` vs `Driver`).
+
+Owner directive (2026-11-22): 细致排查动画软件所有概念和环节，参考 hypit 用 svml 替代时间轴的方式，
+看哪个环节可以用 ai 时代的概念代替。This document is the sweep. All replacement proposals below are
+**[derived, pending owner confirmation]** — none is implemented.
+
+### 1. The reference case: Hypit's SVML (verified from the docs)
+
+Hypit is an open-source AI video authoring system. Its source document is an **SVML file
+(Structured Video Markup Language)** — "It names the script, the media, the Tracks and the Film,"
+with layers Script / Timeline / Canvas / Frame / Style[^hypit-components]. Verified mechanics:
+
+1. **Word anchoring**: content binds to transcript **words**, not seconds. Inline tags around
+   script words double as bindings (`@hair-gel more hair gel than @trophy … @/trophy`), referenced
+   elsewhere as `during={script.selection.hair-gel}`. Two anchor primitives: **Selections**
+   (a span of words) and **Moments** (an instant);
+2. **The timeline is demoted**: one program-time axis carrying only `{id, frameRate, frameCount}` —
+   no clips, no tracks, no central event registry (reported; the Timing & Assembly docs);
+3. **Projection from the performance**: "Their projection gives exact windows once the performance
+   exists, so a rewrite never leaves a graphic out of sync" — the Take (actual narration/acting
+   timing) supplies the seconds; the compiler projects anchors → windows;
+4. **Rewrite safety**: "when a phrase gets longer or shorter, the reveal follows it";
+5. **The agent writes the source**: "your agent writes the SVML Source and composes components";
+   `hypit check` compiles imports/types/graph edges **without calling any external service**;
+   components publish `.schedule`/`.program`/`.visual`; HyperFrames draws per frame;
+6. **Traceability**: a Recipe "traces each decision to the Source, Recipe or package that owns it."
+
+#### 1.1 Second reference: Remotion (checked 2026-11-22)
+
+Remotion is the older "programmatic video" framework: **video as React/TypeScript code** —
+components evaluate per frame, headless Chromium screenshots each frame, MP4 out. Its 2026 state:
+an official **agent skill** for Claude Code/Codex ("use agents, render in bulk"), an interactive
+Studio preview, and a paid company license on top of the open-source core.
+
+| Axis | Remotion | Hypit |
+|---|---|---|
+| Source language | general-purpose code (React/TS — Turing-complete) | constrained declarative grammar (SVML) |
+| Anchor unit | frame numbers / props | **words** (Selections/Moments) |
+| First author | developers (agents via the official skill) | **AI agents** (the agent is the first author) |
+| Ceiling | near-unlimited (whole web stack) | narrow composition templates (captions/B-roll/口播) |
+| Editing model | edit source → re-render (Studio preview) | edit source → re-compile (preview) |
+| Render stack | headless Chromium per frame | HyperFrames per frame (Chromium) |
+| License | open core + paid company license | Apache-2.0 + BYOK |
+
+**Read-across**: both independently validate R5 (agent writes a declarative source, deterministic
+render); Remotion proves general-purpose code attracts a developer ecosystem, Hypit proves a
+constrained grammar anchored to semantic units is safer for agents and rewrite-tolerant; both are
+**video composition, not character animation** — no editable geometry, no rigs, no curves, no
+physics, no direct manipulation (edit = edit the source and re-render). Their shared blind spot is
+exactly mo2d's position: a deterministic **document** (lines/relations/parameters) + stage
+display=edit + the agent command stream.
+
+### 2. The pattern, abstracted (five rules)
+
+| Rule | Statement |
+|---|---|
+| **R1 — primitive moves up** | the authoring primitive is the **intent layer** (script words, beats, named events), not the mechanical apparatus (clips/tracks/keyframes) |
+| **R2 — apparatus demoted** | the mechanical representation becomes a **minimal projection** (a timeline that is only `{frameRate, frameCount}`; keys, curves, cuts are compiled output) |
+| **R3 — performance supplies timing** | exact windows come from a **timing source at projection time** (a recorded take, a beat sheet, a gesture) — anchors are resolved then, and re-resolved on rewrite |
+| **R4 — semantic anchors make rewrites safe** | bind to **words/beats/named events**, never to raw seconds — editing the source never desynchronizes dependents |
+| **R5 — AI writes the source, the compiler is deterministic** | the agent authors the declarative file; a local deterministic compiler lowers it; every decision is traceable to its source |
+
+Note the split this forces: **authoring-time** (agent + compiler, may be empirical) vs
+**runtime** (pure functions, may never call AI — vision §6 one-vote veto). SVML keeps the same
+split: `hypit check` is local and deterministic; only the *authorship* is agentic.
+
+### 3. The sweep — all animation concepts & stages
+
+Verdict key: **替换** = the legacy authoring apparatus can be replaced by an AI-era concept;
+**半替** = the *interface* is replaced, the *mechanism* stays (compiled into lines); **保持** =
+must stay in lines/laws (vision §6.1: AI 三无 — no precision, no physics, no reproducibility);
+**已替** = mo2d already did it.
+
+#### 3.1 Authoring pipeline stages
+
+| Stage | Legacy form | AI-era replacement (ⓓ proposals) | Anchor unit | Verdict |
+|---|---|---|---|---|
+| 剧本 script | a separate document; timings by hand | **the source of truth** — the Script layer (SVML); animation becomes a projection of it | 词/segment | 替换(升格)ⓓ |
+| 分镜 storyboard | static boards, manual timing | AI-drafted boards bound to script beats | 镜头号/beat | 替换 ⓓ |
+| 设计 design (角色/场景/道具) | hand-drawn assets | AI-generated drafts **compiled into lines** (R5: text-to-vector, sketch→lines) | 物件名 | 半替(产物必须编译)ⓓ |
+| Layout/构图 | manual placement | declarative composition intent ("角色在左，夕阳背景") → layout relations | 物件名/方位词 | 替换(接口)ⓓ |
+| 绑定 rig | manual bones/weights/IK | **auto-rig with a confirm checkpoint** (Mixamo/Animated Drawings pattern; vision §6) | 部位名 | 半替(接口)——已立项 |
+| 动画 keyframing/timing | **the timeline**: scrub, place keys, tune curves | **beat anchoring + feel words**: "在他说到 X 时跳一下，更弹" — the compiler lowers anchors → tick keys (D7 truth unchanged); the timeline UI becomes a *projection* for inspection | 节拍/词/命名事件 | **替换(最大单点)** ⓓ |
+| 中间帧 inbetween | manual drawings | stroke-geometric in-between generation **between exact keys** (landscape R5: curves, not pixels) | 两端关键帧 | 半替 ⓓ |
+| 缓动 easing | curve editors | feel words ("更弹") → segment easing from a named feel-set | 感觉词 | 替换(接口)ⓓ |
+| 特效 FX | effect stacks, manual params | named intent ("湍流的水") → sim/oscillate relation parameters (AI picks law+params, §6.1 follow-up) | 效果名 | 半替 ⓓ |
+| 灯光/材质 | light rigs, material editors | parameters = channels; AI sets parameters (3d-extension split) | 灯光名/材质名 | 半替 |
+| 渲染 render | render farm (deterministic) | **保持** — runtime rendering stays pure algebra (one-vote veto); offline neural rendering only as a seeded operator (EbSynth precedent) | — | 保持 |
+| 合成/剪辑 compositing/editing | track stacking, cut points | declarative layer intent anchored to script beats (`during=` 的动画版) | 节拍/selection | 替换(接口)ⓓ |
+| 音频/口型 audio/lipsync | manual visemes | audio payload → auto viseme track (C4; Adobe Sensei precedent) | 音素/词 | 替换 ⓓ(C4) |
+| 审阅 QA | human eyeball | agent replay-review + validator (drift reports) | 镜头号 | 增强 ⓓ |
+| 发布 publish | export dialogs | declarative export config (file-format §4 already) | 产物名 | 已替(格式层) |
+
+#### 3.2 Software mechanisms (the apparatus)
+
+| Mechanism | Legacy form | AI-era replacement | mo2d status |
+|---|---|---|---|
+| 时间轴/轨道/律表 timeline | clips+tracks+keys in seconds | **minimal projection** (SVML: `{frameRate, frameCount}`) + beat anchors above; mo2d already made tracks *lines* (mapping 4) — the remaining step is the anchor layer above ticks ⓓ | 半替(界面) |
+| 关键帧 keyframes | manual placement | AI writes keys (vision §6; landed as commands) | 已替 |
+| 缓动曲线 easing curves | manual curve editors | feel-set named parameters + AI selection | 接口ⓓ |
+| 图层/混合 layers/blend | stack + blend modes | group relation (landed B4) + blend 待 | 已/📋 blend |
+| 符号/复用 symbols | symbol systems | curve reuse (§1.0.1) + group packages | 已替 |
+| 相机 camera | keyframed camera | camera = box line + AI-written track (mapping §3.1) | 机制✅/接口ⓓ |
+| 状态机/交互 state machines | visual SM editors | **parameters + respond relations** (landed C7); intent compiler ("点了就跳") = C1 territory | 机制✅/编译ⓓ |
+| 物理 physics | baked curves or realtime sims | **laws live in lines**: sim (replay-from-seed) / oscillate / constraints — AI picks law+params (vision §6.1) | ✅ 保持(定律在参数) |
+| 约束/IK constraints | solver editors | undirected `constraint` relation (library §1: 3-tier compliance `Pin < Driven < Free`, emergent FK/IK/closed linkages, landed) | ✅ |
+| 权重/蒙皮 weights/skinning | weight painting | linear bind landed; multi-bone blending pending | 部分 |
+| 洋葱皮 onion skin | ghost frames | projection lines (user-controlled visibility) | ✅ 机制 |
+| 素材库/模板 libraries | asset folders | style templates (B2) + group packages + svg.import layers | ✅ |
+| 导出/发布 export | dialogs/presets | declarative config (file-format §4) | ✅ |
+| 预览 preview | play button | display=edit (§1.5) — preview is continuous | ✅ |
+
+#### 3.3 What cannot be replaced (the keep set)
+
+Precision, physical laws, determinism, runtime evaluation — vision §6.1's AI 三无 against the
+lines' 三有. In stage terms: **render stays algebra** (per-frame AI = one-vote veto), **physics
+stays in relations**, **runtime interaction stays respond/parameters**, and the **tick truth stays
+raw integers (D7)** — every anchor layer above compiles *down to* ticks and never replaces them.
+
+### 4. The mo2d consequence (proposals ⓓ, pending owner confirmation)
+
+- **P1 — beat-anchor authoring layer**: a Script/Beat layer above ticks (Selections/Moments
+  analog): named anchors bound to words/beats/events; tracks and responds bind to anchors; the
+  compiler lowers anchors → tick keys given a timing source (perform-record, narration audio,
+  or a beat sheet). D7 tick truth unchanged — anchors are authoring-level, compiled down;
+- **P2 — the timeline becomes a projection view**: the timeline UI renders the compiled keys
+  (already true in data: tracks are lines) plus the anchor lanes — inspection, not authoring;
+- **P3 — feel-words compiler**: "更弹/更顺" → segment easing from the named feel-set (C7
+  vocabulary extension);
+- **P4 — script layer**: the Script as an importable document layer (SVML's script), with
+  selections as respond/guard addresses — "在他的台词说到 X 时" becomes an address;
+- **P5 — agent-writes-source discipline**: every proposal keeps R5 — the agent authors the
+  declarative layer, `check` stays local/deterministic, traceability per decision (Recipe analog:
+  the command stream already is the Recipe).
+
+Note the precedent already landed: **C8 gesture lines are the mechanism-level Selections/Moments**
+— phase edges anchored to events instead of seconds; P1 generalizes the anchor vocabulary from
+pointer events to script words/beats.
+
+### 5. Sources
+
+Hypit custom-components + docs (fetched 2026-11-22); Open Trend listing; the mo2d bundle docs
+(vision §6.1, landscape, line-model, relations, [decisions.md](../archive/ecs-v1/decisions.md) D7/D10). See frontmatter `sources`.

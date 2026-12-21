@@ -28,7 +28,7 @@ sources:
     resource: https://en.wikipedia.org/wiki/Comparison_of_vector_graphics_editors
     title: "Wikipedia:Comparison of vector graphics editors"
   - id: landscape-doc
-    resource: /landscape.zh-CN.md
+    resource: /research/landscape-and-ai-era.zh-CN.md
     title: "本 bundle:动画软件全景调研(姊妹篇:动画工具概念清单)"
 ---
 
@@ -36,13 +36,13 @@ sources:
 
 # 主流矢量编辑器工具清单对比与最小工具集
 
-> **v9.0 架构对齐与映射（2026-12-20）：** 下文外部矢量编辑器的工具事实清单持续有效；文内涉及的 Era 1 映射（`LineCore`、`macro.draw_shape`、`Gen`、`D34–D44`）统一由《**[技术白皮书 v9.0](whitepaper-v9.zh-CN.md)**》替代：
+> **v9.0 架构对齐与映射（2026-12-20）：** 下文外部矢量编辑器的工具事实清单持续有效；文内涉及的 Era 1 映射（`LineCore`、`macro.draw_shape`、`Gen`、`D34–D44`）统一由《**[技术白皮书 v9.0](../whitepaper-v9.zh-CN.md)**》替代：
 > - **钢笔 / 铅笔 / 节点 / 裁刀工具** → `CurveComplex`（`Vertex`、静态正权 `CurveEdge`、原子共享边 `splitEdge`、原生 T/Y 节点）
 > - **实时上色 / 填色 / 渐变 / 柔边画笔** → 共边半边 `Face` 零缝隙填色 + `BilateralColor` 单遍渐变笔刷与调和扩散曲线
 > - **图层 / 剪切蒙版 / 混合模式** → 内禀无环 `SceneTree`、正交 `clipFace : Option FaceId` 与四态 `BlendMode`（`Normal | Multiply | Screen | Add`）
 > - **网格变形 / 操控变形 / 变换面板** → 无形 `Matter`（`SkeletonMatter`/`SphereRigMatter`/`Stage3DMatter`）+ `Visualizable` 二维控制线 + 双向 `LawfulLens` + RK4 $SE(2)$ SVF `WarpDAG`
 
-[landscape.md](landscape.zh-CN.md)(动画软件)的姊妹篇:这里是**矢量编辑器**——各家装了什么工具、跨编辑器交集是什么、推导出的**最小工具集**与 mo2d 映射。调研日期 2026-11-22。
+[landscape.md](landscape-and-ai-era.zh-CN.md)(动画软件)的姊妹篇:这里是**矢量编辑器**——各家装了什么工具、跨编辑器交集是什么、推导出的**最小工具集**与 mo2d 映射。调研日期 2026-11-22。
 
 ## 1. 逐编辑器清单
 
@@ -91,7 +91,7 @@ sources:
 
 > **mo2d 读法(2026-12-05 定案)**:所谓"四面板"是四组按需展开、用完即收的投影线
 > ——图形画笔 / 层与归属 / 对齐与变换 / 时间与历史——舞台永久零常驻面板
-> ([line-projection.md](line-projection.zh-CN.md) §7)。
+> ([line-projection.md](../archive/ecs-v1/line-projection.md) §7)。
 
 为什么这是"最小"(证据而非口味):Vectr 恰好只装这些并被宣传为最简编辑器;Boxy 只在其上加了参数形状广度;Illustrator 的 35 个工具全部可分解为这套之上的宏/参数手柄(宽度工具=可拖的描边宽手柄;旋转/缩放/镜像=变换手势;混合=插值实例;橡皮/剪刀=路径分割修剪;网格=结构化参数网格;吸管=样式复制;油漆桶=填充指派;符号喷枪=实例副本;画板/切片=文档导出管理)。
 
@@ -105,7 +105,7 @@ sources:
 | 形状 | **D38/D39 L4 `macro.draw_shape`**（参数化基础图形——4 段 kappa 圆/椭圆、4/8 节点矩形/圆角矩形、正多边形、星形、网格——经幂等 `Upsert-by-deterministic-ID` 直接展开为可逐点寻址的原生 `LineCore + Paint + RenderNode`，动态尺寸可按需配 `Map { target, expr: PureExpr }`；**严禁**走 `Gen`，零烘焙即可单节点直接编辑并享受 `Map` SIMD/`--target wgsl` 并行加速；自由曲线走 `line.create`） | ✅ 自由 / 📋 L4 `macro.draw_shape` |
 | 文字 | **D39 `GenKernel::TextOutline`**（全内核唯一允许消费 `AssetKind::Font` 的算子 + `TextSource` → 非寻址 `DerivedPaths` 轮廓流，由 `RenderContent::Derived` 整块消费或经 `GeomSource::Derived` 串入下游 `Gen`，需逐点编辑时走显式 L4 `Command` 烘焙进 `LineCore`；`TEXT_OUTLINE ∉ GenCapMask` 时 AOT 零链接字体解析器；D31/D33/D34/D39） | 📋 C-队列 |
 | 视口 | `Render(doc, tick, camera)` 的显式 `camera` 参数(或相机控制线;无隐藏会话态) | ✅ |
-| 填充/描边 | **D12/D30/D34/D36/D42/D44 图形画笔**:复合路径与镂空走 `RenderContent::Intervals`(或 `Derived`)内的有向 1D 曲线区间 `[(curve, from: u, to: u, dir: ±1)]` + `even-odd`/`non-zero` 环绕规则;填充/描边/L3 采样 1D 画笔剖面线(`width_profile`/`color_profile`,按 D44 归一化进度 `t ∈ [0, 1]` 线性映射至 `[u_min, u_max]` 采样)与 `FillSource::Gradient { kind, axis, ramp }`（`axis` 为 2 节点 `Manifold<Space, Vec3>`, `ramp` 为 `Manifold<Space, Color>`）及静止坐标投影 `FillSource::Media(AssetRef)` UV 住正交 `Paint` 组件，经显式 `PaintSource` 声明(`SelfPaint` 要求挂载 `(self, Paint)`、`Shared(EntityId)` 或 `ClipOnly`),`transform`/`opacity`/`blend` 住 `RenderNode`,暴露 0D 端口 + 按维度适配的 0D/1D/2D 原语;v1 `style.set` 实时更新共享 `Paint`(`style.apply` 在 v2/ECS 退役)。*已落地 B2 仍写线 fill/stroke 角色——一次重构*([relations.md](relations.zh-CN.md) §1.0.1) | ✅ B2(as-built)/D12/D30/D34/D36/D42/D44 目标 |
+| 填充/描边 | **D12/D30/D34/D36/D42/D44 图形画笔**:复合路径与镂空走 `RenderContent::Intervals`(或 `Derived`)内的有向 1D 曲线区间 `[(curve, from: u, to: u, dir: ±1)]` + `even-odd`/`non-zero` 环绕规则;填充/描边/L3 采样 1D 画笔剖面线(`width_profile`/`color_profile`,按 D44 归一化进度 `t ∈ [0, 1]` 线性映射至 `[u_min, u_max]` 采样)与 `FillSource::Gradient { kind, axis, ramp }`（`axis` 为 2 节点 `Manifold<Space, Vec3>`, `ramp` 为 `Manifold<Space, Color>`）及静止坐标投影 `FillSource::Media(AssetRef)` UV 住正交 `Paint` 组件，经显式 `PaintSource` 声明(`SelfPaint` 要求挂载 `(self, Paint)`、`Shared(EntityId)` 或 `ClipOnly`),`transform`/`opacity`/`blend` 住 `RenderNode`,暴露 0D 端口 + 按维度适配的 0D/1D/2D 原语;v1 `style.set` 实时更新共享 `Paint`(`style.apply` 在 v2/ECS 退役)。*已落地 B2 仍写线 fill/stroke 角色——一次重构*([relations.md](../archive/ecs-v1/relations.md) §1.0.1) | ✅ B2(as-built)/D12/D30/D34/D36/D42/D44 目标 |
 | 裁剪/蒙版 | **`RenderNode`**(D24/D30/D34)直接持有的正交字段 **`clip: Option<EntityId>`**,外加几何遮罩图元(`RenderContent::Intervals`/`Derived`)上显式声明的 **`PaintSource::ClipOnly`**(废除缺省 `Paint` 隐式变遮罩的幽灵语义,直接对应 SVG `clip-path="..."`,消除包一层 `Group` 作用域) | 📋 D12/D24/D30/D34 切片 |
 | 层 | `RenderNode` 正交和类型渲染树(D41 含正交 `transform: Transform`,`RenderContent::Scope { children }` 严格分离纯容器与绘制叶节点、`order`、`clip`、`visible`、`opacity`、`blend`;带背景框容器由 `Scope` + 首子节点 `Intervals` + `Map { target: (scope_id, RenderNode, transform), expr: box_xform(rest_box, curr_box) }` 组合实现,D24/D34/D36/D38/D41;v1:B4 `group` 关系) | ✅ B4 / 📋 `clip` / D34 / D41 |
 | 对齐 | 确定性几何运算(AI/命令层) | 部分(命令层) |
@@ -118,8 +118,8 @@ sources:
 | 测量/标注 | 测量=线几何查询(命令),标注=文字+线关系 | 📋 |
 | 画笔/书法 | brush(B2) + 压力 + `Paint` 上 L3 采样的 1D `width_profile`/`color_profile` 控制线（按 D44 归一化进度 `t ∈ [0, 1]` 线性映射至 `[u_min, u_max]` 采样, D36/D44）；非破坏性描边/轮廓展开（尖角斜接截断、自交清理、内外环分裂，同样经归一化 `t ∈ [0, 1] → [u_min, u_max]` 查表 `width_profile`）走 **D39 `GenKernel::Offset2D`**（`OFFSET_2D ∉ GenCapMask` 时 AOT 彻底剔除） | ✅ B2 + 1D 剖面 / 📋 `Offset2D` |
 
-**读表**:最小集约 90% 映射到已落地原语。参数化基础图形（圆/椭圆、矩形/圆角矩形、正多边形、星形、网格）经 L4 `macro.draw_shape` 直接展开为可逐点寻址的原生 `LineCore`（D38/D39，零烘焙门槛）。其余四项真正的 2D 刚需缺口——**复合路径与镂空**(D12 有向区间 + 环绕规则)、**裁剪/蒙版**(`clip: Option<EntityId>`)、**非破坏性 2D 布尔运算**(`GenKernel::Bool2D`)、**文字→轮廓 / 描边偏置展开**(`GenKernel::TextOutline` / `GenKernel::Offset2D`,D39)——全部在不新增任何几何容器或层类型的前提下收口([relations.md](relations.zh-CN.md) §1 与 §3)。
+**读表**:最小集约 90% 映射到已落地原语。参数化基础图形（圆/椭圆、矩形/圆角矩形、正多边形、星形、网格）经 L4 `macro.draw_shape` 直接展开为可逐点寻址的原生 `LineCore`（D38/D39，零烘焙门槛）。其余四项真正的 2D 刚需缺口——**复合路径与镂空**(D12 有向区间 + 环绕规则)、**裁剪/蒙版**(`clip: Option<EntityId>`)、**非破坏性 2D 布尔运算**(`GenKernel::Bool2D`)、**文字→轮廓 / 描边偏置展开**(`GenKernel::TextOutline` / `GenKernel::Offset2D`,D39)——全部在不新增任何几何容器或层类型的前提下收口([relations.md](../archive/ecs-v1/relations.md) §1 与 §3)。
 
 ## 5. 来源
 
-合并自 2026-11-22 调研。Adobe 工具栏参考、Inkscape glossary/Wikibooks、Boxy SVG press、Vectr、Figma 工具栏帮助、Wikipedia 对比——见 frontmatter `sources`。动画软件姊妹调研在 [landscape.md](landscape.zh-CN.md)。
+合并自 2026-11-22 调研。Adobe 工具栏参考、Inkscape glossary/Wikibooks、Boxy SVG press、Vectr、Figma 工具栏帮助、Wikipedia 对比——见 frontmatter `sources`。动画软件姊妹调研在 [landscape.md](landscape-and-ai-era.zh-CN.md)。

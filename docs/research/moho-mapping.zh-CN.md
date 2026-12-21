@@ -15,7 +15,7 @@ sources:
 
 # Moho 概念逐项映射:点线属性关系全表
 
-> **v9.0 架构对齐与映射（2026-12-20）：** 下文净室采集的行业格式事实持续有效（严守 [`legal-risks.zh-CN.md`](legal-risks.zh-CN.md) 语料与商标红线）。文内旧版 Era 1 映射槽位（`LineCore`、`RenderNode`、三级属性、四算子）统一由《**[技术白皮书 v9.0](whitepaper-v9.zh-CN.md)**》替代：
+> **v9.0 架构对齐与映射（2026-12-20）：** 下文净室采集的行业格式事实持续有效（严守 [`legal-risks.zh-CN.md`](../legal-risks.zh-CN.md) 语料与商标红线）。文内旧版 Era 1 映射槽位（`LineCore`、`RenderNode`、三级属性、四算子）统一由《**[技术白皮书 v9.0](../whitepaper-v9.zh-CN.md)**》替代：
 > - **矢量曲线、填色块与共享点** → `CurveComplex`（`Vertex`、静态正权 `CurveEdge`、共边半边 `Face`、`BilateralColor` 扩散曲线）
 > - **分组、遮罩与混合模式** → 内禀无环 `SceneTree`、正交 `clipFace : Option FaceId` 与四态 `BlendMode`（`Normal | Multiply | Screen | Add`）
 > - **智能骨骼 / 动作 / 转头** → `SphereRigMatter` + `.isomorphic` `SimplexWeights`（`BlendSpace`），100% 精确锚点复现（`anchor_reproduction_exact`）
@@ -32,7 +32,7 @@ mo2d 侧**完整的属性值与关系参数清单**。事实全部来自 maohou 
 
 > **事实脚注的溯源说明(2026-12-05)**:`[^fmt]`…`[^parity]` 是文内指向事实组的指针,事实来自
 > maohou 知识库的净室实证归档(8 个自造 Moho 14.4 fixtures + 公开 Moho scripting 社区文档[^mohoscripting]);
-> 该链条记录在 [legal-risks.md](legal-risks.zh-CN.md) §2 R3/R5。文档不能自引,故这些指针在此定义,
+> 该链条记录在 [legal-risks.md](../legal-risks.zh-CN.md) §2 R3/R5。文档不能自引,故这些指针在此定义,
 > 不再作为 `sources` 条目出现。
 
 [^fmt]: Moho 文件格式键表(Point/Curve/Shape/Style/layer/project_data …)——maohou 实证归档。
@@ -62,7 +62,7 @@ mo2d 侧**完整的属性值与关系参数清单**。事实全部来自 maohou 
 | 线级属性 | 整线默认值(笔触/宽度/颜色/开关…) |
 | 节点级属性 | 同名局部覆盖,段间插值,回落线级 |
 | 段级属性 | 每条线段的直接状态值,不在段间插值(owner:"每条线段也有属性值") |
-| 关系+参数 | 九类预定义关系([relations.md](relations.zh-CN.md) §1) |
+| 关系+参数 | 九类预定义关系([relations.md](../archive/ecs-v1/relations.md) §1) |
 | 轨道 | 时间直线 + 关键帧节点(值/插值/动作) |
 | 根参数 | 根关系(文档级)参数 |
 | 载荷 | 媒体场 / 逻辑 |
@@ -330,7 +330,7 @@ maop 扩展 maop_color(色彩管理)→ 根参数 color。**信封元数据**:mi
 网格(gridOn/gridSize/gridStyle/gridSnappingOn)、安全区/三分线/仅输出区、播放范围(playStart/playEnd)、
 四视口(zoom/viewOffset/rotation/stereo/outsideView*)、洋葱皮(onions_enabled/sellayer/filled/colored/relative/behind + frame0..7 偏移)、
 层面板 expanded、选中族(_SEL)、metadata 编辑器状态、`shown_in_timeline`。
-→ mo2d 引擎内**不设会话态**([line-projection.md](line-projection.zh-CN.md) §4):参考线与洋葱皮
+→ mo2d 引擎内**不设会话态**([line-projection.md](../archive/ecs-v1/line-projection.md) §4):参考线与洋葱皮
 属普通投影,显隐由用户自行控制(可见即可直接渲染);视口镜头、宿主 UI 杂项与检视选中属引擎外
 宿主进程工具,不写入 `.mo2d`。
 
@@ -338,7 +338,7 @@ maop 扩展 maop_color(色彩管理)→ 根参数 color。**信封元数据**:mi
 
 ### 7.1 线级属性词表(含通道标记⟨ch⟩)
 
-> **D12 修订(2026-11-24)**:fillOn/strokeOn/fillColor/strokeColor/lineWidth 已迁移至**图形(shape)实体的画笔**——线退化为纯几何(见 [relations.zh-CN.md](relations.zh-CN.md) §1.0.1,owner 拍板方案 A)。下表保留 Moho 对照的原始落位,作为词表演化的历史记录。
+> **D12 修订(2026-11-24)**:fillOn/strokeOn/fillColor/strokeColor/lineWidth 已迁移至**图形(shape)实体的画笔**——线退化为纯几何(见 [relations.zh-CN.md](../archive/ecs-v1/relations.md) §1.0.1,owner 拍板方案 A)。下表保留 Moho 对照的原始落位,作为词表演化的历史记录。
 
 
 closed、width、cap、fillOn、strokeOn、fillColor⟨ch⟩、strokeColor⟨ch⟩、opacity⟨ch⟩、blend⟨ch⟩、
@@ -347,7 +347,7 @@ brush{name(→外部引用),align,jitter,spacing,angleDrift,randomize,mergedAlph
 
 ### 7.2 节点级属性词表(全部可⟨ch⟩)
 
-> **D12 修订(2026-11-24;节点级 width/color 于 2026-12-01 确定)**:`width`、`color`(及逐节点颜色一族 `colorStrength`、`colored`)属于**图形(shape)实体的画笔**(逐边界节点的画笔属性);线上的节点级几何只剩 `position` 与 `handle{…}`(见 [relations.zh-CN.md](relations.zh-CN.md) §1.0.1)。下表保留原始落位,作为历史记录。
+> **D12 修订(2026-11-24;节点级 width/color 于 2026-12-01 确定)**:`width`、`color`(及逐节点颜色一族 `colorStrength`、`colored`)属于**图形(shape)实体的画笔**(逐边界节点的画笔属性);线上的节点级几何只剩 `position` 与 `handle{…}`(见 [relations.zh-CN.md](../archive/ecs-v1/relations.md) §1.0.1)。下表保留原始落位,作为历史记录。
 
 position、width、color、colorStrength、colored、
 handle{type(smoothness)、offsetIn、offsetOut、weightIn、weightOut}
@@ -388,4 +388,4 @@ interp{im(0-11 十二模式)、h(保持帧数)、in(on-N's)、s(错帧)、v1、v
 - [ ] ParticleLayer/NoteLayer/PatchLayer/TrackingPoint/Poser:corpus 零实例[^parity],本文按层型枚举做概念级映射,参数表待样张补全;
 - [ ] Moho `strength` 绑定的精确半径语义(Moho 智能绑定的柔性权重)在 mo2d 绑定关系中的等价公式,工程期定;
 - [ ] 通道码 13.5.3 与 14.4 重排[^chan]:mo2d 不使用数字通道码(轨道直接挂属性),仅在远期 .moho 导入时按版本选表;
-- [ ] [推导] 项(段形状=缓动/摄像机=方框线/TextLayer 派生形态)沿 [line-model.md](line-model.zh-CN.md) §7 一并待 owner 确认。
+- [ ] [推导] 项(段形状=缓动/摄像机=方框线/TextLayer 派生形态)沿 [line-model.md](../archive/ecs-v1/line-model.md) §7 一并待 owner 确认。

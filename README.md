@@ -43,14 +43,15 @@ cd engine && cargo test
 
 ## Architecture Constitution & Core Specs
 
-* [`WHITEPAPER.md`](WHITEPAPER.md) ([OKF twin](docs/whitepaper-v9.md)) — **Technical Whitepaper v9.0**: Constitutional five-axiom architecture & complete Lean 4 theorem ledger
+* [`docs/whitepaper-v9.md`](docs/whitepaper-v9.md) — **Technical Whitepaper v9.0**: Constitutional five-axiom architecture & complete Lean 4 theorem ledger
+* [`docs/overview.md`](docs/overview.md) — **Product Overview, Vision & Flagship Highlights (v9.0)**: Visual Monism & Ontological Orthogonality plus 14 flagship selling points & target scenarios (gradient-brushstroke vector characters, Live2D avatars, dance video retargeting, Human↔AI co-creation, Builder vs. Driver encapsulation, code-defined line linkages, CPU/GPU isomorphism, 2D real-time GI/2.5D lighting) with formal theorem traceability & honest boundaries
 * [`formal/Mo2dV9/`](formal/Mo2dV9/) — **Constructive Lean 4.14.0 Formal Kernel**: `CurveComplex.lean`, `SceneTree.lean`, `MatterLens.lean`, `CoCreateAndCaps.lean`, `WorldMachine.lean`
 * [`docs/specs/01-curve-complex-and-scene-layout.md`](docs/specs/01-curve-complex-and-scene-layout.md) — **RFC-001 (v9.0)**: `CurveComplex` SoA/arena layout, `SceneTree`, `WorldMachine` & tri-equal `Op`
 * [`docs/specs/02-diffusion-render-and-warp-gpu.md`](docs/specs/02-diffusion-render-and-warp-gpu.md) — **RFC-002 (v9.0)**: Bilateral Diffusion Curve / SDF rendering, 4-state `BlendMode`, `clipFace` & 16-step RK4 $SE(2)$ SVF `WarpDAG` GPU pipeline
-* [`docs/specs/03-matter-library-and-blendspace.md`](docs/specs/03-matter-library-and-blendspace.md) — **RFC-003 (v9.0)**: Standard `Matter` library (`SphereRig`, `Skeleton`, `Stage3D`, `Timeline`, `Particle`, `Bitmap`, `PhysicsStep`), composable `LawfulLens` & unified `BlendSpace`
-* [`docs/specs/04-cocreate-diff-and-asset-protocol.md`](docs/specs/04-cocreate-diff-and-asset-protocol.md) — **RFC-004 (v9.0)**: Human↔AI round-trip co-creation, `SemanticDiff`, MVCC `Branch` & Builder/Driver `EncapsulatedAsset` port protocol
-* [`docs/genesis-seed-world/standard-library.md`](docs/genesis-seed-world/standard-library.md) — v9.0 standard `EncapsulatedAsset` & `Matter` starter library
-* [`docs/index.md`](docs/index.md) — Full OKF v0.2 knowledge base (architecture, file format, roadmap, glossary, surveys, legal register & historical archives)
+* [`docs/specs/03-matter-library-and-blendspace.md`](docs/specs/03-matter-library-and-blendspace.md) — **RFC-003 (v9.0)**: Standard `Matter` library (`SphereRig`, `Skeleton`, `Stage3D`, `Timeline`, `Particle`, `Bitmap`, `PhysicsStep`), composable `LawfulLens`, unified `BlendSpace` & `@std/*` starter `EncapsulatedAsset` presets
+* [`docs/specs/04-cocreate-diff-and-asset-protocol.md`](docs/specs/04-cocreate-diff-and-asset-protocol.md) — **RFC-004 (v9.0)**: Human↔AI round-trip co-creation, stage interaction, `SemanticDiff`, MVCC `Branch` & Builder/Driver `EncapsulatedAsset` port protocol
+* [`docs/architecture.md`](docs/architecture.md) — **v9.0 System Architecture & Execution Roadmap** (M0–M4 milestones)
+* [`docs/index.md`](docs/index.md) — Full OKF v0.2 knowledge base (file format, creator guide & glossary, legal register, `research/` surveys & `archive/`)
 * [`engine/`](engine/README.md) — Archived Era 1 Rust headless deterministic prototype (`wgpu` + CPU parity oracle)
 * [`demo/`](demo/) — Frozen command streams, renders, and hash gate ([`demo/frozen.json`](demo/frozen.json))
 

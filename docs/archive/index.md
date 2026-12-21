@@ -2,7 +2,7 @@
 
 # mo2d Historical Archive (`docs/archive/`)
 
-This directory preserves superseded architecture eras and earlier whitepaper drafts for provenance, formal audit reference, and historical continuity. **None of the documents below are normative for mo2d v9.0** — the sole active architecture constitution is [`docs/whitepaper-v9.md`](../whitepaper-v9.md) (backed by `formal/Mo2dV9/`).
+This directory preserves superseded architecture eras and earlier whitepaper drafts for provenance, formal audit reference, and historical continuity (retained in authoritative English primary only; superseded Chinese twins were retired during the v9.0 doc consolidation). **None of the documents below are normative for mo2d v9.0** — the sole active architecture constitution is [`docs/whitepaper-v9.md`](../whitepaper-v9.md) (backed by `formal/Mo2dV9/`).
 
 ## Superseded Whitepapers (`whitepapers/`)
 

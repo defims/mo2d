@@ -11,7 +11,7 @@ sources:
     title: "mo2d Technical Whitepaper v8.1 (Formally Verified & Falsification-Gated Edition)"
 ---
 
-**English** | [简体中文](03-field-wast-abi.zh-CN.md)
+**English** *(archived primary — Chinese twin retired to reduce archive maintenance overhead)*
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 

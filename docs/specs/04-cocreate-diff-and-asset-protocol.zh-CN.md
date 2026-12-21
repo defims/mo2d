@@ -1,10 +1,10 @@
 ---
 type: Design Document
-title: "RFC-004 (v9.0)：人机往复共创、SemanticDiff、MVCC 分支与造车/开车 EncapsulatedAsset 端口协议"
-description: mo2d v9.0 公理四的人机协同与 AI 协议规范——紧凑拓扑摘要、无损拖拽折叠 SemanticDiff、不相交自动 Rebase、human_protected_safety、topoEpoch 过期拦截、MVCC Branch 叠层及造车/开车 PublicInterface 能力隔离。
-tags: [rfc-004, v9.0, ai-protocol, cocreation, semantic-diff, mvcc, capabilities, builder-driver, encapsulated-asset, zh-CN]
+title: "RFC-004 (v9.0)：人机往复共创、舞台交互、SemanticDiff、MVCC 分支与造车/开车端口协议"
+description: mo2d v9.0 公理四的人机协同、舞台交互与 AI 协议规范——紧凑拓扑摘要、Visualizable 直接画布操控、无损拖拽折叠 SemanticDiff、不相交自动 Rebase、human_protected_safety、topoEpoch 过期拦截、MVCC Branch 叠层及造车/开车 PublicInterface 能力隔离。
+tags: [rfc-004, v9.0, ai-protocol, ai-interaction, cocreation, semantic-diff, mvcc, capabilities, builder-driver, encapsulated-asset, ux, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -82,3 +82,19 @@ pub struct EncapsulatedAsset {
 ### 形式化机证的能力保障
 - **`driver_preserves_private_rig` / `worldDriver_preserves_rig`**：任何持有 `Capability::Driver` 权限的有限脚本仅允许通过 `public_ports` 发送强类型 `AssetOp::SetPort(port_name, value)`。从数学上杜绝 Driver（动画师、游戏逻辑或导演 AI）篡改私有顶点、撕裂共边面或破坏 `public_ports`。
 - **`upgrade_preserves_driver_script` / `worldUpgrade_preserves_driver_script`**：Builder（`Capability::Builder`）可彻底重绘或升级 `private_complex` 与 `private_matters`（例如美术 v1 → v2 大改版）。只要 `public_ports` 保持向后兼容，所有既有 Driver 动画片段、游戏脚本与 AI 演出指令均保证零报错无缝运行。
+
+---
+
+## 5. 舞台交互模型与双角色工作模式
+
+mo2d v9.0 以二维画布本身作为人与 AI 共享的主界面，上述底层协议直接呈现为极简的舞台交互工作流：
+
+1. **端到端舞台共创闭环**：
+   - **AI 在隔离 `Branch` 起草提案**：AI 读取紧凑的 v9.0 场景摘要，在 MVCC 隔离分支中生成草图或局部精修（`worldBranch_zero_pollution`），人类直接在舞台预览而绝不污染已提交画稿。
+   - **人类在画布直接推拉精修**：合入所需部分后，人类直接推拉曲线、调节共边扩散曲线色彩，或拖拽 `Visualizable` `LawfulLens` 控制线（`SphereRigMatter` 经纬球、`SkeletonMatter` IK 骨尖、`TimelineMatter` 时间导轨）。
+   - **无损回传与安全续写**：连续拖拽帧经 `Coalesce → SemanticDiff` 折叠回传 AI；不相交编辑自动 Rebase，人类精修实体受 `human_protected_safety` 保护，拓扑切分递增 `topoEpoch` 拦截过期提案并引导重锚。
+2. **双角色工作模式（造车 vs 开车）**：
+   - **造车模式（`Capability::Builder`）**：开放全部 `CurveComplex` 拓扑、`BilateralColor` 扩散边界、`SceneTree` 裁剪与混合模式、内部 `Matter` 绑定与 `WarpDAG` 连线，用于构建并封装 `EncapsulatedAsset`。
+   - **开车模式（`Capability::Driver`）**：极简演出与动画舞台，仅暴露命名 `PublicInterface` 端口（`head.yaw`、`mouth.open`、`body.pose_variant`、`timeline.tick`），让动画师、中之人、游戏代码与导演 AI 放心驱动资产。
+3. **零脚本膨胀的内生安全**：
+   - 显式排除通用有状态宿主脚本语言，AI 与外部工具只能经由强类型 `Op`（`Deform`/`Edit`/`Branch`）与 `AssetOp` 端口流操作世界，天然杜绝脚本注入与隐式副作用，确保 100% 可撤销与确定性重放。

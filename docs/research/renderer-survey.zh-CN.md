@@ -34,7 +34,7 @@ sources:
 
 # 渲染器调研:Rive 管线与 Grease Pencil 对照
 
-> **v9.0 架构对齐说明（2026-12-20）：** 下文对 Rive 渲染器与 GPv3 的外部工程事实调研持续有效。在《**[技术白皮书 v9.0](whitepaper-v9.zh-CN.md)**》与 **[RFC-002](specs/02-diffusion-render-and-warp-gpu.zh-CN.md)** 下，mo2d 目标渲染器已从 Era 1 的 3D 顶点简单多边形演进为纯 2D `CurveComplex` 瓦片裁剪二次有理贝塞尔 SDF（`PosWeight > 0`）、共边零缝隙 `Face` 填色、双边**扩散曲线**（`BilateralColor`）、四态 `BlendMode`、正交 `clipFace` 与 16 步 RK4 $SE(2)$ SVF `WarpDAG` 计算管线，并继续吸收 Rive 的瓦片覆盖编码与净室增量脏区思想。
+> **v9.0 架构对齐说明（2026-12-20）：** 下文对 Rive 渲染器与 GPv3 的外部工程事实调研持续有效。在《**[技术白皮书 v9.0](../whitepaper-v9.zh-CN.md)**》与 **[RFC-002](../specs/02-diffusion-render-and-warp-gpu.zh-CN.md)** 下，mo2d 目标渲染器已从 Era 1 的 3D 顶点简单多边形演进为纯 2D `CurveComplex` 瓦片裁剪二次有理贝塞尔 SDF（`PosWeight > 0`）、共边零缝隙 `Face` 填色、双边**扩散曲线**（`BilateralColor`）、四态 `BlendMode`、正交 `clipFace` 与 16 步 RK4 $SE(2)$ SVF `WarpDAG` 计算管线，并继续吸收 Rive 的瓦片覆盖编码与净室增量脏区思想。
 
 源码级调研(公开 Rive runtime 仓库;两者均 MIT——已在树核验——依
 [AGENTS.zh-CN.md](../AGENTS.zh-CN.md) 可合法参照)。Blender/GPv3 材料仅公开文档(GPL:只取设计思想,零代码)。

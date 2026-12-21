@@ -23,7 +23,7 @@ sources:
     title: "This bundle: 1D Manifolds & Bidirectional Lenses"
 ---
 
-**English** | [简体中文](kernel-spec.zh-CN.md)
+**English** *(archived primary — Chinese twin retired to reduce archive maintenance overhead)*
 
 # mo2d Kernel Spec (One-Page Summary)
 

@@ -15,7 +15,7 @@ sources:
 
 # Survey: h2o-video-decompose
 
-> **v9.0 Alignment Note (2026-12-20):** Under **[Whitepaper v9.0](whitepaper-v9.md)**, external video/image decomposition outputs enter mo2d strictly across two clean boundaries: raster layers as read-only **`BitmapMatter`** blobs (`FillStyle.matterTexture`), and traced vector contours/color regions as pure 2D **`CurveComplex`** shared-edge faces + **`TimelineMatter`** keyframes.
+> **v9.0 Alignment Note (2026-12-20):** Under **[Whitepaper v9.0](../whitepaper-v9.md)**, external video/image decomposition outputs enter mo2d strictly across two clean boundaries: raster layers as read-only **`BitmapMatter`** blobs (`FillStyle.matterTexture`), and traced vector contours/color regions as pure 2D **`CurveComplex`** shared-edge faces + **`TimelineMatter`** keyframes.
 
 A Claude skill that decomposes a provided video (shots, cuts, per-frame motion, fonts,
 colors, audio-visual alignment) so an AI can **rebuild it 1:1 as an editable project**
@@ -167,7 +167,7 @@ Consequences:
 1. The measured-data JSON (per-frame H + trajectories) is **almost exactly the input
    form of mo2d track lines** — each `independent_point` trajectory = a track line with
    Tick keyframe nodes; "video → white-model rig" becomes a derivation relation with the
-   h2o pipeline as its measurement stage (see [reference-derive.md](reference-derive.md));
+   h2o pipeline as its measurement stage (see [reference-derive.md](../archive/ecs-v1/reference-derive.md));
 2. **The missing piece this skill proves exists**: every segment re-authors canvas code
    from scratch — no engine semantics (no Tick truth, no relation reuse, no deterministic
    cache). mo2d is that missing engine: h2o's measurement data compiles into mo2d

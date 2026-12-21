@@ -14,7 +14,7 @@ sources:
     title: RFC-003 (v5.0 SF) Pure WAST Field ABI & Tensor-to-Stroke Projection
 ---
 
-**English** | [简体中文](core-physics-loops.zh-CN.md)
+**English** *(archived primary — Chinese twin retired to reduce archive maintenance overhead)*
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 

@@ -11,7 +11,7 @@ sources:
     title: RFC-004 (v5.0 SF) 3D Tensor Lineart Projection & Deformable Reference Weight Field
 ---
 
-**English** | [简体中文](spatial-compass-loops.zh-CN.md)
+**English** *(archived primary — Chinese twin retired to reduce archive maintenance overhead)*
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 

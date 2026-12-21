@@ -23,7 +23,7 @@ sources:
     title: "本 bundle:愿景(§0 第一性原理、§6 一票否决)"
 ---
 
-**English** | [简体中文](line-projection.zh-CN.md)
+**English** *(archived primary — Chinese twin retired to reduce archive maintenance overhead)*
 
 # 1D Manifolds & Bidirectional Lenses (D14 / D17)
 

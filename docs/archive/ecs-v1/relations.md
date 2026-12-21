@@ -17,7 +17,7 @@ sources:
     title: "本 bundle:万物皆线"
 ---
 
-**English** | [简体中文](relations.zh-CN.md)
+**English** *(archived primary — Chinese twin retired to reduce archive maintenance overhead)*
 
 # Relations & Operators
 

@@ -1,10 +1,10 @@
 ---
 type: Reference
-title: "mo2d v9.0 Glossary (EN / 中文)"
-description: Canonical v9.0 terminology covering all Five Orthogonal Axioms (CurveComplex, SceneTree, Matter/LawfulLens/BlendSpace/WarpDAG, Op/SemanticDiff/EncapsulatedAsset, Lean 4 / Falsification Gates) plus a legacy-to-v9.0 translation table.
-tags: [glossary, v9.0, terminology, reference]
+title: "mo2d v9.0 Creator Guide & Glossary (EN / 中文)"
+description: Everyday zero-jargon creator guide (vernacular layer + six-step loop), canonical v9.0 terminology covering all Five Orthogonal Axioms, and a legacy-to-v9.0 translation table.
+tags: [glossary, vernacular, creator-guide, ux, v9.0, terminology, reference]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -15,11 +15,39 @@ sources:
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# mo2d v9.0 Glossary
+# mo2d v9.0 Creator Guide & Glossary
 
-Canonical terms defined by [Technical Whitepaper v9.0](whitepaper-v9.md) and `formal/Mo2dV9/`[^whitepaper-v9].
+Canonical concepts and everyday studio vocabulary aligned with [Technical Whitepaper v9.0](whitepaper-v9.md) and `formal/Mo2dV9/`[^whitepaper-v9].
 
-## 1. Axiom 1 — `CurveComplex` (Pure 2D Geometry)
+## Part I — Everyday Creator Guide (Zero-Jargon Vernacular Layer)
+
+mo2d's math is proven in Lean 4 so creators **never have to think about the math**. Here is how every v9.0 concept feels in plain studio terms:
+
+| What You Want to Do | Everyday Concept | Under the Hood (v9.0) |
+|---|---|---|
+| Color adjacent regions (skin + shadow) with zero white gap when animated | **Shared Line** | Adjacent `Face`s share one `CurveEdge` (`HalfEdge` / `flip`) |
+| Paint soft gradients or crisp anime cel-shading without messy layers | **Two-Sided Color Line** | `BilateralColor` (`left`, `right`, `softness`) Diffusion Curve |
+| Clip eyes inside the face or add glowing highlights / multiply shadows | **Group & Mask** | Acyclic `SceneTree`, `clipFace`, 4-state `BlendMode` (`Normal`/`Multiply`/`Screen`/`Add`) |
+| Turn a 2D head in 3D or switch between front/side skeletons | **Invisible Rig & Pose Dial** | `SphereRigMatter` / `SkeletonMatter` + `BlendSpace` (`SimplexWeights` / `oneHotSimplex`) |
+| Drag a 3D reference ball or bone directly on the drawing | **Live Control Line** | `Visualizable` 2D line + bidirectional `LawfulLens` |
+| Bend an elbow 180° without pinching or collapsing the sleeve | **Smooth Bend** | 16-step RK4 $SE(2)$ SVF flow on acyclic `WarpDAG` |
+| Let AI draft, tweak it by hand, and have AI respect your hand-drawn edits | **Safe Co-Drawing** | `Coalesce → SemanticDiff`, MVCC `Branch`, `human_protected_safety` |
+| Hand a finished character to an animator or game without letting them break the rig | **Build the Car vs. Drive the Car** | `EncapsulatedAsset` + `PublicInterface` (`Capability::Builder` vs `Driver`) |
+
+### Six-Step Creator Loop
+
+1. **Sketch**: Draw curves; drop endpoints onto existing lines to form T/Y-junctions and closed color regions with zero gaps.
+2. **Shade**: Set left/right colors and softness along any dividing line for instant cel-shading or painterly diffusion.
+3. **Group & Clip**: Organize regions cleanly in the tree, attach a face mask (`clipFace`), and pick `Multiply` for shadows or `Add` for glow.
+4. **Rig**: Drop a `SphereRig`, `Skeleton`, `Stage3D` camera, or `Timeline` onto the canvas and drag its 2D control lines directly—your hand-drawn anchor poses always stay 100% crisp.
+5. **Co-Create with AI**: Ask AI to propose variations on a safe `Branch`; tweak any curve yourself knowing your hand edits are locked against silent AI overwrite.
+6. **Package & Drive**: Seal your finished character behind clean control dials (`PublicInterface`) so animators, performers, and games can drive it safely—and upgrade your v2 artwork later without breaking any existing animation.
+
+---
+
+## Part II — Canonical v9.0 Glossary
+
+### 1. Axiom 1 — `CurveComplex` (Pure 2D Geometry)
 
 - **`CurveComplex`** (*曲线复形*): The sole geometric truth store $\mathcal{C} = (V, E, F)$ of `Vertex`, `CurveEdge`, `HalfEdge`, and `Face`—free of layer trees, clip flags, or privilege bits.
 - **`Vertex`** (*双缓冲顶点*): Dual-buffered `(x, y, rho)` + `(prevX, prevY, prevRho)` with per-vertex `topoEpoch`; supports T-junctions and Y-junctions natively.
@@ -54,10 +82,10 @@ Canonical terms defined by [Technical Whitepaper v9.0](whitepaper-v9.md) and `fo
 | Legacy Term (Era 1 ECS / Era 2 SF) | v9.0 Replacement |
 |---|---|
 | `LineCore` / `Manifold<Domain, T>` / `RibbonStroke` | `CurveComplex` (`Vertex`, `CurveEdge`, `HalfEdge`, `Face`) |
-| Flat `parent_loop` / `RenderNode` | Inductive `SceneTree` (`SceneNode`) |
+| Flat `parent_loop` / `RenderNode` *(deprecated)* | Inductive `SceneTree` (`SceneNode`) |
 | `IS_CLIP` flag on `Stroke` | Orthogonal `SceneNode.clipFace : Option FaceId` |
 | Field inverse $\Pi^\dagger$ | Composable `LawfulLens M V` |
-| `se2_log` / `se2_exp_apply` pointwise blend | 16-step RK4 $SE(2)$ SVF ODE flow on `WarpDAG` |
+| `se2_log` / `se2_exp_apply` pointwise blend *(deprecated)* | 16-step RK4 $SE(2)$ SVF ODE flow on `WarpDAG` |
 | `StrokeOp` / `WastFn` / `FieldFn` / `(L => R)` | Tri-equal `Op` (`Deform`/`Edit`/`Branch`) + standard `Matter` library |
 | `ZOrderDelta` / `TensorBuffer` / `IS_SUPERPOSITION` | Abolished (`SceneTree` order, `BitmapMatter`/`Stage3DMatter`, MVCC `Branch`) |
 | Era 1 `Vec3` vertices & `3d-extension` | Pure 2D `CurveComplex` + `Stage3DMatter` (`projectPositiveWeight_exact`) |

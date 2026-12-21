@@ -4,11 +4,11 @@ title: "mo2d Technical Whitepaper v9.0: Five-Axiom Orthogonal Core & Constructiv
 description: Constitutional v9.0 specification of mo2d built around Five Orthogonal Axioms — Pure 2D Curve Complex with shared-edge zero-gap coloring & bilateral Diffusion Curves, intrinsically acyclic SceneTree with orthogonal Clip & 4-state BlendMode, invisible Matter with composable LawfulLens & unified SimplexWeights BlendSpace over an acyclic SVF RK4 WarpDAG, tri-equal Op with Human-AI round-trip co-creation & Builder/Driver capability encapsulation, and a 100% constructive zero-sorry Lean 4.14.0 formal kernel (formal/Mo2dV9/) paired with numerical falsification gates.
 tags: [whitepaper, v9.0, orthogonal-core, five-axioms, lean4, formal-verification, curve-complex, shared-edge, diffusion-curves, scene-tree, blend-mode, lawful-lens, blend-space, simplex-weights, warp-dag, se2-ode-flow, stage3d, timeline-matter, human-ai-cocreation, capabilities, builder-driver]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T14:23:55Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
 sources:
   - id: vision-doc
-    resource: /vision.md
-    title: "This bundle: Vision"
+    resource: /overview.md
+    title: "This bundle: Product Overview, Vision & Highlights"
   - id: whitepaper-v8-doc
     resource: /archive/whitepapers/whitepaper-v8.md
     title: "This bundle: Whitepaper v8.1 (archived, superseded)"

@@ -16,7 +16,7 @@ sources:
 
 # 调研:h2o-video-decompose
 
-> **v9.0 架构对齐说明（2026-12-20）：** 在《**[技术白皮书 v9.0](whitepaper-v9.zh-CN.md)**》下，外部视频/图像分层拆解结果通过两条清晰边界接入 mo2d：栅格分层作为只读 **`BitmapMatter`**（`FillStyle.matterTexture`），矢量化轮廓与色块作为纯 2D **`CurveComplex`** 共边面 + **`TimelineMatter`** 关键帧。
+> **v9.0 架构对齐说明（2026-12-20）：** 在《**[技术白皮书 v9.0](../whitepaper-v9.zh-CN.md)**》下，外部视频/图像分层拆解结果通过两条清晰边界接入 mo2d：栅格分层作为只读 **`BitmapMatter`**（`FillStyle.matterTexture`），矢量化轮廓与色块作为纯 2D **`CurveComplex`** 共边面 + **`TimelineMatter`** 关键帧。
 
 一个 Claude skill:拆解用户提供的视频(镜头、切点、逐帧运动、字体、颜色、声画对齐),
 让 AI 能**以可编辑工程 1:1 重建**(Remotion / AE / CSS / **Canvas** / Blender / 3DGS)。
@@ -136,7 +136,7 @@ Edge-IoU ≥ 0.55)与 `audit-blend --strict`(无头 .blend 审计,执行"不降�
 
 1. 测量 JSON(逐帧 H + 轨迹)**几乎就是 mo2d 轨道线的输入形态**——每条
    `independent_point` 轨迹 = 一条轨道线带 Tick 关键帧节点;"视频→白模 rig"成为一条
-   派生关系,h2o 管线是其测量段(见 [reference-derive.zh-CN.md](reference-derive.zh-CN.md));
+   派生关系,h2o 管线是其测量段(见 [reference-derive.zh-CN.md](../archive/ecs-v1/reference-derive.md));
 2. **该 skill 证明了的缺口**:每段从零重写 canvas 代码——无引擎语义(无 Tick 真值/
    无关系复用/无确定性缓存)。mo2d 正是这个缺口:测量数据可编译进 mo2d 线+关系+轨道;
 3. **吸收进 roadmap C 验收设计**:四门结构(位置时序+外观+逐效果+整片导出)、退出码

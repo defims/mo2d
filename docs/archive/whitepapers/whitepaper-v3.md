@@ -14,7 +14,7 @@ sources:
     title: "This bundle: Kernel Spec"
 ---
 
-**English** | [简体中文](whitepaper-v3.zh-CN.md)
+**English** *(archived primary — Chinese twin retired to reduce archive maintenance overhead)*
 
 # mo2d Technical Whitepaper v3.0: Human-AI Isomorphic 2D Engine Based on Multiscale Nested Stroke Hypergraph
 

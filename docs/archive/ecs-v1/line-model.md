@@ -17,7 +17,7 @@ sources:
     title: "本 bundle:关系即函数"
 ---
 
-**English** | [简体中文](line-model.zh-CN.md)
+**English** *(archived primary — Chinese twin retired to reduce archive maintenance overhead)*
 
 # Everything is Lines
 

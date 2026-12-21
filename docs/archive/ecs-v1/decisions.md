@@ -26,7 +26,7 @@ sources:
     title: "This bundle: change journal (owner decision sessions 2026-11-17 … 2026-12-05)"
 ---
 
-**English** | [简体中文](decisions.zh-CN.md)
+**English** *(archived primary — Chinese twin retired to reduce archive maintenance overhead)*
 
 # Architecture Decision Register (D1–D46)
 

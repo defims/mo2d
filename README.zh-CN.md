@@ -43,14 +43,15 @@ cd engine && cargo test
 
 ## 顶层架构宪法与核心规格
 
-* [`WHITEPAPER.zh-CN.md`](WHITEPAPER.zh-CN.md)（[OKF 知识库孪生](docs/whitepaper-v9.zh-CN.md)）—— **《mo2d 技术白皮书 v9.0》**：五公理正交架构总纲与完整 Lean 4 定理总表
+* [`docs/whitepaper-v9.zh-CN.md`](docs/whitepaper-v9.zh-CN.md) —— **《mo2d 技术白皮书 v9.0》**：五公理正交架构总纲与完整 Lean 4 定理总表
+* [`docs/overview.zh-CN.md`](docs/overview.zh-CN.md) —— **产品全景、愿景与核心亮点（v9.0）**：视觉一元论/本体正交论原则及 14 项旗舰卖点（复杂矢量渐变笔触人物、Live2D 数字人、跳舞视频动作迁移、人机往复共创、造车/开车分工、代码自定义线联动、CPU/GPU 同构加速、2D 实时光追与全局光照等），逐项溯源至定理并明晰技术边界
 * [`formal/Mo2dV9/`](formal/Mo2dV9/) —— **Lean 4.14.0 构造性形式化内核**：`CurveComplex.lean`、`SceneTree.lean`、`MatterLens.lean`、`CoCreateAndCaps.lean`、`WorldMachine.lean`
 * [`docs/specs/01-curve-complex-and-scene-layout.zh-CN.md`](docs/specs/01-curve-complex-and-scene-layout.zh-CN.md) —— **RFC-001 (v9.0)**：`CurveComplex` 内存布局、`SceneTree`、`WorldMachine` 与三元 `Op`
 * [`docs/specs/02-diffusion-render-and-warp-gpu.zh-CN.md`](docs/specs/02-diffusion-render-and-warp-gpu.zh-CN.md) —— **RFC-002 (v9.0)**：双边扩散曲线 / SDF 渲染、四态 `BlendMode`、`clipFace` 与 16 步 RK4 $SE(2)$ SVF `WarpDAG` GPU 管线
-* [`docs/specs/03-matter-library-and-blendspace.zh-CN.md`](docs/specs/03-matter-library-and-blendspace.zh-CN.md) —— **RFC-003 (v9.0)**：标准 `Matter` 库（`SphereRig`/`Skeleton`/`Stage3D`/`Timeline`/`Particle`/`Bitmap`/`PhysicsStep`）、可复合 `LawfulLens` 与统一 `BlendSpace`
-* [`docs/specs/04-cocreate-diff-and-asset-protocol.zh-CN.md`](docs/specs/04-cocreate-diff-and-asset-protocol.zh-CN.md) —— **RFC-004 (v9.0)**：人机往复共创、`SemanticDiff`、MVCC `Branch` 与造车/开车 `EncapsulatedAsset` 端口协议
-* [`docs/genesis-seed-world/standard-library.zh-CN.md`](docs/genesis-seed-world/standard-library.zh-CN.md) —— v9.0 标准 `EncapsulatedAsset` 与 `Matter` 开箱预置库
-* [`docs/index.zh-CN.md`](docs/index.zh-CN.md) —— 完整 OKF v0.2 文档目录（架构、文件格式、路线图、术语表、调研、法务风险与历史归档）
+* [`docs/specs/03-matter-library-and-blendspace.zh-CN.md`](docs/specs/03-matter-library-and-blendspace.zh-CN.md) —— **RFC-003 (v9.0)**：标准 `Matter` 库（`SphereRig`/`Skeleton`/`Stage3D`/`Timeline`/`Particle`/`Bitmap`/`PhysicsStep`）、可复合 `LawfulLens`、统一 `BlendSpace` 与 `@std/*` 开箱预置资产
+* [`docs/specs/04-cocreate-diff-and-asset-protocol.zh-CN.md`](docs/specs/04-cocreate-diff-and-asset-protocol.zh-CN.md) —— **RFC-004 (v9.0)**：人机往复共创、舞台交互、`SemanticDiff`、MVCC `Branch` 与造车/开车 `EncapsulatedAsset` 端口协议
+* [`docs/architecture.zh-CN.md`](docs/architecture.zh-CN.md) —— **v9.0 系统架构与演进路线图**（M0–M4 里程碑）
+* [`docs/index.zh-CN.md`](docs/index.zh-CN.md) —— 完整 OKF v0.2 文档目录（文件格式、创作者白话指南与术语表、法务风险、`research/` 调研与 `archive/` 历史归档）
 * [`engine/`](engine/README.md) —— 已归档的 Era 1 Rust 无头确定性原型引擎（`wgpu` + CPU 一致性预言机）
 * [`demo/`](demo/) —— 冻结命令流、渲染产物与哈希门禁（[`demo/frozen.json`](demo/frozen.json)）
 

@@ -1,6 +1,6 @@
 # mo2d engine (Era 1 / Rust v1 Prototype)
 
-> **Scope notice (v9.0 alignment):** This `engine/` crate is the shipped **Era 1 (bootstrapped ECS / D1–D7)** Rust deterministic headless prototype & `wgpu` parity oracle (see archived Era 1 docs in [`docs/archive/ecs-v1/`](../docs/archive/ecs-v1/kernel-spec.md)). The active top-level architecture for mo2d is **Whitepaper v9.0** ([`WHITEPAPER.md`](../WHITEPAPER.md), formal kernel in [`formal/Mo2dV9/`](../formal/Mo2dV9/)).
+> **Scope notice (v9.0 alignment):** This `engine/` crate is the shipped **Era 1 (bootstrapped ECS / D1–D7)** Rust deterministic headless prototype & `wgpu` parity oracle (see archived Era 1 docs in [`docs/archive/ecs-v1/`](../docs/archive/ecs-v1/kernel-spec.md)). The active top-level architecture for mo2d is **Whitepaper v9.0** ([`docs/whitepaper-v9.md`](../docs/whitepaper-v9.md), formal kernel in [`formal/Mo2dV9/`](../formal/Mo2dV9/)).
 
 MVP + Phase B: performance & vocabulary rollout (docs/archive/ecs-v1/mvp.md Phase A archive). Headless implementation: **performance machinery (B1 CPU side), the vocabulary
 rollout (B2 brush / B3 gradient / B4 groups / B5 bitmap mesh / B6

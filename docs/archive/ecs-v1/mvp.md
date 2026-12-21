@@ -20,7 +20,7 @@ sources:
     title: "This bundle: change journal (Phase A implementation, gated acceptance, issue and risk history)"
 ---
 
-**English** | [简体中文](mvp.zh-CN.md)
+**English** *(archived primary — Chinese twin retired to reduce archive maintenance overhead)*
 
 # Phase A (MVP) — Completed Milestone Archive
 

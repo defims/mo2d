@@ -15,7 +15,7 @@ sources:
 
 # Moho Concept-by-Concept Mapping: Complete Table of Point/Line Attributes and Relations
 
-> **v9.0 Alignment & Mapping (2026-12-20):** All clean-room format facts below remain valid industry reference data (strictly observing the Moho corpus & trademark redlines in [`legal-risks.md`](legal-risks.md)). Inline Era-1 ECS slots (`LineCore`, `RenderNode`, three-level attributes, four operators) are superseded by **[Whitepaper v9.0](whitepaper-v9.md)**:
+> **v9.0 Alignment & Mapping (2026-12-20):** All clean-room format facts below remain valid industry reference data (strictly observing the Moho corpus & trademark redlines in [`legal-risks.md`](../legal-risks.md)). Inline Era-1 ECS slots (`LineCore`, `RenderNode`, three-level attributes, four operators) are superseded by **[Whitepaper v9.0](../whitepaper-v9.md)**:
 > - **Vector curves, shapes & shared points** → `CurveComplex` (`Vertex`, `CurveEdge` with `PosWeight > 0`, shared-edge `HalfEdge` `Face`, `BilateralColor` Diffusion Curves)
 > - **Groups, Masks & Layer Blending** → Intrinsically acyclic `SceneTree`, orthogonal `clipFace : Option FaceId`, 4-state `BlendMode` (`Normal | Multiply | Screen | Add`)
 > - **Smart Bones / Actions / Head Turns** → `SphereRigMatter` + `.isomorphic` `SimplexWeights` (`BlendSpace`) with 100% exact anchor fidelity (`anchor_reproduction_exact`)
@@ -34,7 +34,7 @@ the mapping judgments are mo2d design content (annotations: absorb = model direc
 > **Provenance of the fact footnotes (2026-12-05)**: the `[^fmt]`…`[^parity]` markers are
 > in-document pointers to fact groups from the maohou knowledge base's clean-room empirical archives
 > (8 self-made Moho 14.4 fixtures + the public Moho scripting community docs[^mohoscripting]); the
-> chain is recorded in [legal-risks.md](legal-risks.md) §2 R3/R5. A document cannot cite itself, so
+> chain is recorded in [legal-risks.md](../legal-risks.md) §2 R3/R5. A document cannot cite itself, so
 > these pointers are defined here instead of appearing as `sources` entries.
 
 [^fmt]: Moho file-format key tables (Point/Curve/Shape/Style/layer/project_data …) — maohou empirical archive.
@@ -64,7 +64,7 @@ For each Moho key/concept, ask the six questions in order and land it in one of 
 | Line-level attribute | whole-line defaults (brush/width/color/switches...) |
 | Node-level attribute | same-name local override, interpolated between segments, falls back to line-level |
 | Segment-level attribute | the direct state value of each segment, not interpolated between segments (owner: "每条线段也有属性值" — "every segment also has attribute values") |
-| Relation + parameters | the nine predefined relation classes ([relations.md](relations.md) §1) |
+| Relation + parameters | the nine predefined relation classes ([relations.md](../archive/ecs-v1/relations.md) §1) |
 | Track | a time line + keyframe nodes (value/interpolation/action) |
 | Root parameters | parameters of the root relation (document-level) |
 | Payloads | media fields / logic |
@@ -345,7 +345,7 @@ Grid (gridOn/gridSize/gridStyle/gridSnappingOn), safe area / rule-of-thirds line
 playback range (playStart/playEnd), four viewports (zoom/viewOffset/rotation/stereo/outsideView*),
 onion skin (onions_enabled/sellayer/filled/colored/relative/behind + frame0..7 offsets),
 layer panel expanded, selection family (_SEL), metadata editor state, `shown_in_timeline`.
-→ mo2d has **no engine-internal session state** ([line-projection.md](line-projection.md) §4):
+→ mo2d has **no engine-internal session state** ([line-projection.md](../archive/ecs-v1/line-projection.md) §4):
 guides and onion-skin ghosts are ordinary projections whose visibility is controlled directly by
 the user (rendering whenever visible), while viewport camera / host UI chrome / selection live
 outside the engine as host-process tooling and are never stored in `.mo2d`.
@@ -354,7 +354,7 @@ outside the engine as host-process tooling and are never stored in `.mo2d`.
 
 ### 7.1 Line-level attribute vocabulary (with channel marker ⟨ch⟩)
 
-> **D12 revision (2026-11-24)**: fillOn/strokeOn/fillColor/strokeColor/lineWidth have migrated to the **shape entity's paint** — lines are now pure geometry (see [relations.md](relations.md) §1.0.1, option A decided by the owner). The table below keeps the original Moho mapping placement as a historical record of vocabulary evolution.
+> **D12 revision (2026-11-24)**: fillOn/strokeOn/fillColor/strokeColor/lineWidth have migrated to the **shape entity's paint** — lines are now pure geometry (see [relations.md](../archive/ecs-v1/relations.md) §1.0.1, option A decided by the owner). The table below keeps the original Moho mapping placement as a historical record of vocabulary evolution.
 
 
 closed, width, cap, fillOn, strokeOn, fillColor⟨ch⟩, strokeColor⟨ch⟩, opacity⟨ch⟩, blend⟨ch⟩,
@@ -363,7 +363,7 @@ brush{name (→ external reference), align, jitter, spacing, angleDrift, randomi
 
 ### 7.2 Node-level attribute vocabulary (all can take ⟨ch⟩)
 
-> **D12 revision (2026-11-24; node-level width/color decided 2026-12-01)**: `width`, `color` — and the per-node color family `colorStrength`, `colored` — belong to the **shape entity's paint** (per-boundary-node paint attributes); only `position` and `handle{…}` remain node-level geometry of the line (see [relations.md](relations.md) §1.0.1). The inventory below keeps the original placement as a historical record.
+> **D12 revision (2026-11-24; node-level width/color decided 2026-12-01)**: `width`, `color` — and the per-node color family `colorStrength`, `colored` — belong to the **shape entity's paint** (per-boundary-node paint attributes); only `position` and `handle{…}` remain node-level geometry of the line (see [relations.md](../archive/ecs-v1/relations.md) §1.0.1). The inventory below keeps the original placement as a historical record.
 
 position, width, color, colorStrength, colored,
 handle{type (smoothness), offsetIn, offsetOut, weightIn, weightOut}
@@ -404,4 +404,4 @@ Brush files / palette files (external assets).
 - [ ] ParticleLayer/NoteLayer/PatchLayer/TrackingPoint/Poser: zero instances in the corpus[^parity]; this document maps them conceptually by layer-type enumeration, parameter tables to be completed once sample files exist;
 - [ ] The equivalent formula in mo2d's bind relation for the precise radius semantics of Moho `strength` binding (the flexible weighting of Moho smart binding), to be settled during engineering;
 - [ ] Channel-code rearrangement between 13.5.3 and 14.4[^chan]: mo2d does not use numeric channel codes (tracks attach directly to attributes); tables would be selected by version only for a future .moho import;
-- [ ] The [inference] items (segment shape = easing / camera = transform-box line / TextLayer derived form) await owner confirmation together with [line-model.md](line-model.md) §7.
+- [ ] The [inference] items (segment shape = easing / camera = transform-box line / TextLayer derived form) await owner confirmation together with [line-model.md](../archive/ecs-v1/line-model.md) §7.

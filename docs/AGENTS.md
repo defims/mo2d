@@ -43,7 +43,8 @@ The entire `docs/` directory (the project's official documentation library; comm
 - **English is primary/authoritative**; the Chinese twin is a faithful translation. Owner-given normative quotes (规范表述) stay verbatim in Chinese in BOTH versions, each followed by an English translation in the English version;
 - **Any substantive change must be applied to both language versions** (same edit, or the immediately following edit recorded in `log.md`);
 - `log.md` is a journal and is NOT translated (entries keep the language they were written in);
-- `check-okf.py` enforces twin completeness (every non-reserved .md must have its language twin).
+- Superseded historical files under `docs/archive/*/` (other than `docs/archive/index.md`) are exempt from bilingual twin duplication and kept in English primary only;
+- `check-okf.py` enforces twin completeness for all active and research docs.
 
 # Change workflow (run for every .md change in docs/)
 

@@ -58,8 +58,6 @@ if (failures === 0) {
 
 // 2. Check active v9.0 specs & whitepapers for deprecated normative symbols
 const activeDocs = [
-  'WHITEPAPER.md',
-  'WHITEPAPER.zh-CN.md',
   'docs/whitepaper-v9.md',
   'docs/whitepaper-v9.zh-CN.md',
   'docs/specs/01-curve-complex-and-scene-layout.md',
@@ -74,8 +72,10 @@ const activeDocs = [
   'docs/architecture.zh-CN.md',
   'docs/file-format.md',
   'docs/file-format.zh-CN.md',
-  'docs/genesis-seed-world/standard-library.md',
-  'docs/genesis-seed-world/standard-library.zh-CN.md',
+  'docs/overview.md',
+  'docs/overview.zh-CN.md',
+  'docs/glossary.md',
+  'docs/glossary.zh-CN.md',
 ];
 
 // Deprecated symbols may only appear inside explicit "abolished/replaced/banned" clauses
