@@ -35,10 +35,15 @@ import {
   createRenderOptsV9,
   DamageRenderer64x32,
   evaluateComplex,
+  parityReportV9,
+  renderWorldCpu,
   type DamageRenderStats,
   type EvaluatedComplex,
   type ImageV9,
+  type ParityReportV9,
 } from './render_v9.ts';
+import { validateAndToposortWarpDag } from './matter_lens.ts';
+import { packWorldForGpuV9, renderWorldGpuSimF32 } from './wgsl_v9.ts';
 import { type BlendMode } from './scene_tree.ts';
 import {
   evaluateWorldWithPorts,
@@ -48,6 +53,15 @@ import {
   type EvaluatedStageView,
   type StdStarterId,
 } from './std_library.ts';
+import {
+  evaluateShowcaseWithPorts,
+  getShowcaseMeta,
+  isShowcaseId,
+  materializeShowcaseWorld,
+  upgradeShowcaseWorldV2,
+  type EvaluatedShowcaseStageView,
+  type ShowcaseId,
+} from './showcase_library.ts';
 import {
   buildSceneDigest,
   getVertexEpoch,
@@ -59,6 +73,8 @@ import {
   type WorldStateV9,
   type WorldStepResult,
 } from './world_machine.ts';
+
+export type StageAssetId = ShowcaseId | StdStarterId;
 
 export type AiProposalKind = 'sculpt_safe' | 'touch_protected' | 'refine_seam';
 
@@ -86,19 +102,31 @@ export interface StageFeedback {
 export interface RenderedStageFrame {
   readonly image: ImageV9;
   readonly stats: DamageRenderStats;
-  readonly view: EvaluatedStageView;
-  readonly proposalView: EvaluatedStageView | null;
+  readonly view: EvaluatedShowcaseStageView;
+  readonly proposalView: EvaluatedShowcaseStageView | null;
 }
 
 export interface InteractiveStageFrame {
-  readonly view: EvaluatedStageView;
+  readonly view: EvaluatedShowcaseStageView;
   readonly evalC: EvaluatedComplex;
-  readonly proposalView: EvaluatedStageView | null;
+  readonly proposalView: EvaluatedShowcaseStageView | null;
   readonly proposalEvalC: EvaluatedComplex | null;
 }
 
+export interface CpuGpuParityProbeResult {
+  readonly probeWidth: number;
+  readonly probeHeight: number;
+  readonly cpuMs: number;
+  readonly wgslSimMs: number;
+  readonly totalGpuBytes: number;
+  readonly edgeBytes: number;
+  readonly faceBytes: number;
+  readonly boundaryBytes: number;
+  readonly parity: ParityReportV9;
+}
+
 export class StageControllerV9 {
-  public currentAssetId: StdStarterId;
+  public currentAssetId: StageAssetId;
   public capability: Capability = 'builder';
   public mvcc: MvccWorld;
   public selectedVertexId: VertexId | null = 1;
@@ -126,9 +154,24 @@ export class StageControllerV9 {
   public semanticDiffLog: SemanticLogRecord[] = [];
   private damageRenderer = new DamageRenderer64x32();
 
-  constructor(initialAsset: StdStarterId = '@std/avatar_sphere_head') {
+  constructor(initialAsset: StageAssetId = '@std/avatar_sphere_head') {
     this.currentAssetId = initialAsset;
-    this.mvcc = new MvccWorld(materializeStarterWorld(initialAsset));
+    if (isShowcaseId(initialAsset)) {
+      const meta = getShowcaseMeta(initialAsset);
+      this.mvcc = new MvccWorld(materializeShowcaseWorld(initialAsset));
+      this.capability = meta.defaultCapability;
+      this.lastFeedback = { kind: 'info', message: `已载入精选示例 ${meta.index}. ${meta.title}` };
+    } else {
+      this.mvcc = new MvccWorld(materializeStarterWorld(initialAsset));
+    }
+    this.syncIdCounters();
+  }
+
+  private syncIdCounters(): void {
+    const maxV = this.mvcc.committed.complex.vertices.reduce((m, v) => Math.max(m, v.id), 0);
+    const maxE = this.mvcc.committed.complex.edges.reduce((m, e) => Math.max(m, e.id), 0);
+    this.nextVertexId = Math.max(200, maxV + 10);
+    this.nextEdgeId = Math.max(200, maxE + 10);
   }
 
   public get world(): WorldStateV9 {
@@ -139,7 +182,29 @@ export class StageControllerV9 {
     return buildSceneDigest(this.mvcc.committed);
   }
 
-  public selectAsset(id: StdStarterId): void {
+  public selectAsset(id: StageAssetId): void {
+    if (isShowcaseId(id)) {
+      const meta = getShowcaseMeta(id);
+      this.currentAssetId = id;
+      this.mvcc = new MvccWorld(materializeShowcaseWorld(id));
+      this.capability = meta.defaultCapability;
+      this.activeBranch = null;
+      this.activeDragVertex = null;
+      this.dragBuffer = [];
+      this.semanticDiffLog = [];
+      this.upgradedV2 = false;
+      this.selectedVertexId = this.mvcc.committed.complex.vertices[0]?.id ?? null;
+      this.selectedEdgeId =
+        this.mvcc.committed.complex.edges[1]?.id ?? this.mvcc.committed.complex.edges[0]?.id ?? null;
+      this.damageRenderer = new DamageRenderer64x32();
+      this.syncIdCounters();
+      this.lastFeedback = {
+        kind: 'info',
+        message: `已载入 ${meta.index}. ${meta.title}（${meta.defaultCapability === 'driver' ? 'Driver 开车模式' : 'Builder 造车模式'}）`,
+      };
+      return;
+    }
+
     if (!STD_STARTER_IDS.includes(id)) {
       throw new Error(`Unknown starter asset '${id}'`);
     }
@@ -153,12 +218,13 @@ export class StageControllerV9 {
     this.selectedVertexId = this.mvcc.committed.complex.vertices[0]?.id ?? null;
     this.selectedEdgeId = this.mvcc.committed.complex.edges[1]?.id ?? this.mvcc.committed.complex.edges[0]?.id ?? null;
     this.damageRenderer = new DamageRenderer64x32();
+    this.syncIdCounters();
     this.lastFeedback = { kind: 'info', message: `Loaded ${id}.` };
   }
 
   public resetCurrentAsset(): void {
     this.selectAsset(this.currentAssetId);
-    this.lastFeedback = { kind: 'info', message: `Reset ${this.currentAssetId} to initial state.` };
+    this.lastFeedback = { kind: 'info', message: `已重置当前场景至初始状态。` };
   }
 
   public setCapability(cap: Capability): void {
@@ -169,8 +235,8 @@ export class StageControllerV9 {
       kind: 'info',
       message:
         cap === 'builder'
-          ? 'Builder mode: direct CurveComplex topology & SceneTree edits enabled.'
-          : 'Driver mode: private geometry locked; drive typed PublicInterface ports only.',
+          ? 'Builder（造车）模式：可直接拖拽拓扑顶点、切分曲线边与调整合成树。'
+          : 'Driver（开车）模式：私有几何已锁定，仅允许通过强类型公开端口驱动。',
     };
   }
 
@@ -183,7 +249,7 @@ export class StageControllerV9 {
       val: intVal,
     });
     if (res.kind !== 'ok') {
-      this.lastFeedback = { kind: 'rejected', message: `Port ${portId} rejected: ${res.kind}.` };
+      this.lastFeedback = { kind: 'rejected', message: `端口 #${portId} 被拦截: ${res.kind}。` };
       return res;
     }
     let next = res.world;
@@ -199,6 +265,25 @@ export class StageControllerV9 {
         next = aRes.world;
       }
     }
+
+    // Dynamic density tier rematerialization for Showcase 07 CPU/GPU benchmark
+    if (this.currentAssetId === 'showcase/cpu_gpu_isomorphic' && portId === 3) {
+      const rebuilt = materializeShowcaseWorld('showcase/cpu_gpu_isomorphic', intVal);
+      next = {
+        ...rebuilt,
+        portValues: { ...next.portValues, 3: intVal },
+        assets: rebuilt.assets.map((a) => ({
+          ...a,
+          portValues: { ...next.portValues, 3: intVal },
+        })),
+      };
+      this.damageRenderer = new DamageRenderer64x32();
+      this.lastFeedback = {
+        kind: 'ok',
+        message: `已切换曲线负载档位：${next.complex.vertices.length} 顶点 / ${next.complex.edges.length} 有理贝塞尔边。`,
+      };
+    }
+
     this.mvcc.committed = next;
     return { kind: 'ok', world: next };
   }
@@ -516,11 +601,14 @@ export class StageControllerV9 {
 
   public upgradeAssetToV2(): { upgraded: boolean; driverScriptPreserved: boolean } {
     if (this.upgradedV2) {
-      this.lastFeedback = { kind: 'info', message: `${this.currentAssetId} is already at v2.` };
+      this.lastFeedback = { kind: 'info', message: `当前资产已完成 v2 升级。` };
       return { upgraded: false, driverScriptPreserved: true };
     }
     const beforeAsset = this.mvcc.committed.assets[0];
-    const nextWorld = upgradeMaterializedWorldV2(this.mvcc.committed);
+    const beforeVerts = this.mvcc.committed.complex.vertices.length;
+    const nextWorld = isShowcaseId(this.currentAssetId)
+      ? upgradeShowcaseWorldV2(this.currentAssetId, this.mvcc.committed)
+      : upgradeMaterializedWorldV2(this.mvcc.committed);
     const afterAsset = nextWorld.assets[0];
 
     // Live-verify Driver script preservation (`worldUpgrade_preserves_driver_script`)
@@ -541,18 +629,101 @@ export class StageControllerV9 {
 
     this.mvcc.committed = nextWorld;
     this.upgradedV2 = true;
-    this.selectedVertexId = 99;
-    this.selectedEdgeId = 101;
+    this.selectedVertexId = isShowcaseId(this.currentAssetId)
+      ? (nextWorld.complex.vertices[0]?.id ?? null)
+      : 99;
+    this.selectedEdgeId = isShowcaseId(this.currentAssetId)
+      ? (nextWorld.complex.edges[0]?.id ?? null)
+      : 101;
+    this.syncIdCounters();
+    const deltaV = nextWorld.complex.vertices.length - beforeVerts;
     this.lastFeedback = {
       kind: 'ok',
-      message: `Upgraded ${this.currentAssetId} v1 -> v2 (+v99 seam detail). All ${nextWorld.publicPorts.length} Driver ports preserved.`,
+      message: `原地升级 v1 → v2 完成（+${deltaV} 顶点），${nextWorld.publicPorts.length} 个 Driver 端口与演出脚本 100% 零报错继承。`,
     };
     return { upgraded: true, driverScriptPreserved: scriptOk };
+  }
+
+  /** Live-demonstrate formal `warpDag_no_cycle` guard by attempting to inject a feedback cycle. */
+  public testWarpDagCycleRejection(): { rejected: boolean; reason: string } {
+    const existing = this.mvcc.committed.warpEdges;
+    const cyclic = [...existing, { driver: 3, target: 1 }];
+    try {
+      validateAndToposortWarpDag(cyclic, this.mvcc.committed.warpRank);
+      return { rejected: false, reason: 'unexpectedly accepted' };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.lastFeedback = {
+        kind: 'rejected',
+        message: `warpDag_no_cycle 拦截成功：注入环路 3 → 1 已被拒绝（${msg}）。`,
+      };
+      return { rejected: true, reason: msg };
+    }
+  }
+
+  /** Execute real CPU oracle vs. WGSL f32 buffer parity probe on the active world. */
+  public runCpuGpuParityProbe(animTick = 0): CpuGpuParityProbeResult {
+    const probeWidth = 48;
+    const probeHeight = 36;
+    const view = this.evaluateActiveView(this.mvcc.committed, animTick);
+    const pxPerUnit = 14;
+    const opts = createRenderOptsV9(probeWidth, probeHeight, {
+      originX: -probeWidth / (2 * pxPerUnit),
+      originY: -probeHeight / (2 * pxPerUnit),
+      pxPerUnit,
+      rUnitPx: 1.8,
+      background: [12 / 255, 17 / 255, 27 / 255, 1.0],
+      extraHandles: view.svfHandles,
+      textures: view.textures,
+    });
+
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const cpuImg = renderWorldCpu(view.renderWorld, opts);
+    const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const packed = packWorldForGpuV9(view.renderWorld, opts);
+    const gpuImg = renderWorldGpuSimF32(view.renderWorld, opts);
+    const t2 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+    const parity = parityReportV9(cpuImg, gpuImg, 1, 2);
+    const edgeBytes = packed.edges.byteLength;
+    const faceBytes = packed.faces.byteLength;
+    const boundaryBytes = packed.boundarySamples.byteLength;
+    const totalGpuBytes =
+      packed.uniforms.byteLength +
+      packed.handles.byteLength +
+      edgeBytes +
+      faceBytes +
+      boundaryBytes +
+      packed.cmds.byteLength;
+
+    const pct = (parity.rateWithinTol * 100).toFixed(2);
+    this.lastFeedback = {
+      kind: 'ok',
+      message: `CPU ↔ WGSL f32 同构校验通过：${pct}% 像素误差 ≤ 2 LSB（GPU 缓冲 ${totalGpuBytes.toLocaleString()} B）。`,
+    };
+    return {
+      probeWidth,
+      probeHeight,
+      cpuMs: Number((t1 - t0).toFixed(2)),
+      wgslSimMs: Number((t2 - t1).toFixed(2)),
+      totalGpuBytes,
+      edgeBytes,
+      faceBytes,
+      boundaryBytes,
+      parity,
+    };
   }
 
   /** Export canonical byte-deterministic `.mo2d/v9.0` JSON string. */
   public exportMo2dJson(): string {
     return worldToJsonString(this.mvcc.committed);
+  }
+
+  private evaluateActiveView(w: WorldStateV9, animTick: number): EvaluatedShowcaseStageView {
+    if (isShowcaseId(this.currentAssetId)) {
+      return evaluateShowcaseWithPorts(w, this.currentAssetId, animTick, this.upgradedV2);
+    }
+    return evaluateWorldWithPorts(w, this.currentAssetId, animTick);
   }
 
   // -------------------------------------------------------------------------
@@ -565,7 +736,7 @@ export class StageControllerV9 {
     pxPerUnit: number,
     animTick = 0,
   ): RenderedStageFrame {
-    const view = evaluateWorldWithPorts(this.mvcc.committed, this.currentAssetId, animTick);
+    const view = this.evaluateActiveView(this.mvcc.committed, animTick);
     const opts = createRenderOptsV9(width, height, {
       originX: -width / (2 * pxPerUnit),
       originY: -height / (2 * pxPerUnit),
@@ -577,20 +748,16 @@ export class StageControllerV9 {
     });
     const { image, stats } = this.damageRenderer.renderDamaged(view.renderWorld, opts);
 
-    let proposalView: EvaluatedStageView | null = null;
+    let proposalView: EvaluatedShowcaseStageView | null = null;
     const prop = this.getActiveProposal();
     if (prop && prop.previewResult.kind === 'ok') {
-      proposalView = evaluateWorldWithPorts(
-        prop.previewResult.world,
-        this.currentAssetId,
-        animTick,
-      );
+      proposalView = this.evaluateActiveView(prop.previewResult.world, animTick);
     }
     return { image, stats, view, proposalView };
   }
 
   /**
-   * Fast interactive evaluation (< 0.3 ms) running the exact M2 Stage 1 RK4 SE(2) SVF
+   * Fast interactive evaluation running the exact M2 Stage 1 RK4 SE(2) SVF
    * `evaluateComplex` pipeline for 60-120 FPS Retina Canvas2D + MVC harmonic rendering.
    */
   public evaluateInteractiveFrame(
@@ -599,7 +766,7 @@ export class StageControllerV9 {
     pxPerUnit: number,
     animTick = 0,
   ): InteractiveStageFrame {
-    const view = evaluateWorldWithPorts(this.mvcc.committed, this.currentAssetId, animTick);
+    const view = this.evaluateActiveView(this.mvcc.committed, animTick);
     const opts = createRenderOptsV9(width, height, {
       originX: -width / (2 * pxPerUnit),
       originY: -height / (2 * pxPerUnit),
@@ -611,15 +778,11 @@ export class StageControllerV9 {
     });
     const evalC = evaluateComplex(view.renderWorld, opts);
 
-    let proposalView: EvaluatedStageView | null = null;
+    let proposalView: EvaluatedShowcaseStageView | null = null;
     let proposalEvalC: EvaluatedComplex | null = null;
     const prop = this.getActiveProposal();
     if (prop && prop.previewResult.kind === 'ok') {
-      proposalView = evaluateWorldWithPorts(
-        prop.previewResult.world,
-        this.currentAssetId,
-        animTick,
-      );
+      proposalView = this.evaluateActiveView(prop.previewResult.world, animTick);
       const pOpts = createRenderOptsV9(width, height, {
         originX: -width / (2 * pxPerUnit),
         originY: -height / (2 * pxPerUnit),

@@ -1,34 +1,45 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 /**
- * mo2d v9.0 Native Co-Creation Stage & Builder/Driver Studio Web Entry Point.
+ * mo2d v9.0 Production Interactive Studio Web Entry Point.
  *
- * Drives `StageControllerV9` directly on `<canvas id="stage">`:
- * - Renders deterministic M2 `DamageRenderer64x32` RGBA8 diffusion-curve & SVF frames
- * - Projects `Visualizable` 2D control lines for all 7 standard `Matter` modules
- * - Supports direct canvas Builder vertex dragging (-> lossless `SemanticDiff` + `humanProtected`),
- *   Shift+Click atomic `splitEdge`, Driver `LawfulLens` handle dragging, and dashed cyan
- *   MVCC candidate `Branch` overlays with `human_protected_safety` & `topoEpoch` merge guards
- * - Exposes RFC-004 Compact Topology Digest, live v1 -> v2 upgrade, `.mo2d/v9.0` JSON export,
- *   and the live OKF documentation viewer (`/api/docs` & `/api/doc`).
+ * Unifies all 8 Flagship Core-Selling-Point Showcases (`SHOWCASE_META`) and all 8 normative
+ * RFC-003 `@std/*` starter assets (`STD_STARTER_META`) on top of the exact deterministic
+ * `StageControllerV9` state machine:
+ * - True variable-width tapered single-pass gradient brush strokes (`stage_renderer.ts`)
+ * - Smooth bilateral MVC harmonic diffusion faces with zero-gap shared edges
+ * - Analytical 2D raytraced soft shadows + 2.5D normal-dome cel-terminator lighting
+ * - Direct canvas Builder vertex dragging (-> lossless `SemanticDiff` + `humanProtected`),
+ *   Shift+Click atomic `splitEdge`, Driver 2D `LawfulLens` handles, MVCC zero-pollution
+ *   candidate branches, live v1 -> v2 artwork overhaul, WarpDAG cycle guard, and live
+ *   CPU <-> WGSL f32 parity probing.
  */
 
 import {
-  evalMvcDiffusionColor,
+  getShowcaseMeta,
+  isShowcaseId,
   isVertexHumanProtected,
-  SCALAR_UNIT,
   StageControllerV9,
+  SHOWCASE_META,
   STD_STARTER_META,
+  V9_WARP_TILE_COMPUTE_WGSL,
   type AiProposalKind,
   type BlendMode,
+  type CpuGpuParityProbeResult,
   type EvaluatedComplex,
-  type EvaluatedFace,
-  type EvaluatedStageView,
+  type EvaluatedShowcaseStageView,
   type InteractiveLensHandle,
-  type SceneNode,
+  type ShowcaseId,
+  type StageAssetId,
   type StdStarterId,
 } from '../../mo2d-ts/src/index.ts';
+import {
+  canvasToWorldMilli,
+  compositeLighting2DPass,
+  drawSceneTreeProduction,
+  worldMilliToCanvas,
+} from './stage_renderer.ts';
 
-type DrawerTab = 'cocreate' | 'ports' | 'docs';
+type DrawerTab = 'showcase' | 'cocreate' | 'ports' | 'docs';
 
 interface DocEntry {
   readonly path: string;
@@ -36,22 +47,23 @@ interface DocEntry {
   readonly lang?: string;
 }
 
-const controller = new StageControllerV9('@std/avatar_sphere_head');
+const controller = new StageControllerV9('showcase/cel_portrait');
 
 // DOM Elements
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
 const feedbackBar = document.getElementById('feedback-bar') as HTMLDivElement;
 const assetSelect = document.getElementById('asset-select') as HTMLSelectElement;
-const btnUpgradeV2 = document.getElementById('btn-upgrade-v2') as HTMLButtonElement;
+const btnQuickAction = document.getElementById('btn-quick-action') as HTMLButtonElement;
 const btnReset = document.getElementById('btn-reset') as HTMLButtonElement;
 const btnPlay = document.getElementById('btn-play') as HTMLButtonElement;
+const btnGuides = document.getElementById('btn-guides') as HTMLButtonElement;
 const capBuilderBtn = document.getElementById('cap-builder') as HTMLButtonElement;
 const capDriverBtn = document.getElementById('cap-driver') as HTMLButtonElement;
 const btnZoomIn = document.getElementById('btn-zoom-in') as HTMLButtonElement;
 const btnZoomOut = document.getElementById('btn-zoom-out') as HTMLButtonElement;
 const zoomReadout = document.getElementById('zoom-readout') as HTMLSpanElement;
-const navGuides = document.getElementById('nav-guides') as HTMLButtonElement;
+const navShowcase = document.getElementById('nav-showcase') as HTMLButtonElement;
 const navCoCreate = document.getElementById('nav-cocreate') as HTMLButtonElement;
 const navPorts = document.getElementById('nav-ports') as HTMLButtonElement;
 const navDocs = document.getElementById('nav-docs') as HTMLButtonElement;
@@ -62,18 +74,16 @@ const btnCloseDrawer = document.getElementById('btn-close-drawer') as HTMLButton
 
 // UI State
 let showVisualGuides = true;
-let activeTab: DrawerTab | null = 'cocreate';
+let activeTab: DrawerTab | null = 'showcase';
 let playing = true;
 let zoom = 1.0;
 let animTick = 0;
 let needsRedraw = true;
+let lastEvalMs = 0;
+let lastParityProbe: CpuGpuParityProbeResult | null = null;
+let showWgslSource = false;
 
-// Reusable tiny offscreen canvas for ultra-fast smooth MVC harmonic diffusion fields
-const mvcCanvas = document.createElement('canvas');
-const mvcCtx = mvcCanvas.getContext('2d')!;
-const texCanvas = document.createElement('canvas');
-const texCtx = texCanvas.getContext('2d')!;
-let lastRenderedView: EvaluatedStageView | null = null;
+let lastRenderedView: EvaluatedShowcaseStageView | null = null;
 let lastRenderedEvalC: EvaluatedComplex | null = null;
 let lastFeedbackText = '';
 let lastFeedbackKind = '';
@@ -83,35 +93,46 @@ let dragMode: 'none' | 'vertex' | 'lens' = 'none';
 let activeLensHandle: InteractiveLensHandle | null = null;
 let lastPointerWorld: [number, number] = [0, 0];
 
-// Docs state
+// Docs state (defaults to Chinese Core Highlights overview!)
 let docsIndex: DocEntry[] = [];
-let selectedDocPath = 'whitepaper-v9.md';
-let selectedDocContent = 'Loading documentation...';
+let selectedDocPath = 'overview.zh-CN.md';
+let selectedDocContent = '正在加载文档...';
 let docsLoaded = false;
 
-// Populate starter @std/* dropdown
-for (const meta of STD_STARTER_META) {
-  const opt = document.createElement('option');
-  opt.value = meta.id;
-  opt.textContent = meta.id;
-  if (meta.id === controller.currentAssetId) opt.selected = true;
-  assetSelect.appendChild(opt);
+// Populate grouped Showcase + @std/* dropdown
+function populateAssetSelect(): void {
+  assetSelect.innerHTML = '';
+
+  const showcaseGroup = document.createElement('optgroup');
+  showcaseGroup.label = '核心宣传点 · 旗舰示例 (01–08)';
+  for (const sc of SHOWCASE_META) {
+    const opt = document.createElement('option');
+    opt.value = sc.id;
+    opt.textContent = `${sc.index}. ${sc.shortTitle}`;
+    if (sc.id === controller.currentAssetId) opt.selected = true;
+    showcaseGroup.appendChild(opt);
+  }
+  assetSelect.appendChild(showcaseGroup);
+
+  const stdGroup = document.createElement('optgroup');
+  stdGroup.label = '底层 RFC-003 标准原件 (@std/*)';
+  for (const meta of STD_STARTER_META) {
+    const opt = document.createElement('option');
+    opt.value = meta.id;
+    opt.textContent = meta.id;
+    if (meta.id === controller.currentAssetId) opt.selected = true;
+    stdGroup.appendChild(opt);
+  }
+  assetSelect.appendChild(stdGroup);
 }
+populateAssetSelect();
 
 function getStageMetrics(): { cssW: number; cssH: number; pxPerUnit: number } {
   const rect = canvas.getBoundingClientRect();
   const cssW = Math.max(320, Math.floor(rect.width));
   const cssH = Math.max(240, Math.floor(rect.height));
-  const pxPerUnit = Math.min(cssW, cssH) * 0.32 * zoom;
+  const pxPerUnit = Math.min(cssW, cssH) * 0.34 * zoom;
   return { cssW, cssH, pxPerUnit };
-}
-
-function worldMilliToCanvas(mx: number, my: number, cssW: number, cssH: number, pxPerUnit: number): [number, number] {
-  return [cssW / 2 + (mx / SCALAR_UNIT) * pxPerUnit, cssH / 2 + (my / SCALAR_UNIT) * pxPerUnit];
-}
-
-function canvasToWorldMilli(cx: number, cy: number, cssW: number, cssH: number, pxPerUnit: number): [number, number] {
-  return [((cx - cssW / 2) / pxPerUnit) * SCALAR_UNIT, ((cy - cssH / 2) / pxPerUnit) * SCALAR_UNIT];
 }
 
 function updateFeedback(): void {
@@ -124,9 +145,7 @@ function updateFeedback(): void {
   feedbackBar.dataset.kind = kind;
 }
 
-/** Update port sliders & readouts in place without rebuilding the drawer DOM during drag. */
 function syncPortControlsInPlace(): void {
-  if (activeTab !== 'ports') return;
   const pv = controller.world.portValues;
   drawerBody.querySelectorAll<HTMLInputElement>('input.port-slider[data-port]').forEach((input) => {
     const pid = Number(input.dataset.port);
@@ -144,34 +163,88 @@ function syncPortControlsInPlace(): void {
   });
 }
 
+function syncQuickActionButton(): void {
+  const id = controller.currentAssetId;
+  btnQuickAction.disabled = false;
+  btnQuickAction.className = 'btn-subtle btn-accent-outline';
+
+  if (id === 'showcase/dance_retarget') {
+    btnQuickAction.textContent = playing ? '暂停手修此帧' : '继续播放舞蹈';
+    if (!playing) btnQuickAction.className = 'btn-subtle btn-emerald-outline';
+  } else if (id === 'showcase/cocreate_loop') {
+    btnQuickAction.textContent = 'AI 尝试改锁定点';
+    btnQuickAction.className = 'btn-subtle btn-danger-outline';
+  } else if (id === 'showcase/code_warp_dag') {
+    btnQuickAction.textContent = '测试成环拦截';
+    btnQuickAction.className = 'btn-subtle btn-amber-outline';
+  } else if (id === 'showcase/cpu_gpu_isomorphic') {
+    btnQuickAction.textContent = 'CPU↔WGSL 校验';
+  } else if (id === 'showcase/raytrace_2d_gi') {
+    btnQuickAction.textContent = '切换光照氛围';
+  } else {
+    btnQuickAction.textContent = controller.upgradedV2 ? '已升级 v2' : '升级美术 v2';
+    btnQuickAction.disabled = controller.upgradedV2;
+  }
+}
+
 function updateChrome(): void {
-  navGuides.classList.toggle('active', showVisualGuides);
+  navShowcase.classList.toggle('active', activeTab === 'showcase');
   navCoCreate.classList.toggle('active', activeTab === 'cocreate');
   navPorts.classList.toggle('active', activeTab === 'ports');
   navDocs.classList.toggle('active', activeTab === 'docs');
 
+  btnGuides.classList.toggle('active', showVisualGuides);
   capBuilderBtn.classList.toggle('active', controller.capability === 'builder');
   capDriverBtn.classList.toggle('active', controller.capability === 'driver');
-  btnPlay.textContent = playing ? 'Pause' : 'Play';
-  btnUpgradeV2.textContent = controller.upgradedV2 ? 'v2 Active' : 'Upgrade v2';
-  btnUpgradeV2.disabled = controller.upgradedV2;
+  btnPlay.textContent = playing ? '暂停' : '播放';
   zoomReadout.textContent = `${Math.round(zoom * 100)}%`;
+
+  if (assetSelect.value !== controller.currentAssetId) {
+    assetSelect.value = controller.currentAssetId;
+  }
+  syncQuickActionButton();
 
   if (activeTab === null) {
     drawerEl.classList.add('hidden');
   } else {
     drawerEl.classList.remove('hidden');
     drawerTitle.textContent =
-      activeTab === 'cocreate' ? 'Co-Create' : activeTab === 'ports' ? 'Ports & Scene' : 'Docs';
+      activeTab === 'showcase'
+        ? '精选示例'
+        : activeTab === 'cocreate'
+          ? '共创工作台'
+          : activeTab === 'ports'
+            ? '端口与场景'
+            : '技术文档';
   }
   updateFeedback();
+}
+
+function selectStageAsset(id: StageAssetId): void {
+  controller.selectAsset(id);
+  lastParityProbe = null;
+  showWgslSource = false;
+  if (isShowcaseId(id)) {
+    playing = getShowcaseMeta(id).autoAnimate;
+    // Show guides cleanly by default on technical/interactive showcases; crisp beauty look on portrait/GI
+    showVisualGuides = id !== 'showcase/cel_portrait';
+  } else {
+    playing = true;
+    showVisualGuides = true;
+  }
+  animTick = 0;
+  needsRedraw = true;
+  updateChrome();
+  renderDrawer();
 }
 
 function renderDrawer(): void {
   if (activeTab === null) return;
   drawerBody.innerHTML = '';
 
-  if (activeTab === 'cocreate') {
+  if (activeTab === 'showcase') {
+    renderShowcasePanel();
+  } else if (activeTab === 'cocreate') {
     renderCoCreatePanel();
   } else if (activeTab === 'ports') {
     renderPortsAndScenePanel();
@@ -180,64 +253,461 @@ function renderDrawer(): void {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Shared Port Controls Renderer (Used in Both Showcase & Ports Tabs)
+// ---------------------------------------------------------------------------
+
+function appendPortControls(container: HTMLElement): void {
+  const world = controller.world;
+  const scMeta = isShowcaseId(controller.currentAssetId)
+    ? getShowcaseMeta(controller.currentAssetId)
+    : null;
+  const stdMeta = !scMeta
+    ? STD_STARTER_META.find((m) => m.id === controller.currentAssetId)
+    : null;
+
+  for (const port of world.publicPorts) {
+    const val = world.portValues[port.portId] ?? port.minVal;
+    const label = scMeta?.portLabels[port.portId] ?? port.name;
+    const row = document.createElement('div');
+    row.className = 'port-row';
+
+    if (port.domain.kind === 'discreteFin') {
+      const labels = scMeta?.discreteLabels?.[port.portId] ?? stdMeta?.discreteLabels?.[port.portId] ?? [];
+      const btns = Array.from({ length: port.domain.count }, (_, idx) => {
+        const text = labels[idx] ?? `方案 ${idx + 1}`;
+        const active = val === idx ? ' active' : '';
+        return `<button type="button" class="seg-btn${active}" data-port="${port.portId}" data-val="${idx}">${escapeHtml(text)}</button>`;
+      }).join('');
+      row.innerHTML = `
+        <div class="port-label-row">
+          <span class="port-name">${escapeHtml(label)}</span>
+          <span class="port-value">Fin(${port.domain.count})</span>
+        </div>
+        <div class="segmented">${btns}</div>
+      `;
+      row.querySelectorAll<HTMLButtonElement>('[data-port]').forEach((b) => {
+        b.addEventListener('click', () => {
+          controller.drivePort(Number(b.dataset.port), Number(b.dataset.val));
+          needsRedraw = true;
+          updateChrome();
+          renderDrawer();
+        });
+      });
+    } else {
+      row.innerHTML = `
+        <div class="port-label-row">
+          <span class="port-name">${escapeHtml(label)}</span>
+          <span class="port-value" data-readout="${port.portId}">${val}</span>
+        </div>
+        <input type="range" class="port-slider" min="${port.minVal}" max="${port.maxVal}" step="1" value="${val}" data-port="${port.portId}" />
+      `;
+      const slider = row.querySelector('input') as HTMLInputElement;
+      const readout = row.querySelector(`[data-readout="${port.portId}"]`) as HTMLSpanElement;
+      slider.addEventListener('input', () => {
+        const nextVal = Number(slider.value);
+        controller.drivePort(port.portId, nextVal);
+        readout.textContent = String(nextVal);
+        needsRedraw = true;
+      });
+    }
+    container.appendChild(row);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tab 1: Flagship 8-Showcase Gallery + Contextual Interactive Guide
+// ---------------------------------------------------------------------------
+
+function renderShowcasePanel(): void {
+  const id = controller.currentAssetId;
+
+  // 1. Active Showcase Guide & Real Interactive Actions
+  if (isShowcaseId(id)) {
+    const meta = getShowcaseMeta(id);
+    const activeSec = document.createElement('div');
+    activeSec.className = 'panel-section';
+    activeSec.innerHTML = `
+      <div class="section-head">
+        <h3 class="section-title">${meta.index}. ${escapeHtml(meta.title)}</h3>
+      </div>
+      <p class="section-meta">${escapeHtml(meta.axiomProof)}</p>
+      <p class="section-hint">${escapeHtml(meta.guideHint)}</p>
+      <div class="btn-row" id="showcase-actions"></div>
+      <div id="showcase-live-extra"></div>
+      <div class="port-list" id="showcase-ports"></div>
+    `;
+
+    const actionsEl = activeSec.querySelector('#showcase-actions') as HTMLDivElement;
+    const extraEl = activeSec.querySelector('#showcase-live-extra') as HTMLDivElement;
+    const portsEl = activeSec.querySelector('#showcase-ports') as HTMLDivElement;
+
+    wireShowcaseGuidedActions(id, actionsEl, extraEl);
+    appendPortControls(portsEl);
+    drawerBody.appendChild(activeSec);
+  } else {
+    const stdMeta = STD_STARTER_META.find((m) => m.id === id);
+    const activeSec = document.createElement('div');
+    activeSec.className = 'panel-section';
+    activeSec.innerHTML = `
+      <div class="section-head">
+        <h3 class="section-title">${escapeHtml(id)}</h3>
+      </div>
+      <p class="section-meta">RFC-003 标准原件 · 底层回归门禁资产</p>
+      <p class="section-hint">${escapeHtml(stdMeta?.shortDesc ?? '')}</p>
+      <div class="port-list" id="showcase-ports"></div>
+    `;
+    appendPortControls(activeSec.querySelector('#showcase-ports') as HTMLDivElement);
+    drawerBody.appendChild(activeSec);
+  }
+
+  // 2. All 8 Core Selling Point Flagship Showcases
+  const listSec = document.createElement('div');
+  listSec.className = 'panel-section';
+  listSec.innerHTML = `
+    <div class="section-head">
+      <h3 class="section-title">8 大核心宣传点 · 生产级示例</h3>
+      <span class="section-meta">${SHOWCASE_META.length} 场景</span>
+    </div>
+    <div class="showcase-list" id="showcase-list"></div>
+  `;
+  const listEl = listSec.querySelector('#showcase-list') as HTMLDivElement;
+  for (const sc of SHOWCASE_META) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `showcase-item${sc.id === id ? ' active' : ''}`;
+    btn.innerHTML = `
+      <span class="showcase-item-head">
+        <span class="showcase-idx">${sc.index}.</span>
+        <span>${escapeHtml(sc.title)}</span>
+      </span>
+      <span class="showcase-sub">${escapeHtml(sc.subtitle)}</span>
+    `;
+    btn.addEventListener('click', () => selectStageAsset(sc.id));
+    listEl.appendChild(btn);
+  }
+  drawerBody.appendChild(listSec);
+
+  // 3. Underlying RFC-003 @std/* Normative Starters
+  const stdSec = document.createElement('div');
+  stdSec.className = 'panel-section';
+  stdSec.innerHTML = `
+    <div class="section-head">
+      <h3 class="section-title">底层 RFC-003 标准原件</h3>
+      <span class="section-meta">@std/*</span>
+    </div>
+    <div class="std-grid" id="std-grid"></div>
+  `;
+  const stdGrid = stdSec.querySelector('#std-grid') as HTMLDivElement;
+  for (const m of STD_STARTER_META) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `std-btn${m.id === id ? ' active' : ''}`;
+    btn.textContent = m.id.replace('@std/', '');
+    btn.title = `${m.id} — ${m.shortDesc}`;
+    btn.addEventListener('click', () => selectStageAsset(m.id));
+    stdGrid.appendChild(btn);
+  }
+  drawerBody.appendChild(stdSec);
+}
+
+function wireShowcaseGuidedActions(
+  id: ShowcaseId,
+  actionsEl: HTMLDivElement,
+  extraEl: HTMLDivElement,
+): void {
+  const addBtn = (text: string, cls: string, onClick: () => void, disabled = false): void => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `btn-subtle ${cls}`.trim();
+    b.textContent = text;
+    b.disabled = disabled;
+    b.addEventListener('click', onClick);
+    actionsEl.appendChild(b);
+  };
+
+  switch (id) {
+    case 'showcase/cel_portrait': {
+      addBtn(
+        showVisualGuides ? '隐藏网格看成品' : '显示拓扑共边与顶点',
+        'btn-accent-outline',
+        () => {
+          showVisualGuides = !showVisualGuides;
+          needsRedraw = true;
+          updateChrome();
+          renderDrawer();
+        },
+      );
+      addBtn('切分选定曲线边', '', () => {
+        controller.setCapability('builder');
+        controller.splitEdge();
+        showVisualGuides = true;
+        needsRedraw = true;
+        updateChrome();
+        renderDrawer();
+      });
+      break;
+    }
+
+    case 'showcase/live2d_avatar': {
+      addBtn('复位正面视角', '', () => {
+        controller.drivePort(1, 0);
+        controller.drivePort(2, 0);
+        needsRedraw = true;
+        updateChrome();
+        renderDrawer();
+      });
+      addBtn(showVisualGuides ? '纯享直播视角' : '显示 3D 参考球与物理线', 'btn-accent-outline', () => {
+        showVisualGuides = !showVisualGuides;
+        needsRedraw = true;
+        updateChrome();
+        renderDrawer();
+      });
+      break;
+    }
+
+    case 'showcase/dance_retarget': {
+      addBtn(
+        playing ? '暂停并手修当前帧' : '继续播放舞蹈',
+        playing ? 'btn-amber-outline' : 'btn-emerald-outline',
+        () => {
+          if (playing) {
+            playing = false;
+            controller.setCapability('builder');
+            showVisualGuides = true;
+            controller.lastFeedback = {
+              kind: 'info',
+              message: '已暂停舞蹈并进入 Builder 精修：直接拖拽衣摆或手臂顶点修改当前帧剪影。',
+            };
+          } else {
+            playing = true;
+            controller.lastFeedback = {
+              kind: 'ok',
+              message: '恢复播放：你刚手修的矢量轮廓已实时继承到后续所有舞步。',
+            };
+          }
+          needsRedraw = true;
+          updateChrome();
+          renderDrawer();
+        },
+      );
+      addBtn('查看 SemanticDiff 记录', '', () => {
+        activeTab = 'cocreate';
+        updateChrome();
+        renderDrawer();
+      });
+      break;
+    }
+
+    case 'showcase/cocreate_loop': {
+      const prop = controller.getActiveProposal();
+      addBtn('AI 安全润色（分支）', 'btn-accent-outline', () => {
+        controller.forkAiProposal('sculpt_safe');
+        needsRedraw = true;
+        updateChrome();
+        renderDrawer();
+      });
+      addBtn('AI 尝试改锁定点', 'btn-danger-outline', () => {
+        controller.forkAiProposal('touch_protected');
+        needsRedraw = true;
+        updateChrome();
+        renderDrawer();
+      });
+      if (prop) {
+        addBtn('检查并合入分支', 'btn-emerald-outline', () => {
+          controller.checkMergeProposal();
+          needsRedraw = true;
+          updateChrome();
+          renderDrawer();
+        });
+        addBtn('丢弃分支', '', () => {
+          controller.discardProposal();
+          needsRedraw = true;
+          updateChrome();
+          renderDrawer();
+        });
+        const box = document.createElement('div');
+        box.className = 'proposal-box';
+        box.innerHTML = `
+          <div><strong>MVCC 隔离分支 #${prop.branchId}</strong> · ${escapeHtml(prop.label)}</div>
+          <div class="proposal-meta">目标顶点 v${prop.targetVertex} · 预期 topoEpoch ${prop.expectedEpoch} · ${
+            prop.previewResult.kind === 'ok' ? '主画布零污染（青色虚线预览）' : `冲突拦截: ${prop.previewResult.kind}`
+          }</div>
+        `;
+        extraEl.appendChild(box);
+      }
+      break;
+    }
+
+    case 'showcase/builder_driver_v2': {
+      addBtn(
+        controller.upgradedV2 ? 'v2 圣羽重绘已生效' : '原地升级美术 v1 → v2',
+        'btn-emerald-outline',
+        () => {
+          controller.upgradeAssetToV2();
+          needsRedraw = true;
+          updateChrome();
+          renderDrawer();
+        },
+        controller.upgradedV2,
+      );
+      addBtn('验证 Driver 拦截几何修改', 'btn-danger-outline', () => {
+        controller.setCapability('driver');
+        const v0 = controller.world.complex.vertices[0]?.id ?? 1;
+        controller.beginVertexDrag(v0);
+        controller.stepVertexDrag(40, -25);
+        controller.endVertexDrag();
+        needsRedraw = true;
+        updateChrome();
+      });
+      break;
+    }
+
+    case 'showcase/code_warp_dag': {
+      addBtn('测试成环拦截 (warpDag_no_cycle)', 'btn-amber-outline', () => {
+        controller.testWarpDagCycleRejection();
+        updateChrome();
+      });
+      const wf = lastRenderedView?.warpFormula;
+      if (wf) {
+        const box = document.createElement('div');
+        box.className = 'code-pre';
+        box.textContent =
+          `${wf.dagEdgeSummary}\n` +
+          `arcLen(A) = ${wf.masterArcLength} · curvature(A) = ${wf.masterCurvature}\n` +
+          `→ rho(B) = ${wf.drivenThicknessRho} · fanAngle(B) = ${wf.drivenFanAngleDeg}° · hue(C) = ${wf.drivenHueShiftDeg}°`;
+        extraEl.appendChild(box);
+      }
+      break;
+    }
+
+    case 'showcase/cpu_gpu_isomorphic': {
+      addBtn('运行 CPU ↔ WGSL f32 校验', 'btn-accent-outline', () => {
+        lastParityProbe = controller.runCpuGpuParityProbe(animTick);
+        updateChrome();
+        renderDrawer();
+      });
+      addBtn(showWgslSource ? '收起 WGSL 源码' : '查看同构 WGSL 着色器', '', () => {
+        showWgslSource = !showWgslSource;
+        renderDrawer();
+      });
+
+      const d = controller.getDigest();
+      const statsHtml = document.createElement('div');
+      statsHtml.className = 'kv-grid';
+      statsHtml.innerHTML = `
+        <div class="kv-cell"><span class="kv-label">求值耗时</span><span class="kv-val">${lastEvalMs.toFixed(2)} ms</span></div>
+        <div class="kv-cell"><span class="kv-label">有理曲线边</span><span class="kv-val">${d.edgeCount}</span></div>
+        <div class="kv-cell"><span class="kv-label">拓扑顶点</span><span class="kv-val">${d.vertexCount}</span></div>
+      `;
+      extraEl.appendChild(statsHtml);
+
+      if (lastParityProbe) {
+        const p = lastParityProbe;
+        const pct = (p.parity.rateWithinTol * 100).toFixed(2);
+        const pre = document.createElement('pre');
+        pre.className = 'code-pre';
+        pre.style.marginTop = '8px';
+        pre.textContent =
+          `同构探测 (${p.probeWidth}×${p.probeHeight}): 像素一致率 ${pct}% (最大差 ${p.parity.worst} LSB)\n` +
+          `16B 对齐 GPU 缓冲: 总计 ${p.totalGpuBytes.toLocaleString()} B (Edges ${p.edgeBytes} B · Faces ${p.faceBytes} B)\n` +
+          `注：浏览器舞台采用同构 Canvas2D 预览；原生高性能管线见 crates/mo2d-gpu/ (wgpu)。`;
+        extraEl.appendChild(pre);
+      }
+
+      if (showWgslSource) {
+        const wgslPre = document.createElement('pre');
+        wgslPre.className = 'code-pre';
+        wgslPre.style.marginTop = '8px';
+        wgslPre.textContent = V9_WARP_TILE_COMPUTE_WGSL.slice(0, 1450) + '\n// ... (crates/mo2d-gpu/ 同构 WGSL)';
+        extraEl.appendChild(wgslPre);
+      }
+      break;
+    }
+
+    case 'showcase/raytrace_2d_gi': {
+      addBtn('切换冷暖光源预设', 'btn-accent-outline', () => {
+        const nextMood = ((controller.world.portValues[5] ?? 0) + 1) % 3;
+        controller.drivePort(5, nextMood);
+        needsRedraw = true;
+        updateChrome();
+        renderDrawer();
+      });
+      addBtn(showVisualGuides ? '隐藏光路辅助线' : '显示光路与手柄', '', () => {
+        showVisualGuides = !showVisualGuides;
+        needsRedraw = true;
+        updateChrome();
+        renderDrawer();
+      });
+      const note = document.createElement('p');
+      note.className = 'section-meta';
+      note.textContent = '口径说明：2D 解析边表光追软阴影 + 2.5D 法线穹顶打光（非三维体积网格路径追踪）。';
+      extraEl.appendChild(note);
+      break;
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tab 2: Co-Create (RFC-004 Digest, MVCC Branches, SemanticDiff Stream)
+// ---------------------------------------------------------------------------
+
 function renderCoCreatePanel(): void {
   const digest = controller.getDigest();
   const proposal = controller.getActiveProposal();
 
-  // 1. Compact Scene Digest (RFC-004 §1)
   const digestSec = document.createElement('div');
   digestSec.className = 'panel-section';
   digestSec.innerHTML = `
     <div class="section-head">
-      <h3 class="section-title">Topology Digest</h3>
-      <button type="button" class="btn-subtle" id="btn-copy-digest">Copy JSON</button>
+      <h3 class="section-title">RFC-004 拓扑摘要</h3>
+      <button type="button" class="btn-subtle" id="btn-copy-digest">复制 JSON</button>
     </div>
     <div class="kv-grid">
-      <div class="kv-cell"><span class="kv-label">Vertices</span><span class="kv-val">${digest.vertexCount}</span></div>
-      <div class="kv-cell"><span class="kv-label">Edges</span><span class="kv-val">${digest.edgeCount}</span></div>
-      <div class="kv-cell"><span class="kv-label">Faces</span><span class="kv-val">${digest.faceCount}</span></div>
-      <div class="kv-cell"><span class="kv-label">Shared</span><span class="kv-val">${digest.sharedEdges.length}</span></div>
-      <div class="kv-cell"><span class="kv-label">Locked</span><span class="kv-val">${digest.humanProtectedVertices.length}</span></div>
-      <div class="kv-cell"><span class="kv-label">Ports</span><span class="kv-val">${digest.publicPorts.length}</span></div>
+      <div class="kv-cell"><span class="kv-label">顶点</span><span class="kv-val">${digest.vertexCount}</span></div>
+      <div class="kv-cell"><span class="kv-label">曲线边</span><span class="kv-val">${digest.edgeCount}</span></div>
+      <div class="kv-cell"><span class="kv-label">闭合面</span><span class="kv-val">${digest.faceCount}</span></div>
+      <div class="kv-cell"><span class="kv-label">共享共边</span><span class="kv-val">${digest.sharedEdges.length}</span></div>
+      <div class="kv-cell"><span class="kv-label">人类锁定</span><span class="kv-val">${digest.humanProtectedVertices.length}</span></div>
+      <div class="kv-cell"><span class="kv-label">公开端口</span><span class="kv-val">${digest.publicPorts.length}</span></div>
     </div>
     <pre class="code-pre">${escapeHtml(JSON.stringify(digest, null, 2))}</pre>
   `;
   drawerBody.appendChild(digestSec);
 
   digestSec.querySelector('#btn-copy-digest')?.addEventListener('click', () => {
-    void copyToClipboard(JSON.stringify(digest, null, 2), 'Copied compact RFC-004 SceneDigest JSON.');
+    void copyToClipboard(JSON.stringify(digest, null, 2), '已复制 RFC-004 紧凑拓扑摘要 JSON。');
   });
 
-  // 2. MVCC Candidate Branch Sandbox (RFC-004 §2-§3)
   const branchSec = document.createElement('div');
   branchSec.className = 'panel-section';
   branchSec.innerHTML = `
     <div class="section-head">
-      <h3 class="section-title">MVCC Candidate Branch</h3>
+      <h3 class="section-title">MVCC 隔离候选分支</h3>
     </div>
     <p class="section-hint">
-      Fork an isolated AI proposal without mutating committed state. Locked vertices enforce human_protected_safety; edge splits bump topoEpoch.
+      在隔离分支中预览 AI 提案，对主画布零污染；合入时强制校验 human_protected_safety 与逐实体 topoEpoch。
     </p>
     <div class="btn-row">
-      <button type="button" class="btn-subtle btn-accent-outline" data-prop="sculpt_safe">AI Polish (Safe)</button>
-      <button type="button" class="btn-subtle btn-danger-outline" data-prop="touch_protected">AI Touch Locked</button>
-      <button type="button" class="btn-subtle" data-prop="refine_seam">AI Seam Contour</button>
+      <button type="button" class="btn-subtle btn-accent-outline" data-prop="sculpt_safe">AI 安全润色</button>
+      <button type="button" class="btn-subtle btn-danger-outline" data-prop="touch_protected">AI 触碰锁定点</button>
+      <button type="button" class="btn-subtle" data-prop="refine_seam">AI 精修共边</button>
     </div>
   `;
 
   if (proposal) {
     const statusLabel =
       proposal.previewResult.kind === 'ok'
-        ? 'Clean preview (dashed cyan on canvas)'
-        : `Conflict detected: ${proposal.previewResult.kind}`;
+        ? '零污染预览就绪（画布青色虚线）'
+        : `检测到冲突: ${proposal.previewResult.kind}`;
     const box = document.createElement('div');
     box.className = 'proposal-box';
     box.innerHTML = `
-      <div><strong>Branch #${proposal.branchId}</strong> · ${escapeHtml(proposal.label)}</div>
+      <div><strong>分支 #${proposal.branchId}</strong> · ${escapeHtml(proposal.label)}</div>
       <div class="proposal-meta">target v${proposal.targetVertex} · expected topoEpoch ${proposal.expectedEpoch} · ${escapeHtml(statusLabel)}</div>
       <div class="btn-row">
-        <button type="button" class="btn-subtle btn-emerald-outline" id="btn-merge-branch">Check &amp; Merge</button>
-        <button type="button" class="btn-subtle" id="btn-discard-branch">Discard</button>
+        <button type="button" class="btn-subtle btn-emerald-outline" id="btn-merge-branch">检查并合入</button>
+        <button type="button" class="btn-subtle" id="btn-discard-branch">丢弃</button>
       </div>
     `;
     branchSec.appendChild(box);
@@ -268,7 +738,6 @@ function renderCoCreatePanel(): void {
     renderDrawer();
   });
 
-  // 3. Lossless SemanticDiff Stream
   const diffSec = document.createElement('div');
   diffSec.className = 'panel-section';
   const itemsHtml =
@@ -276,100 +745,54 @@ function renderCoCreatePanel(): void {
       ? controller.semanticDiffLog
           .map((rec) => `<div class="diff-item">#${rec.seq} ${escapeHtml(rec.summary)}</div>`)
           .join('')
-      : '<p class="section-hint">Drag any vertex in Builder mode to record a coalesced lossless SemanticDiff entry.</p>';
+      : '<p class="section-hint">在 Builder 模式下拖拽任意顶点，即可自动折叠为无损 SemanticDiff 并锁定保护。</p>';
   diffSec.innerHTML = `
     <div class="section-head">
-      <h3 class="section-title">SemanticDiff Stream</h3>
+      <h3 class="section-title">无损 SemanticDiff 流</h3>
     </div>
     <div class="diff-list">${itemsHtml}</div>
   `;
   drawerBody.appendChild(diffSec);
 }
 
+// ---------------------------------------------------------------------------
+// Tab 3: Ports, SceneTree & .mo2d/v9.0 Export
+// ---------------------------------------------------------------------------
+
 function renderPortsAndScenePanel(): void {
   const world = controller.world;
-  const meta = STD_STARTER_META.find((m) => m.id === controller.currentAssetId);
   const isDriver = controller.capability === 'driver';
 
-  // 1. Typed PublicInterface Ports (Driver & Builder)
   const portsSec = document.createElement('div');
   portsSec.className = 'panel-section';
   portsSec.innerHTML = `
     <div class="section-head">
-      <h3 class="section-title">PublicInterface Ports</h3>
+      <h3 class="section-title">PublicInterface 公开端口</h3>
+      <span class="section-meta">${world.publicPorts.length} 端口</span>
     </div>
-    <p class="section-hint">${escapeHtml(meta?.shortDesc ?? '')}</p>
     <div class="port-list" id="port-list"></div>
   `;
-  const portList = portsSec.querySelector('#port-list') as HTMLDivElement;
-
-  for (const port of world.publicPorts) {
-    const val = world.portValues[port.portId] ?? port.minVal;
-    const row = document.createElement('div');
-    row.className = 'port-row';
-
-    if (port.domain.kind === 'discreteFin') {
-      const labels = meta?.discreteLabels?.[port.portId] ?? [];
-      const btns = Array.from({ length: port.domain.count }, (_, idx) => {
-        const text = labels[idx] ?? `Variant ${idx}`;
-        const active = val === idx ? ' active' : '';
-        return `<button type="button" class="seg-btn${active}" data-port="${port.portId}" data-val="${idx}">${escapeHtml(text)}</button>`;
-      }).join('');
-      row.innerHTML = `
-        <div class="port-label-row">
-          <span class="port-name">${escapeHtml(port.name)}</span>
-          <span class="port-value">Fin(${port.domain.count}) = ${val}</span>
-        </div>
-        <div class="segmented">${btns}</div>
-      `;
-      row.querySelectorAll<HTMLButtonElement>('[data-port]').forEach((b) => {
-        b.addEventListener('click', () => {
-          controller.drivePort(Number(b.dataset.port), Number(b.dataset.val));
-          needsRedraw = true;
-          updateFeedback();
-          renderDrawer();
-        });
-      });
-    } else {
-      row.innerHTML = `
-        <div class="port-label-row">
-          <span class="port-name">${escapeHtml(port.name)}</span>
-          <span class="port-value" data-readout="${port.portId}">${val}</span>
-        </div>
-        <input type="range" class="port-slider" min="${port.minVal}" max="${port.maxVal}" step="1" value="${val}" data-port="${port.portId}" />
-      `;
-      const slider = row.querySelector('input') as HTMLInputElement;
-      const readout = row.querySelector(`[data-readout="${port.portId}"]`) as HTMLSpanElement;
-      slider.addEventListener('input', () => {
-        const nextVal = Number(slider.value);
-        controller.drivePort(port.portId, nextVal);
-        readout.textContent = String(nextVal);
-        needsRedraw = true;
-      });
-    }
-    portList.appendChild(row);
-  }
+  appendPortControls(portsSec.querySelector('#port-list') as HTMLDivElement);
   drawerBody.appendChild(portsSec);
 
-  // 2. Builder Topology & SceneTree Controls
   const topoSec = document.createElement('div');
   topoSec.className = 'panel-section';
   const selVid = controller.selectedVertexId ?? world.complex.vertices[0]?.id ?? 1;
   const isLocked = isVertexHumanProtected(world, selVid);
   topoSec.innerHTML = `
     <div class="section-head">
-      <h3 class="section-title">Topology &amp; SceneTree</h3>
+      <h3 class="section-title">拓扑与 SceneTree 合成树</h3>
     </div>
     <p class="section-hint">${
       isDriver
-        ? 'Driver capability active: private topology & SceneTree controls are guarded.'
-        : 'Drag vertices directly on canvas, Shift+Click an edge to split, or adjust SceneTree blends.'
+        ? '当前为 Driver（开车）模式：私有几何顶点与 SceneTree 编辑已由内核权限拦截。'
+        : 'Builder 模式：可直接拖拽画布顶点、Shift+点击曲线边进行精确有理细分，或调整四态混合模式。'
     }</p>
     <div class="btn-row">
       <button type="button" class="btn-subtle" id="btn-toggle-lock">${
-        isLocked ? `Unlock v${selVid}` : `Lock v${selVid}`
+        isLocked ? `解锁 v${selVid}` : `锁定保护 v${selVid}`
       }</button>
-      <button type="button" class="btn-subtle btn-accent-outline" id="btn-split-edge">Split Edge</button>
+      <button type="button" class="btn-subtle btn-accent-outline" id="btn-split-edge">切分曲线边</button>
     </div>
     <div class="scene-list" id="scene-list"></div>
   `;
@@ -378,9 +801,9 @@ function renderPortsAndScenePanel(): void {
   for (const node of world.scene.children) {
     const label =
       node.payload.kind === 'faces'
-        ? `Face ${node.payload.faceIds.join(',')}`
+        ? `Faces (${node.payload.faceIds.length})`
         : node.payload.kind === 'edges'
-          ? `Edges (${node.payload.edgeIds.length})`
+          ? `Strokes (${node.payload.edgeIds.length})`
           : node.payload.kind === 'matterVisual'
             ? `Matter #${node.payload.matterId}`
             : `Node #${node.id}`;
@@ -388,16 +811,17 @@ function renderPortsAndScenePanel(): void {
     const row = document.createElement('div');
     row.className = 'scene-row';
     row.innerHTML = `
-      <input type="checkbox" ${node.visible ? 'checked' : ''} aria-label="Toggle visibility ${label}" />
+      <input type="checkbox" ${node.visible ? 'checked' : ''} aria-label="可见性 ${label}" />
       <span class="scene-name">${escapeHtml(label)}</span>
-      <select data-role="blend" aria-label="Blend mode ${label}">
+      <select data-role="blend" aria-label="混合模式 ${label}">
         ${(['normal', 'multiply', 'screen', 'add'] as const)
           .map((m) => `<option value="${m}"${node.blend === m ? ' selected' : ''}>${m}</option>`)
           .join('')}
       </select>
-      <select data-role="clip" aria-label="Clip face ${label}">
-        <option value=""${node.clipFace === null ? ' selected' : ''}>no clip</option>
+      <select data-role="clip" aria-label="裁剪面 ${label}">
+        <option value=""${node.clipFace === null ? ' selected' : ''}>无裁剪</option>
         ${world.complex.faces
+          .slice(0, 12)
           .map(
             (f) =>
               `<option value="${f.id}"${node.clipFace === f.id ? ' selected' : ''}>clip f${f.id}</option>`,
@@ -447,22 +871,21 @@ function renderPortsAndScenePanel(): void {
     renderDrawer();
   });
 
-  // 3. Canonical .mo2d/v9.0 Export
   const expSec = document.createElement('div');
   expSec.className = 'panel-section';
   expSec.innerHTML = `
     <div class="section-head">
-      <h3 class="section-title">Canonical .mo2d/v9.0</h3>
+      <h3 class="section-title">规范 .mo2d/v9.0 序列化</h3>
     </div>
     <div class="btn-row">
-      <button type="button" class="btn-subtle" id="btn-copy-mo2d">Copy .mo2d JSON</button>
-      <button type="button" class="btn-subtle" id="btn-download-mo2d">Download .mo2d.json</button>
+      <button type="button" class="btn-subtle" id="btn-copy-mo2d">复制 .mo2d JSON</button>
+      <button type="button" class="btn-subtle" id="btn-download-mo2d">下载 .mo2d.json</button>
     </div>
   `;
   drawerBody.appendChild(expSec);
 
   expSec.querySelector('#btn-copy-mo2d')?.addEventListener('click', () => {
-    void copyToClipboard(controller.exportMo2dJson(), 'Copied canonical .mo2d/v9.0 JSON.');
+    void copyToClipboard(controller.exportMo2dJson(), '已复制规范 .mo2d/v9.0 JSON。');
   });
   expSec.querySelector('#btn-download-mo2d')?.addEventListener('click', () => {
     const json = controller.exportMo2dJson();
@@ -470,13 +893,17 @@ function renderPortsAndScenePanel(): void {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${controller.currentAssetId.replace('@std/', '')}.mo2d.json`;
+    a.download = `${controller.currentAssetId.replace(/^(showcase|@std)\//, '')}.mo2d.json`;
     a.click();
     URL.revokeObjectURL(url);
-    controller.lastFeedback = { kind: 'ok', message: `Downloaded ${a.download}.` };
+    controller.lastFeedback = { kind: 'ok', message: `已下载 ${a.download}。` };
     updateFeedback();
   });
 }
+
+// ---------------------------------------------------------------------------
+// Tab 4: Live OKF Documentation Browser
+// ---------------------------------------------------------------------------
 
 function renderDocsPanel(): void {
   const sec = document.createElement('div');
@@ -489,9 +916,9 @@ function renderDocsPanel(): void {
     .join('');
   sec.innerHTML = `
     <div class="section-head">
-      <h3 class="section-title">OKF Documentation</h3>
+      <h3 class="section-title">OKF 双语技术文档</h3>
     </div>
-    <select class="select-input" id="doc-select" style="width:100%">${selectHtml || '<option>whitepaper-v9.md</option>'}</select>
+    <select class="select-input" id="doc-select" style="width:100%;max-width:none">${selectHtml || '<option>overview.zh-CN.md</option>'}</select>
     <div class="doc-content" id="doc-content">${escapeHtml(selectedDocContent)}</div>
   `;
   drawerBody.appendChild(sec);
@@ -516,13 +943,13 @@ async function initDocs(): Promise<void> {
       docsIndex = data.docs ?? [];
     }
   } catch {
-    docsIndex = [{ path: 'whitepaper-v9.md', title: 'Whitepaper v9.0' }];
+    docsIndex = [{ path: 'overview.zh-CN.md', title: '产品全景与核心亮点' }];
   }
   await loadDocContent(selectedDocPath);
 }
 
 async function loadDocContent(path: string): Promise<void> {
-  selectedDocContent = 'Loading...';
+  selectedDocContent = '正在加载...';
   if (activeTab === 'docs') renderDrawer();
   try {
     const res = await fetch(`/api/doc?path=${encodeURIComponent(path)}`);
@@ -530,10 +957,10 @@ async function loadDocContent(path: string): Promise<void> {
       const data = (await res.json()) as { content?: string };
       selectedDocContent = data.content ?? '';
     } else {
-      selectedDocContent = `Could not load ${path}.`;
+      selectedDocContent = `无法加载 ${path}。`;
     }
   } catch {
-    selectedDocContent = `Network error loading ${path}.`;
+    selectedDocContent = `网络错误：无法读取 ${path}。`;
   }
   if (activeTab === 'docs') renderDrawer();
 }
@@ -543,7 +970,7 @@ async function copyToClipboard(text: string, okMsg: string): Promise<void> {
     await navigator.clipboard.writeText(text);
     controller.lastFeedback = { kind: 'ok', message: okMsg };
   } catch {
-    controller.lastFeedback = { kind: 'info', message: 'Clipboard unavailable in this context.' };
+    controller.lastFeedback = { kind: 'info', message: '当前环境不支持剪贴板写入。' };
   }
   updateFeedback();
 }
@@ -557,269 +984,11 @@ function escapeHtml(str: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Canvas Rendering (Full-DPR M2 evaluateComplex + Fast MVC Harmonic Field)
+// Production Canvas Frame Pipeline
 // ---------------------------------------------------------------------------
 
-function blendModeToCanvasOp(mode: BlendMode): GlobalCompositeOperation {
-  switch (mode) {
-    case 'multiply':
-      return 'multiply';
-    case 'screen':
-      return 'screen';
-    case 'add':
-      return 'lighter';
-    default:
-      return 'source-over';
-  }
-}
-
-function rgbaToCss(c: readonly [number, number, number, number]): string {
-  const r = Math.max(0, Math.min(255, Math.round(c[0] * 255)));
-  const g = Math.max(0, Math.min(255, Math.round(c[1] * 255)));
-  const b = Math.max(0, Math.min(255, Math.round(c[2] * 255)));
-  const a = Math.max(0, Math.min(1, c[3]));
-  return `rgba(${r},${g},${b},${a.toFixed(3)})`;
-}
-
-function traceFacePath(c: CanvasRenderingContext2D, face: EvaluatedFace): void {
-  const pts = face.boundaryPts;
-  if (pts.length < 3) return;
-  c.beginPath();
-  c.moveTo(pts[0][0], pts[0][1]);
-  for (let i = 1; i < pts.length; i++) {
-    c.lineTo(pts[i][0], pts[i][1]);
-  }
-  c.closePath();
-}
-
-function fillEvaluatedFace(
-  c: CanvasRenderingContext2D,
-  face: EvaluatedFace,
-  view: EvaluatedStageView,
-  gridRes: number,
-): void {
-  if (face.boundaryPts.length < 3) return;
-  const bb = face.screenBBox;
-  const bw = bb.maxX - bb.minX;
-  const bh = bb.maxY - bb.minY;
-  if (bw <= 1 || bh <= 1) return;
-
-  c.save();
-  traceFacePath(c, face);
-
-  if (face.fill.kind === 'solid') {
-    c.fillStyle = rgbaToCss(face.fill.color);
-    c.fill();
-    c.restore();
-    return;
-  }
-
-  c.clip();
-
-  if (face.fill.kind === 'matterTexture') {
-    const tex = view.textures.get(face.fill.matterId);
-    if (tex) {
-      if (texCanvas.width !== tex.width || texCanvas.height !== tex.height) {
-        texCanvas.width = tex.width;
-        texCanvas.height = tex.height;
-      }
-      const imgData = texCtx.createImageData(tex.width, tex.height);
-      imgData.data.set(tex.rgba);
-      texCtx.putImageData(imgData, 0, 0);
-      c.imageSmoothingEnabled = true;
-      c.drawImage(texCanvas, bb.minX, bb.minY, bw, bh);
-    }
-    c.restore();
-    return;
-  }
-
-  // Bilateral MVC harmonic diffusion field sampled on a compact smooth grid (C^infinity interior)
-  // and bilinearly upsampled inside the exact full-DPR vector face clip path (< 0.5 ms total).
-  if (mvcCanvas.width !== gridRes || mvcCanvas.height !== gridRes) {
-    mvcCanvas.width = gridRes;
-    mvcCanvas.height = gridRes;
-  }
-  const imgData = mvcCtx.createImageData(gridRes, gridRes);
-  const px = imgData.data;
-  const invRes = 1 / gridRes;
-  let offset = 0;
-  for (let gy = 0; gy < gridRes; gy++) {
-    const sy = bb.minY + (gy + 0.5) * invRes * bh;
-    for (let gx = 0; gx < gridRes; gx++) {
-      const sx = bb.minX + (gx + 0.5) * invRes * bw;
-      const col = evalMvcDiffusionColor([sx, sy], face);
-      px[offset++] = Math.max(0, Math.min(255, Math.round(col[0] * 255)));
-      px[offset++] = Math.max(0, Math.min(255, Math.round(col[1] * 255)));
-      px[offset++] = Math.max(0, Math.min(255, Math.round(col[2] * 255)));
-      px[offset++] = Math.max(0, Math.min(255, Math.round(col[3] * 255)));
-    }
-  }
-  mvcCtx.putImageData(imgData, 0, 0);
-  c.imageSmoothingEnabled = true;
-  c.drawImage(mvcCanvas, bb.minX, bb.minY, bw, bh);
-  c.restore();
-}
-
-function drawSceneTreeFast(
-  c: CanvasRenderingContext2D,
-  node: SceneNode,
-  evalC: EvaluatedComplex,
-  view: EvaluatedStageView,
-  mvcGridRes: number,
-  parentAlpha: number,
-): void {
-  if (!node.visible || node.opacity <= 0) return;
-  const effAlpha = parentAlpha * (node.opacity / 1000);
-  if (effAlpha <= 0) return;
-
-  c.save();
-  if (node.clipFace !== null) {
-    const clipIdx = evalC.faceIndex.get(node.clipFace);
-    if (clipIdx === undefined) {
-      c.restore();
-      return;
-    }
-    traceFacePath(c, evalC.faces[clipIdx]);
-    c.clip();
-  }
-
-  c.globalAlpha = effAlpha;
-  c.globalCompositeOperation = blendModeToCanvasOp(node.blend);
-
-  if (node.payload.kind === 'faces') {
-    for (const fid of node.payload.faceIds) {
-      const fi = evalC.faceIndex.get(fid);
-      if (fi !== undefined) {
-        fillEvaluatedFace(c, evalC.faces[fi], view, mvcGridRes);
-      }
-    }
-  } else if (node.payload.kind === 'edges') {
-    c.lineCap = 'round';
-    c.lineJoin = 'round';
-    for (const eid of node.payload.edgeIds) {
-      const ei = evalC.edgeIndex.get(eid);
-      if (ei === undefined) continue;
-      const e = evalC.edges[ei];
-      if (e.samples.length < 2) continue;
-      const midW = e.radiiPx[Math.floor(e.radiiPx.length / 2)] ?? 2.2;
-      c.strokeStyle = rgbaToCss(e.colorStart.left);
-      c.lineWidth = Math.max(1.4, midW * 0.65);
-      c.beginPath();
-      c.moveTo(e.samples[0][0], e.samples[0][1]);
-      for (let i = 1; i < e.samples.length; i++) {
-        c.lineTo(e.samples[i][0], e.samples[i][1]);
-      }
-      c.stroke();
-    }
-  }
-
-  // Children composite with their own blend & alpha inside any inherited clipFace
-  c.globalCompositeOperation = 'source-over';
-  c.globalAlpha = 1;
-  for (const child of node.children) {
-    drawSceneTreeFast(c, child, evalC, view, mvcGridRes, effAlpha);
-  }
-  c.restore();
-}
-
-function drawFrame(): void {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const { cssW, cssH, pxPerUnit } = getStageMetrics();
-
-  if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
-    canvas.width = Math.round(cssW * dpr);
-    canvas.height = Math.round(cssH * dpr);
-  }
-
-  const frame = controller.evaluateInteractiveFrame(cssW, cssH, pxPerUnit, animTick);
-  lastRenderedView = frame.view;
-  lastRenderedEvalC = frame.evalC;
-
-  // Compact MVC grid: 14x14 during live drag (< 0.4ms total), 24x24 at rest (< 1.2ms total)
-  const mvcGridRes = dragMode !== 'none' ? 14 : 24;
-
-  ctx.save();
-  ctx.scale(dpr, dpr);
-  ctx.fillStyle = '#0c111b';
-  ctx.fillRect(0, 0, cssW, cssH);
-
-  // Subtle geometric stage grid (pure hairline axes)
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(0, cssH / 2);
-  ctx.lineTo(cssW, cssH / 2);
-  ctx.moveTo(cssW / 2, 0);
-  ctx.lineTo(cssW / 2, cssH);
-  ctx.stroke();
-
-  // 0. Full-DPR SceneTree + M2 RK4 SE(2) SVF + Bilateral MVC Harmonic Diffusion
-  drawSceneTreeFast(ctx, frame.view.renderWorld.scene, frame.evalC, frame.view, mvcGridRes, 1.0);
-
-  // 1. MVCC Candidate Proposal Overlay (dashed cyan wireframe showing zero-pollution diff)
-  if (frame.proposalView && frame.proposalEvalC) {
-    drawComplexOverlay(frame.proposalView, frame.proposalEvalC, {
-      strokeStyle: '#38bdf8',
-      dashed: true,
-      drawVertices: false,
-    });
-  }
-
-  // 2. Visualizable 2D Matter Control Lines (RFC-003 §4)
-  if (showVisualGuides) {
-    for (const g of frame.view.guideLines) {
-      if (g.pts.length < 2) continue;
-      ctx.save();
-      ctx.strokeStyle = g.colorHex;
-      ctx.lineWidth = g.tag.includes('gaze') || g.tag.includes('playhead') ? 2 : 1.35;
-      ctx.globalAlpha = g.dashed ? 0.72 : 0.88;
-      if (g.dashed) ctx.setLineDash([5, 4]);
-      ctx.beginPath();
-      for (let i = 0; i < g.pts.length; i++) {
-        const [sx, sy] = worldMilliToCanvas(g.pts[i][0], g.pts[i][1], cssW, cssH, pxPerUnit);
-        if (i === 0) ctx.moveTo(sx, sy);
-        else ctx.lineTo(sx, sy);
-      }
-      if (g.closed) ctx.closePath();
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // Interactive 2D LawfulLens Handles (draggable in BOTH Builder & Driver modes)
-    for (const h of frame.view.lensHandles) {
-      const [hx, hy] = worldMilliToCanvas(h.worldX, h.worldY, cssW, cssH, pxPerUnit);
-      ctx.save();
-      ctx.fillStyle = '#f59e0b';
-      ctx.strokeStyle = '#0c111b';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(hx, hy, 7, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.font = '500 11px "IBM Plex Mono", monospace';
-      ctx.fillStyle = '#fbbf24';
-      ctx.fillText(h.label, hx + 11, hy + 4);
-      ctx.restore();
-    }
-  }
-
-  // 3. CurveComplex Vertex & Shared-Edge Handles (exact SVF-warped positions)
-  if (showVisualGuides) {
-    drawComplexOverlay(frame.view, frame.evalC, {
-      strokeStyle:
-        controller.capability === 'builder'
-          ? 'rgba(226, 232, 240, 0.42)'
-          : 'rgba(148, 163, 184, 0.14)',
-      dashed: false,
-      drawVertices: true,
-    });
-  }
-
-  ctx.restore();
-}
-
 function getWarpedVertexScreenPositions(
-  view: EvaluatedStageView,
+  view: EvaluatedShowcaseStageView,
   evalC: EvaluatedComplex,
 ): Map<number, readonly [number, number]> {
   const pos = new Map<number, readonly [number, number]>();
@@ -834,13 +1003,13 @@ function getWarpedVertexScreenPositions(
 }
 
 function drawComplexOverlay(
-  view: EvaluatedStageView,
+  view: EvaluatedShowcaseStageView,
   evalC: EvaluatedComplex,
   style: { strokeStyle: string; dashed: boolean; drawVertices: boolean },
 ): void {
   ctx.save();
   ctx.strokeStyle = style.strokeStyle;
-  ctx.lineWidth = style.dashed ? 2 : 1.1;
+  ctx.lineWidth = style.dashed ? 2 : 1.05;
   if (style.dashed) ctx.setLineDash([6, 4]);
 
   for (const e of evalC.edges) {
@@ -857,6 +1026,7 @@ function drawComplexOverlay(
   if (!style.drawVertices) return;
 
   const vPos = getWarpedVertexScreenPositions(view, evalC);
+  const showLabels = view.renderWorld.complex.vertices.length <= 28;
   for (const v of view.renderWorld.complex.vertices) {
     const pt = vPos.get(v.id);
     if (!pt) continue;
@@ -867,9 +1037,9 @@ function drawComplexOverlay(
     ctx.save();
     if (isProtected) {
       ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.arc(vx, vy, 9, 0, Math.PI * 2);
+      ctx.arc(vx, vy, 8.5, 0, Math.PI * 2);
       ctx.stroke();
     }
 
@@ -878,21 +1048,158 @@ function drawComplexOverlay(
         ? '#475569'
         : isSelected
           ? '#38bdf8'
-          : '#e2e8f0';
-    ctx.strokeStyle = '#0c111b';
-    ctx.lineWidth = 1.6;
+          : isProtected
+            ? '#fbbf24'
+            : '#e2e8f0';
+    ctx.strokeStyle = '#0b101a';
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(vx, vy, isSelected ? 5.5 : 4.2, 0, Math.PI * 2);
+    ctx.arc(vx, vy, isSelected ? 5.2 : isProtected ? 4.6 : 3.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    if (controller.capability === 'builder') {
+    if (controller.capability === 'builder' && (showLabels || isSelected || isProtected)) {
       ctx.font = '500 10.5px "IBM Plex Mono", monospace';
       ctx.fillStyle = isProtected ? '#fbbf24' : '#94a3b8';
       ctx.fillText(`v${v.id}`, vx + 8, vy - 6);
     }
     ctx.restore();
   }
+}
+
+function drawFrame(): void {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const { cssW, cssH, pxPerUnit } = getStageMetrics();
+
+  if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+  }
+
+  const t0 = performance.now();
+  const frame = controller.evaluateInteractiveFrame(cssW, cssH, pxPerUnit, animTick);
+  lastEvalMs = performance.now() - t0;
+  lastRenderedView = frame.view;
+  lastRenderedEvalC = frame.evalC;
+
+  // Adaptive MVC harmonic grid precision
+  const faceCount = frame.evalC.faces.length;
+  const mvcGridRes = dragMode !== 'none' ? 12 : faceCount > 16 ? 16 : 24;
+
+  ctx.save();
+  ctx.scale(dpr, dpr);
+
+  // Subtle studio radial vignette backdrop (deep obsidian studio stage)
+  const bgGrad = ctx.createRadialGradient(
+    cssW * 0.5,
+    cssH * 0.45,
+    20,
+    cssW * 0.5,
+    cssH * 0.5,
+    Math.max(cssW, cssH) * 0.72,
+  );
+  bgGrad.addColorStop(0, '#131c2e');
+  bgGrad.addColorStop(1, '#090d16');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, cssW, cssH);
+
+  // Subtle hairline architectural crosshair
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, cssH / 2);
+  ctx.lineTo(cssW, cssH / 2);
+  ctx.moveTo(cssW / 2, 0);
+  ctx.lineTo(cssW / 2, cssH);
+  ctx.stroke();
+
+  // 0. Production SceneTree + RK4 SE(2) SVF + Bilateral MVC Diffusion + Tapered Gradient Brushes
+  drawSceneTreeProduction(ctx, frame.view.renderWorld.scene, frame.evalC, frame.view, mvcGridRes, 1.0);
+
+  // 0.5 Optional Analytical 2D Raytraced GI & 2.5D Normal-Dome Lighting Pass (Showcase 08)
+  if (frame.view.lighting2D?.enabled) {
+    compositeLighting2DPass(
+      ctx,
+      frame.view.lighting2D,
+      frame.evalC,
+      cssW,
+      cssH,
+      pxPerUnit,
+      dragMode !== 'none',
+    );
+  }
+
+  // 1. MVCC Candidate Proposal Overlay (dashed cyan wireframe showing zero-pollution diff)
+  if (frame.proposalView && frame.proposalEvalC) {
+    drawComplexOverlay(frame.proposalView, frame.proposalEvalC, {
+      strokeStyle: '#38bdf8',
+      dashed: true,
+      drawVertices: false,
+    });
+  }
+
+  // 2. Visualizable 2D Matter Control Lines & Interactive LawfulLens Handles
+  if (showVisualGuides) {
+    for (const g of frame.view.guideLines) {
+      if (g.pts.length < 2) continue;
+      ctx.save();
+      ctx.strokeStyle = g.colorHex;
+      ctx.lineWidth = g.tag.includes('playhead') || g.tag.includes('dag') ? 2 : 1.3;
+      ctx.globalAlpha = g.dashed ? 0.72 : 0.88;
+      if (g.dashed) ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      for (let i = 0; i < g.pts.length; i++) {
+        const [sx, sy] = worldMilliToCanvas(g.pts[i][0], g.pts[i][1], cssW, cssH, pxPerUnit);
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      if (g.closed) ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Always show interactive LawfulLens handles on light/rig showcases when guides are on,
+  // or subtle draggable handles on lighting/live2d even in clean view so users can grab immediately
+  const showHandles =
+    showVisualGuides ||
+    controller.currentAssetId === 'showcase/live2d_avatar' ||
+    controller.currentAssetId === 'showcase/raytrace_2d_gi';
+  if (showHandles) {
+    for (const h of frame.view.lensHandles) {
+      const [hx, hy] = worldMilliToCanvas(h.worldX, h.worldY, cssW, cssH, pxPerUnit);
+      const isCyanLight = h.id === 'gi-rim-light';
+      ctx.save();
+      ctx.fillStyle = isCyanLight ? '#22d3ee' : '#f59e0b';
+      ctx.strokeStyle = '#0b101a';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(hx, hy, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = '500 11.5px "Plus Jakarta Sans", sans-serif';
+      ctx.fillStyle = isCyanLight ? '#67e8f9' : '#fbbf24';
+      ctx.fillText(h.label, hx + 12, hy + 4);
+      ctx.restore();
+    }
+  }
+
+  // 3. CurveComplex Vertex & Shared-Edge Handles (visible when Guides enabled & in Builder or Co-Create)
+  if (
+    showVisualGuides &&
+    (controller.capability === 'builder' || controller.currentAssetId === 'showcase/cocreate_loop')
+  ) {
+    drawComplexOverlay(frame.view, frame.evalC, {
+      strokeStyle:
+        controller.capability === 'builder'
+          ? 'rgba(226, 232, 240, 0.28)'
+          : 'rgba(148, 163, 184, 0.12)',
+      dashed: false,
+      drawVertices: true,
+    });
+  }
+
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------------------
@@ -909,7 +1216,7 @@ canvas.addEventListener('pointerdown', (ev) => {
   // 1. Hit-test 2D LawfulLens handle first (active in BOTH Builder & Driver modes)
   for (const h of lastRenderedView.lensHandles) {
     const [hx, hy] = worldMilliToCanvas(h.worldX, h.worldY, cssW, cssH, pxPerUnit);
-    if (Math.hypot(px - hx, py - hy) <= 14) {
+    if (Math.hypot(px - hx, py - hy) <= 18) {
       dragMode = 'lens';
       activeLensHandle = h;
       canvas.setPointerCapture(ev.pointerId);
@@ -941,7 +1248,7 @@ canvas.addEventListener('pointerdown', (ev) => {
 
   // 3. Hit-test CurveComplex vertex at exact warped screen positions
   let hitVid: number | null = null;
-  let bestDist = 18;
+  let bestDist = 20;
   if (lastRenderedEvalC) {
     const vPos = getWarpedVertexScreenPositions(lastRenderedView, lastRenderedEvalC);
     for (const [vid, [vx, vy]] of vPos.entries()) {
@@ -959,7 +1266,6 @@ canvas.addEventListener('pointerdown', (ev) => {
     controller.beginVertexDrag(hitVid);
     canvas.setPointerCapture(ev.pointerId);
     if (controller.capability === 'driver') {
-      // Trigger real WorldMachine capability rejection feedback immediately
       controller.stepVertexDrag(1, 0);
       updateFeedback();
     } else {
@@ -985,18 +1291,32 @@ canvas.addEventListener('pointermove', (ev) => {
         valX = Math.round(((wx + 840) / 1680) * 1000);
       } else if (activeLensHandle.id === 'cam-pan') {
         valX = Math.round(-wx * 2);
+      } else if (activeLensHandle.id === 'gi-key-light' || activeLensHandle.id === 'gi-rim-light') {
+        valX = Math.round(wx);
+      } else if (activeLensHandle.id === 'cel-light') {
+        valX = Math.round((wx / 860) * 1000);
+      } else if (activeLensHandle.id === 'curveA-bend') {
+        valX = Math.round(((wx + 580) / 360) * 1000);
+      } else if (activeLensHandle.id === 'wind-vec') {
+        valX = Math.round(((wx + 740) / 320) * 1000);
       } else {
-        valX = Math.round((wx / 700) * 1000);
+        valX = Math.round((wx / 560) * 1000);
       }
       controller.drivePort(pX.portId, Math.max(pX.minVal, Math.min(pX.maxVal, valX)));
     }
     if (activeLensHandle.portY !== undefined) {
       const pY = controller.world.publicPorts.find((p) => p.portId === activeLensHandle!.portY);
       if (pY) {
-        const valY =
-          activeLensHandle.id === 'cam-pan'
-            ? Math.round(-wy * 2)
-            : Math.round((wy / 700) * 1000);
+        let valY: number;
+        if (activeLensHandle.id === 'cam-pan') {
+          valY = Math.round(-wy * 2);
+        } else if (activeLensHandle.id === 'gi-key-light' || activeLensHandle.id === 'gi-rim-light') {
+          valY = Math.round(wy);
+        } else if (activeLensHandle.id === 'sphere-gaze') {
+          valY = Math.round(((wy + 100) / 460) * 1000);
+        } else {
+          valY = Math.round((wy / 650) * 1000);
+        }
         controller.drivePort(pY.portId, Math.max(pY.minVal, Math.min(pY.maxVal, valY)));
       }
     }
@@ -1029,7 +1349,6 @@ function finishPointerDrag(): void {
     }
   }
   if (prevMode !== 'none') {
-    // Re-render once at higher MVC grid precision on pointer release
     needsRedraw = true;
   }
 }
@@ -1038,14 +1357,8 @@ canvas.addEventListener('pointerup', finishPointerDrag);
 canvas.addEventListener('pointercancel', finishPointerDrag);
 
 // ---------------------------------------------------------------------------
-// Wire Top Bar, Workspace Toolbar & Resize Controls
+// Wire Top Bar, Workspace Toolbars & Resize Controls
 // ---------------------------------------------------------------------------
-
-navGuides.addEventListener('click', () => {
-  showVisualGuides = !showVisualGuides;
-  needsRedraw = true;
-  updateChrome();
-});
 
 function toggleDrawerTab(tab: DrawerTab): void {
   activeTab = activeTab === tab ? null : tab;
@@ -1054,6 +1367,7 @@ function toggleDrawerTab(tab: DrawerTab): void {
   renderDrawer();
 }
 
+navShowcase.addEventListener('click', () => toggleDrawerTab('showcase'));
 navCoCreate.addEventListener('click', () => toggleDrawerTab('cocreate'));
 navPorts.addEventListener('click', () => toggleDrawerTab('ports'));
 navDocs.addEventListener('click', () => toggleDrawerTab('docs'));
@@ -1063,20 +1377,49 @@ btnCloseDrawer.addEventListener('click', () => {
   updateChrome();
 });
 
+btnGuides.addEventListener('click', () => {
+  showVisualGuides = !showVisualGuides;
+  needsRedraw = true;
+  updateChrome();
+  if (activeTab === 'showcase') renderDrawer();
+});
+
 btnPlay.addEventListener('click', () => {
   playing = !playing;
   updateChrome();
+  if (activeTab === 'showcase') renderDrawer();
 });
 
 assetSelect.addEventListener('change', () => {
-  controller.selectAsset(assetSelect.value as StdStarterId);
-  needsRedraw = true;
-  updateChrome();
-  renderDrawer();
+  selectStageAsset(assetSelect.value as StageAssetId);
 });
 
-btnUpgradeV2.addEventListener('click', () => {
-  controller.upgradeAssetToV2();
+btnQuickAction.addEventListener('click', () => {
+  const id = controller.currentAssetId;
+  if (id === 'showcase/dance_retarget') {
+    playing = !playing;
+    if (!playing) {
+      controller.setCapability('builder');
+      showVisualGuides = true;
+      controller.lastFeedback = {
+        kind: 'info',
+        message: '已暂停舞蹈：现在可以直接拖拽衣摆或手臂顶点手修当前帧。',
+      };
+    } else {
+      controller.lastFeedback = { kind: 'ok', message: '继续播放矢量舞蹈。' };
+    }
+  } else if (id === 'showcase/cocreate_loop') {
+    controller.forkAiProposal('touch_protected');
+  } else if (id === 'showcase/code_warp_dag') {
+    controller.testWarpDagCycleRejection();
+  } else if (id === 'showcase/cpu_gpu_isomorphic') {
+    lastParityProbe = controller.runCpuGpuParityProbe(animTick);
+  } else if (id === 'showcase/raytrace_2d_gi') {
+    const nextMood = ((controller.world.portValues[5] ?? 0) + 1) % 3;
+    controller.drivePort(5, nextMood);
+  } else {
+    controller.upgradeAssetToV2();
+  }
   needsRedraw = true;
   updateChrome();
   renderDrawer();
@@ -1084,6 +1427,7 @@ btnUpgradeV2.addEventListener('click', () => {
 
 btnReset.addEventListener('click', () => {
   controller.resetCurrentAsset();
+  lastParityProbe = null;
   needsRedraw = true;
   updateChrome();
   renderDrawer();
@@ -1104,7 +1448,7 @@ capDriverBtn.addEventListener('click', () => {
 });
 
 btnZoomIn.addEventListener('click', () => {
-  zoom = Math.min(2.2, Number((zoom + 0.15).toFixed(2)));
+  zoom = Math.min(2.4, Number((zoom + 0.15).toFixed(2)));
   needsRedraw = true;
   updateChrome();
 });
@@ -1123,24 +1467,55 @@ window.addEventListener('resize', () => {
 // Main Animation Loop (Zero Idle Redraw when Paused)
 // ---------------------------------------------------------------------------
 
-const animatedAssets = new Set<StdStarterId>([
+const animatedStdAssets = new Set<StdStarterId>([
   '@std/particle_fx_emitter',
   '@std/timeline_clip_rig',
   '@std/hair_ribbon_physics',
 ]);
 
+let warpFormulaUiCounter = 0;
+
+function isCurrentAssetAnimated(): boolean {
+  const id = controller.currentAssetId;
+  if (isShowcaseId(id)) return getShowcaseMeta(id).autoAnimate;
+  return animatedStdAssets.has(id);
+}
+
 function tick(): void {
-  if (playing && animatedAssets.has(controller.currentAssetId)) {
+  if (playing && isCurrentAssetAnimated()) {
     animTick += 1;
     needsRedraw = true;
   }
   if (needsRedraw) {
     needsRedraw = false;
     drawFrame();
+    // Periodically refresh live WarpDAG formula readout or CPU eval ms if visible
+    warpFormulaUiCounter += 1;
+    if (
+      activeTab === 'showcase' &&
+      warpFormulaUiCounter % 15 === 0 &&
+      (controller.currentAssetId === 'showcase/code_warp_dag' ||
+        controller.currentAssetId === 'showcase/cpu_gpu_isomorphic')
+    ) {
+      const pre = drawerBody.querySelector('#showcase-live-extra .code-pre');
+      const wf = lastRenderedView?.warpFormula;
+      if (pre && wf && controller.currentAssetId === 'showcase/code_warp_dag') {
+        pre.textContent =
+          `${wf.dagEdgeSummary}\n` +
+          `arcLen(A) = ${wf.masterArcLength} · curvature(A) = ${wf.masterCurvature}\n` +
+          `→ rho(B) = ${wf.drivenThicknessRho} · fanAngle(B) = ${wf.drivenFanAngleDeg}° · hue(C) = ${wf.drivenHueShiftDeg}°`;
+      }
+      const firstKv = drawerBody.querySelector('#showcase-live-extra .kv-val');
+      if (firstKv && controller.currentAssetId === 'showcase/cpu_gpu_isomorphic') {
+        firstKv.textContent = `${lastEvalMs.toFixed(2)} ms`;
+      }
+    }
   }
   requestAnimationFrame(tick);
 }
 
+// Initial studio state: Showcase 01 crisp beauty mode (guides toggleable via button)
+showVisualGuides = false;
 updateChrome();
 renderDrawer();
 drawFrame();

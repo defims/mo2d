@@ -178,4 +178,43 @@ test('M4.6 Live v1 -> v2 upgrade preserves Driver script & canonical .mo2d/v9.0 
   assert.deepEqual(parsed.world.portValues, ctrl.world.portValues);
 });
 
+test('M4.7 All 8 flagship core-selling-point showcases pass well-formedness, v1->v2 upgrade, DAG cycle guard & WGSL parity', () => {
+  const ctrl = new StageControllerV9('showcase/cel_portrait');
+  for (const id of [
+    'showcase/cel_portrait',
+    'showcase/live2d_avatar',
+    'showcase/dance_retarget',
+    'showcase/cocreate_loop',
+    'showcase/builder_driver_v2',
+    'showcase/code_warp_dag',
+    'showcase/cpu_gpu_isomorphic',
+    'showcase/raytrace_2d_gi',
+  ] as const) {
+    ctrl.selectAsset(id);
+    const d = ctrl.getDigest();
+    assert.ok(d.vertexCount >= 12, `${id} should be a rich multi-region scene`);
+    assert.ok(d.publicPorts.length >= 3, `${id} should declare >= 3 typed ports`);
+    const frame = ctrl.evaluateInteractiveFrame(320, 240, 80, 12);
+    assert.ok(frame.evalC.edges.length >= 12, `${id} should evaluate edges cleanly`);
+  }
+
+  // Verify Builder/Driver v1 -> v2 live upgrade preserves all Driver ports & scripts
+  ctrl.selectAsset('showcase/builder_driver_v2');
+  assert.equal(ctrl.capability, 'driver');
+  const up = ctrl.upgradeAssetToV2();
+  assert.equal(up.upgraded, true);
+  assert.equal(up.driverScriptPreserved, true);
+
+  // Verify WarpDAG formal cycle rejection
+  ctrl.selectAsset('showcase/code_warp_dag');
+  const cyc = ctrl.testWarpDagCycleRejection();
+  assert.equal(cyc.rejected, true);
+
+  // Verify CPU <-> WGSL f32 parity probe on Showcase 07
+  ctrl.selectAsset('showcase/cpu_gpu_isomorphic');
+  const probe = ctrl.runCpuGpuParityProbe(0);
+  assert.ok(probe.totalGpuBytes > 0);
+  assert.ok(probe.parity.rateWithinTol >= 0.99, `expected >= 99% parity, got ${probe.parity.rateWithinTol}`);
+});
+
 console.log(`=== M4 Gate Complete: ${passed}/${passed} checks PASSED ===`);

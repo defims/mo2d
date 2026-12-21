@@ -1,38 +1,38 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>mo2d — v9.0 Co-Creation Stage &amp; Builder/Driver Studio</title>
-  <meta name="description" content="mo2d v9.0 deterministic 2D engine stage: CurveComplex diffusion curves, RK4 SE(2) SVF warps, 8 @std/* starter assets, MVCC Human-AI co-creation branches, and Builder/Driver capability studio." />
-  <meta property="og:title" content="mo2d — v9.0 Co-Creation Stage &amp; Builder/Driver Studio" />
-  <meta property="og:description" content="mo2d v9.0 deterministic 2D engine stage: CurveComplex diffusion curves, RK4 SE(2) SVF warps, 8 @std/* starter assets, MVCC Human-AI co-creation branches, and Builder/Driver capability studio." />
+  <title>mo2d — v9.0 五公理二维矢量共创舞台</title>
+  <meta name="description" content="mo2d v9.0 生产级交互舞台：复杂矢量渐变笔触人物、Live2D 实时数字人、舞蹈动作迁移、人机往复共创、造车/开车 v1→v2 零报废升级、代码线联动 WarpDAG、CPU/GPU 同构加速与 2D 实时光追打光。" />
+  <meta property="og:title" content="mo2d — v9.0 五公理二维矢量共创舞台" />
+  <meta property="og:description" content="mo2d v9.0 生产级交互舞台：8 大核心宣传点旗舰示例与底层 RFC-003 标准原件实时演示。" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg-canvas: #0c111b;
+      --bg-canvas: #0b101a;
       --bg-surface: #111827;
       --bg-elevated: #172033;
-      --bg-hover: #1f2b42;
-      --border: #1e2a3d;
+      --bg-hover: #1e2a40;
+      --border: #1e293b;
       --border-strong: #2d3e59;
       --text: #f1f5f9;
       --text-muted: #94a3b8;
       --text-dim: #64748b;
       --accent: #38bdf8;
-      --accent-soft: rgba(56, 189, 248, 0.14);
+      --accent-soft: rgba(56, 189, 248, 0.12);
       --amber: #f59e0b;
       --amber-soft: rgba(245, 158, 11, 0.14);
       --rose: #f43f5e;
       --rose-soft: rgba(244, 63, 94, 0.14);
       --emerald: #10b981;
       --emerald-soft: rgba(16, 185, 129, 0.14);
-      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-sans: 'Plus Jakarta Sans', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif;
       --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
       --header-h: 52px;
-      --drawer-w: 392px;
+      --drawer-w: 412px;
     }
 
     * { box-sizing: border-box; }
@@ -45,10 +45,11 @@
       background: var(--bg-canvas);
       color: var(--text);
       font-family: var(--font-sans);
+      letter-spacing: 0.01em;
       -webkit-font-smoothing: antialiased;
     }
 
-    /* Strict 1-row, 3-zone Top Bar */
+    /* Strict 1-row, 3-zone Top Bar Contract */
     .topbar {
       height: var(--header-h);
       display: flex;
@@ -89,14 +90,12 @@
       font-weight: 500;
       cursor: pointer;
       white-space: nowrap;
+      flex-shrink: 0;
       border-bottom: 2px solid transparent;
       transition: color 0.15s ease, border-color 0.15s ease;
     }
 
-    .nav-link:hover {
-      color: var(--text);
-    }
-
+    .nav-link:hover { color: var(--text); }
     .nav-link.active {
       color: var(--text);
       border-bottom-color: var(--accent);
@@ -117,7 +116,6 @@
       flex-shrink: 0;
       transition: opacity 0.15s ease;
     }
-
     .btn-primary:hover { opacity: 0.9; }
 
     /* Main Workspace Layout */
@@ -145,13 +143,13 @@
       touch-action: none;
     }
 
-    /* Inline feedback notice (bottom center, subtle, zero decorative stripes) */
+    /* Inline real operation feedback notice */
     .feedback-bar {
       position: absolute;
       top: 14px;
       left: 50%;
       transform: translateX(-50%);
-      max-width: min(620px, calc(100% - 32px));
+      max-width: min(680px, calc(100% - 32px));
       padding: 7px 14px;
       border-radius: 6px;
       background: rgba(17, 24, 39, 0.92);
@@ -192,7 +190,7 @@
       z-index: 10;
     }
 
-    .toolbar-left { left: 16px; }
+    .toolbar-left { left: 16px; max-width: calc(100% - 340px); }
     .toolbar-right { right: 16px; }
 
     .select-input {
@@ -201,12 +199,12 @@
       border: 1px solid var(--border-strong);
       border-radius: 6px;
       padding: 5px 10px;
-      font-family: var(--font-mono);
-      font-size: 12px;
+      font-family: var(--font-sans);
+      font-size: 12.5px;
       cursor: pointer;
       outline: none;
+      max-width: 280px;
     }
-
     .select-input:focus { border-color: var(--accent); }
 
     .btn-subtle {
@@ -221,6 +219,7 @@
       font-weight: 500;
       cursor: pointer;
       white-space: nowrap;
+      flex-shrink: 0;
       transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
 
@@ -234,10 +233,22 @@
       cursor: not-allowed;
     }
 
+    .btn-subtle.active {
+      background: var(--accent-soft);
+      border-color: rgba(56, 189, 248, 0.5);
+      color: var(--accent);
+    }
+
     .btn-accent-outline {
       background: var(--accent-soft);
       border-color: rgba(56, 189, 248, 0.45);
       color: var(--accent);
+    }
+
+    .btn-amber-outline {
+      background: var(--amber-soft);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fbbf24;
     }
 
     .btn-danger-outline {
@@ -273,6 +284,7 @@
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
       transition: background 0.15s ease, color 0.15s ease;
     }
 
@@ -302,9 +314,7 @@
       overflow: hidden;
     }
 
-    .drawer.hidden {
-      display: none;
-    }
+    .drawer.hidden { display: none; }
 
     .drawer-header {
       display: flex;
@@ -316,7 +326,7 @@
     }
 
     .drawer-title {
-      font-size: 13px;
+      font-size: 13.5px;
       font-weight: 600;
       color: var(--text);
       margin: 0;
@@ -333,11 +343,7 @@
       padding: 2px 6px;
       border-radius: 4px;
     }
-
-    .drawer-close:hover {
-      background: var(--bg-hover);
-      color: var(--text);
-    }
+    .drawer-close:hover { background: var(--bg-hover); color: var(--text); }
 
     .drawer-body {
       flex: 1 1 auto;
@@ -352,7 +358,7 @@
       display: flex;
       flex-direction: column;
       gap: 10px;
-      padding-bottom: 16px;
+      padding-bottom: 18px;
       border-bottom: 1px solid var(--border);
     }
 
@@ -369,22 +375,109 @@
     }
 
     .section-title {
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--text-muted);
+      color: var(--text);
       margin: 0;
+    }
+
+    .section-meta {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      margin: 0;
+      font-variant-numeric: tabular-nums;
     }
 
     .section-hint {
-      font-size: 12px;
+      font-size: 12.5px;
       color: var(--text-muted);
       margin: 0;
-      line-height: 1.45;
+      line-height: 1.55;
     }
 
-    /* Digest Key-Value Grid */
+    /* Editorial Showcase List (Zero pills, zero nested boxes, clean hairline rows) */
+    .showcase-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .showcase-item {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 9px 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      transition: background 0.14s ease, border-color 0.14s ease;
+    }
+
+    .showcase-item:hover {
+      background: var(--bg-elevated);
+    }
+
+    .showcase-item.active {
+      background: var(--bg-elevated);
+      border-color: rgba(56, 189, 248, 0.42);
+    }
+
+    .showcase-item-head {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .showcase-idx {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .showcase-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.4;
+      padding-left: 24px;
+    }
+
+    .std-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .std-btn {
+      appearance: none;
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 6px 8px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-align: left;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+
+    .std-btn:hover { background: var(--bg-elevated); color: var(--text); }
+    .std-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+    /* Key-Value Metric Grid */
     .kv-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -407,7 +500,7 @@
 
     .kv-val {
       font-family: var(--font-mono);
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 500;
       color: var(--text);
       font-variant-numeric: tabular-nums;
@@ -447,13 +540,13 @@
       font-size: 11px;
       line-height: 1.5;
       color: #cbd5e1;
-      max-height: 180px;
+      max-height: 185px;
       overflow: auto;
       white-space: pre-wrap;
       word-break: break-word;
+      font-variant-numeric: tabular-nums;
     }
 
-    /* SemanticDiff List */
     .diff-list {
       display: flex;
       flex-direction: column;
@@ -475,7 +568,7 @@
     .port-list {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 11px;
     }
 
     .port-row {
@@ -492,12 +585,13 @@
     }
 
     .port-name {
-      font-family: var(--font-mono);
       color: var(--text);
+      font-weight: 500;
     }
 
     .port-value {
       font-family: var(--font-mono);
+      font-size: 11.5px;
       color: var(--accent);
       font-variant-numeric: tabular-nums;
     }
@@ -546,7 +640,6 @@
       text-overflow: ellipsis;
     }
 
-    /* Docs Reader */
     .doc-content {
       font-size: 13px;
       line-height: 1.65;
@@ -555,61 +648,61 @@
       font-family: var(--font-sans);
     }
 
-    @media (max-width: 900px) {
+    @media (max-width: 960px) {
       .drawer {
         position: absolute;
         right: 0;
         top: 0;
         bottom: 0;
-        width: min(360px, 92vw);
+        width: min(370px, 92vw);
         z-index: 15;
       }
-      .toolbar-left, .toolbar-right {
-        bottom: 10px;
-      }
+      .toolbar-left, .toolbar-right { bottom: 10px; }
+      .toolbar-left { max-width: calc(100% - 24px); }
     }
   </style>
 </head>
 <body>
   <header class="topbar">
     <div class="brand">mo2d</div>
-    <nav class="nav-links" aria-label="Workspace navigation">
-      <button type="button" class="nav-link active" id="nav-guides">Visual Guides</button>
-      <button type="button" class="nav-link active" id="nav-cocreate">Co-Create</button>
-      <button type="button" class="nav-link" id="nav-ports">Ports &amp; Scene</button>
-      <button type="button" class="nav-link" id="nav-docs">Docs</button>
+    <nav class="nav-links" aria-label="工作台导航">
+      <button type="button" class="nav-link active" id="nav-showcase">精选示例</button>
+      <button type="button" class="nav-link" id="nav-cocreate">共创工作台</button>
+      <button type="button" class="nav-link" id="nav-ports">端口与场景</button>
+      <button type="button" class="nav-link" id="nav-docs">技术文档</button>
     </nav>
-    <button type="button" class="btn-primary" id="btn-play">Pause</button>
+    <button type="button" class="btn-primary" id="btn-play">暂停</button>
   </header>
 
   <main class="workspace">
     <section class="stage-wrap">
-      <canvas id="stage" aria-label="mo2d v9.0 interactive diffusion curve stage"></canvas>
+      <canvas id="stage" aria-label="mo2d v9.0 交互式曲线复形舞台"></canvas>
       <div class="feedback-bar" id="feedback-bar" data-kind="info">
-        Loaded native v9.0 CurveComplex world.
+        已载入精选示例 01. 复杂矢量渐变笔触人物
       </div>
 
       <div class="toolbar-left">
-        <select class="select-input" id="asset-select" aria-label="Starter EncapsulatedAsset preset"></select>
-        <button type="button" class="btn-subtle btn-accent-outline" id="btn-upgrade-v2">Upgrade v2</button>
-        <button type="button" class="btn-subtle" id="btn-reset">Reset</button>
+        <select class="select-input" id="asset-select" aria-label="切换旗舰示例或标准原件"></select>
+        <button type="button" class="btn-subtle btn-accent-outline" id="btn-quick-action">升级 v2</button>
+        <button type="button" class="btn-subtle" id="btn-reset">重置</button>
       </div>
 
       <div class="toolbar-right">
-        <div class="segmented" role="group" aria-label="Workspace capability">
+        <div class="segmented" role="group" aria-label="造车与开车权限切换">
           <button type="button" class="seg-btn active" id="cap-builder">Builder</button>
           <button type="button" class="seg-btn" id="cap-driver">Driver</button>
         </div>
-        <button type="button" class="btn-subtle" id="btn-zoom-out" aria-label="Zoom out">&minus;</button>
+        <button type="button" class="btn-subtle active" id="btn-guides" aria-label="显示或隐藏辅助线">辅助线</button>
+        <button type="button" class="btn-subtle" id="btn-zoom-out" aria-label="缩小">&minus;</button>
         <span class="zoom-readout" id="zoom-readout">100%</span>
-        <button type="button" class="btn-subtle" id="btn-zoom-in" aria-label="Zoom in">+</button>
+        <button type="button" class="btn-subtle" id="btn-zoom-in" aria-label="放大">+</button>
       </div>
     </section>
 
-    <aside class="drawer" id="studio-drawer" aria-label="Studio inspector">
+    <aside class="drawer" id="studio-drawer" aria-label="工作台检视面板">
       <div class="drawer-header">
-        <h2 class="drawer-title" id="drawer-title">Co-Create</h2>
-        <button type="button" class="drawer-close" id="btn-close-drawer" aria-label="Close panel">&times;</button>
+        <h2 class="drawer-title" id="drawer-title">精选示例</h2>
+        <button type="button" class="drawer-close" id="btn-close-drawer" aria-label="收起面板">&times;</button>
       </div>
       <div class="drawer-body" id="drawer-body"></div>
     </aside>
