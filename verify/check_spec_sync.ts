@@ -3,10 +3,9 @@
  * mo2d Cross-Spec, Formal-Kernel & Whitepaper Governance Gate
  *
  * Enforces:
- * 1. Zero `sorry` and zero extra `axiom` in formal/Mo2d/*.lean.
- * 2. Zero lingering deprecated v5/v6 symbols (TensorBuffer, ZOrderDelta, IS_SUPERPOSITION, StrokeOp::Cut)
- *    as normative primitives in active whitepapers & RFC-001..005 (EN + zh-CN).
- * 3. Active whitepaper and all 5 RFCs declare aligned v8.1 SF governance status.
+ * 1. Zero `sorry` and zero extra `axiom` in formal/Mo2dV9/*.lean.
+ * 2. Zero lingering deprecated v5/v6/v8 symbols (TensorBuffer, ZOrderDelta, IS_SUPERPOSITION, StrokeOp::Cut, se2_log, parent_loop)
+ *    as normative primitives in active v9.0 whitepapers, RFC-001..004 & core specs (EN + zh-CN).
  */
 
 import fs from 'node:fs';
@@ -24,8 +23,8 @@ function pass(msg: string): void {
   console.log(`[PASS] ${msg}`);
 }
 
-// 1. Check Lean 4 formal kernels (formal/Mo2d/ & formal/Mo2dV9/) for zero `sorry` / zero `axiom`
-const leanDirs = ['Mo2d', 'Mo2dV9'];
+// 1. Check Lean 4 formal kernel (formal/Mo2dV9/) for zero `sorry` / zero `axiom`
+const leanDirs = ['Mo2dV9'];
 let totalLeanModules = 0;
 for (const sub of leanDirs) {
   const leanDir = path.join(ROOT, 'formal', sub);
@@ -53,7 +52,7 @@ for (const sub of leanDirs) {
   }
 }
 if (failures === 0) {
-  pass(`Lean 4 formal kernels (Mo2d + Mo2dV9, ${totalLeanModules} modules): 0 'sorry', 0 'axiom'`);
+  pass(`Lean 4 formal kernel (formal/Mo2dV9/, ${totalLeanModules} modules): 0 'sorry', 0 'axiom'`);
 }
 
 // 2. Check active v9.0 specs & whitepapers for deprecated normative symbols

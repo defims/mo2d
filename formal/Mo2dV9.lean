@@ -21,4 +21,7 @@ Orthogonal Architecture of `mo2d` Whitepaper v9.0:
   `disjoint_human_ai_commute`, `human_protected_safety`, `topoEpoch` split guard,
   `descending_multi_split_exact`, Builder vs. Driver `driver_preserves_private_rig` &
   `upgrade_preserves_driver_script`)
+- `Mo2dV9.WorldMachine`: Unified end-to-end state machine (`worldStep`/`worldRun`,
+  arbitrary-length `warpDag_no_cycle`, atomic `splitEdge_preserves_shared_seam`,
+  global `WorldWellFormed` preservation, MVCC zero-pollution & capability isolation)
 -/

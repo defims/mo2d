@@ -15,7 +15,7 @@ generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
 
 ## 已替代的旧版白皮书（`whitepapers/`）
 
-* [whitepaper-v8.md](whitepapers/whitepaper-v8.md) - 技术白皮书 v8.1（线–场 SF 版；在 `formal/Mo2d/WhitepaperAudit.lean` 中检出 9 个结构性反例并催生 v9.0 五公理重构）
+* [whitepaper-v8.md](whitepapers/whitepaper-v8.md) - 技术白皮书 v8.1（线–场 SF 版；经 Lean 4 历史 `WhitepaperAudit.lean` 审计检出 9 个结构性反例并催生 v9.0 五公理重构，旧代 Lean 审计代码留存于 Git 历史）
 * [whitepaper-v7.md](whitepapers/whitepaper-v7.md) - 技术白皮书 v7.0（AI 原生三元共生与 SF 公理不动点版）
 * [whitepaper-v6.md](whitepapers/whitepaper-v6.md) - 技术白皮书 v6.0（零冗余 SF 终极公理版）
 * [whitepaper-v5.md](whitepapers/whitepaper-v5.md) - 技术白皮书 v5.1（线–场架构 SF 定稿版）

@@ -23,7 +23,7 @@ sources:
 
 ## 1. Architectural Separation (Abolishing Overloaded Single Structs)
 
-In contrast to legacy flat `parent_loop` tables and overloaded stroke structs (formally falsified in `formal/Mo2d/WhitepaperAudit.lean`), mo2d v9.0 strictly partitions canonical world state into orthogonal stores:
+In contrast to legacy flat `parent_loop` tables and overloaded stroke structs (formally falsified during the v8.1 Lean 4 audit, preserved in git history), mo2d v9.0 strictly partitions canonical world state into orthogonal stores:
 
 ```rust
 pub struct WorldState {

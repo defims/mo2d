@@ -6,7 +6,7 @@ This directory preserves superseded architecture eras and earlier whitepaper dra
 
 ## Superseded Whitepapers (`whitepapers/`)
 
-* [whitepaper-v8.md](whitepapers/whitepaper-v8.md) - Technical Whitepaper v8.1 (Stroke–Field SF; formally audited in `formal/Mo2d/WhitepaperAudit.lean`, uncovering 9 structural counterexamples resolved by v9.0)
+* [whitepaper-v8.md](whitepapers/whitepaper-v8.md) - Technical Whitepaper v8.1 (Stroke–Field SF; formally audited in Lean 4 via historical `WhitepaperAudit.lean` in git history, uncovering 9 structural counterexamples resolved by v9.0)
 * [whitepaper-v7.md](whitepapers/whitepaper-v7.md) - Technical Whitepaper v7.0 (AI-Native Tri-Equivalence & SF Axiom Fixed-Point Edition)
 * [whitepaper-v6.md](whitepapers/whitepaper-v6.md) - Technical Whitepaper v6.0 (Zero-Redundancy SF Ultimate Axiom Edition)
 * [whitepaper-v5.md](whitepapers/whitepaper-v5.md) - Technical Whitepaper v5.1 (Stroke–Field Architecture Edition)

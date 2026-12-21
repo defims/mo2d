@@ -23,7 +23,7 @@ sources:
 
 ## 1. 本体正交切分（彻底废除过载单结构体）
 
-与在 `formal/Mo2d/WhitepaperAudit.lean` 中被机证证伪的旧式平坦 `parent_loop` 与过载单笔画结构体不同，mo2d v9.0 将世界真值严格切分为彼此正交的存储域：
+与在 v8.1 Lean 4 形式化审计（留存于 Git 历史）中被机证证伪的旧式平坦 `parent_loop` 与过载单笔画结构体不同，mo2d v9.0 将世界真值严格切分为彼此正交的存储域：
 
 ```rust
 pub struct WorldState {

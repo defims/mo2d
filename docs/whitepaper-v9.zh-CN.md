@@ -31,7 +31,7 @@ sources:
 
 当代 2D 交互世界——覆盖复杂渐变笔触矢量人物、Live2D 级实时数字人、2D 影视动画管线与 AI 原生游戏——长期受困于两极割裂：传统软件将世界撕碎在互不相通的孤岛中（图层面板、三角网格蒙皮、黑盒时间轴与隐式副作用脚本）；而过度激进的“万物塞进单一结构体”方案又把几何拓扑、合成层级、裁剪遮罩、物理碰撞与 3D 操控器强行耦合在同一个超载记录上，一旦进入形式化证明便暴露出环引用、逆映射不存在与拓扑漂移等结构裂缝。
 
-基于 Lean 4.14.0 对 v8.1 的全量形式化审计（`formal/Mo2d/WhitepaperAudit.lean` 共机证 9 个结构性反例）[^vision-doc][^whitepaper-v8-doc]，**mo2d v9.0** 从第一性原理出发，以极简且严格解耦的 **五条正交公理（Five Orthogonal Axioms）** 重新奠基：
+基于 Lean 4.14.0 对 v8.1 的全量形式化审计（历史 `WhitepaperAudit.lean` 已留存于 Git 历史，共机证 9 个结构性反例）[^vision-doc][^whitepaper-v8-doc]，**mo2d v9.0** 从第一性原理出发，以极简且严格解耦的 **五条正交公理（Five Orthogonal Axioms）** 重新奠基：
 
 1. **公理 1 — 纯粹 2D 曲线复形（`CurveComplex`）**：以 `Vertex` + `CurveEdge` + `Face` 构成纯几何真值，原生支持**共边填色**（定向 `HalfEdge` 零缝隙边界与 T/Y 型分叉）、**静态严格正有理权**（`PosWeight > 0`，对 `Stage3DMatter` 透视单应性闭合且去除冗余二阶动力学）、**无界对数半径**（`rho`，恒保 $r = r_{\text{unit}} e^\rho > 0$）以及统一的逐点 $(u, v)$ 光学纤维与双边扩散曲线 `(leftColor, rightColor, softness)`。
 2. **公理 2 — 内禀无环场景树（`SceneTree`）、正交 `Clip` 与四态 `BlendMode`**：以归纳代数树 `SceneNode` 从类型论层面彻底消灭父子环引用；正交挂载 `clipFace : Option FaceId` 与极简四态混合模式 **`Normal | Multiply | Screen | Add`**；通过 `Visualizable` 类型类确立**“视觉一元论，本体正交论”**（万物皆可投影为 2D 线供人与 AI 观察交互，但绝不混淆正交的数学本体）。

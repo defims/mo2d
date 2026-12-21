@@ -80,7 +80,7 @@ Every architectural or runtime change passes four orthogonal gates:
 
 ### Milestone M0 — Constitutional Spec & Constructive Formal Kernel (**Completed**)
 
-- [x] Audit v8.1 SF in Lean 4.14.0 (`formal/Mo2d/WhitepaperAudit.lean`, 9 structural counterexamples).
+- [x] Audit v8.1 SF in Lean 4.14.0 (historical `WhitepaperAudit.lean` in git history, 9 structural counterexamples).
 - [x] Publish [Whitepaper v9.0](whitepaper-v9.md) establishing the Five Orthogonal Axioms.
 - [x] Prove all 5 modules in `formal/Mo2dV9/` (`CurveComplex`, `SceneTree`, `MatterLens`, `CoCreateAndCaps`, `WorldMachine`) with **0 `sorryAx`, 0 `Classical.choice`, 0 custom axioms**.
 - [x] Land Layer B continuous numerical falsification gate (`verify/falsify_continuous.ts`) and cross-spec governance gate (`verify/check_spec_sync.ts`).
