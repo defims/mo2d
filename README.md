@@ -13,9 +13,9 @@
 4. **Tri-Equal `Op`, Human↔AI Round-Trip Co-Creation & Builder/Driver Capabilities**: Orthogonal `Deform`, `Edit` (per-entity `topoEpoch` & descending multi-split confluence), and `Branch` (MVCC overlays + 3-way merge), lossless drag coalescing (`Coalesce → SemanticDiff`), disjoint auto-rebase, `human_protected_safety`, and `EncapsulatedAsset` (`PublicInterface` + `Capability (builder | driver)` with backward-compatible internal rig upgrades).
 5. **Two-Tier Machine-Checked Completeness**: Layer A constructive Lean 4.14.0 proofs (`formal/Mo2dV9/`, 5 modules incl. end-to-end `WorldMachine.lean`) + Layer B automated continuous numerical falsification gates (`verify/falsify_continuous.ts`).
 
-![mo2d tentacle demo](demo/out/tentacle.gif)
+![mo2d tentacle demo](crates/mo2d-legacy/demo/out/tentacle.gif)
 
-*Deterministic render showcase from the `engine/` v1 prototype command stream (PNG sequence + GIF).*
+*Deterministic render showcase from the archived `crates/mo2d-legacy/` Era 1 prototype command stream (PNG sequence + GIF).*
 
 ---
 
@@ -35,8 +35,8 @@ npm run dev
 # 4. OKF v0.2 Bilingual Documentation Compliance
 python3 docs/check-okf.py
 
-# 5. Legacy Rust v1 Deterministic Headless Prototype (Era 1 reference)
-cd engine && cargo test
+# 5. Rust Workspace (mo2d-core, mo2d-gpu, and archived Era 1 mo2d-legacy)
+cargo test --workspace
 ```
 
 ---
@@ -52,8 +52,11 @@ cd engine && cargo test
 * [`docs/specs/04-cocreate-diff-and-asset-protocol.md`](docs/specs/04-cocreate-diff-and-asset-protocol.md) — **RFC-004 (v9.0)**: Human↔AI round-trip co-creation, stage interaction, `SemanticDiff`, MVCC `Branch` & Builder/Driver `EncapsulatedAsset` port protocol
 * [`docs/architecture.md`](docs/architecture.md) — **v9.0 System Architecture & Execution Roadmap** (M0–M4 milestones)
 * [`docs/index.md`](docs/index.md) — Full OKF v0.2 knowledge base (file format, creator guide & glossary, legal register, `research/` surveys & `archive/`)
-* [`engine/`](engine/README.md) — Archived Era 1 Rust headless deterministic prototype (`wgpu` + CPU parity oracle)
-* [`demo/`](demo/) — Frozen command streams, renders, and hash gate ([`demo/frozen.json`](demo/frozen.json))
+* [`crates/mo2d-core/`](crates/mo2d-core/) — **v9.0 Rust Core Runtime & CPU Oracle**: Zero-dependency 1:1 mirror of `formal/Mo2dV9/` (`WorldMachine`, `.mo2d/v9.0`, standard `Matter` library, RFC-002 CPU oracle)
+* [`crates/mo2d-gpu/`](crates/mo2d-gpu/) — **v9.0 WGSL / `wgpu` Accelerator**: Compute+Fragment Diffusion Curve & RK4 $SE(2)$ SVF GPU renderer with CPU parity gate
+* [`packages/mo2d-ts/`](packages/mo2d-ts/) — **v9.0 Isomorphic TypeScript Runtime**: Pure zero-DOM TypeScript runtime & `StageControllerV9`
+* [`packages/studio-web/`](packages/studio-web/) — **Interactive Web Studio**: Native v9.0 Co-Creation Stage & Builder/Driver Studio (port 3000)
+* [`crates/mo2d-legacy/`](crates/mo2d-legacy/README.md) — Archived Era 1 Rust headless deterministic prototype & frozen hash fixtures ([`crates/mo2d-legacy/demo/frozen.json`](crates/mo2d-legacy/demo/frozen.json))
 
 ---
 

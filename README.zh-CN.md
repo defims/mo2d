@@ -13,9 +13,9 @@
 4. **公理四 —— 三元平权 `Op`、人机往复共创与造车/开车能力隔离**：正交 `Deform`、`Edit`（逐实体 `topoEpoch` 与降序多切合流）与 `Branch`（MVCC 隔离叠层与受检三路合并）；支持无损拖拽折叠（`Coalesce → SemanticDiff`）、不相交自动 Rebase、防 AI 静默覆盖（`human_protected_safety`）及 `EncapsulatedAsset`（`PublicInterface` + `Capability (builder | driver)` 隔离与内部升级向后兼容）。
 5. **公理五 —— 双层机证完备性**：Layer A（`formal/Mo2dV9/` 五模块 Lean 4.14.0 构造性证明，含端到端 `WorldMachine.lean`）+ Layer B（`verify/falsify_continuous.ts` 自动化连续数值反例门禁）。
 
-![mo2d tentacle demo](demo/out/tentacle.gif)
+![mo2d tentacle demo](crates/mo2d-legacy/demo/out/tentacle.gif)
 
-*来自 `engine/` v1 原型命令流的确定性渲染演示（PNG 序列 + GIF）。*
+*来自已归档 `crates/mo2d-legacy/` Era 1 原型命令流的确定性渲染演示（PNG 序列 + GIF）。*
 
 ---
 
@@ -35,8 +35,8 @@ npm run dev
 # 4. OKF v0.2 双语文档库校验
 python3 docs/check-okf.py
 
-# 5. Rust v1 确定性无头原型引擎测试（Era 1 参考实现）
-cd engine && cargo test
+# 5. Rust Workspace 全量测试（mo2d-core、mo2d-gpu 与归档 Era 1 mo2d-legacy）
+cargo test --workspace
 ```
 
 ---
@@ -52,8 +52,11 @@ cd engine && cargo test
 * [`docs/specs/04-cocreate-diff-and-asset-protocol.zh-CN.md`](docs/specs/04-cocreate-diff-and-asset-protocol.zh-CN.md) —— **RFC-004 (v9.0)**：人机往复共创、舞台交互、`SemanticDiff`、MVCC `Branch` 与造车/开车 `EncapsulatedAsset` 端口协议
 * [`docs/architecture.zh-CN.md`](docs/architecture.zh-CN.md) —— **v9.0 系统架构与演进路线图**（M0–M4 里程碑）
 * [`docs/index.zh-CN.md`](docs/index.zh-CN.md) —— 完整 OKF v0.2 文档目录（文件格式、创作者白话指南与术语表、法务风险、`research/` 调研与 `archive/` 历史归档）
-* [`engine/`](engine/README.md) —— 已归档的 Era 1 Rust 无头确定性原型引擎（`wgpu` + CPU 一致性预言机）
-* [`demo/`](demo/) —— 冻结命令流、渲染产物与哈希门禁（[`demo/frozen.json`](demo/frozen.json)）
+* [`crates/mo2d-core/`](crates/mo2d-core/) —— **v9.0 Rust 核心运行时与 CPU 预言机**：零外部依赖、1:1 镜像 `formal/Mo2dV9/`（`WorldMachine`、`.mo2d/v9.0`、标准 `Matter` 库、RFC-002 CPU 预言机）
+* [`crates/mo2d-gpu/`](crates/mo2d-gpu/) —— **v9.0 WGSL / `wgpu` GPU 加速器**：扩散曲线与 RK4 $SE(2)$ SVF GPU 管线及像素一致性门禁
+* [`packages/mo2d-ts/`](packages/mo2d-ts/) —— **v9.0 同构 TypeScript 运行时**：零 DOM 依赖纯 TS 内核与 `StageControllerV9`
+* [`packages/studio-web/`](packages/studio-web/) —— **交互式 Web 共创舞台**：原生 v9.0 人机共创与造车/开车工作台（端口 3000）
+* [`crates/mo2d-legacy/`](crates/mo2d-legacy/README.md) —— 已归档的 Era 1 Rust 无头确定性原型引擎与冻结哈希门（[`crates/mo2d-legacy/demo/frozen.json`](crates/mo2d-legacy/demo/frozen.json)）
 
 ---
 

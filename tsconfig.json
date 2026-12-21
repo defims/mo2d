@@ -9,5 +9,5 @@
     "allowImportingTsExtensions": true,
     "types": ["node"]
   },
-  "include": ["server.ts"]
+  "include": ["packages/studio-web/server.ts"]
 }

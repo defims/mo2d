@@ -52,4 +52,4 @@ any .md under docs/; after every edit run `python3 docs/check-okf.py`
 - `lake -d formal build` (Lean 4.14.0 `formal/Mo2dV9/` constructive proofs: 0 errors, 0 `sorry`, 0 `Classical.choice`, 0 custom axioms);
 - `npm run verify` (`verify/falsify_continuous.ts` continuous numerical falsification + `verify/check_spec_sync.ts` governance gate);
 - `python3 docs/check-okf.py` must report 0 errors (bilingual OKF v0.2 compliance);
-- `cd engine && cargo test` must stay green for the Era 1 Rust prototype & frozen hash gate ([demo/frozen.json](demo/frozen.json)) — never bypass determinism gates; fix the cause.
+- `cargo test --workspace` must stay green across `crates/mo2d-core`, `crates/mo2d-gpu`, and the archived Era 1 `crates/mo2d-legacy` frozen hash gate ([crates/mo2d-legacy/demo/frozen.json](crates/mo2d-legacy/demo/frozen.json)) — never bypass determinism gates; fix the cause.

@@ -4,7 +4,7 @@ title: "mo2d v9.0 系统架构与演进路线图"
 description: 从 Lean 4.14.0 形式化内核（formal/Mo2dV9/）到确定性 CPU 预言机 + WebGPU/wgpu 渲染器的端到端运行时架构，涵盖五模块拓扑、增量脏区渲染、双层验证门禁、显式非目标与 M0–M4 工程里程碑。
 tags: [architecture, roadmap, milestones, v9.0, formal-to-runtime, cpu-oracle, wgpu, damage-rendering, verification, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T13:26:49Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -28,7 +28,7 @@ sources:
 
 mo2d v9.0 采用**“规范先行、双层机证”的运行时架构**[^whitepaper-v9]：所有离散代数、拓扑、协同与封装不变量先在 Lean 4.14.0（`formal/Mo2dV9/`）中完成 100% 构造性机证，运行时再以 1:1 五模块正交拓扑落地为“确定性 CPU 预言机 + 像素一致性验证 GPU 加速器”。
 
-*（对应 `engine/` Rust v1 原型的第一代自举 ECS / L0–L4 架构文档已归档至 [`docs/archive/ecs-v1/`](archive/index.zh-CN.md)。）*
+*（对应 `crates/mo2d-legacy/` Rust v1 原型的第一代自举 ECS / L0–L4 架构文档已归档至 [`docs/archive/ecs-v1/`](archive/index.zh-CN.md)。）*
 
 ---
 
@@ -50,7 +50,7 @@ mo2d v9.0 采用**“规范先行、双层机证”的运行时架构**[^whitepa
    - `WorldMachine` 状态机、`WarpDAG` 拓扑求值、定步长 de Casteljau / RK4 数学及规范序列化保持**零外部依赖**与跨平台字节确定性。
 2. **GPU 加速路径（`wgpu` / WebGPU WGSL）**：
    - 在 GPU 执行 16 步 RK4 $SE(2)$ SVF 速度场 ODE 流、$16 \times 16$ 瓦片裁剪有理贝塞尔 SDF、双边扩散曲线与 `SceneTree` 合成（见 [RFC-002](specs/02-diffusion-render-and-warp-gpu.zh-CN.md)）。
-   - 通过自动化 CPU/GPU 像素一致性门禁持续校准（延续 `engine/` 验证成熟的校验范式）。
+   - 通过自动化 CPU/GPU 像素一致性门禁持续校准（延续 `crates/mo2d-legacy/` 验证成熟的校验范式）。
 3. **净室增量脏区渲染（§3.1 设计思想）**：
    - 仅借鉴公开文档描述的设计思想（瓦片级损伤追踪与单管线实例化 GPU 求值，严守 [`legal-risks.zh-CN.md`](legal-risks.zh-CN.md) GPL 隔离红线[^legal-risks]，零代码复制/衍生），通过 $64 \times 32$ 脏区瓦片追踪 `Op` / `SemanticDiff` 增量，实现空闲帧 0% 算力占用且局部重绘与全量渲染字节一致。
 
@@ -76,7 +76,7 @@ mo2d v9.0 采用**“规范先行、双层机证”的运行时架构**[^whitepa
 
 ## 5. 演进路线图（M0–M4）
 
-*（已完成的 Era 1 Rust v1 MVP / Phase B 历史里程碑已归档至 [`docs/archive/ecs-v1/mvp.md`](archive/ecs-v1/mvp.md) 与 [`engine/README.md`](../engine/README.md)。）*
+*（已完成的 Era 1 Rust v1 MVP / Phase B 历史里程碑已归档至 [`docs/archive/ecs-v1/mvp.md`](archive/ecs-v1/mvp.md) 与 [`crates/mo2d-legacy/README.md`](../crates/mo2d-legacy/README.md)。）*
 
 ### 里程碑 M0 —— 顶层宪法与构造性形式化内核（**已完成**）
 
@@ -86,22 +86,22 @@ mo2d v9.0 采用**“规范先行、双层机证”的运行时架构**[^whitepa
 - [x] 落地 Layer B 连续数值反例门禁（`verify/falsify_continuous.ts`）与跨规格治理门禁（`verify/check_spec_sync.ts`）。
 - [x] 完成全库 OKF v0.2 双语知识库收敛与精简（`docs/specs/` RFC-001..004、`architecture`、`file-format`、`overview`、`glossary`、`research/` 与 `archive/`）。
 
-### 里程碑 M1 —— v9.0 确定性核心运行时（`WorldMachine` + `.mo2d/v9.0`）
+### 里程碑 M1 —— v9.0 确定性核心运行时（`WorldMachine` + `.mo2d/v9.0`）（**已完成**）
 
-- [ ] 在 Rust 零第三方依赖内核中 1:1 镜像 `formal/Mo2dV9/` 落地五模块 `WorldState` 与 `worldStep` CPU 预言机。
-- [ ] 落地共享边原子切分（`splitEdge`）、降序多切合流、`Coalesce → SemanticDiff`、`human_protected_safety`、MVCC `Branch` 与 `Capability (Builder | Driver)` 权限守门。
-- [ ] 落地 `.mo2d/v9.0` 目录工程与单文件 `--BLOBS--` 序列化器及加载期不变量校验门（[`file-format.zh-CN.md`](file-format.zh-CN.md)）。
+- [x] 在 Rust 零第三方依赖内核（`crates/mo2d-core/`）与同构 TypeScript（`packages/mo2d-ts/`）中 1:1 镜像 `formal/Mo2dV9/` 落地五模块 `WorldState` 与 `worldStep` CPU 预言机。
+- [x] 落地共享边原子切分（`splitEdge`）、降序多切合流、`Coalesce → SemanticDiff`、`human_protected_safety`、MVCC `Branch` 与 `Capability (Builder | Driver)` 权限守门（`crates/mo2d-core/tests/gate_v9_world_machine.rs`、`verify/test_v9_runtime.ts`）。
+- [x] 落地 `.mo2d/v9.0` 目录工程与单文件 `--BLOBS--` 序列化器及加载期不变量校验门（[`file-format.zh-CN.md`](file-format.zh-CN.md)）。
 
-### 里程碑 M2 —— 扩散曲线与 RK4 $SE(2)$ SVF GPU 渲染器
+### 里程碑 M2 —— 扩散曲线与 RK4 $SE(2)$ SVF GPU 渲染器（**已完成**）
 
-- [ ] 按 [RFC-002](specs/02-diffusion-render-and-warp-gpu.zh-CN.md) 实装 WGSL / `wgpu` 计算与片元管线：16 步 RK4 $SE(2)$ SVF `WarpDAG` 求值、$16 \times 16$ 瓦片裁剪有理贝塞尔 SDF、共边零缝隙 `Face` 填色、单遍渐变笔刷与双边扩散曲线。
-- [ ] 实装 `SceneTree` 正交 `clipFace`、四态 `BlendMode` 与净室 $64 \times 32$ 增量脏区渲染，通过 CPU/GPU 像素一致性门禁。
+- [x] 按 [RFC-002](specs/02-diffusion-render-and-warp-gpu.zh-CN.md) 实装 WGSL / `wgpu` 计算与片元管线：16 步 RK4 $SE(2)$ SVF `WarpDAG` 求值（及 $>16$ 控制柄时的 $32 \times 32$ 有界误差位移网格缓存）、$16 \times 16$ 瓦片裁剪有理贝塞尔 SDF（含 $|dr/ds| \ge 1$ 管状包络钳位）、共边零缝隙 `Face` 填色、单遍渐变笔刷、双边 MVC 扩散曲线与逆流 `MatterTexture`（`crates/mo2d-core/src/render_v9.rs`、`crates/mo2d-gpu/src/gpu_v9.rs`、`packages/mo2d-ts/src/{render_v9,wgsl_v9}.ts`）。
+- [x] 实装 `SceneTree` 正交 `clipFace`、线性预乘四态 `BlendMode` 与净室 $64 \times 32$ 增量脏区渲染（空闲帧 0% 算力、局部重绘字节全等），通过 CPU/GPU 像素一致性门禁（`crates/mo2d-gpu/tests/gate_v9_render_m2.rs`、`verify/test_v9_render_m2.ts`）。
 
-### 里程碑 M3 —— 标准 `Matter` 库与开箱 `EncapsulatedAsset` 预置包
+### 里程碑 M3 —— 标准 `Matter` 库与开箱 `EncapsulatedAsset` 预置包（**已完成**）
 
-- [ ] 实装全部 7 个标准 `Matter` 模块与 8 套 `@std/*` 开箱 `EncapsulatedAsset` 预置资产（[RFC-003](specs/03-matter-library-and-blendspace.zh-CN.md)），并配套 `worldUpgrade_preserves_driver_script` 回归测试。
+- [x] 实装全部 7 个标准 `Matter` 模块（`SphereRig`/`Skeleton`/`Stage3D`/`Timeline`/`Particle`/`Bitmap` 及显式解耦的有状态 `PhysicsStep` 检查点重放）、`Visualizable` 二维控制线投影与 8 套 `@std/*` 开箱 `EncapsulatedAsset` 预置资产（[RFC-003](specs/03-matter-library-and-blendspace.zh-CN.md)），并配套全 8 套资产的 `worldUpgrade_preserves_driver_script` v1 → v2 自动化回归门禁（`crates/mo2d-core/src/std_library.rs`、`packages/mo2d-ts/src/std_library.ts`、`crates/mo2d-core/tests/gate_v9_std_library_m3.rs`、`verify/test_v9_std_library_m3.ts`）。
 
-### 里程碑 M4 —— 人机往复共创舞台与造车/开车工作台
+### 里程碑 M4 —— 人机往复共创舞台与造车/开车工作台（**已完成**）
 
-- [ ] 将实时 Web 舞台（`src/`）升级至原生 v9.0 `CurveComplex` + `SceneTree` + `Matter` + MVCC `Branch` 预览叠层。
-- [ ] 开放 [RFC-004](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md) 紧凑拓扑摘要、无损 `SemanticDiff` 协议与 `Builder` / `Driver` 双模式切换，打通人机往复共创、Live2D 级数字人与游戏资产交付闭环。
+- [x] 将实时 Web 舞台（`packages/studio-web/public/index.html`、`packages/studio-web/src/app.ts`、`packages/mo2d-ts/src/stage_controller.ts`）升级至原生 v9.0 `CurveComplex` + `SceneTree` + `Matter`（`Visualizable` 2D 引导线）+ MVCC `Branch` 候选预览叠层，支持交互式 GPU 加速 Canvas2D 渲染与 M2 `DamageRenderer64x32` 确定性一致性验证。
+- [x] 开放 [RFC-004](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md) 紧凑拓扑摘要、无损 `SemanticDiff` 折叠流、`human_protected_safety` 与 `topoEpoch` 受检合并沙箱、实时 v1 → v2 美术升级、`.mo2d/v9.0` 规范导出与 `Builder` / `Driver` 双模式切换，并配套端到端验收门禁（`verify/test_v9_stage_m4.ts`）。

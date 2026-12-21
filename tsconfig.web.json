@@ -4,12 +4,15 @@
     "module": "ES2022",
     "moduleResolution": "Bundler",
     "strict": true,
-    "rootDir": "src",
-    "outDir": "public/dist",
+    "rootDir": "packages",
+    "outDir": "packages/studio-web/public/dist",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "allowImportingTsExtensions": false,
     "rewriteRelativeImportExtensions": true,
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts"]
+  "include": [
+    "packages/mo2d-ts/src/**/*.ts",
+    "packages/studio-web/src/**/*.ts"
+  ]
 }

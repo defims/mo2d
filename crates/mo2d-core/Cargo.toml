@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+[package]
+name = "mo2d-core"
+version = "0.9.0"
+edition = "2021"
+description = "Zero-dependency mo2d v9.0 deterministic core runtime, .mo2d/v9.0 format, standard Matter library, and CPU oracle renderer."
+license = "MIT OR Apache-2.0"
+
+# Byte-level determinism & CPU oracle remain strictly zero-external-dependency.
+[dependencies]
+
+[lib]
+name = "mo2d_core"
+path = "src/lib.rs"

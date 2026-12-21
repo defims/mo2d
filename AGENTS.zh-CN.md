@@ -43,4 +43,4 @@
 - `lake -d formal build`（Lean 4.14.0 `formal/Mo2dV9/` 构造性证明：0 错误、0 `sorry`、0 `Classical.choice`、0 自定义 `axiom`）；
 - `npm run verify`（`verify/falsify_continuous.ts` 连续数值反例门禁 + `verify/check_spec_sync.ts` 跨规格治理门禁）；
 - `python3 docs/check-okf.py` 必须 0 errors（OKF v0.2 双语完整性）；
-- `cd engine && cargo test` 保持全绿以守护 Era 1 Rust 原型与冻结哈希门（[demo/frozen.json](demo/frozen.json)）——绝不绕过确定性门禁，直修根因。
+- `cargo test --workspace` 保持全绿，同时守护 `crates/mo2d-core`、`crates/mo2d-gpu` 与归档 Era 1 `crates/mo2d-legacy` 冻结哈希门（[crates/mo2d-legacy/demo/frozen.json](crates/mo2d-legacy/demo/frozen.json)）——绝不绕过确定性门禁，直修根因。

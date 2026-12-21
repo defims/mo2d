@@ -4,7 +4,7 @@ title: "mo2d v9.0 System Architecture & Execution Roadmap"
 description: End-to-end runtime architecture mapping the Lean 4.14.0 formal kernel (formal/Mo2dV9/) to a deterministic CPU oracle + WebGPU/wgpu renderer, covering the 5-module runtime layout, incremental damage rendering, verification gates, explicit non-goals, and execution milestones M0–M4.
 tags: [architecture, roadmap, milestones, v9.0, formal-to-runtime, cpu-oracle, wgpu, damage-rendering, verification]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T13:26:49Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -28,7 +28,7 @@ sources:
 
 mo2d v9.0 adopts a **specification-first, two-tier verified architecture**[^whitepaper-v9]: every discrete algebraic, topological, collaborative, and encapsulation invariant is proven constructively in Lean 4.14.0 (`formal/Mo2dV9/`), while the runtime mirrors those exact 5 orthogonal modules with a deterministic CPU oracle and a parity-verified GPU accelerator.
 
-*(The archived Era 1 bootstrapped-ECS / L0–L4 architecture corresponding to the `engine/` Rust v1 prototype lives in [`docs/archive/ecs-v1/`](archive/index.md).)*
+*(The archived Era 1 bootstrapped-ECS / L0–L4 architecture corresponding to the `crates/mo2d-legacy/` Rust v1 prototype lives in [`docs/archive/ecs-v1/`](archive/index.md).)*
 
 ---
 
@@ -50,7 +50,7 @@ mo2d v9.0 adopts a **specification-first, two-tier verified architecture**[^whit
    - The core state machine (`WorldMachine`), `WarpDAG` topological sort, fixed-iteration de Casteljau / RK4 math, and canonical serialization remain **zero-external-dependency** and byte-deterministic across platforms.
 2. **GPU Acceleration (`wgpu` / WebGPU WGSL)**:
    - Evaluates the 16-step RK4 $SE(2)$ SVF ODE flow, $16 \times 16$ tile-culled rational Bézier SDFs, bilateral Diffusion Curves, and `SceneTree` compositing on GPU ([RFC-002](specs/02-diffusion-render-and-warp-gpu.md)).
-   - Verified against the CPU oracle via automated pixel parity gates (carrying forward the proven parity methodology from `engine/`).
+   - Verified against the CPU oracle via automated pixel parity gates (carrying forward the proven parity methodology from `crates/mo2d-legacy/`).
 3. **Clean-Room Incremental Damage Rendering (§3.1 Design Ideas)**:
    - Inspired purely by public design concepts (tile-based damage tracking and single-pipeline instanced GPU evaluation, strictly observing the GPL isolation redline in [`legal-risks.md`](legal-risks.md)[^legal-risks]—zero GPL code copying or derivation), mo2d tracks dirty $64 \times 32$ tiles from `Op` / `SemanticDiff` deltas so idle canvases perform 0% work and partial edits remain byte-identical to full renders.
 
@@ -76,7 +76,7 @@ Every architectural or runtime change passes four orthogonal gates:
 
 ## 5. Execution Roadmap (M0–M4)
 
-*(The completed Era 1 Rust v1 MVP/Phase B milestones are preserved in [`docs/archive/ecs-v1/mvp.md`](archive/ecs-v1/mvp.md) and [`engine/README.md`](../engine/README.md).)*
+*(The completed Era 1 Rust v1 MVP/Phase B milestones are preserved in [`docs/archive/ecs-v1/mvp.md`](archive/ecs-v1/mvp.md) and [`crates/mo2d-legacy/README.md`](../crates/mo2d-legacy/README.md).)*
 
 ### Milestone M0 — Constitutional Spec & Constructive Formal Kernel (**Completed**)
 
@@ -86,22 +86,22 @@ Every architectural or runtime change passes four orthogonal gates:
 - [x] Land Layer B continuous numerical falsification gate (`verify/falsify_continuous.ts`) and cross-spec governance gate (`verify/check_spec_sync.ts`).
 - [x] Reconcile and consolidate the OKF v0.2 bilingual knowledge base (`docs/specs/` RFC-001..004, `architecture`, `file-format`, `overview`, `glossary`, `research/`, `archive/`).
 
-### Milestone M1 — v9.0 Deterministic Core Runtime (`WorldMachine` + `.mo2d/v9.0`)
+### Milestone M1 — v9.0 Deterministic Core Runtime (`WorldMachine` + `.mo2d/v9.0`) (**Completed**)
 
-- [ ] Implement the 5-module v9.0 `WorldState` & `worldStep` CPU oracle in Rust (zero-dependency core) mirroring `formal/Mo2dV9/` 1:1.
-- [ ] Implement atomic `splitEdge` shared-edge half-edge rewriting, descending multi-split confluence, `Coalesce → SemanticDiff`, `human_protected_safety`, MVCC `Branch`, and `Capability (Builder | Driver)` enforcement.
-- [ ] Implement `.mo2d/v9.0` directory-project & single-file `--BLOBS--` serializer/validator with strict load-time invariant gates ([`file-format.md`](file-format.md)).
+- [x] Implement the 5-module v9.0 `WorldState` & `worldStep` CPU oracle in Rust (zero-dependency core under `crates/mo2d-core/`) and isomorphic TypeScript (`packages/mo2d-ts/`) mirroring `formal/Mo2dV9/` 1:1.
+- [x] Implement atomic `splitEdge` shared-edge half-edge rewriting, descending multi-split confluence, `Coalesce → SemanticDiff`, `human_protected_safety`, MVCC `Branch`, and `Capability (Builder | Driver)` enforcement (`crates/mo2d-core/tests/gate_v9_world_machine.rs`, `verify/test_v9_runtime.ts`).
+- [x] Implement `.mo2d/v9.0` directory-project & single-file `--BLOBS--` serializer/validator with strict load-time invariant gates ([`file-format.md`](file-format.md)).
 
-### Milestone M2 — Diffusion Curve & RK4 $SE(2)$ SVF GPU Renderer
+### Milestone M2 — Diffusion Curve & RK4 $SE(2)$ SVF GPU Renderer (**Completed**)
 
-- [ ] Implement WGSL / `wgpu` Compute+Fragment pipeline per [RFC-002](specs/02-diffusion-render-and-warp-gpu.md): 16-step RK4 $SE(2)$ SVF `WarpDAG` evaluator, $16 \times 16$ tile-culled rational Bézier SDF, shared-edge zero-gap `Face` fills, single-pass gradient strokes, and bilateral Diffusion Curves.
-- [ ] Implement `SceneTree` orthogonal `clipFace`, 4-state `BlendMode`, and clean-room $64 \times 32$ incremental damage rendering with CPU/GPU pixel parity gates.
+- [x] Implement WGSL / `wgpu` Compute+Fragment pipeline per [RFC-002](specs/02-diffusion-render-and-warp-gpu.md): 16-step RK4 $SE(2)$ SVF `WarpDAG` evaluator (plus disclosed $32 \times 32$ bounded-error cache for $>16$ handles), $16 \times 16$ tile-culled rational Bézier SDF with canal-surface $|dr/ds| \ge 1$ clamp, shared-edge zero-gap `Face` fills, single-pass gradient strokes, bilateral MVC Diffusion Curves, and inverse-warped `MatterTexture` (`crates/mo2d-core/src/render_v9.rs`, `crates/mo2d-gpu/src/gpu_v9.rs`, `packages/mo2d-ts/src/{render_v9,wgsl_v9}.ts`).
+- [x] Implement `SceneTree` orthogonal `clipFace`, 4-state linear premultiplied `BlendMode`, and clean-room $64 \times 32$ incremental damage rendering (0% idle work, byte-identical to full render) with CPU/GPU pixel parity gates (`crates/mo2d-gpu/tests/gate_v9_render_m2.rs`, `verify/test_v9_render_m2.ts`).
 
-### Milestone M3 — Standard `Matter` Library & Starter `EncapsulatedAsset` Pack
+### Milestone M3 — Standard `Matter` Library & Starter `EncapsulatedAsset` Pack (**Completed**)
 
-- [ ] Implement all 7 standard `Matter` modules and 8 `@std/*` starter `EncapsulatedAsset` presets ([RFC-003](specs/03-matter-library-and-blendspace.md)) with automated `worldUpgrade_preserves_driver_script` compatibility tests.
+- [x] Implement all 7 standard `Matter` modules (`SphereRig`, `Skeleton`, `Stage3D`, `Timeline`, `Particle`, `Bitmap`, and decoupled stateful `PhysicsStep` with checkpoint replay) plus `Visualizable` 2D control-line projections and all 8 canonical `@std/*` starter `EncapsulatedAsset` presets ([RFC-003](specs/03-matter-library-and-blendspace.md)) with automated `worldUpgrade_preserves_driver_script` v1 → v2 compatibility gates (`crates/mo2d-core/src/std_library.rs`, `packages/mo2d-ts/src/std_library.ts`, `crates/mo2d-core/tests/gate_v9_std_library_m3.rs`, `verify/test_v9_std_library_m3.ts`).
 
-### Milestone M4 — Human↔AI Co-Creation Stage & Builder/Driver Studio
+### Milestone M4 — Human↔AI Co-Creation Stage & Builder/Driver Studio (**Completed**)
 
-- [ ] Upgrade the live web stage (`src/`) to native v9.0 `CurveComplex` + `SceneTree` + `Matter` + MVCC `Branch` preview overlays.
-- [ ] Expose the [RFC-004](specs/04-cocreate-diff-and-asset-protocol.md) compact topology digest, lossless `SemanticDiff` stream, and `Builder` / `Driver` workspace toggle for Human↔AI round-trip co-creation and Live2D-class / game production handoffs.
+- [x] Upgrade the live web stage (`packages/studio-web/public/index.html`, `packages/studio-web/src/app.ts`, `packages/mo2d-ts/src/stage_controller.ts`) to native v9.0 `CurveComplex` + `SceneTree` + `Matter` (`Visualizable` 2D lines) + MVCC `Branch` candidate preview overlays rendered via interactive GPU Canvas2D + M2 `DamageRenderer64x32` parity.
+- [x] Expose the [RFC-004](specs/04-cocreate-diff-and-asset-protocol.md) compact topology digest, lossless `SemanticDiff` stream, `human_protected_safety` & `topoEpoch` merge guards, live v1 → v2 asset upgrade, `.mo2d/v9.0` export, and `Builder` / `Driver` workspace toggle with end-to-end verification (`verify/test_v9_stage_m4.ts`).
