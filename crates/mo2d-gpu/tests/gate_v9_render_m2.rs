@@ -41,9 +41,9 @@ fn mk_solid_color(c: [f64; 4], softness: f64) -> BilateralColor {
 }
 
 fn mk_edge(
-    id: u64,
-    v_start: u64,
-    v_end: u64,
+    id: u32,
+    v_start: u32,
+    v_end: u32,
     ctrl_x: i64,
     ctrl_y: i64,
     ctrl_rho: i64,
@@ -602,7 +602,7 @@ fn gate_m2_stage3_damage_64x32_idle_zero_and_byte_identical() {
     let w2 = match world_step(
         Capability::Builder,
         &w,
-        &WorldOp::DeformVertex {
+        WorldOp::DeformVertex {
             author: AgentKind::Human,
             vertex_id: 2,
             expected_epoch: 1,

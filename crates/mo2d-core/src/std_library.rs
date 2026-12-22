@@ -254,9 +254,9 @@ pub struct TimelineEval {
 pub fn eval_timeline_o1(timeline: &TimelineMatter, active_clip: usize) -> TimelineEval {
     let dur = timeline.duration_ticks.max(1);
     let effective_tick = if timeline.looping {
-        timeline.cursor_tick % dur
+        timeline.cursor_tick.rem_euclid(dur)
     } else {
-        timeline.cursor_tick.min(dur)
+        timeline.cursor_tick.clamp(0, dur)
     };
     let phase = (effective_tick as f64) / (dur as f64);
     let tau = std::f64::consts::TAU;
@@ -269,7 +269,7 @@ pub fn eval_timeline_o1(timeline: &TimelineMatter, active_clip: usize) -> Timeli
         ),
     };
     TimelineEval {
-        effective_tick,
+        effective_tick: effective_tick as u64,
         normalized_phase: phase,
         active_clip: active_clip % 3,
         wave_x,
@@ -873,7 +873,7 @@ fn build_shared_two_face_complex(
 ) -> CurveComplex {
     let mut cc = CurveComplex::new();
     for (idx, &(x, y)) in pts.iter().enumerate() {
-        cc.vertices.push(Vertex::new((idx + 1) as u32, x, y, 200, 1));
+        cc.vertices.push(Vertex::new((idx + 1) as u32, x, y, 200));
     }
     let w1 = PosWeight::new(1.0).expect("valid pos weight");
     let c_main = BilateralColor::new(left_c, right_c, softness).expect("valid bilateral");

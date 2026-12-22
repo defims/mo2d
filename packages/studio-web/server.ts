@@ -2,6 +2,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -12,6 +13,22 @@ const HOST = '0.0.0.0';
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const WEB_ENTRY_JS = path.join(PUBLIC_DIR, 'dist', 'studio-web', 'src', 'app.js');
+
+function ensureWebBundleBuilt(): void {
+  if (fs.existsSync(WEB_ENTRY_JS)) return;
+  const tscBin = path.join(REPO_ROOT, 'node_modules', '.bin', 'tsc');
+  if (!fs.existsSync(tscBin)) return;
+  try {
+    console.log('mo2d dev server: compiling web bundle (tsconfig.web.json)...');
+    execFileSync(tscBin, ['-p', path.join(REPO_ROOT, 'tsconfig.web.json')], {
+      cwd: REPO_ROOT,
+      stdio: 'inherit',
+    });
+  } catch (err) {
+    console.error('mo2d dev server: failed to build web bundle:', err);
+  }
+}
 const DEMO_DIR = path.join(REPO_ROOT, 'crates', 'mo2d-legacy', 'demo');
 const DEMO_CMD_DIR = path.join(DEMO_DIR, 'cmd');
 const DEMO_ASSETS_DIR = path.join(DEMO_DIR, 'assets');
@@ -107,10 +124,10 @@ function listDocs(): Array<{ path: string; file: string; title: string; lang: st
   });
 }
 
-function serveFile(res: http.ServerResponse, filePath: string): void {
+function serveFile(res: http.ServerResponse, filePath: string, headOnly = false): void {
   if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Not found');
+    res.end(headOnly ? undefined : 'Not found');
     return;
   }
   const ext = path.extname(filePath).toLowerCase();
@@ -121,7 +138,7 @@ function serveFile(res: http.ServerResponse, filePath: string): void {
     'Content-Length': data.length,
     'Cache-Control': 'no-store',
   });
-  res.end(data);
+  res.end(headOnly ? undefined : data);
 }
 
 function safeResolveSubpath(baseDir: string, relPath: string): string | null {
@@ -139,9 +156,16 @@ function safeResolveSubpath(baseDir: string, relPath: string): string | null {
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
+  const isRead = req.method === 'GET' || req.method === 'HEAD';
+  const headOnly = req.method === 'HEAD';
 
-  if (req.method === 'GET' && pathname === '/api/health') {
-    sendJson(res, 200, { ok: true, engine: 'mo2d-v9.0', port: PORT });
+  if (isRead && pathname === '/api/health') {
+    if (headOnly) {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end();
+      return;
+    }
+    sendJson(res, 200, { ok: true, engine: 'mo2d-v9.1', port: PORT });
     return;
   }
 
@@ -187,35 +211,37 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (req.method === 'GET' && pathname.startsWith('/assets/')) {
+  if (isRead && pathname.startsWith('/assets/')) {
     const assetName = pathname.slice('/assets/'.length);
     const full = safeResolve(DEMO_ASSETS_DIR, assetName);
     if (!full) {
       res.writeHead(404);
-      res.end('Not found');
+      res.end(headOnly ? undefined : 'Not found');
       return;
     }
-    serveFile(res, full);
+    serveFile(res, full, headOnly);
     return;
   }
 
-  if (req.method === 'GET' && (pathname === '/' || pathname === '/index.html')) {
-    serveFile(res, path.join(PUBLIC_DIR, 'index.html'));
+  if (isRead && (pathname === '/' || pathname === '/index.html')) {
+    serveFile(res, path.join(PUBLIC_DIR, 'index.html'), headOnly);
     return;
   }
 
-  if (req.method === 'GET') {
+  if (isRead) {
     const rel = pathname.replace(/^\/+/, '');
     const full = safeResolveSubpath(PUBLIC_DIR, rel);
     if (full) {
-      serveFile(res, full);
+      serveFile(res, full, headOnly);
       return;
     }
   }
 
   res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-  res.end('Not found');
+  res.end(headOnly ? undefined : 'Not found');
 });
+
+ensureWebBundleBuilt();
 
 server.listen(PORT, HOST, () => {
   console.log(`mo2d dev server listening on http://${HOST}:${PORT}`);
