@@ -1,59 +1,53 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 /**
- * mo2d v9.0 Production-Grade Flagship Showcases — 8 Core Selling Points (`docs/overview.zh-CN.md`).
+ * mo2d v9.1 Five Flagship High-Density Showcases + Unified Asset Registry.
  *
- * Every showcase materializes a genuine, `validateWorldWellFormed`-verified `WorldStateV9`
- * with rich multi-region shared-edge `CurveComplex` topology, orthogonal `clipFace` & 4-state
- * `BlendMode` `SceneTree`, typed `EncapsulatedAsset` `PublicInterface` ports, standard `Matter`
- * drivers, and interactive 2D `LawfulLens` handles — zero mock geometry, zero bypass of the
- * v9.0 formal state machine.
+ * Replaces the earlier 8 shallow hardcoded showcases with 5 high-density, multi-system
+ * flagship illustrations authored via `IllustrationBuilder` (100% `StrictFaceClosed`,
+ * zero-gap shared edges, bilateral harmonic diffusion, semantic depth/lighting roles) and
+ * evaluated through the single declarative `evaluateDeclarativeStage` pipeline alongside all
+ * 8 normative RFC-003 `@std/*` starters.
  */
 
 import {
   validateEncapsulatedAsset,
-  type Capability,
   type EncapsulatedAsset,
   type PortSpec,
 } from './cocreate_caps.ts';
 import {
-  computeRationalSplit,
-  createBilateralColor,
-  createPosWeight,
-  createVertex,
-  findEdge,
-  isFaceStrictClosed,
-  splitComplexEdge,
-  type BilateralColor,
-  type CurveComplex,
-  type CurveEdge,
   type EdgeId,
-  type Face,
   type FaceId,
-  type FillStyle,
-  type HalfEdge,
   type PortId,
-  type RgbaF64,
   type Scalar,
-  type Vertex,
   type VertexId,
 } from './curve_complex.ts';
 import {
-  createSimplexWeights,
+  IllustrationBuilder,
+  mixRgba,
+  rgba,
+  tintColor,
+  type AnimeEyePalette,
+} from './illustration_kit.ts';
+import {
   oneHotSimplex,
-  sphereToDualSelectors,
   TICKS_PER_SECOND,
   type Matter,
   type WarpEdge,
 } from './matter_lens.ts';
-import { createSvfHandle, type BitmapTextureV9, type SvfHandle } from './render_v9.ts';
-import { rewriteSceneForSplit, type BlendMode, type SceneNode } from './scene_tree.ts';
+import { type SceneNode } from './scene_tree.ts';
 import {
-  evalParticlesSeeded,
-  PhysicsRibbonState,
-  type EvaluatedStageView,
-  type InteractiveLensHandle,
-  type VisualGuideLine,
+  evaluateWorldWithPorts,
+  materializeStarterWorld,
+  STD_STARTER_IDS,
+  STD_STARTER_META,
+  upgradeMaterializedWorldV2,
+  type StdStarterId,
 } from './std_library.ts';
+import {
+  type DeclarativeRigSpec,
+  type StageActionSpec,
+  type UnifiedAssetDescriptor,
+} from './unified_stage.ts';
 import {
   createEmptyWorldV9,
   syncEpochsFromComplex,
@@ -62,2909 +56,2234 @@ import {
 } from './world_machine.ts';
 
 // ---------------------------------------------------------------------------
-// 1. Showcase Identifiers, Metadata & Extended Analytical View Contracts
+// 1. Flagship Showcase Identifiers & Helpers
 // ---------------------------------------------------------------------------
 
 export const SHOWCASE_IDS = [
-  'showcase/cel_portrait',
-  'showcase/live2d_avatar',
-  'showcase/dance_retarget',
-  'showcase/cocreate_loop',
-  'showcase/builder_driver_v2',
-  'showcase/code_warp_dag',
-  'showcase/cpu_gpu_isomorphic',
-  'showcase/raytrace_2d_gi',
+  'showcase/crimson_gallery',
+  'showcase/sphere_doll',
+  'showcase/multiverse_dance',
+  'showcase/aegis_cocreate',
+  'showcase/harmonic_wings',
 ] as const;
 
 export type ShowcaseId = (typeof SHOWCASE_IDS)[number];
 
-export interface ShowcasePointLight2D {
-  readonly id: string;
-  readonly worldX: number;
-  readonly worldY: number;
-  readonly color: readonly [number, number, number];
-  readonly intensity: number;
-  readonly radiusWorld: number;
-  readonly softSpread: number;
-  readonly castsShadows: boolean;
-}
-
-export interface LightingScene2D {
-  readonly enabled: boolean;
-  readonly ambient: readonly [number, number, number];
-  readonly lights: readonly ShowcasePointLight2D[];
-  readonly occluderFaceIds: readonly FaceId[];
-  readonly characterFaceIds: readonly FaceId[];
-  readonly emissiveEdgeIds: readonly EdgeId[];
-  readonly celTerminator: number;
-  readonly rimStrength: number;
-  readonly giBounceStrength: number;
-}
-
-export interface WarpFormulaTelemetry {
-  readonly masterArcLength: number;
-  readonly masterCurvature: number;
-  readonly masterBendRatio: number;
-  readonly drivenThicknessRho: number;
-  readonly drivenFanAngleDeg: number;
-  readonly drivenHueShiftDeg: number;
-  readonly dagEdgeSummary: string;
-}
-
-export interface ShowcaseMeta {
-  readonly id: ShowcaseId;
-  readonly index: string;
-  readonly title: string;
-  readonly shortTitle: string;
-  readonly subtitle: string;
-  readonly axiomProof: string;
-  readonly guideHint: string;
-  readonly defaultCapability: Capability;
-  readonly autoAnimate: boolean;
-  readonly portLabels: Readonly<Record<PortId, string>>;
-  readonly discreteLabels?: Readonly<Record<PortId, readonly string[]>>;
-}
-
-export const SHOWCASE_META: readonly ShowcaseMeta[] = [
-  {
-    id: 'showcase/cel_portrait',
-    index: '01',
-    title: '复杂矢量渐变笔触人物',
-    shortTitle: '渐变笔触人物',
-    subtitle: '共边零缝隙双边扩散曲线 + 对数半径变宽笔刷 + 虹膜裁剪合成',
-    axiomProof: '公理 1 · shared_edge_deform_zero_gap',
-    guideHint: '直接拖拽面部或刘海共边顶点，验证相邻色块变形零白缝，并拖动光源手柄实时改变皮肤与发丝扩散过渡。',
-    defaultCapability: 'builder',
-    autoAnimate: true,
-    portLabels: {
-      1: '主光方向',
-      2: '笔触粗细 (ρ)',
-      3: '面颊扩散柔度',
-      4: '风格色盘',
-    },
-    discreteLabels: {
-      4: ['晨光赛璐璐', '暮色厚涂', '青黛水墨'],
-    },
-  },
-  {
-    id: 'showcase/live2d_avatar',
-    index: '02',
-    title: 'Live2D 式实时数字人',
-    shortTitle: 'Live2D 数字人',
-    subtitle: '3D 参考球 2.5D 转头 + 离散表情热切 + 双马尾弹簧次级物理',
-    axiomProof: '公理 3 · anchor_reproduction_exact / oneHotSimplex',
-    guideHint: '拖拽画布上的琥珀色视线手柄实现 2.5D 立体转头与发丝惯性跟随；一键热切 4 种离散表情。',
-    defaultCapability: 'driver',
-    autoAnimate: true,
-    portLabels: {
-      1: '头部水平转角 (Yaw)',
-      2: '头部俯仰角 (Pitch)',
-      3: '视线追踪强度',
-      4: '表情热切',
-      5: '发丝物理阻尼',
-    },
-    discreteLabels: {
-      4: ['微笑', '惊讶', '傲娇', '眨眼'],
-    },
-  },
-  {
-    id: 'showcase/dance_retarget',
-    index: '03',
-    title: '跳舞视频 → 矢量动作迁移',
-    shortTitle: '舞蹈动作迁移',
-    subtitle: '参考舞蹈姿态轨迹落入时间轴 + RK4 SVF 骨架驱动 + 任意帧直接拽线精修',
-    axiomProof: '公理 3 · 16-step RK4 SE(2) SVF (det J > 0)',
-    guideHint: '先欣赏连续零闪烁的矢量舞蹈与运镜；随时点击「暂停并手修当前帧」，直接拖拽衣摆或手臂顶点精修剪影再继续播放。',
-    defaultCapability: 'builder',
-    autoAnimate: true,
-    portLabels: {
-      1: '时间轴进度',
-      2: '节拍律动幅度',
-      3: '参考舞段 / 运镜',
-      4: '手修锁定保护',
-    },
-    discreteLabels: {
-      3: ['律动热身', '侧身甩手', '推镜卡点'],
-    },
-  },
-  {
-    id: 'showcase/cocreate_loop',
-    index: '04',
-    title: '人机往复共创闭环',
-    shortTitle: '人机往复共创',
-    subtitle: '人类锁定关键轮廓 + 无损 SemanticDiff + MVCC 零污染 AI 分支预览与冲突守卫',
-    axiomProof: '公理 4 · human_protected_safety / coalesce_deform_exact',
-    guideHint: '画稿已锁定 3 个关键轮廓点（金圈）。拖拽任意点生成 SemanticDiff，再分别测试「AI 安全润色」与「AI 尝试修改锁定点」的分支拦截。',
-    defaultCapability: 'builder',
-    autoAnimate: false,
-    portLabels: {
-      1: '面甲能源光强',
-      2: '战损阴影权重',
-      3: '涂装方案',
-    },
-    discreteLabels: {
-      3: ['霜蓝原型', '赤金警卫', '暗夜隐身'],
-    },
-  },
-  {
-    id: 'showcase/builder_driver_v2',
-    index: '05',
-    title: '造车 vs 开车 & v1→v2 零报废升级',
-    shortTitle: '造车/开车分工',
-    subtitle: 'Driver 模式严禁误改私有几何；动画播放中一键原地美术 v1→v2 换装且脚本零报错',
-    axiomProof: '公理 4 · worldDriver_preserves_rig / worldUpgrade_preserves_driver_script',
-    guideHint: '当前默认处于 Driver（开车）模式：尝试拖拽顶点会被内核拦截，而公开端口流畅驱动演出；点击「原地升级美术 v1→v2」查看实时换装且动作不断。',
-    defaultCapability: 'driver',
-    autoAnimate: true,
-    portLabels: {
-      1: '披风风场',
-      2: '圣剑蓄能',
-      3: '战斗姿态',
-      4: '演出节奏',
-    },
-    discreteLabels: {
-      3: ['警戒待机', '挥剑突刺', '圣盾格挡'],
-    },
-  },
-  {
-    id: 'showcase/code_warp_dag',
-    index: '06',
-    title: '代码自定义线与线联动',
-    shortTitle: '代码线联动',
-    subtitle: '主动曲线 A 的弧长与曲率经无环 WarpDAG 纯函数实时驱动从动羽翼 B/C 的粗细与色彩',
-    axiomProof: '公理 3 · warpDag_no_cycle (任意长度循环依赖拦截)',
-    guideHint: '拖动左侧主控弦 A（或调整联动系数），观察右侧从动羽翼的笔刷粗细、展开扇角与色相以纯函数实时联动；可点击「测试成环拦截」验证 DAG 守卫。',
-    defaultCapability: 'builder',
-    autoAnimate: true,
-    portLabels: {
-      1: '主弦弯曲度 (A)',
-      2: '曲率→粗细增益',
-      3: '弧长→开扇增益',
-      4: '耦合色相偏移',
-    },
-  },
-  {
-    id: 'showcase/cpu_gpu_isomorphic',
-    index: '07',
-    title: '高性能与 CPU/GPU 同构加速',
-    shortTitle: 'CPU/GPU 同构',
-    subtitle: '高密度多段有理贝塞尔极光场 + 16 字节对齐 GPU 打包 + CPU↔WGSL f32 同构校验',
-    axiomProof: '公理 5 · RFC-002 CPU Oracle ↔ WGSL f32 Parity',
-    guideHint: '切换曲线密度档位，实测纯平坦 SoA 求值耗时与 16 字节 GPU 缓冲打包体积，并可原地运行真实 CPU↔WGSL f32 同构像素校验。',
-    defaultCapability: 'driver',
-    autoAnimate: true,
-    portLabels: {
-      1: '涡旋场强度',
-      2: '流体相位速度',
-      3: '曲线负载档位',
-    },
-    discreteLabels: {
-      3: ['标准 (56 边)', '密集 (96 边)', '压测 (144 边)'],
-    },
-  },
-  {
-    id: 'showcase/raytrace_2d_gi',
-    index: '08',
-    title: '2D 实时光追全局光照 & 2.5D 打光',
-    shortTitle: '2D 光追与打光',
-    subtitle: '基于 CurveComplex 解析边表的 2D 软阴影光追、霓虹漫反射与 2.5D 角色立体明暗交界线',
-    axiomProof: '公理 2 + RFC-002 下游解析边表光照扩展 (Multiply / Add / Screen)',
-    guideHint: '直接在画布上拖动暖色主光源与青色霓虹边缘光手柄，观察遮挡柱实时投射 2D 软阴影，角色面颊随光源实时切换 2.5D 明暗交界线。',
-    defaultCapability: 'driver',
-    autoAnimate: true,
-    portLabels: {
-      1: '暖主光 X',
-      2: '暖主光 Y',
-      3: '青霓虹光 X',
-      4: '青霓虹光 Y',
-      5: '光照氛围预设',
-    },
-    discreteLabels: {
-      5: ['雨夜霓虹', '琥珀剧场', '冷月侧逆光'],
-    },
-  },
-];
+export type StageAssetId = ShowcaseId | StdStarterId;
 
 export function isShowcaseId(id: string): id is ShowcaseId {
   return (SHOWCASE_IDS as readonly string[]).includes(id);
 }
 
-export function getShowcaseMeta(id: ShowcaseId): ShowcaseMeta {
-  return SHOWCASE_META.find((m) => m.id === id) ?? SHOWCASE_META[0];
+function portCont(portId: PortId, name: string, minVal: Scalar, maxVal: Scalar): PortSpec {
+  return { portId, name, minVal, maxVal, domain: { kind: 'continuous' } };
 }
 
-// ---------------------------------------------------------------------------
-// 2. Topological ComplexBuilder (Guarantees Valid Shared-Edge CurveComplex)
-// ---------------------------------------------------------------------------
-
-function rgba(hex: string, a = 1.0): RgbaF64 {
-  const clean = hex.replace('#', '');
-  const r = parseInt(clean.slice(0, 2), 16) / 255;
-  const g = parseInt(clean.slice(2, 4), 16) / 255;
-  const b = parseInt(clean.slice(4, 6), 16) / 255;
-  return [r, g, b, a];
+function portFin(portId: PortId, name: string, count: number): PortSpec {
+  return {
+    portId,
+    name,
+    minVal: 0,
+    maxVal: Math.max(0, count - 1),
+    domain: { kind: 'discreteFin', count },
+  };
 }
 
-function mixRgba(a: RgbaF64, b: RgbaF64, t: number): RgbaF64 {
-  const u = Math.max(0, Math.min(1, t));
-  return [
-    a[0] + (b[0] - a[0]) * u,
-    a[1] + (b[1] - a[1]) * u,
-    a[2] + (b[2] - a[2]) * u,
-    a[3] + (b[3] - a[3]) * u,
-  ];
-}
-
-interface EdgeSpec {
-  ctrlX?: number;
-  ctrlY?: number;
-  ctrlRho?: number;
-  w?: number;
-  cStartL: RgbaF64;
-  cStartR?: RgbaF64;
-  cEndL?: RgbaF64;
-  cEndR?: RgbaF64;
-  softness?: number;
-}
-
-class ComplexBuilder {
-  public vertices: Vertex[] = [];
-  public edges: CurveEdge[] = [];
-  public faces: Face[] = [];
-  private nextVid = 1;
-  private nextEid = 1;
-  private nextFid = 1;
-
-  v(x: number, y: number, rho = 0): VertexId {
-    const id = this.nextVid++;
-    this.vertices.push(createVertex(id, Math.round(x), Math.round(y), Math.round(rho)));
-    return id;
-  }
-
-  vPos(id: VertexId): readonly [number, number, number] {
-    const v = this.vertices.find((item) => item.id === id);
-    if (!v) throw new Error(`Missing vertex ${id}`);
-    return [v.x, v.y, v.rho];
-  }
-
-  e(vStart: VertexId, vEnd: VertexId, spec: EdgeSpec): EdgeId {
-    const [x0, y0, r0] = this.vPos(vStart);
-    const [x2, y2, r2] = this.vPos(vEnd);
-    const id = this.nextEid++;
-    const cx = spec.ctrlX !== undefined ? Math.round(spec.ctrlX) : Math.round((x0 + x2) * 0.5);
-    const cy = spec.ctrlY !== undefined ? Math.round(spec.ctrlY) : Math.round((y0 + y2) * 0.5);
-    const cr = spec.ctrlRho !== undefined ? Math.round(spec.ctrlRho) : Math.round((r0 + r2) * 0.5);
-    const soft = spec.softness ?? 2.5;
-    const cSL = spec.cStartL;
-    const cSR = spec.cStartR ?? cSL;
-    const cEL = spec.cEndL ?? cSL;
-    const cER = spec.cEndR ?? cSR;
-
-    this.edges.push({
-      id,
-      vStart,
-      vEnd,
-      ctrlX: cx,
-      ctrlY: cy,
-      ctrlRho: cr,
-      posWeight: createPosWeight(spec.w ?? 1.0),
-      colorStart: createBilateralColor(cSL, cSR, soft),
-      colorEnd: createBilateralColor(cEL, cER, soft),
-      topoEpoch: 0,
-    });
-    return id;
-  }
-
-  /** Build a closed face from ordered HalfEdges and verify StrictFaceClosed immediately. */
-  f(halfEdges: readonly HalfEdge[], fill: FillStyle): FaceId {
-    const id = this.nextFid++;
-    const face: Face = { id, halfEdges: [...halfEdges], fill, topoEpoch: 0 };
-    const tmpComplex: CurveComplex = {
-      vertices: this.vertices,
-      edges: this.edges,
-      faces: [...this.faces, face],
-    };
-    if (!isFaceStrictClosed(tmpComplex, face)) {
-      throw new Error(`Showcase ComplexBuilder produced unclosed Face #${id}`);
-    }
-    this.faces.push(face);
-    return id;
-  }
-
-  /** Helper: create a closed loop of curved segments from control points & return `{ faceId, edgeIds, vertexIds }`. */
-  addCurvedLoop(
-    pts: readonly {
-      x: number;
-      y: number;
-      rho?: number;
-      /** Control point for outgoing segment to next vertex */
-      cx?: number;
-      cy?: number;
-      w?: number;
-      cL: RgbaF64;
-      cR?: RgbaF64;
-      soft?: number;
-    }[],
-    fill: FillStyle,
-  ): { faceId: FaceId; edgeIds: EdgeId[]; vertexIds: VertexId[] } {
-    const vertexIds = pts.map((p) => this.v(p.x, p.y, p.rho ?? 0));
-    const edgeIds: EdgeId[] = [];
-    const halfEdges: HalfEdge[] = [];
-    const n = pts.length;
-    for (let i = 0; i < n; i++) {
-      const curr = pts[i];
-      const next = pts[(i + 1) % n];
-      const eid = this.e(vertexIds[i], vertexIds[(i + 1) % n], {
-        ctrlX: curr.cx,
-        ctrlY: curr.cy,
-        w: curr.w ?? 1.0,
-        cStartL: curr.cL,
-        cStartR: curr.cR ?? curr.cL,
-        cEndL: next.cL,
-        cEndR: next.cR ?? next.cL,
-        softness: curr.soft ?? 2.8,
-      });
-      edgeIds.push(eid);
-      halfEdges.push({ edge: eid, forward: true });
-    }
-    const faceId = this.f(halfEdges, fill);
-    return { faceId, edgeIds, vertexIds };
-  }
-
-  /** Helper: build an open tapered calligraphy/accent stroke chain (not part of a face). */
-  addOpenStroke(
-    pts: readonly {
-      x: number;
-      y: number;
-      rho: number;
-      cx?: number;
-      cy?: number;
-      w?: number;
-      c: RgbaF64;
-    }[],
-  ): { edgeIds: EdgeId[]; vertexIds: VertexId[] } {
-    const vertexIds = pts.map((p) => this.v(p.x, p.y, p.rho));
-    const edgeIds: EdgeId[] = [];
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      edgeIds.push(
-        this.e(vertexIds[i], vertexIds[i + 1], {
-          ctrlX: a.cx,
-          ctrlY: a.cy,
-          w: a.w ?? 1.0,
-          cStartL: a.c,
-          cEndL: b.c,
-          softness: 1.4,
-        }),
-      );
-    }
-    return { edgeIds, vertexIds };
-  }
-
-  /** Helper: ellipse/circle closed loop using 4 rational quadratic Bézier arcs (`w = sqrt(2)/2`). */
-  addOval(
-    cx: number,
-    cy: number,
-    rx: number,
-    ry: number,
-    colors: { top: RgbaF64; right: RgbaF64; bot: RgbaF64; left: RgbaF64 },
-    fill: FillStyle,
-    rho = -260,
-  ): { faceId: FaceId; edgeIds: EdgeId[]; vertexIds: VertexId[] } {
-    const w = 0.7071;
-    return this.addCurvedLoop(
-      [
-        { x: cx, y: cy - ry, rho, cx: cx + rx, cy: cy - ry, w, cL: colors.top },
-        { x: cx + rx, y: cy, rho, cx: cx + rx, cy: cy + ry, w, cL: colors.right },
-        { x: cx, y: cy + ry, rho, cx: cx - rx, cy: cy + ry, w, cL: colors.bot },
-        { x: cx - rx, y: cy, rho, cx: cx - rx, cy: cy - ry, w, cL: colors.left },
-      ],
-      fill,
-    );
-  }
-
-  build(): CurveComplex {
-    return {
-      vertices: this.vertices,
-      edges: this.edges,
-      faces: this.faces,
-    };
-  }
-}
-
-function finalizeShowcaseWorld(
+function finalizeFlagshipWorld(
   assetId: ShowcaseId,
-  complex: CurveComplex,
-  sceneChildren: readonly SceneNode[],
-  matters: readonly Matter[],
-  warpEdges: readonly WarpEdge[],
-  warpRank: Readonly<Record<number, number>>,
+  b: IllustrationBuilder,
+  scene: SceneNode,
   publicPorts: readonly PortSpec[],
-  portValues: Readonly<Record<PortId, Scalar>>,
+  defaultPortValues: Readonly<Record<PortId, Scalar>>,
+  matters: readonly Matter[] = [],
+  warpEdges: readonly WarpEdge[] = [],
+  warpRank: Readonly<Record<number, number>> = {},
   humanProtected: readonly VertexId[] = [],
 ): WorldStateV9 {
+  const complex = b.buildComplex();
+  const numericAssetId = 200 + Math.max(0, SHOWCASE_IDS.indexOf(assetId));
   const asset: EncapsulatedAsset = {
-    assetId: 1,
+    assetId: numericAssetId,
     name: assetId,
     privateComplex: complex,
-    privateMatters: matters,
+    privateMatters: [...matters],
     publicPorts,
-    portValues,
+    portValues: { ...defaultPortValues },
   };
   validateEncapsulatedAsset(asset);
 
-  const root: SceneNode = {
-    id: 1,
-    visible: true,
-    opacity: 1000,
-    blend: 'normal',
-    clipFace: null,
-    payload: { kind: 'empty' },
-    children: sceneChildren,
-  };
-
-  const base = createEmptyWorldV9();
   const world = syncEpochsFromComplex({
-    ...base,
+    ...createEmptyWorldV9(),
     complex,
-    scene: root,
+    scene,
     matters,
     warpEdges,
     warpRank,
     publicPorts,
-    portValues,
+    portValues: { ...defaultPortValues },
     assets: [asset],
-    humanProtected: [...humanProtected],
+    humanProtected,
   });
   validateWorldWellFormed(world);
   return world;
 }
 
 // ---------------------------------------------------------------------------
-// 3. Materialize All 8 Production-Grade Flagship Worlds
+// 2. Flagship 01: 绯夜画廊 — 高密笔触人物 + 2D 实时光追 & 2.5D 立体打光
 // ---------------------------------------------------------------------------
 
-/**
- * Showcase 01: 复杂矢量渐变笔触人物 ("Sora · 苍羽")
- * Genuine multi-region cel-shaded & bilateral diffusion anime bust with:
- * - Shared topological seams between Left Cheek / Right Cheek / Jaw, Neck / Collar Shadow,
- *   and Crown Hair / Front Bangs (`shared_edge_deform_zero_gap`)
- * - Clipped iris + pupil + specular catchlights (`clipFace: sclera`)
- * - Tapered calligraphy brush hair locks and ink lineart (`rho` log-radius profile)
- */
-function buildCelPortraitWorld(): WorldStateV9 {
-  const b = new ComplexBuilder();
+function buildCrimsonGallery(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec } {
+  const b = new IllustrationBuilder();
 
-  // --- A. Layered Back Hair silhouette (deep indigo-to-violet diffusion) ---
-  const backHair = b.addCurvedLoop(
+  // --- Layer 0: Atmospheric Night Gallery Backdrop & Rain Glass ---
+  const backdrop = b.addOrganicLoop(
     [
-      { x: 0, y: -980, rho: -80, cx: 520, cy: -960, cL: rgba('#3b4a8f') },
-      { x: 640, y: -380, rho: 40, cx: 790, cy: 140, cL: rgba('#282f66') },
-      { x: 690, y: 740, rho: 80, cx: 460, cy: 960, cL: rgba('#191c42') },
-      { x: 240, y: 780, rho: -60, cx: 0, cy: 860, cL: rgba('#252a5c') },
-      { x: -240, y: 780, rho: -60, cx: -460, cy: 960, cL: rgba('#1a1f47') },
-      { x: -690, y: 740, rho: 80, cx: -790, cy: 140, cL: rgba('#242b5e') },
-      { x: -640, y: -380, rho: 40, cx: -520, cy: -960, cL: rgba('#4458a8') },
+      { x: -1340, y: -1020, rho: -100, cL: rgba('#141c31') },
+      { x: 0, y: -1020, rho: -100, cL: rgba('#1e2948') },
+      { x: 1340, y: -1020, rho: -100, cL: rgba('#101729') },
+      { x: 1340, y: 1020, rho: -100, cL: rgba('#0d1221') },
+      { x: 0, y: 1020, rho: -100, cL: rgba('#182038') },
+      { x: -1340, y: 1020, rho: -100, cL: rgba('#0e1424') },
     ],
     { kind: 'diffusionHarmonic' },
-  );
+    { group: 'env.backdrop', depthZ: -1.0, tension: 0.04 },
+  ).faceId;
 
-  // --- B. Shoulders & Stylized Mandarin Collar Jacket (shared collar seam!) ---
-  const vCollarL = b.v(-190, 440, 20);
-  const vCollarMid = b.v(0, 560, 40);
-  const vCollarR = b.v(190, 440, 20);
-  const vShldL = b.v(-620, 680, 60);
-  const vHemL = b.v(-560, 1020, 40);
-  const vHemMid = b.v(0, 1040, 30);
-  const vHemR = b.v(560, 1020, 40);
-  const vShldR = b.v(620, 680, 60);
-
-  // Shared center lapel edge (vCollarMid -> vHemMid) separating Left Jacket & Right Jacket
-  const eJacketSeam = b.e(vCollarMid, vHemMid, {
-    ctrlX: -18,
-    ctrlY: 800,
-    cStartL: rgba('#293757'),
-    cStartR: rgba('#1b253d'),
-    cEndL: rgba('#384d78'),
-    cEndR: rgba('#141c30'),
-    softness: 3.0,
-  });
-  const eJ_L1 = b.e(vCollarL, vCollarMid, { ctrlX: -90, ctrlY: 530, cStartL: rgba('#475c8a'), cEndL: rgba('#2f3f63') });
-  const eJ_L2 = b.e(vHemMid, vHemL, { ctrlX: -290, ctrlY: 1050, cStartL: rgba('#283654'), cEndL: rgba('#1e2942') });
-  const eJ_L3 = b.e(vHemL, vShldL, { ctrlX: -640, ctrlY: 850, cStartL: rgba('#23304d'), cEndL: rgba('#3f5585') });
-  const eJ_L4 = b.e(vShldL, vCollarL, { ctrlX: -430, ctrlY: 520, cStartL: rgba('#526ca3'), cEndL: rgba('#475c8a') });
-  const fJacketL = b.f(
+  // Distant luminous gallery window arch
+  const archWindow = b.addOrganicLoop(
     [
-      { edge: eJ_L1, forward: true },
-      { edge: eJacketSeam, forward: true },
-      { edge: eJ_L2, forward: true },
-      { edge: eJ_L3, forward: true },
-      { edge: eJ_L4, forward: true },
+      { x: -490, y: 660, rho: -120, cL: rgba('#1c2a4d') },
+      { x: -490, y: -380, rho: -120, cL: rgba('#2b4070') },
+      { x: -320, y: -760, rho: -120, cL: rgba('#3f5b96') },
+      { x: 0, y: -880, rho: -120, cL: rgba('#5876b8') },
+      { x: 320, y: -760, rho: -120, cL: rgba('#3b558c') },
+      { x: 490, y: -380, rho: -120, cL: rgba('#273b66') },
+      { x: 490, y: 660, rho: -120, cL: rgba('#162240') },
     ],
     { kind: 'diffusionHarmonic' },
-  );
-
-  const eJ_R1 = b.e(vCollarMid, vCollarR, { ctrlX: 90, ctrlY: 530, cStartL: rgba('#1c2640'), cEndL: rgba('#283657') });
-  const eJ_R2 = b.e(vCollarR, vShldR, { ctrlX: 430, ctrlY: 520, cStartL: rgba('#2c3d63'), cEndL: rgba('#212e4d') });
-  const eJ_R3 = b.e(vShldR, vHemR, { ctrlX: 640, ctrlY: 850, cStartL: rgba('#1b2540'), cEndL: rgba('#12182b') });
-  const eJ_R4 = b.e(vHemR, vHemMid, { ctrlX: 290, ctrlY: 1050, cStartL: rgba('#131b30'), cEndL: rgba('#182138') });
-  const fJacketR = b.f(
-    [
-      { edge: eJ_R1, forward: true },
-      { edge: eJ_R2, forward: true },
-      { edge: eJ_R3, forward: true },
-      { edge: eJ_R4, forward: true },
-      { edge: eJacketSeam, forward: false }, // EXACT shared seam reversed!
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Golden collar trim stroke
-  const goldTrim = b.addOpenStroke([
-    { x: -195, y: 448, rho: 110, cx: -90, cy: 550, c: rgba('#f6c967') },
-    { x: 0, y: 572, rho: 150, cx: 90, cy: 550, c: rgba('#fde6a6') },
-    { x: 195, y: 448, rho: 100, c: rgba('#d99b38') },
-  ]);
-
-  // --- C. Neck + Cast Shadow (shared with collar!) ---
-  const vNeckTL = b.v(-125, 250, -80);
-  const vNeckTR = b.v(125, 250, -80);
-  const eNeck1 = b.e(vNeckTL, vNeckTR, { ctrlX: 0, ctrlY: 280, cStartL: rgba('#e2a696'), cEndL: rgba('#cc887c') });
-  const eNeck2 = b.e(vNeckTR, vCollarR, { ctrlX: 145, ctrlY: 360, cStartL: rgba('#d99b8d'), cEndL: rgba('#f0bfae') });
-  const eNeck3 = b.e(vCollarL, vNeckTL, { ctrlX: -145, ctrlY: 360, cStartL: rgba('#ffe0d1'), cEndL: rgba('#f4c4b3') });
-  const fNeck = b.f(
-    [
-      { edge: eNeck1, forward: true },
-      { edge: eNeck2, forward: true },
-      { edge: eJ_R1, forward: false },
-      { edge: eJ_L1, forward: false },
-      { edge: eNeck3, forward: true },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // --- D. Sculpted Anime Face Split by Central Light/Shadow Shared Seam (Zero Gap!) ---
-  // Left face = sunlit warm porcelain; Right face = cool soft lavender-peach shaded side
-  const vForehead = b.v(0, -560, -140);
-  const vNoseBridge = b.v(8, -60, -200);
-  const vChin = b.v(0, 345, -40);
-  const vTempleL = b.v(-410, -240, -60);
-  const vCheekL = b.v(-375, 115, 20);
-  const vTempleR = b.v(410, -240, -60);
-  const vCheekR = b.v(375, 115, 20);
-
-  // Shared vertical bilateral seam down face centerline (Left = warm light, Right = cool shadow)
-  const eFaceMid1 = b.e(vForehead, vNoseBridge, {
-    ctrlX: -10,
-    ctrlY: -310,
-    cStartL: rgba('#fff1e6'),
-    cStartR: rgba('#f7d5c8'),
-    cEndL: rgba('#ffebe0'),
-    cEndR: rgba('#f0c5b9'),
-    softness: 4.5,
-  });
-  const eFaceMid2 = b.e(vNoseBridge, vChin, {
-    ctrlX: 16,
-    ctrlY: 145,
-    cStartL: rgba('#ffdfd1'),
-    cStartR: rgba('#eab7ab'),
-    cEndL: rgba('#fad1c3'),
-    cEndR: rgba('#df9f95'),
-    softness: 4.5,
-  });
-
-  const eFaceL1 = b.e(vChin, vCheekL, { ctrlX: -225, ctrlY: 305, cStartL: rgba('#fbd4c6'), cEndL: rgba('#ffcbc4') });
-  const eFaceL2 = b.e(vCheekL, vTempleL, { ctrlX: -435, ctrlY: -60, cStartL: rgba('#ffc7c0'), cEndL: rgba('#ffe8dc') });
-  const eFaceL3 = b.e(vTempleL, vForehead, { ctrlX: -280, ctrlY: -520, cStartL: rgba('#ffece2'), cEndL: rgba('#fff4eb') });
-  const fFaceL = b.f(
-    [
-      { edge: eFaceMid1, forward: true },
-      { edge: eFaceMid2, forward: true },
-      { edge: eFaceL1, forward: true },
-      { edge: eFaceL2, forward: true },
-      { edge: eFaceL3, forward: true },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  const eFaceR1 = b.e(vForehead, vTempleR, { ctrlX: 280, ctrlY: -520, cStartL: rgba('#f6d4c7'), cEndL: rgba('#e8b8ad') });
-  const eFaceR2 = b.e(vTempleR, vCheekR, { ctrlX: 435, ctrlY: -60, cStartL: rgba('#e5b0a5'), cEndL: rgba('#dba19b') });
-  const eFaceR3 = b.e(vCheekR, vChin, { ctrlX: 225, ctrlY: 305, cStartL: rgba('#d89993'), cEndL: rgba('#df9f95') });
-  const fFaceR = b.f(
-    [
-      { edge: eFaceR1, forward: true },
-      { edge: eFaceR2, forward: true },
-      { edge: eFaceR3, forward: true },
-      { edge: eFaceMid2, forward: false },
-      { edge: eFaceMid1, forward: false },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Soft blush diffusion ovals (composited with Multiply)
-  const blushL = b.addOval(
-    -215,
-    105,
-    92,
-    48,
-    { top: rgba('#ff949c', 0.45), right: rgba('#ff7a8a', 0.35), bot: rgba('#ff949c', 0.15), left: rgba('#ff8694', 0.4) },
-    { kind: 'diffusionHarmonic' },
-  );
-  const blushR = b.addOval(
-    215,
-    105,
-    92,
-    48,
-    { top: rgba('#f08291', 0.42), right: rgba('#e67085', 0.32), bot: rgba('#f08291', 0.15), left: rgba('#eb7a8c', 0.38) },
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // --- E. Expressive Anime Eyes (Sclera + Clipped Gradient Iris + Pupil + Add Specular!) ---
-  const scleraL = b.addCurvedLoop(
-    [
-      { x: -285, y: -55, rho: -180, cx: -195, cy: -145, cL: rgba('#f5f7ff') },
-      { x: -95, y: -42, rho: -180, cx: -120, cy: 38, cL: rgba('#e2e8f8') },
-      { x: -195, y: 42, rho: -180, cx: -270, cy: 25, cL: rgba('#ffffff') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const irisL = b.addOval(
-    -185,
-    -35,
-    66,
-    78,
-    { top: rgba('#172554'), right: rgba('#2563eb'), bot: rgba('#38bdf8'), left: rgba('#1d4ed8') },
-    { kind: 'diffusionHarmonic' },
-  );
-  const pupilL = b.addOval(
-    -185,
-    -32,
-    28,
-    36,
-    { top: rgba('#090d1f'), right: rgba('#0f172a'), bot: rgba('#1e293b'), left: rgba('#090d1f') },
-    { kind: 'solid', color: rgba('#0b1024') },
-  );
-  const specL = b.addOval(
-    -208,
-    -60,
-    20,
-    16,
-    { top: rgba('#ffffff'), right: rgba('#e0f2fe'), bot: rgba('#bae6fd'), left: rgba('#ffffff') },
-    { kind: 'solid', color: rgba('#ffffff', 0.96) },
-  );
-
-  const scleraR = b.addCurvedLoop(
-    [
-      { x: 95, y: -42, rho: -180, cx: 195, cy: -145, cL: rgba('#e2e8f8') },
-      { x: 285, y: -55, rho: -180, cx: 270, cy: 25, cL: rgba('#f0f4ff') },
-      { x: 195, y: 42, rho: -180, cx: 120, cy: 38, cL: rgba('#ffffff') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const irisR = b.addOval(
-    185,
-    -35,
-    66,
-    78,
-    { top: rgba('#172554'), right: rgba('#1d4ed8'), bot: rgba('#38bdf8'), left: rgba('#2563eb') },
-    { kind: 'diffusionHarmonic' },
-  );
-  const pupilR = b.addOval(
-    185,
-    -32,
-    28,
-    36,
-    { top: rgba('#090d1f'), right: rgba('#0f172a'), bot: rgba('#1e293b'), left: rgba('#090d1f') },
-    { kind: 'solid', color: rgba('#0b1024') },
-  );
-  const specR = b.addOval(
-    164,
-    -60,
-    20,
-    16,
-    { top: rgba('#ffffff'), right: rgba('#e0f2fe'), bot: rgba('#bae6fd'), left: rgba('#ffffff') },
-    { kind: 'solid', color: rgba('#ffffff', 0.96) },
-  );
-
-  // Tapered Eyelashes, Brows, Nose & Smile (Calligraphic variable-width rho!)
-  const lashL = b.addOpenStroke([
-    { x: -310, y: -46, rho: -80, cx: -215, cy: -158, c: rgba('#171936') },
-    { x: -165, y: -96, rho: 260, cx: -120, cy: -80, c: rgba('#111329') },
-    { x: -86, y: -42, rho: -160, c: rgba('#2b305e') },
-  ]);
-  const lashR = b.addOpenStroke([
-    { x: 86, y: -42, rho: -160, cx: 120, cy: -80, c: rgba('#2b305e') },
-    { x: 165, y: -96, rho: 260, cx: 215, cy: -158, c: rgba('#111329') },
-    { x: 310, y: -46, rho: -80, c: rgba('#171936') },
-  ]);
-  const browL = b.addOpenStroke([
-    { x: -290, y: -175, rho: -140, cx: -195, cy: -225, c: rgba('#2c366b') },
-    { x: -95, y: -178, rho: 40, c: rgba('#1d244d') },
-  ]);
-  const browR = b.addOpenStroke([
-    { x: 95, y: -178, rho: 40, cx: 195, cy: -225, c: rgba('#1d244d') },
-    { x: 290, y: -175, rho: -140, c: rgba('#2c366b') },
-  ]);
-  const noseMouth = b.addOpenStroke([
-    { x: -4, y: 65, rho: -220, cx: 14, cy: 96, c: rgba('#b3746d') },
-    { x: 0, y: 112, rho: -280, c: rgba('#d18f86') },
-  ]);
-  const smile = b.addOpenStroke([
-    { x: -72, y: 205, rho: -180, cx: 0, cy: 256, c: rgba('#c76773') },
-    { x: 74, y: 204, rho: -160, c: rgba('#a84d5b') },
-  ]);
-
-  // --- F. Sculpted Front Hair Bangs & Crown (Rich Bilateral Diffusion + Tapered Tips!) ---
-  const frontBangs = b.addCurvedLoop(
-    [
-      { x: 0, y: -920, rho: 40, cx: 480, cy: -880, cL: rgba('#5d74d6') },
-      { x: 540, y: -320, rho: 80, cx: 580, cy: 210, cL: rgba('#3b4a96') },
-      { x: 430, y: 520, rho: -180, cx: 390, cy: 80, cL: rgba('#252d63') },
-      { x: 350, y: -210, rho: 30, cx: 290, cy: -40, cL: rgba('#4a5cb5') },
-      { x: 245, y: -115, rho: -200, cx: 205, cy: -310, cL: rgba('#6c84e8') },
-      { x: 110, y: -395, rho: 20, cx: 65, cy: -140, cL: rgba('#7b96f5') },
-      { x: 12, y: -85, rho: -220, cx: -50, cy: -280, cL: rgba('#95b2ff') },
-      { x: -110, y: -400, rho: 20, cx: -195, cy: -220, cL: rgba('#6e89ed') },
-      { x: -245, y: -120, rho: -200, cx: -295, cy: -310, cL: rgba('#5267c4') },
-      { x: -350, y: -220, rho: 30, cx: -395, cy: 90, cL: rgba('#3e4e9e') },
-      { x: -435, y: 515, rho: -180, cx: -585, cy: 200, cL: rgba('#242c61') },
-      { x: -540, y: -320, rho: 80, cx: -480, cy: -880, cL: rgba('#6c85eb') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Hair Angel-Ring Halo Highlight (Screen blend clipped inside frontBangs!)
-  const hairHalo = b.addCurvedLoop(
-    [
-      { x: -380, y: -460, rho: -180, cx: 0, cy: -610, cL: rgba('#c7e2ff', 0.72) },
-      { x: 380, y: -460, rho: -180, cx: 210, cy: -430, cL: rgba('#93c5fd', 0.45) },
-      { x: 0, y: -495, rho: -180, cx: -210, cy: -430, cL: rgba('#e0f2fe', 0.85) },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Calligraphic stray ahoge & flowing ink wisps (showcases tapered variable-width brush!)
-  const ahoge = b.addOpenStroke([
-    { x: -8, y: -905, rho: 120, cx: 80, cy: -1120, c: rgba('#4f64c2') },
-    { x: 205, y: -985, rho: -260, c: rgba('#8aa8ff') },
-  ]);
-  const wispL = b.addOpenStroke([
-    { x: -470, y: 120, rho: 130, cx: -590, cy: 480, c: rgba('#273169') },
-    { x: -495, y: 785, rho: -280, c: rgba('#5e77db') },
-  ]);
-  const wispR = b.addOpenStroke([
-    { x: 470, y: 120, rho: 130, cx: 595, cy: 480, c: rgba('#202859') },
-    { x: 505, y: 785, rho: -280, c: rgba('#495eb8') },
-  ]);
-
-  const ports: PortSpec[] = [
-    { portId: 1, name: 'light.angle', domain: { kind: 'continuous' }, minVal: -1000, maxVal: 1000 },
-    { portId: 2, name: 'brush.weight', domain: { kind: 'continuous' }, minVal: -450, maxVal: 550 },
-    { portId: 3, name: 'cheek.softness', domain: { kind: 'continuous' }, minVal: 100, maxVal: 1000 },
-    { portId: 4, name: 'style.palette', domain: { kind: 'discreteFin', count: 3 }, minVal: 0, maxVal: 2 },
-  ];
-
-  const sceneChildren: SceneNode[] = [
-    {
-      id: 2,
-      visible: true,
-      opacity: 1000,
-      blend: 'normal',
-      clipFace: null,
-      payload: { kind: 'faces', faceIds: [backHair.faceId, fJacketL, fJacketR, fNeck] },
-      children: [],
-    },
-    {
-      id: 3,
-      visible: true,
-      opacity: 1000,
-      blend: 'normal',
-      clipFace: null,
-      payload: { kind: 'faces', faceIds: [fFaceL, fFaceR] },
-      children: [
-        {
-          id: 4,
-          visible: true,
-          opacity: 680,
-          blend: 'multiply',
-          clipFace: null,
-          payload: { kind: 'faces', faceIds: [blushL.faceId, blushR.faceId] },
-          children: [],
-        },
-      ],
-    },
-    {
-      id: 5,
-      visible: true,
-      opacity: 1000,
-      blend: 'normal',
-      clipFace: null,
-      payload: { kind: 'faces', faceIds: [scleraL.faceId] },
-      children: [
-        {
-          id: 6,
-          visible: true,
-          opacity: 1000,
-          blend: 'normal',
-          clipFace: scleraL.faceId,
-          payload: { kind: 'faces', faceIds: [irisL.faceId, pupilL.faceId] },
-          children: [
-            {
-              id: 7,
-              visible: true,
-              opacity: 960,
-              blend: 'add',
-              clipFace: scleraL.faceId,
-              payload: { kind: 'faces', faceIds: [specL.faceId] },
-              children: [],
-            },
-          ],
-        },
-      ],
-    },
-    {
-      id: 8,
-      visible: true,
-      opacity: 1000,
-      blend: 'normal',
-      clipFace: null,
-      payload: { kind: 'faces', faceIds: [scleraR.faceId] },
-      children: [
-        {
-          id: 9,
-          visible: true,
-          opacity: 1000,
-          blend: 'normal',
-          clipFace: scleraR.faceId,
-          payload: { kind: 'faces', faceIds: [irisR.faceId, pupilR.faceId] },
-          children: [
-            {
-              id: 10,
-              visible: true,
-              opacity: 960,
-              blend: 'add',
-              clipFace: scleraR.faceId,
-              payload: { kind: 'faces', faceIds: [specR.faceId] },
-              children: [],
-            },
-          ],
-        },
-      ],
-    },
-    {
-      id: 11,
-      visible: true,
-      opacity: 1000,
-      blend: 'normal',
-      clipFace: null,
-      payload: { kind: 'faces', faceIds: [frontBangs.faceId] },
-      children: [
-        {
-          id: 12,
-          visible: true,
-          opacity: 760,
-          blend: 'screen',
-          clipFace: frontBangs.faceId,
-          payload: { kind: 'faces', faceIds: [hairHalo.faceId] },
-          children: [],
-        },
-      ],
-    },
-    {
-      id: 13,
-      visible: true,
-      opacity: 1000,
-      blend: 'normal',
-      clipFace: null,
-      payload: {
-        kind: 'edges',
-        edgeIds: [
-          ...goldTrim.edgeIds,
-          eFaceL1,
-          eFaceL2,
-          eFaceR2,
-          eFaceR3,
-          ...lashL.edgeIds,
-          ...lashR.edgeIds,
-          ...browL.edgeIds,
-          ...browR.edgeIds,
-          ...noseMouth.edgeIds,
-          ...smile.edgeIds,
-          ...ahoge.edgeIds,
-          ...wispL.edgeIds,
-          ...wispR.edgeIds,
-        ],
-      },
-      children: [],
-    },
-  ];
-
-  return finalizeShowcaseWorld(
-    'showcase/cel_portrait',
-    b.build(),
-    sceneChildren,
-    [
-      {
-        id: 1,
-        kind: 'sphereRig',
-        yaw: 240,
-        pitch: -120,
-        roll: 0,
-        anchorCount: 4,
-        blendMode: { kind: 'isomorphic', weights: createSimplexWeights([250, 250, 250, 250]) },
-      },
-    ],
-    [],
-    {},
-    ports,
-    { 1: -280, 2: 80, 3: 640, 4: 0 },
-  );
-}
-
-/**
- * Showcase 02: Live2D 式实时数字人 ("Hana · 琉璃")
- * True depth-layered 2.5D head rig driven by `SphereRigMatter` + `DiscreteFin(4)` expressions
- * (`oneHotSimplex`) + `PhysicsStep` twin-tail ribbons & ear pendants.
- */
-function buildLive2dAvatarWorld(): WorldStateV9 {
-  const b = new ComplexBuilder();
-
-  // Twin-tail ribbons (back layer — driven by inverse parallax + PhysicsStep inertia!)
-  const tailL = b.addCurvedLoop(
-    [
-      { x: -460, y: -380, rho: 40, cx: -760, cy: -180, cL: rgba('#db2777') },
-      { x: -790, y: 260, rho: 90, cx: -860, cy: 640, cL: rgba('#9d174d') },
-      { x: -640, y: 880, rho: -180, cx: -520, cy: 480, cL: rgba('#f472b6') },
-      { x: -430, y: -60, rho: 20, cx: -410, cy: -220, cL: rgba('#be185d') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const tailR = b.addCurvedLoop(
-    [
-      { x: 460, y: -380, rho: 40, cx: 410, cy: -220, cL: rgba('#be185d') },
-      { x: 430, y: -60, rho: 20, cx: 520, cy: 480, cL: rgba('#f472b6') },
-      { x: 640, y: 880, rho: -180, cx: 860, cy: 640, cL: rgba('#9d174d') },
-      { x: 790, y: 260, rho: 90, cx: 760, cy: -180, cL: rgba('#db2777') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Back hair crown
-  const backHead = b.addOval(
-    0,
-    -180,
-    540,
-    570,
-    { top: rgba('#ec4899'), right: rgba('#9d174d'), bot: rgba('#500724'), left: rgba('#db2777') },
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Torso sailor collar & ribbon bow
-  const torso = b.addCurvedLoop(
-    [
-      { x: -160, y: 410, rho: 20, cx: 0, cy: 490, cL: rgba('#f8fafc') },
-      { x: 160, y: 410, rho: 20, cx: 480, cy: 520, cL: rgba('#e2e8f0') },
-      { x: 560, y: 980, rho: 40, cx: 0, cy: 1020, cL: rgba('#1e293b') },
-      { x: -560, y: 980, rho: 40, cx: -480, cy: 520, cL: rgba('#334155') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const bowL = b.addCurvedLoop(
-    [
-      { x: 0, y: 585, rho: -60, cx: -140, cy: 500, cL: rgba('#38bdf8') },
-      { x: -210, y: 635, rho: 20, cx: -120, cy: 740, cL: rgba('#0284c7') },
-      { x: -20, y: 650, rho: -60, cx: -10, cy: 610, cL: rgba('#7dd3fc') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const bowR = b.addCurvedLoop(
-    [
-      { x: 0, y: 585, rho: -60, cx: 10, cy: 610, cL: rgba('#7dd3fc') },
-      { x: 20, y: 650, rho: -60, cx: 120, cy: 740, cL: rgba('#0284c7') },
-      { x: 210, y: 635, rho: 20, cx: 140, cy: 500, cL: rgba('#38bdf8') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Neck
-  const neck = b.addCurvedLoop(
-    [
-      { x: -115, y: 245, rho: -80, cx: 0, cy: 265, cL: rgba('#e8aa9c') },
-      { x: 115, y: 245, rho: -80, cx: 130, cy: 360, cL: rgba('#df9a8c') },
-      { x: 140, y: 465, rho: -80, cx: 0, cy: 520, cL: rgba('#ffd9ca') },
-      { x: -140, y: 465, rho: -80, cx: -130, cy: 360, cL: rgba('#ffe6db') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Ears + Star Ear Pendants
-  const earL = b.addOval(-395, 10, 62, 102, { top: rgba('#ffe5d9'), right: rgba('#f3baa8'), bot: rgba('#e29f90'), left: rgba('#ffd9ca') }, { kind: 'diffusionHarmonic' });
-  const earR = b.addOval(395, 10, 62, 102, { top: rgba('#f6ccbc'), right: rgba('#e29f90'), bot: rgba('#d48d80'), left: rgba('#f0b6a6') }, { kind: 'diffusionHarmonic' });
-
-  // Sculpted Face Contour (shared vertical nose-chin seam)
-  const vTop = b.v(0, -515, -100);
-  const vMid = b.v(0, -10, -180);
-  const vBot = b.v(0, 340, -60);
-  const vFL = b.v(-385, -195, -40);
-  const vCL = b.v(-340, 125, 0);
-  const vFR = b.v(385, -195, -40);
-  const vCR = b.v(340, 125, 0);
-
-  const eMid1 = b.e(vTop, vMid, { ctrlX: 0, ctrlY: -260, cStartL: rgba('#fff5ee'), cStartR: rgba('#fce0d5'), cEndL: rgba('#ffefe6'), cEndR: rgba('#f5cfc2'), softness: 4.0 });
-  const eMid2 = b.e(vMid, vBot, { ctrlX: 0, ctrlY: 165, cStartL: rgba('#ffe6db'), cStartR: rgba('#f2c3b6'), cEndL: rgba('#fcd6c8'), cEndR: rgba('#e8afa3'), softness: 4.0 });
-  const eFL1 = b.e(vBot, vCL, { ctrlX: -205, ctrlY: 315, cStartL: rgba('#fdd7ca'), cEndL: rgba('#ffd5cc') });
-  const eFL2 = b.e(vCL, vFL, { ctrlX: -410, ctrlY: -40, cStartL: rgba('#ffd4cc'), cEndL: rgba('#ffece3') });
-  const eFL3 = b.e(vFL, vTop, { ctrlX: -255, ctrlY: -485, cStartL: rgba('#fff0e8'), cEndL: rgba('#fff7f2') });
-  const fFaceL = b.f(
-    [
-      { edge: eMid1, forward: true },
-      { edge: eMid2, forward: true },
-      { edge: eFL1, forward: true },
-      { edge: eFL2, forward: true },
-      { edge: eFL3, forward: true },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  const eFR1 = b.e(vTop, vFR, { ctrlX: 255, ctrlY: -485, cStartL: rgba('#fce2d7'), cEndL: rgba('#f0c2b6') });
-  const eFR2 = b.e(vFR, vCR, { ctrlX: 410, ctrlY: -40, cStartL: rgba('#edb9ad'), cEndL: rgba('#e5aba0') });
-  const eFR3 = b.e(vCR, vBot, { ctrlX: 205, ctrlY: 315, cStartL: rgba('#e3a79c'), cEndL: rgba('#e8afa3') });
-  const fFaceR = b.f(
-    [
-      { edge: eFR1, forward: true },
-      { edge: eFR2, forward: true },
-      { edge: eFR3, forward: true },
-      { edge: eMid2, forward: false },
-      { edge: eMid1, forward: false },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Expressive Eyes with Clipped Emerald-Cyan Irises
-  const sclL = b.addOval(-175, -25, 92, 74, { top: rgba('#eef2ff'), right: rgba('#ffffff'), bot: rgba('#ffffff'), left: rgba('#e2e8f0') }, { kind: 'diffusionHarmonic' });
-  const irL = b.addOval(-175, -22, 62, 68, { top: rgba('#065f46'), right: rgba('#0ea5e9'), bot: rgba('#67e8f9'), left: rgba('#0d9488') }, { kind: 'diffusionHarmonic' });
-  const pupL = b.addOval(-175, -20, 26, 32, { top: rgba('#052e16'), right: rgba('#052e16'), bot: rgba('#064e3b'), left: rgba('#052e16') }, { kind: 'solid', color: rgba('#071d29') });
-  const hiL = b.addOval(-198, -48, 22, 18, { top: rgba('#ffffff'), right: rgba('#ffffff'), bot: rgba('#cffafe'), left: rgba('#ffffff') }, { kind: 'solid', color: rgba('#ffffff', 0.98) });
-
-  const sclR = b.addOval(175, -25, 92, 74, { top: rgba('#eef2ff'), right: rgba('#e2e8f0'), bot: rgba('#ffffff'), left: rgba('#ffffff') }, { kind: 'diffusionHarmonic' });
-  const irR = b.addOval(175, -22, 62, 68, { top: rgba('#065f46'), right: rgba('#0d9488'), bot: rgba('#67e8f9'), left: rgba('#0ea5e9') }, { kind: 'diffusionHarmonic' });
-  const pupR = b.addOval(175, -20, 26, 32, { top: rgba('#052e16'), right: rgba('#052e16'), bot: rgba('#064e3b'), left: rgba('#052e16') }, { kind: 'solid', color: rgba('#071d29') });
-  const hiR = b.addOval(152, -48, 22, 18, { top: rgba('#ffffff'), right: rgba('#ffffff'), bot: rgba('#cffafe'), left: rgba('#ffffff') }, { kind: 'solid', color: rgba('#ffffff', 0.98) });
-
-  // Mouth (morphed cleanly by DiscreteFin expression!)
-  const mouth = b.addCurvedLoop(
-    [
-      { x: -64, y: 185, rho: -220, cx: 0, cy: 196, cL: rgba('#e11d48') },
-      { x: 64, y: 185, rho: -220, cx: 0, cy: 252, cL: rgba('#fb7185') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Lashes & Brows
-  const lashL = b.addOpenStroke([
-    { x: -278, y: -32, rho: -60, cx: -180, cy: -125, c: rgba('#3b0764') },
-    { x: -84, y: -38, rho: 200, c: rgba('#1f1235') },
-  ]);
-  const lashR = b.addOpenStroke([
-    { x: 84, y: -38, rho: 200, cx: 180, cy: -125, c: rgba('#1f1235') },
-    { x: 278, y: -32, rho: -60, c: rgba('#3b0764') },
-  ]);
-  const browL = b.addOpenStroke([
-    { x: -255, y: -155, rho: -120, cx: -170, cy: -195, c: rgba('#9d174d') },
-    { x: -90, y: -152, rho: 20, c: rgba('#831843') },
-  ]);
-  const browR = b.addOpenStroke([
-    { x: 90, y: -152, rho: 20, cx: 170, cy: -195, c: rgba('#831843') },
-    { x: 255, y: -155, rho: -120, c: rgba('#9d174d') },
-  ]);
-
-  // Front Hair Bangs (positive parallax — shifts more than face in 2.5D!)
-  const bangs = b.addCurvedLoop(
-    [
-      { x: 0, y: -810, rho: 40, cx: 460, cy: -780, cL: rgba('#f472b6') },
-      { x: 495, y: -260, rho: 80, cx: 525, cy: 180, cL: rgba('#db2777') },
-      { x: 390, y: 390, rho: -180, cx: 365, cy: 30, cL: rgba('#9d174d') },
-      { x: 325, y: -185, rho: 20, cx: 240, cy: -60, cL: rgba('#ec4899') },
-      { x: 185, y: -135, rho: -180, cx: 145, cy: -310, cL: rgba('#f9a8d4') },
-      { x: 65, y: -365, rho: 10, cx: 20, cy: -135, cL: rgba('#fbcfe8') },
-      { x: -18, y: -105, rho: -200, cx: -75, cy: -310, cL: rgba('#f9a8d4') },
-      { x: -165, y: -365, rho: 10, cx: -240, cy: -175, cL: rgba('#f472b6') },
-      { x: -325, y: -185, rho: 20, cx: -365, cy: 30, cL: rgba('#db2777') },
-      { x: -390, y: 390, rho: -180, cx: -525, cy: 180, cL: rgba('#9d174d') },
-      { x: -495, y: -260, rho: 80, cx: -460, cy: -780, cL: rgba('#f472b6') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Star Hairpin Accent
-  const hairpin = b.addOpenStroke([
-    { x: 255, y: -380, rho: 160, cx: 315, cy: -335, c: rgba('#fde047') },
-    { x: 375, y: -300, rho: 140, c: rgba('#f59e0b') },
-  ]);
-
-  const ports: PortSpec[] = [
-    { portId: 1, name: 'head.yaw', domain: { kind: 'continuous' }, minVal: -1000, maxVal: 1000 },
-    { portId: 2, name: 'head.pitch', domain: { kind: 'continuous' }, minVal: -1000, maxVal: 1000 },
-    { portId: 3, name: 'gaze.follow', domain: { kind: 'continuous' }, minVal: 0, maxVal: 1000 },
-    { portId: 4, name: 'expr.preset', domain: { kind: 'discreteFin', count: 4 }, minVal: 0, maxVal: 3 },
-    { portId: 5, name: 'hair.damping', domain: { kind: 'continuous' }, minVal: 450, maxVal: 960 },
-  ];
-
-  const sceneChildren: SceneNode[] = [
-    {
-      id: 2,
-      visible: true,
-      opacity: 1000,
-      blend: 'normal',
-      clipFace: null,
-      payload: { kind: 'faces', faceIds: [tailL.faceId, tailR.faceId, backHead.faceId] },
-      children: [],
-    },
-    {
-      id: 3,
-      visible: true,
-      opacity: 1000,
-      blend: 'normal',
-      clipFace: null,
-      payload: { kind: 'faces', faceIds: [torso.faceId, bowL.faceId, bowR.faceId, neck.faceId, earL.faceId, earR.faceId] },
-      children: [],
-    },
-    {
-      id: 4,
-      visible: true,
-      opacity: 1000,
-      blend: 'normal',
-      clipFace: null,
-      payload: { kind: 'faces', faceIds: [fFaceL, fFaceR, mouth.faceId] },
-      children: [],
-    },
-    {
-      id: 5,
-      visible: true,
-      opacity: 1000,
-      blend: 'normal',
-      clipFace: null,
-      payload: { kind: 'faces', faceIds: [sclL.faceId] },
-      children: [
-        {
-          id: 6,
-          visible: true,
-          opacity: 1000,
-          blend: 'normal',
-          clipFace: sclL.faceId,
-          payload: { kind: 'faces', faceIds: [irL.faceId, pupL.faceId] },
-          children: [
-            { id: 7, visible: true, opacity: 980, blend: 'add', clipFace: sclL.faceId, payload: { kind: 'faces', faceIds: [hiL.faceId] }, children: [] },
-          ],
-        },
-      ],
-    },
-    {
-      id: 8,
-      visible: true,
-      opacity: 1000,
-      blend: 'normal',
-      clipFace: null,
-      payload: { kind: 'faces', faceIds: [sclR.faceId] },
-      children: [
-        {
-          id: 9,
-          visible: true,
-          opacity: 1000,
-          blend: 'normal',
-          clipFace: sclR.faceId,
-          payload: { kind: 'faces', faceIds: [irR.faceId, pupR.faceId] },
-          children: [
-            { id: 10, visible: true, opacity: 980, blend: 'add', clipFace: sclR.faceId, payload: { kind: 'faces', faceIds: [hiR.faceId] }, children: [] },
-          ],
-        },
-      ],
-    },
-    {
-      id: 11,
-      visible: true,
-      opacity: 1000,
-      blend: 'normal',
-      clipFace: null,
-      payload: { kind: 'faces', faceIds: [bangs.faceId] },
-      children: [],
-    },
-    {
-      id: 12,
-      visible: true,
-      opacity: 1000,
-      blend: 'normal',
-      clipFace: null,
-      payload: { kind: 'edges', edgeIds: [...lashL.edgeIds, ...lashR.edgeIds, ...browL.edgeIds, ...browR.edgeIds, ...hairpin.edgeIds] },
-      children: [],
-    },
-  ];
-
-  return finalizeShowcaseWorld(
-    'showcase/live2d_avatar',
-    b.build(),
-    sceneChildren,
-    [
-      {
-        id: 1,
-        kind: 'sphereRig',
-        yaw: 240,
-        pitch: -90,
-        roll: 0,
-        anchorCount: 4,
-        blendMode: { kind: 'isomorphic', weights: createSimplexWeights([250, 250, 250, 250]) },
-      },
-      { id: 2, kind: 'physicsStep', damping: 0.84, checkpointTick: 0 },
-    ],
-    [{ driver: 1, target: 2 }],
-    { 1: 0, 2: 1 },
-    ports,
-    { 1: 260, 2: -100, 3: 850, 4: 0, 5: 840 },
-  );
-}
-
-/**
- * Showcase 03: 参考跳舞视频 → 2D 矢量人物动作迁移 ("Kaito · 律动")
- * Full-body streetwear vector dancer driven by `TimelineMatter` + `SkeletonMatter` (RK4 SVF flow)
- * + `Stage3DMatter` camera choreography. Every frame is live editable vector truth!
- */
-function buildDanceRetargetWorld(): WorldStateV9 {
-  const b = new ComplexBuilder();
-
-  // Flowing Rear Jacket Tail (great silhouette target to pause & hand-sculpt!)
-  const coatTail = b.addCurvedLoop(
-    [
-      { x: -165, y: -40, rho: 30, cx: -320, cy: 190, cL: rgba('#0f172a') },
-      { x: -390, y: 420, rho: 80, cx: -120, cy: 520, cL: rgba('#1e3a8a') },
-      { x: 350, y: 430, rho: 80, cx: 290, cy: 180, cL: rgba('#0284c7') },
-      { x: 165, y: -40, rho: 30, cx: 0, cy: -80, cL: rgba('#1e293b') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Legs (Left & Right streetwear cargo pants + sneakers)
-  const legL = b.addCurvedLoop(
-    [
-      { x: -145, y: 210, rho: 40, cx: -210, cy: 500, cL: rgba('#1e293b') },
-      { x: -255, y: 780, rho: 70, cx: -150, cy: 840, cL: rgba('#0f172a') },
-      { x: -95, y: 790, rho: 50, cx: -60, cy: 480, cL: rgba('#334155') },
-      { x: -15, y: 220, rho: 30, cx: -80, cy: 190, cL: rgba('#1e293b') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const legR = b.addCurvedLoop(
-    [
-      { x: 15, y: 220, rho: 30, cx: 60, cy: 480, cL: rgba('#334155') },
-      { x: 95, y: 790, rho: 50, cx: 150, cy: 840, cL: rgba('#0f172a') },
-      { x: 255, y: 780, rho: 70, cx: 210, cy: 500, cL: rgba('#1e293b') },
-      { x: 145, y: 210, rho: 40, cx: 80, cy: 190, cL: rgba('#1e293b') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const shoeL = b.addOval(-215, 830, 120, 58, { top: rgba('#f8fafc'), right: rgba('#38bdf8'), bot: rgba('#0284c7'), left: rgba('#e2e8f0') }, { kind: 'diffusionHarmonic' });
-  const shoeR = b.addOval(215, 830, 120, 58, { top: rgba('#f8fafc'), right: rgba('#e2e8f0'), bot: rgba('#0284c7'), left: rgba('#38bdf8') }, { kind: 'diffusionHarmonic' });
-
-  // Torso Techwear Hoodie (shared center zipper seam!)
-  const vNeck = b.v(0, -340, 20);
-  const vWaist = b.v(0, 235, 30);
-  const vShL = b.v(-220, -255, 50);
-  const vHipL = b.v(-175, 225, 40);
-  const vShR = b.v(220, -255, 50);
-  const vHipR = b.v(175, 225, 40);
-
-  const eZip = b.e(vNeck, vWaist, { ctrlX: 0, ctrlY: -50, cStartL: rgba('#38bdf8'), cStartR: rgba('#0ea5e9'), cEndL: rgba('#f59e0b'), cEndR: rgba('#d97706'), softness: 2.2 });
-  const eTL1 = b.e(vWaist, vHipL, { ctrlX: -90, ctrlY: 255, cStartL: rgba('#1e293b'), cEndL: rgba('#0f172a') });
-  const eTL2 = b.e(vHipL, vShL, { ctrlX: -235, ctrlY: -10, cStartL: rgba('#1e3a8a'), cEndL: rgba('#2563eb') });
-  const eTL3 = b.e(vShL, vNeck, { ctrlX: -120, ctrlY: -340, cStartL: rgba('#3b82f6'), cEndL: rgba('#60a5fa') });
-  const fTorsoL = b.f(
-    [
-      { edge: eZip, forward: true },
-      { edge: eTL1, forward: true },
-      { edge: eTL2, forward: true },
-      { edge: eTL3, forward: true },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  const eTR1 = b.e(vNeck, vShR, { ctrlX: 120, ctrlY: -340, cStartL: rgba('#38bdf8'), cEndL: rgba('#0284c7') });
-  const eTR2 = b.e(vShR, vHipR, { ctrlX: 235, ctrlY: -10, cStartL: rgba('#0369a1'), cEndL: rgba('#0f172a') });
-  const eTR3 = b.e(vHipR, vWaist, { ctrlX: 90, ctrlY: 255, cStartL: rgba('#0f172a'), cEndL: rgba('#1e293b') });
-  const fTorsoR = b.f(
-    [
-      { edge: eTR1, forward: true },
-      { edge: eTR2, forward: true },
-      { edge: eTR3, forward: true },
-      { edge: eZip, forward: false },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Arms (driven via smooth RK4 SE(2) SVF handles — zero candy-wrapper pinching!)
-  const armL = b.addCurvedLoop(
-    [
-      { x: -200, y: -245, rho: 50, cx: -440, cy: -220, cL: rgba('#38bdf8') },
-      { x: -640, y: -95, rho: 60, cx: -690, cy: -10, cL: rgba('#fbbf24') },
-      { x: -575, y: 20, rho: 40, cx: -400, cy: -90, cL: rgba('#f59e0b') },
-      { x: -180, y: -115, rho: 40, cx: -195, cy: -180, cL: rgba('#1d4ed8') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const armR = b.addCurvedLoop(
-    [
-      { x: 200, y: -245, rho: 50, cx: 195, cy: -180, cL: rgba('#1d4ed8') },
-      { x: 180, y: -115, rho: 40, cx: 400, cy: -90, cL: rgba('#f59e0b') },
-      { x: 575, y: 20, rho: 40, cx: 690, cy: -10, cL: rgba('#fbbf24') },
-      { x: 640, y: -95, rho: 60, cx: 440, cy: -220, cL: rgba('#38bdf8') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Stylized Head + Headphones + Visor
-  const head = b.addOval(0, -540, 175, 195, { top: rgba('#ffe6d8'), right: rgba('#eab4a4'), bot: rgba('#f6cabd'), left: rgba('#fff1e8') }, { kind: 'diffusionHarmonic' });
-  const hairCap = b.addCurvedLoop(
-    [
-      { x: -195, y: -560, rho: 40, cx: 0, cy: -860, cL: rgba('#1e293b') },
-      { x: 205, y: -555, rho: 40, cx: 120, cy: -640, cL: rgba('#38bdf8') },
-      { x: 20, y: -595, rho: -80, cx: -90, cy: -630, cL: rgba('#0f172a') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const visor = b.addCurvedLoop(
-    [
-      { x: -135, y: -555, rho: -80, cx: 0, cy: -575, cL: rgba('#38bdf8', 0.92) },
-      { x: 135, y: -555, rho: -80, cx: 125, cy: -485, cL: rgba('#a855f7', 0.9) },
-      { x: 0, y: -470, rho: -80, cx: -125, cy: -485, cL: rgba('#22d3ee', 0.95) },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Neon jacket accents
-  const neonLines = b.addOpenStroke([
-    { x: -375, y: 405, rho: 110, cx: 0, cy: 505, c: rgba('#38bdf8') },
-    { x: 335, y: 415, rho: 110, c: rgba('#fbbf24') },
-  ]);
-
-  const ports: PortSpec[] = [
-    { portId: 1, name: 'dance.tick', domain: { kind: 'continuous' }, minVal: 0, maxVal: 1000 },
-    { portId: 2, name: 'groove.amp', domain: { kind: 'continuous' }, minVal: 200, maxVal: 1200 },
-    { portId: 3, name: 'dance.clip', domain: { kind: 'discreteFin', count: 3 }, minVal: 0, maxVal: 2 },
-    { portId: 4, name: 'camera.follow', domain: { kind: 'continuous' }, minVal: 0, maxVal: 1000 },
-  ];
-
-  const sceneChildren: SceneNode[] = [
-    { id: 2, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'faces', faceIds: [coatTail.faceId, legL.faceId, legR.faceId, shoeL.faceId, shoeR.faceId] }, children: [] },
-    { id: 3, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'faces', faceIds: [armL.faceId, armR.faceId, fTorsoL, fTorsoR] }, children: [] },
-    { id: 4, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'faces', faceIds: [head.faceId, hairCap.faceId] }, children: [] },
-    { id: 5, visible: true, opacity: 920, blend: 'screen', clipFace: null, payload: { kind: 'faces', faceIds: [visor.faceId] }, children: [] },
-    { id: 6, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'edges', edgeIds: [eZip, ...neonLines.edgeIds] }, children: [] },
-  ];
-
-  return finalizeShowcaseWorld(
-    'showcase/dance_retarget',
-    b.build(),
-    sceneChildren,
-    [
-      { id: 1, kind: 'timeline', cursorTick: 120, durationTicks: TICKS_PER_SECOND * 4, looping: true },
-      {
-        id: 2,
-        kind: 'skeleton',
-        numVariants: 3,
-        activeVariant: 0,
-        jointAngles: [0, 0, 0, 0],
-        boneRadii: [520, 480, 520, 480],
-        bendSigns: [true, true, false, false],
-      },
-      {
-        id: 3,
-        kind: 'stage3D',
-        camX: 0,
-        camY: 0,
-        camZ: 1000,
-        camYaw: 0,
-        camPitch: 0,
-        focusDist: 1000,
-        zNear: 100,
-      },
-    ],
-    [{ driver: 1, target: 2 }, { driver: 1, target: 3 }],
-    { 1: 0, 2: 1, 3: 1 },
-    ports,
-    { 1: 120, 2: 850, 3: 0, 4: 650 },
-  );
-}
-
-/**
- * Showcase 04: 人机往复共创闭环 ("Aegis · 机甲面甲精修")
- * Sculpted sci-fi helmet/character draft with 3 pre-locked `humanProtected` jawline/crest vertices
- * and unlocked cheek/shoulder plates ready for MVCC zero-pollution AI branch proposals.
- */
-function buildCoCreateLoopWorld(): WorldStateV9 {
-  const b = new ComplexBuilder();
-
-  // Outer Armored Collar / Shoulder Plates (UNLOCKED — safe target for AI polish!)
-  const shoulderL = b.addCurvedLoop(
-    [
-      { x: -240, y: 310, rho: 40, cx: -590, cy: 360, cL: rgba('#334155') },
-      { x: -780, y: 690, rho: 90, cx: -520, cy: 910, cL: rgba('#1e293b') },
-      { x: -210, y: 820, rho: 30, cx: -160, cy: 560, cL: rgba('#475569') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const shoulderR = b.addCurvedLoop(
-    [
-      { x: 240, y: 310, rho: 40, cx: 160, cy: 560, cL: rgba('#475569') },
-      { x: 210, y: 820, rho: 30, cx: 520, cy: 910, cL: rgba('#0f172a') },
-      { x: 780, y: 690, rho: 90, cx: 590, cy: 360, cL: rgba('#1e293b') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Sculpted Mecha Helmet Crown & Jawline (Shared center ridge — vCrest, vJawL, vChin HUMAN-LOCKED!)
-  const vCrest = b.v(0, -860, 80); // LOCKED #1
-  const vBridge = b.v(0, -140, 20);
-  const vChin = b.v(0, 520, 60); // LOCKED #2
-  const vBrowL = b.v(-460, -420, 50);
-  const vJawL = b.v(-390, 240, 70); // LOCKED #3
-  const vBrowR = b.v(460, -420, 50);
-  const vJawR = b.v(390, 240, 70);
-
-  const eRidge1 = b.e(vCrest, vBridge, { ctrlX: 0, ctrlY: -500, cStartL: rgba('#e2e8f0'), cStartR: rgba('#94a3b8'), cEndL: rgba('#cbd5e1'), cEndR: rgba('#64748b'), softness: 2.0 });
-  const eRidge2 = b.e(vBridge, vChin, { ctrlX: 0, ctrlY: 190, cStartL: rgba('#f1f5f9'), cStartR: rgba('#64748b'), cEndL: rgba('#cbd5e1'), cEndR: rgba('#475569'), softness: 2.2 });
-
-  const eHL1 = b.e(vChin, vJawL, { ctrlX: -240, ctrlY: 470, cStartL: rgba('#cbd5e1'), cEndL: rgba('#94a3b8') });
-  const eHL2 = b.e(vJawL, vBrowL, { ctrlX: -520, ctrlY: -80, cStartL: rgba('#94a3b8'), cEndL: rgba('#e2e8f0') });
-  const eHL3 = b.e(vBrowL, vCrest, { ctrlX: -320, ctrlY: -780, cStartL: rgba('#f1f5f9'), cEndL: rgba('#ffffff') });
-  const fHelmL = b.f(
-    [
-      { edge: eRidge1, forward: true },
-      { edge: eRidge2, forward: true },
-      { edge: eHL1, forward: true },
-      { edge: eHL2, forward: true },
-      { edge: eHL3, forward: true },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  const eHR1 = b.e(vCrest, vBrowR, { ctrlX: 320, ctrlY: -780, cStartL: rgba('#cbd5e1'), cEndL: rgba('#64748b') });
-  const eHR2 = b.e(vBrowR, vJawR, { ctrlX: 520, ctrlY: -80, cStartL: rgba('#64748b'), cEndL: rgba('#475569') });
-  const eHR3 = b.e(vJawR, vChin, { ctrlX: 240, ctrlY: 470, cStartL: rgba('#475569'), cEndL: rgba('#64748b') });
-  const fHelmR = b.f(
-    [
-      { edge: eHR1, forward: true },
-      { edge: eHR2, forward: true },
-      { edge: eHR3, forward: true },
-      { edge: eRidge2, forward: false },
-      { edge: eRidge1, forward: false },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Glowing Tactical Visor
-  const visor = b.addCurvedLoop(
-    [
-      { x: -370, y: -235, rho: 40, cx: 0, cy: -135, cL: rgba('#0284c7') },
-      { x: 370, y: -235, rho: 40, cx: 310, cy: 10, cL: rgba('#38bdf8') },
-      { x: 0, y: 65, rho: 20, cx: -310, cy: 10, cL: rgba('#7dd3fc') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Antenna Fin & Cheek Vents
-  const finL = b.addOpenStroke([
-    { x: -460, y: -420, rho: 150, cx: -620, cy: -740, c: rgba('#38bdf8') },
-    { x: -540, y: -960, rho: -240, c: rgba('#e0f2fe') },
-  ]);
-  const finR = b.addOpenStroke([
-    { x: 460, y: -420, rho: 150, cx: 620, cy: -740, c: rgba('#0284c7') },
-    { x: 540, y: -960, rho: -240, c: rgba('#7dd3fc') },
-  ]);
-  const vents = b.addOpenStroke([
-    { x: -165, y: 295, rho: 60, cx: 0, cy: 365, c: rgba('#0f172a') },
-    { x: 165, y: 295, rho: 60, c: rgba('#0f172a') },
-  ]);
-
-  const ports: PortSpec[] = [
-    { portId: 1, name: 'visor.glow', domain: { kind: 'continuous' }, minVal: 200, maxVal: 1000 },
-    { portId: 2, name: 'armor.shadow', domain: { kind: 'continuous' }, minVal: 100, maxVal: 1000 },
-    { portId: 3, name: 'livery.theme', domain: { kind: 'discreteFin', count: 3 }, minVal: 0, maxVal: 2 },
-  ];
-
-  const sceneChildren: SceneNode[] = [
-    { id: 2, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'faces', faceIds: [shoulderL.faceId, shoulderR.faceId] }, children: [] },
-    { id: 3, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'faces', faceIds: [fHelmL, fHelmR] }, children: [] },
-    { id: 4, visible: true, opacity: 960, blend: 'screen', clipFace: null, payload: { kind: 'faces', faceIds: [visor.faceId] }, children: [] },
-    { id: 5, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'edges', edgeIds: [eRidge1, eRidge2, eHL1, eHL2, eHL3, eHR1, eHR2, eHR3, ...finL.edgeIds, ...finR.edgeIds, ...vents.edgeIds] }, children: [] },
-  ];
-
-  return finalizeShowcaseWorld(
-    'showcase/cocreate_loop',
-    b.build(),
-    sceneChildren,
-    [],
-    [],
-    {},
-    ports,
-    { 1: 920, 2: 650, 3: 0 },
-    [vCrest, vChin, vJawL], // Pre-protected human key silhouette!
-  );
-}
-
-/**
- * Showcase 05: 造车 vs 开车分工 & 美术 v1 → v2 零报废升级 ("Valkyrie · 圣羽骑士")
- * Starts in `driver` mode animating smoothly. Clicking `Upgrade v2` swaps the internal
- * `CurveComplex` from clean v1 trainee tunic to ornate v2 gilded battle-armor with glowing
- * wing-crests & rune blade while ALL 4 `PublicInterface` ports & live script continue seamlessly!
- */
-function buildBuilderDriverV1World(): WorldStateV9 {
-  const b = new ComplexBuilder();
-
-  // Flowing Cape (v1 simple crimson cloak)
-  const cape = b.addCurvedLoop(
-    [
-      { x: -240, y: -180, rho: 40, cx: -610, cy: 190, cL: rgba('#991b1b') },
-      { x: -540, y: 740, rho: 80, cx: 0, cy: 840, cL: rgba('#dc2626') },
-      { x: 520, y: 710, rho: 70, cx: 560, cy: 190, cL: rgba('#7f1d1d') },
-      { x: 240, y: -180, rho: 40, cx: 0, cy: -220, cL: rgba('#b91c1c') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // v1 Clean Tunic & Armor Chest (shared center seam)
-  const vTop = b.v(0, -260, 20);
-  const vBot = b.v(0, 440, 30);
-  const vSL = b.v(-260, -160, 50);
-  const vHL = b.v(-210, 420, 40);
-  const vSR = b.v(260, -160, 50);
-  const vHR = b.v(210, 420, 40);
-
-  const eMid = b.e(vTop, vBot, { ctrlX: 0, ctrlY: 90, cStartL: rgba('#e2e8f0'), cStartR: rgba('#94a3b8'), cEndL: rgba('#cbd5e1'), cEndR: rgba('#64748b') });
-  const eL1 = b.e(vBot, vHL, { ctrlX: -105, ctrlY: 470, cStartL: rgba('#94a3b8'), cEndL: rgba('#64748b') });
-  const eL2 = b.e(vHL, vSL, { ctrlX: -275, ctrlY: 130, cStartL: rgba('#64748b'), cEndL: rgba('#cbd5e1') });
-  const eL3 = b.e(vSL, vTop, { ctrlX: -135, ctrlY: -255, cStartL: rgba('#e2e8f0'), cEndL: rgba('#f8fafc') });
-  const fBodyL = b.f(
-    [
-      { edge: eMid, forward: true },
-      { edge: eL1, forward: true },
-      { edge: eL2, forward: true },
-      { edge: eL3, forward: true },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  const eR1 = b.e(vTop, vSR, { ctrlX: 135, ctrlY: -255, cStartL: rgba('#cbd5e1'), cEndL: rgba('#64748b') });
-  const eR2 = b.e(vSR, vHR, { ctrlX: 275, ctrlY: 130, cStartL: rgba('#64748b'), cEndL: rgba('#475569') });
-  const eR3 = b.e(vHR, vBot, { ctrlX: 105, ctrlY: 470, cStartL: rgba('#475569'), cEndL: rgba('#64748b') });
-  const fBodyR = b.f(
-    [
-      { edge: eR1, forward: true },
-      { edge: eR2, forward: true },
-      { edge: eR3, forward: true },
-      { edge: eMid, forward: false },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Head & Simple Circlet
-  const head = b.addOval(0, -510, 215, 225, { top: rgba('#fff1e6'), right: rgba('#e7b2a4'), bot: rgba('#f4c4b6'), left: rgba('#fff5ed') }, { kind: 'diffusionHarmonic' });
-  const hair = b.addCurvedLoop(
-    [
-      { x: -245, y: -550, rho: 40, cx: 0, cy: -890, cL: rgba('#eab308') },
-      { x: 245, y: -550, rho: 40, cx: 145, cy: -610, cL: rgba('#ca8a04') },
-      { x: 0, y: -560, rho: -100, cx: -145, cy: -610, cL: rgba('#fde047') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const eyeL = b.addOval(-85, -490, 26, 32, { top: rgba('#1d4ed8'), right: rgba('#3b82f6'), bot: rgba('#93c5fd'), left: rgba('#1e40af') }, { kind: 'diffusionHarmonic' });
-  const eyeR = b.addOval(85, -490, 26, 32, { top: rgba('#1d4ed8'), right: rgba('#1e40af'), bot: rgba('#93c5fd'), left: rgba('#3b82f6') }, { kind: 'diffusionHarmonic' });
-
-  // v1 Iron Broadsword (right hand)
-  const sword = b.addCurvedLoop(
-    [
-      { x: 420, y: 120, rho: 20, cx: 560, cy: -220, cL: rgba('#cbd5e1') },
-      { x: 640, y: -580, rho: -120, cx: 610, cy: -220, cL: rgba('#f8fafc') },
-      { x: 495, y: 140, rho: 20, cx: 455, cy: 170, cL: rgba('#64748b') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const guard = b.addOpenStroke([
-    { x: 355, y: 110, rho: 140, cx: 455, cy: 135, c: rgba('#f59e0b') },
-    { x: 560, y: 165, rho: 140, c: rgba('#b45309') },
-  ]);
-
-  const ports: PortSpec[] = [
-    { portId: 1, name: 'cape.wind', domain: { kind: 'continuous' }, minVal: -1000, maxVal: 1000 },
-    { portId: 2, name: 'blade.energy', domain: { kind: 'continuous' }, minVal: 0, maxVal: 1000 },
-    { portId: 3, name: 'knight.stance', domain: { kind: 'discreteFin', count: 3 }, minVal: 0, maxVal: 2 },
-    { portId: 4, name: 'anim.tempo', domain: { kind: 'continuous' }, minVal: 200, maxVal: 1000 },
-  ];
-
-  const sceneChildren: SceneNode[] = [
-    { id: 2, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'faces', faceIds: [cape.faceId] }, children: [] },
-    { id: 3, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'faces', faceIds: [fBodyL, fBodyR, head.faceId, hair.faceId, eyeL.faceId, eyeR.faceId] }, children: [] },
-    { id: 4, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'faces', faceIds: [sword.faceId] }, children: [] },
-    { id: 5, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'edges', edgeIds: [eMid, ...guard.edgeIds] }, children: [] },
-  ];
-
-  return finalizeShowcaseWorld(
-    'showcase/builder_driver_v2',
-    b.build(),
-    sceneChildren,
-    [
-      {
-        id: 1,
-        kind: 'skeleton',
-        numVariants: 3,
-        activeVariant: 0,
-        jointAngles: [0, 0],
-        boneRadii: [650, 550],
-        bendSigns: [true, false],
-      },
-      { id: 2, kind: 'physicsStep', damping: 0.82, checkpointTick: 0 },
-    ],
-    [{ driver: 1, target: 2 }],
-    { 1: 0, 2: 1 },
-    ports,
-    { 1: 380, 2: 720, 3: 0, 4: 680 },
-  );
-}
-
-/** Dramatic production v1 → v2 artwork overhaul for Showcase 05 while preserving 100% of Driver ports! */
-export function upgradeBuilderDriverToV2(prevWorld: WorldStateV9): WorldStateV9 {
-  const b = new ComplexBuilder();
-
-  // v2 Luminous Seraphic Wing-Mantle (replaces basic cape with multi-feathered radiant cloak!)
-  const wingL = b.addCurvedLoop(
-    [
-      { x: -160, y: -220, rho: 40, cx: -690, cy: -540, cL: rgba('#38bdf8') },
-      { x: -940, y: -120, rho: 90, cx: -760, cy: 290, cL: rgba('#818cf8') },
-      { x: -580, y: 540, rho: -120, cx: -320, cy: 260, cL: rgba('#e0f2fe') },
-      { x: -180, y: 40, rho: 20, cx: -170, cy: -90, cL: rgba('#6366f1') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const wingR = b.addCurvedLoop(
-    [
-      { x: 160, y: -220, rho: 40, cx: 170, cy: -90, cL: rgba('#6366f1') },
-      { x: 180, y: 40, rho: 20, cx: 320, cy: 260, cL: rgba('#e0f2fe') },
-      { x: 580, y: 540, rho: -120, cx: 760, cy: 290, cL: rgba('#818cf8') },
-      { x: 940, y: -120, rho: 90, cx: 690, cy: -540, cL: rgba('#38bdf8') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Royal Crimson & Gold Embroidered Cloak
-  const cape = b.addCurvedLoop(
-    [
-      { x: -270, y: -195, rho: 50, cx: -680, cy: 210, cL: rgba('#7f1d1d') },
-      { x: -610, y: 810, rho: 110, cx: 0, cy: 920, cL: rgba('#ef4444') },
-      { x: 610, y: 780, rho: 110, cx: 640, cy: 210, cL: rgba('#991b1b') },
-      { x: 270, y: -195, rho: 50, cx: 0, cy: -240, cL: rgba('#b91c1c') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // v2 Gilded Valkyrie Plate Cuirass + Ornate Pauldrons (shared center gold ridge)
-  const vTop = b.v(0, -275, 40);
-  const vMid = b.v(0, 80, 60);
-  const vBot = b.v(0, 480, 50);
-  const vSL = b.v(-315, -175, 70);
-  const vWL = b.v(-225, 130, 40);
-  const vHL = b.v(-260, 465, 60);
-  const vSR = b.v(315, -175, 70);
-  const vWR = b.v(225, 130, 40);
-  const vHR = b.v(260, 465, 60);
-
-  const eM1 = b.e(vTop, vMid, { ctrlX: 0, ctrlY: -95, cStartL: rgba('#fef08a'), cStartR: rgba('#d97706'), cEndL: rgba('#f8fafc'), cEndR: rgba('#94a3b8') });
-  const eM2 = b.e(vMid, vBot, { ctrlX: 0, ctrlY: 280, cStartL: rgba('#e0f2fe'), cStartR: rgba('#38bdf8'), cEndL: rgba('#fef08a'), cEndR: rgba('#b45309') });
-  const eL1 = b.e(vBot, vHL, { ctrlX: -135, ctrlY: 515, cStartL: rgba('#f59e0b'), cEndL: rgba('#3b82f6') });
-  const eL2 = b.e(vHL, vWL, { ctrlX: -275, ctrlY: 295, cStartL: rgba('#1e3a8a'), cEndL: rgba('#38bdf8') });
-  const eL3 = b.e(vWL, vSL, { ctrlX: -340, ctrlY: -20, cStartL: rgba('#e2e8f0'), cEndL: rgba('#ffffff') });
-  const eL4 = b.e(vSL, vTop, { ctrlX: -165, ctrlY: -275, cStartL: rgba('#fde047'), cEndL: rgba('#fef9c3') });
-  const fBodyL = b.f(
-    [
-      { edge: eM1, forward: true },
-      { edge: eM2, forward: true },
-      { edge: eL1, forward: true },
-      { edge: eL2, forward: true },
-      { edge: eL3, forward: true },
-      { edge: eL4, forward: true },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  const eR1 = b.e(vTop, vSR, { ctrlX: 165, ctrlY: -275, cStartL: rgba('#f59e0b'), cEndL: rgba('#b45309') });
-  const eR2 = b.e(vSR, vWR, { ctrlX: 340, ctrlY: -20, cStartL: rgba('#cbd5e1'), cEndL: rgba('#64748b') });
-  const eR3 = b.e(vWR, vHR, { ctrlX: 275, ctrlY: 295, cStartL: rgba('#1d4ed8'), cEndL: rgba('#1e293b') });
-  const eR4 = b.e(vHR, vBot, { ctrlX: 135, ctrlY: 515, cStartL: rgba('#1e3a8a'), cEndL: rgba('#d97706') });
-  const fBodyR = b.f(
-    [
-      { edge: eR1, forward: true },
-      { edge: eR2, forward: true },
-      { edge: eR3, forward: true },
-      { edge: eR4, forward: true },
-      { edge: eM2, forward: false },
-      { edge: eM1, forward: false },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Ornate Shoulder Pauldrons
-  const paulL = b.addCurvedLoop(
-    [
-      { x: -195, y: -235, rho: 50, cx: -415, cy: -295, cL: rgba('#fde047') },
-      { x: -460, y: -70, rho: 80, cx: -355, cy: 20, cL: rgba('#f59e0b') },
-      { x: -245, y: -45, rho: 40, cx: -205, cy: -135, cL: rgba('#fffbeb') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const paulR = b.addCurvedLoop(
-    [
-      { x: 195, y: -235, rho: 50, cx: 205, cy: -135, cL: rgba('#fffbeb') },
-      { x: 245, y: -45, rho: 40, cx: 355, cy: 20, cL: rgba('#f59e0b') },
-      { x: 460, y: -70, rho: 80, cx: 415, cy: -295, cL: rgba('#fde047') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Head + Winged Valkyrie Crown
-  const head = b.addOval(0, -515, 215, 225, { top: rgba('#fff2e8'), right: rgba('#e8b2a4'), bot: rgba('#f4c4b6'), left: rgba('#fff7f0') }, { kind: 'diffusionHarmonic' });
-  const hair = b.addCurvedLoop(
-    [
-      { x: -260, y: -555, rho: 50, cx: 0, cy: -925, cL: rgba('#facc15') },
-      { x: 260, y: -555, rho: 50, cx: 155, cy: -610, cL: rgba('#eab308') },
-      { x: 0, y: -545, rho: -100, cx: -155, cy: -610, cL: rgba('#fef08a') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const crown = b.addCurvedLoop(
-    [
-      { x: -275, y: -670, rho: 60, cx: -145, cy: -750, cL: rgba('#fde047') },
-      { x: 0, y: -885, rho: 80, cx: 145, cy: -750, cL: rgba('#ffffff') },
-      { x: 275, y: -670, rho: 60, cx: 135, cy: -610, cL: rgba('#f59e0b') },
-      { x: 0, y: -665, rho: 40, cx: -135, cy: -610, cL: rgba('#fef08a') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const eyeL = b.addOval(-85, -492, 28, 34, { top: rgba('#0284c7'), right: rgba('#38bdf8'), bot: rgba('#bae6fd'), left: rgba('#0369a1') }, { kind: 'diffusionHarmonic' });
-  const eyeR = b.addOval(85, -492, 28, 34, { top: rgba('#0284c7'), right: rgba('#0369a1'), bot: rgba('#bae6fd'), left: rgba('#38bdf8') }, { kind: 'diffusionHarmonic' });
-
-  // v2 Radiant Astral Greatsword (Add energy blade aura!)
-  const swordCore = b.addCurvedLoop(
-    [
-      { x: 405, y: 120, rho: 40, cx: 595, cy: -310, cL: rgba('#38bdf8') },
-      { x: 725, y: -760, rho: -100, cx: 655, cy: -280, cL: rgba('#ffffff') },
-      { x: 520, y: 155, rho: 40, cx: 460, cy: 195, cL: rgba('#0284c7') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const runes = b.addOpenStroke([
-    { x: 335, y: 105, rho: 180, cx: 465, cy: 135, c: rgba('#fde047') },
-    { x: 595, y: 175, rho: 180, c: rgba('#f59e0b') },
-  ]);
-  const chestGem = b.addOval(0, -80, 48, 66, { top: rgba('#e0f2fe'), right: rgba('#38bdf8'), bot: rgba('#0284c7'), left: rgba('#7dd3fc') }, { kind: 'diffusionHarmonic' });
-
-  const sceneChildren: SceneNode[] = [
-    { id: 2, visible: true, opacity: 880, blend: 'screen', clipFace: null, payload: { kind: 'faces', faceIds: [wingL.faceId, wingR.faceId] }, children: [] },
-    { id: 3, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'faces', faceIds: [cape.faceId] }, children: [] },
-    { id: 4, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'faces', faceIds: [fBodyL, fBodyR, paulL.faceId, paulR.faceId, head.faceId, hair.faceId, crown.faceId, eyeL.faceId, eyeR.faceId] }, children: [] },
-    { id: 5, visible: true, opacity: 960, blend: 'add', clipFace: null, payload: { kind: 'faces', faceIds: [swordCore.faceId, chestGem.faceId] }, children: [] },
-    { id: 6, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'edges', edgeIds: [eM1, eM2, eL4, eR1, ...runes.edgeIds] }, children: [] },
-  ];
-
-  // Preserve EXACT `publicPorts` and live `portValues` (`worldUpgrade_preserves_driver_script`)!
-  return finalizeShowcaseWorld(
-    'showcase/builder_driver_v2',
-    b.build(),
-    sceneChildren,
-    prevWorld.matters,
-    prevWorld.warpEdges,
-    prevWorld.warpRank,
-    prevWorld.publicPorts,
-    { ...prevWorld.portValues },
-    prevWorld.humanProtected,
-  );
-}
-
-/**
- * Showcase 06: 代码自定义线与线联动 ("Helix · 弦振翼")
- * Master Control Curve A (left) feeds its real geometric arc-length & curvature through an
- * acyclic `WarpDAG` pure function into Driven Kinetic Feathers B (center) & Harmonic Halo C (right).
- */
-function buildCodeWarpDagWorld(): WorldStateV9 {
-  const b = new ComplexBuilder();
-
-  // Master Control Curve A (3 editable vertices on the left: v1, v2, v3!)
-  const master = b.addOpenStroke([
-    { x: -720, y: -560, rho: 180, cx: -460, cy: -180, c: rgba('#f59e0b') },
-    { x: -580, y: 0, rho: 240, cx: -460, cy: 180, c: rgba('#fbbf24') },
-    { x: -720, y: 560, rho: 180, c: rgba('#f97316') },
-  ]);
-
-  // 7 Coupled Kinetic Feather Blades (Driven Cluster B — fan angle, thickness & color driven by Curve A!)
-  const featherFaceIds: FaceId[] = [];
-  const featherEdgeIds: EdgeId[] = [];
-  for (let i = 0; i < 7; i++) {
-    const t = i / 6;
-    const ang = -0.85 + t * 1.7;
-    const len = 620 + Math.sin(t * Math.PI) * 320;
-    const ox = -180;
-    const oy = 0;
-    const tipX = ox + Math.cos(ang) * len;
-    const tipY = oy + Math.sin(ang) * len;
-    const perpX = -Math.sin(ang);
-    const perpY = Math.cos(ang);
-    const wMid = 88 + Math.sin(t * Math.PI) * 44;
-
-    const cRoot = mixRgba(rgba('#0ea5e9'), rgba('#6366f1'), t);
-    const cTip = mixRgba(rgba('#38bdf8'), rgba('#ec4899'), t);
-    const blade = b.addCurvedLoop(
-      [
-        { x: ox, y: oy, rho: -80, cx: ox + Math.cos(ang) * len * 0.45 + perpX * wMid, cy: oy + Math.sin(ang) * len * 0.45 + perpY * wMid, cL: cRoot },
-        { x: tipX, y: tipY, rho: -240, cx: ox + Math.cos(ang) * len * 0.45 - perpX * wMid, cy: oy + Math.sin(ang) * len * 0.45 - perpY * wMid, cL: cTip },
-      ],
-      { kind: 'diffusionHarmonic' },
-    );
-    featherFaceIds.push(blade.faceId);
-    featherEdgeIds.push(...blade.edgeIds);
-  }
-
-  // Central Harmonic Core Orb (Node C)
-  const core = b.addOval(
-    -180,
-    0,
-    125,
-    125,
-    { top: rgba('#e0f2fe'), right: rgba('#38bdf8'), bot: rgba('#6366f1'), left: rgba('#f59e0b') },
-    { kind: 'diffusionHarmonic' },
-  );
-
-  const ports: PortSpec[] = [
-    { portId: 1, name: 'curveA.bend', domain: { kind: 'continuous' }, minVal: -1000, maxVal: 1000 },
-    { portId: 2, name: 'dag.k_thick', domain: { kind: 'continuous' }, minVal: 0, maxVal: 1000 },
-    { portId: 3, name: 'dag.k_fan', domain: { kind: 'continuous' }, minVal: 100, maxVal: 1000 },
-    { portId: 4, name: 'dag.k_hue', domain: { kind: 'continuous' }, minVal: 0, maxVal: 1000 },
-  ];
-
-  const sceneChildren: SceneNode[] = [
-    { id: 2, visible: true, opacity: 900, blend: 'screen', clipFace: null, payload: { kind: 'faces', faceIds: featherFaceIds }, children: [] },
-    { id: 3, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'faces', faceIds: [core.faceId] }, children: [] },
-    { id: 4, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'edges', edgeIds: [...master.edgeIds, ...featherEdgeIds] }, children: [] },
-  ];
-
-  return finalizeShowcaseWorld(
-    'showcase/code_warp_dag',
-    b.build(),
-    sceneChildren,
-    [
-      {
-        id: 1,
-        kind: 'skeleton',
-        numVariants: 1,
-        activeVariant: 0,
-        jointAngles: [0],
-        boneRadii: [600],
-        bendSigns: [true],
-      },
-      { id: 2, kind: 'particle', capacity: 48, rate: 400, seed: 42 },
-      { id: 3, kind: 'timeline', cursorTick: 0, durationTicks: TICKS_PER_SECOND * 4, looping: true },
-    ],
-    [{ driver: 1, target: 2 }, { driver: 2, target: 3 }], // Strict DAG: Curve A (1) -> Feathers B (2) -> Halo C (3)
-    { 1: 0, 2: 1, 3: 2 },
-    ports,
-    { 1: 420, 2: 720, 3: 780, 4: 600 },
-  );
-}
-
-/**
- * Showcase 07: 高性能与 CPU/GPU 同构加速 ("Prism · 极光千弦")
- * High-density rational Bézier aurora wave field + faceted origami prism flock warped through
- * multi-handle 16-step RK4 SE(2) SVF flow — supports real live `packWorldForGpuV9` byte inspection
- * and CPU ↔ WGSL f32 parity probing!
- */
-function buildCpuGpuIsomorphicWorld(densityTier: number): WorldStateV9 {
-  const b = new ComplexBuilder();
-  const ribbonCount = densityTier === 2 ? 18 : densityTier === 1 ? 12 : 7;
-  const segsPerRibbon = densityTier === 2 ? 6 : densityTier === 1 ? 6 : 6;
-
-  const shardFaces: FaceId[] = [];
-  const ribbonEdges: EdgeId[] = [];
-
-  // Faceted diffusion prism core
+    { group: 'env.window', depthZ: -0.9, tension: 0.16 },
+  ).faceId;
+
+  // Subtle diagonal rain streak reflections inside the distant window
+  const rainStreaks: EdgeId[] = [];
   for (let i = 0; i < 6; i++) {
-    const a0 = (i / 6) * Math.PI * 2;
-    const a1 = ((i + 1) / 6) * Math.PI * 2;
-    const rOut = 420 + (i % 2) * 140;
-    const cA = mixRgba(rgba('#38bdf8'), rgba('#a855f7'), i / 6);
-    const cB = mixRgba(rgba('#06b6d4'), rgba('#f59e0b'), ((i + 2) % 6) / 6);
-    const shard = b.addCurvedLoop(
-      [
-        { x: 0, y: 0, rho: -120, cx: Math.cos(a0) * rOut * 0.55, cy: Math.sin(a0) * rOut * 0.55, cL: rgba('#f0f9ff', 0.85) },
-        { x: Math.cos(a0) * rOut, y: Math.sin(a0) * rOut, rho: -60, cx: Math.cos((a0 + a1) * 0.5) * (rOut + 120), cy: Math.sin((a0 + a1) * 0.5) * (rOut + 120), cL: cA },
-        { x: Math.cos(a1) * rOut, y: Math.sin(a1) * rOut, rho: -60, cx: Math.cos(a1) * rOut * 0.55, cy: Math.sin(a1) * rOut * 0.55, cL: cB },
-      ],
-      { kind: 'diffusionHarmonic' },
+    const rx = -340 + i * 135;
+    const ry = -620 + (i % 3) * 160;
+    rainStreaks.push(
+      ...b.addTaperedStroke(
+        [
+          { x: rx, y: ry, rho: -180, c: rgba('#93c5fd', 0.25) },
+          { x: rx - 48, y: ry + 210, rho: -210, c: rgba('#38bdf8', 0.08) },
+        ],
+        { group: 'env.rain', depthZ: -0.88 },
+      ),
     );
-    shardFaces.push(shard.faceId);
   }
 
-  // High-density sweeping rational Bézier aurora ribbons
-  for (let r = 0; r < ribbonCount; r++) {
-    const frac = ribbonCount > 1 ? r / (ribbonCount - 1) : 0.5;
-    const yBase = -680 + frac * 1360;
-    const pts: Array<{ x: number; y: number; rho: number; cx?: number; cy?: number; c: RgbaF64 }> = [];
-    for (let s = 0; s <= segsPerRibbon; s++) {
-      const u = s / segsPerRibbon;
-      const x = -1180 + u * 2360;
-      const y = yBase + Math.sin(u * Math.PI * 2 + frac * 4.2) * 165;
-      const nextU = (s + 0.5) / segsPerRibbon;
-      const cx = -1180 + nextU * 2360;
-      const cy = yBase + Math.sin(nextU * Math.PI * 2 + frac * 4.2) * 245;
-      const col = mixRgba(
-        mixRgba(rgba('#38bdf8'), rgba('#818cf8'), frac),
-        mixRgba(rgba('#2dd4bf'), rgba('#f472b6'), frac),
-        u,
-      );
-      const rho = -160 + Math.sin(u * Math.PI) * 240;
-      pts.push({ x, y, rho, cx, cy, c: col });
-    }
-    const chain = b.addOpenStroke(pts);
-    ribbonEdges.push(...chain.edgeIds);
-  }
-
-  const ports: PortSpec[] = [
-    { portId: 1, name: 'svf.vortex', domain: { kind: 'continuous' }, minVal: -1000, maxVal: 1000 },
-    { portId: 2, name: 'wave.speed', domain: { kind: 'continuous' }, minVal: 100, maxVal: 1000 },
-    { portId: 3, name: 'mesh.density', domain: { kind: 'discreteFin', count: 3 }, minVal: 0, maxVal: 2 },
-  ];
-
-  const sceneChildren: SceneNode[] = [
-    { id: 2, visible: true, opacity: 820, blend: 'screen', clipFace: null, payload: { kind: 'faces', faceIds: shardFaces }, children: [] },
-    { id: 3, visible: true, opacity: 960, blend: 'add', clipFace: null, payload: { kind: 'edges', edgeIds: ribbonEdges }, children: [] },
-  ];
-
-  return finalizeShowcaseWorld(
-    'showcase/cpu_gpu_isomorphic',
-    b.build(),
-    sceneChildren,
+  // --- Layer 1: Architectural Fluted Columns & Canopy (Automatic `occluder` LightRole!) ---
+  const pillarL = b.addArchitecturalPillar(
+    {
+      cx: -860,
+      yTop: -940,
+      yBot: 960,
+      halfW: 112,
+      litColor: rgba('#344668'),
+      shadeColor: rgba('#1c2740'),
+      trimColor: rgba('#647da8', 0.65),
+    },
+    { group: 'env.pillarL', depthZ: -0.6, lightRole: 'occluder' },
+  );
+  const pillarR = b.addArchitecturalPillar(
+    {
+      cx: 860,
+      yTop: -940,
+      yBot: 960,
+      halfW: 112,
+      litColor: rgba('#243352'),
+      shadeColor: rgba('#141c30'),
+      trimColor: rgba('#4e6591', 0.6),
+    },
+    { group: 'env.pillarR', depthZ: -0.6, lightRole: 'occluder' },
+  );
+  const canopy = b.addOrganicLoop(
     [
-      { id: 1, kind: 'particle', capacity: 96, rate: 720, seed: 2026 },
+      { x: -1020, y: -960, rho: -90, cL: rgba('#263554') },
+      { x: 1020, y: -960, rho: -90, cL: rgba('#192338') },
+      { x: 960, y: -790, rho: -90, cL: rgba('#1d2a45') },
+      { x: -960, y: -790, rho: -90, cL: rgba('#2e4066') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'env.canopy', depthZ: -0.58, lightRole: 'occluder', tension: 0.04 },
+  ).faceId;
+
+  // Vertical Cyan Neon Architectural Tube (Automatic `emissive` edge!)
+  const neonTube = b.addTaperedStroke(
+    [
+      { x: 730, y: -720, rho: 110, c: rgba('#67e8f9') },
+      { x: 730, y: 0, rho: 125, c: rgba('#22d3ee') },
+      { x: 730, y: 690, rho: 95, c: rgba('#06b6d4') },
+    ],
+    { group: 'env.neon', depthZ: -0.55, emissive: true },
+  );
+
+  // --- Layer 2: Character Back Hair Silhouette & Layered Side Locks ---
+  const backHair = b.addOrganicLoop(
+    [
+      { x: 0, y: -820, rho: -60, cL: rgba('#4a3c7a') },
+      { x: 340, y: -720, rho: -20, cL: rgba('#382b63') },
+      { x: 540, y: -320, rho: 30, cL: rgba('#271e4a') },
+      { x: 610, y: 240, rho: 50, cL: rgba('#1d173b') },
+      { x: 560, y: 760, rho: -40, cL: rgba('#15112e') },
+      { x: 240, y: 840, rho: -80, cL: rgba('#231b45') },
+      { x: 0, y: 810, rho: -80, cL: rgba('#2a2152') },
+      { x: -240, y: 840, rho: -80, cL: rgba('#231b45') },
+      { x: -560, y: 760, rho: -40, cL: rgba('#191536') },
+      { x: -610, y: 240, rho: 50, cL: rgba('#2a2254') },
+      { x: -540, y: -320, rho: 30, cL: rgba('#3e3270') },
+      { x: -340, y: -720, rho: -20, cL: rgba('#52448a') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'char.hair.back', depthZ: -0.25, lightRole: 'receiver25D', tension: 0.22 },
+  ).faceId;
+
+  const sideLockL1 = b.addHairLock(
+    {
+      rootL: [-430, -340],
+      rootR: [-310, -290],
+      midL: [-520, 120],
+      midR: [-365, 160],
+      tip: [-455, 670],
+      colorRoot: rgba('#564794'),
+      colorMid: rgba('#362c66'),
+      colorTip: rgba('#231c47'),
+    },
+    { group: 'char.hair.sway', depthZ: 0.15, lightRole: 'receiver25D' },
+  );
+  const sideLockR1 = b.addHairLock(
+    {
+      rootL: [310, -290],
+      rootR: [430, -340],
+      midL: [365, 160],
+      midR: [520, 120],
+      tip: [455, 670],
+      colorRoot: rgba('#423578'),
+      colorMid: rgba('#292052'),
+      colorTip: rgba('#181336'),
+    },
+    { group: 'char.hair.sway', depthZ: 0.15, lightRole: 'receiver25D' },
+  );
+
+  // --- Layer 3: Ceremonial High-Collar Coat (EXACT Shared Center Lapel Seam!) ---
+  const coat = b.addSharedSplitRegion(
+    [
+      { x: 0, y: 460, rho: 20, cL: rgba('#334469'), cR: rgba('#1f2c4a'), softness: 3.0 },
+      { x: -12, y: 690, rho: 35, cL: rgba('#2c3c5e'), cR: rgba('#18233d'), softness: 3.0 },
+      { x: 0, y: 980, rho: 25, cL: rgba('#212e4a'), cR: rgba('#121a30'), softness: 3.0 },
+    ],
+    [
+      { x: -530, y: 980, rho: 35, cL: rgba('#243454') },
+      { x: -610, y: 640, rho: 50, cL: rgba('#475f91') },
+      { x: -390, y: 455, rho: 25, cL: rgba('#5873ab') },
+      { x: -185, y: 375, rho: 15, cL: rgba('#4c6599') },
+    ],
+    [
+      { x: 185, y: 375, rho: 15, cL: rgba('#2b3b5e') },
+      { x: 390, y: 455, rho: 25, cL: rgba('#31446b') },
+      { x: 610, y: 640, rho: 50, cL: rgba('#202e4d') },
+      { x: 530, y: 980, rho: 35, cL: rgba('#131c33') },
+    ],
+    {
+      groupLeft: 'char.coat',
+      groupRight: 'char.coat',
+      depthZ: 0.05,
+      lightRole: 'receiver25D',
+    },
+  );
+
+  // Crimson inner silk scarf & golden embroidery trim strokes
+  const innerScarf = b.addOrganicLoop(
+    [
+      { x: -155, y: 390, rho: -40, cL: rgba('#be123c') },
+      { x: 0, y: 465, rho: -30, cL: rgba('#e11d48') },
+      { x: 155, y: 390, rho: -40, cL: rgba('#881337') },
+      { x: 92, y: 620, rho: -50, cL: rgba('#9f1239') },
+      { x: 0, y: 685, rho: -40, cL: rgba('#f43f5e') },
+      { x: -92, y: 620, rho: -50, cL: rgba('#be123c') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'char.coat', depthZ: 0.08, lightRole: 'receiver25D' },
+  ).faceId;
+
+  const goldTrim = [
+    ...b.addTaperedStroke(
+      [
+        { x: -192, y: 382, rho: 90, c: rgba('#fde68a') },
+        { x: -95, y: 470, rho: 125, c: rgba('#fbbf24') },
+        { x: 0, y: 506, rho: 145, c: rgba('#fef08a') },
+        { x: 95, y: 470, rho: 120, c: rgba('#f59e0b') },
+        { x: 192, y: 382, rho: 85, c: rgba('#d97706') },
+      ],
+      { group: 'char.coat', depthZ: 0.1 },
+    ),
+    ...b.addTaperedStroke(
+      [
+        { x: -410, y: 470, rho: 70, c: rgba('#fcd34d') },
+        { x: -540, y: 660, rho: 40, c: rgba('#d97706') },
+      ],
+      { group: 'char.coat', depthZ: 0.1 },
+    ),
+    ...b.addTaperedStroke(
+      [
+        { x: 410, y: 470, rho: 60, c: rgba('#d97706') },
+        { x: 540, y: 660, rho: 35, c: rgba('#92400e') },
+      ],
+      { group: 'char.coat', depthZ: 0.1 },
+    ),
+  ];
+
+  // --- Layer 4: Neck + Chin Cast Shadow + Ears ---
+  const neck = b.addOrganicLoop(
+    [
+      { x: -118, y: 210, rho: -80, cL: rgba('#e8aa9c') },
+      { x: 118, y: 210, rho: -80, cL: rgba('#c78379') },
+      { x: 145, y: 430, rho: -70, cL: rgba('#d99b8e') },
+      { x: 0, y: 485, rho: -70, cL: rgba('#fad4c5') },
+      { x: -145, y: 430, rho: -70, cL: rgba('#ffe0d4') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'char.neck', depthZ: 0.12, lightRole: 'receiver25D' },
+  ).faceId;
+
+  const neckShadow = b.addOrganicLoop(
+    [
+      { x: -112, y: 215, rho: -120, cL: rgba('#9f5a5c', 0.56) },
+      { x: 112, y: 215, rho: -120, cL: rgba('#783a42', 0.65) },
+      { x: 95, y: 332, rho: -120, cL: rgba('#9f5a5c', 0.22) },
+      { x: 0, y: 358, rho: -120, cL: rgba('#b06568', 0.35) },
+      { x: -95, y: 325, rho: -120, cL: rgba('#c47c7c', 0.16) },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'char.neck', depthZ: 0.14 },
+  ).faceId;
+
+  const earL = b.addSmoothOval(
+    -352,
+    18,
+    54,
+    88,
+    { top: rgba('#ffe8de'), right: rgba('#f0b6a6'), bot: rgba('#d99689'), left: rgba('#ffdcd0') },
+    { kind: 'diffusionHarmonic' },
+    { group: 'char.head', depthZ: 0.18, lightRole: 'receiver25D' },
+  );
+  const earR = b.addSmoothOval(
+    352,
+    18,
+    54,
+    88,
+    { top: rgba('#e8b2a2'), right: rgba('#c78579'), bot: rgba('#ad6d66'), left: rgba('#d99a8c') },
+    { kind: 'diffusionHarmonic' },
+    { group: 'char.head', depthZ: 0.18, lightRole: 'receiver25D' },
+  );
+
+  // --- Layer 5: High-Density Shared-Edge Bilateral Face Contour (Lit L / Shaded R!) ---
+  const face = b.addSharedSplitRegion(
+    [
+      { x: 0, y: -510, rho: -110, cL: rgba('#fff1eb'), cR: rgba('#f5cfc2'), softness: 3.4 },
+      { x: 12, y: -180, rho: -140, cL: rgba('#ffe8df'), cR: rgba('#ebc0b2'), softness: 3.6 },
+      { x: 16, y: 78, rho: -150, cL: rgba('#ffdfd3'), cR: rgba('#e0ae9f'), softness: 3.6 },
+      { x: 0, y: 306, rho: -80, cL: rgba('#f7c6b7'), cR: rgba('#d49589'), softness: 3.0 },
+    ],
+    [
+      { x: -165, y: 248, rho: -50, cL: rgba('#fad1c3') },
+      { x: -315, y: 108, rho: -20, cL: rgba('#ffe4da') },
+      { x: -348, y: -158, rho: -30, cL: rgba('#fff0ea') },
+      { x: -240, y: -425, rho: -60, cL: rgba('#fff5f0') },
+    ],
+    [
+      { x: 240, y: -425, rho: -60, cL: rgba('#ebbfb0') },
+      { x: 348, y: -158, rho: -30, cL: rgba('#dea99b') },
+      { x: 315, y: 108, rho: -20, cL: rgba('#cf9386') },
+      { x: 165, y: 248, rho: -50, cL: rgba('#c48378') },
+    ],
+    {
+      groupLeft: 'char.face',
+      groupRight: 'char.face',
+      depthZ: 0.35,
+      lightRole: 'receiver25D',
+    },
+  );
+
+  // Soft cheek blushes (multiply harmonic diffusion)
+  const blushL = b.addSmoothOval(
+    -178,
+    78,
+    72,
+    38,
+    { top: rgba('#f472b6', 0.22), right: rgba('#fb7185', 0.28), bot: rgba('#fda4af', 0.16), left: rgba('#f472b6', 0.14) },
+    { kind: 'diffusionHarmonic' },
+    { group: 'char.face', depthZ: 0.38 },
+  );
+  const blushR = b.addSmoothOval(
+    178,
+    78,
+    72,
+    38,
+    { top: rgba('#e11d48', 0.18), right: rgba('#be123c', 0.14), bot: rgba('#fb7185', 0.16), left: rgba('#fb7185', 0.26) },
+    { kind: 'diffusionHarmonic' },
+    { group: 'char.face', depthZ: 0.38 },
+  );
+
+  // Delicate nose ridge + shadow + sculpted two-tone lips
+  const noseStroke = b.addTaperedStroke(
+    [
+      { x: 6, y: -10, rho: -175, c: rgba('#d49085') },
+      { x: 14, y: 58, rho: -135, c: rgba('#b87068') },
+      { x: -6, y: 76, rho: -185, c: rgba('#e2a59a') },
+    ],
+    { group: 'char.face', depthZ: 0.44 },
+  );
+
+  const upperLip = b.addOrganicLoop(
+    [
+      { x: -68, y: 174, rho: -180, cL: rgba('#c9686f') },
+      { x: -24, y: 158, rho: -170, cL: rgba('#df7b82') },
+      { x: 0, y: 165, rho: -170, cL: rgba('#c45e67') },
+      { x: 24, y: 158, rho: -170, cL: rgba('#d46c74') },
+      { x: 68, y: 174, rho: -180, cL: rgba('#b5555e') },
+      { x: 0, y: 184, rho: -175, cL: rgba('#a34852') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'char.face', depthZ: 0.45 },
+  ).faceId;
+
+  const lowerLip = b.addOrganicLoop(
+    [
+      { x: -54, y: 182, rho: -180, cL: rgba('#f0999d') },
+      { x: 54, y: 182, rho: -180, cL: rgba('#d97d84') },
+      { x: 26, y: 212, rho: -170, cL: rgba('#f5a6aa') },
+      { x: -26, y: 212, rho: -170, cL: rgba('#fcbec0') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'char.face', depthZ: 0.45 },
+  ).faceId;
+
+  // --- Layer 6: Dual Studio-Grade Clipped Anime Eye Rigs ---
+  const eyePalette: AnimeEyePalette = {
+    scleraTop: rgba('#dbe4f3'),
+    scleraBot: rgba('#ffffff'),
+    irisTop: rgba('#1e2959'),
+    irisMid: rgba('#4361b8'),
+    irisBot: rgba('#fbbf24'),
+    pupil: rgba('#141833'),
+    lash: rgba('#1a142d'),
+    lashTip: rgba('#3b2c63'),
+    brow: rgba('#372b5c'),
+    crease: rgba('#b87e7a', 0.72),
+  };
+  const eyeL = b.addAnimeEyeRig({
+    side: 'L',
+    cx: -146,
+    cy: -48,
+    scale: 0.94,
+    palette: eyePalette,
+    scleraGroup: 'char.eye',
+    irisGroup: 'char.eye',
+    browGroup: 'char.eye',
+    depthZ: 0.5,
+  });
+  const eyeR = b.addAnimeEyeRig({
+    side: 'R',
+    cx: 146,
+    cy: -48,
+    scale: 0.94,
+    palette: eyePalette,
+    scleraGroup: 'char.eye',
+    irisGroup: 'char.eye',
+    browGroup: 'char.eye',
+    depthZ: 0.5,
+  });
+
+  // --- Layer 7: Multi-Layer Foreground Bangs + Specular Hair Halo + Hairpin ---
+  const bangsShadow = b.addOrganicLoop(
+    [
+      { x: -325, y: -335, rho: -150, cL: rgba('#69456b', 0.34) },
+      { x: 325, y: -335, rho: -150, cL: rgba('#523257', 0.38) },
+      { x: 240, y: -125, rho: -150, cL: rgba('#69456b', 0.14) },
+      { x: 0, y: -95, rho: -150, cL: rgba('#69456b', 0.24) },
+      { x: -240, y: -125, rho: -150, cL: rgba('#69456b', 0.14) },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'char.hair.bangs', depthZ: 0.62 },
+  ).faceId;
+
+  const bangLocks: FaceId[] = [
+    b.addHairLock(
       {
-        id: 2,
-        kind: 'sphereRig',
-        yaw: 0,
-        pitch: 0,
-        roll: 240,
-        anchorCount: 4,
-        blendMode: { kind: 'isomorphic', weights: createSimplexWeights([250, 250, 250, 250]) },
+        rootL: [-385, -430],
+        rootR: [-225, -490],
+        midL: [-405, -135],
+        midR: [-250, -165],
+        tip: [-335, 175],
+        colorRoot: rgba('#6554ad'),
+        colorMid: rgba('#443680'),
+        colorTip: rgba('#271e52'),
       },
-    ],
-    [{ driver: 2, target: 1 }],
-    { 2: 0, 1: 1 },
-    ports,
-    { 1: 520, 2: 640, 3: densityTier },
-  );
-}
+      { group: 'char.hair.bangs', depthZ: 0.72, lightRole: 'receiver25D' },
+    ),
+    b.addHairLock(
+      {
+        rootL: [-260, -525],
+        rootR: [-80, -560],
+        midL: [-230, -260],
+        midR: [-105, -245],
+        tip: [-175, -60],
+        colorRoot: rgba('#7361bf'),
+        colorMid: rgba('#4d3e8f'),
+        colorTip: rgba('#322666'),
+      },
+      { group: 'char.hair.bangs', depthZ: 0.74, lightRole: 'receiver25D' },
+    ),
+    b.addHairLock(
+      {
+        rootL: [-110, -575],
+        rootR: [110, -575],
+        midL: [-76, -295],
+        midR: [84, -285],
+        tip: [12, -32],
+        colorRoot: rgba('#7e6bcc'),
+        colorMid: rgba('#524296'),
+        colorTip: rgba('#312563'),
+      },
+      { group: 'char.hair.bangs', depthZ: 0.78, lightRole: 'receiver25D' },
+    ),
+    b.addHairLock(
+      {
+        rootL: [85, -555],
+        rootR: [265, -515],
+        midL: [108, -245],
+        midR: [236, -265],
+        tip: [178, -68],
+        colorRoot: rgba('#6554ad'),
+        colorMid: rgba('#3f3178'),
+        colorTip: rgba('#251c4d'),
+      },
+      { group: 'char.hair.bangs', depthZ: 0.74, lightRole: 'receiver25D' },
+    ),
+    b.addHairLock(
+      {
+        rootL: [225, -490],
+        rootR: [385, -430],
+        midL: [250, -165],
+        midR: [405, -135],
+        tip: [335, 175],
+        colorRoot: rgba('#514291'),
+        colorMid: rgba('#30255e'),
+        colorTip: rgba('#1b143b'),
+      },
+      { group: 'char.hair.bangs', depthZ: 0.72, lightRole: 'receiver25D' },
+    ),
+  ];
 
-/**
- * Showcase 08: 2D 实时光追全局光照 & 2.5D 立体打光 ("Nocturne · 霓虹夜廊")
- * Analytical CurveComplex scene with architectural shadow casters (columns & arch),
- * emissive neon signage edge, and a hooded character bust in the foreground — lit in real time
- * by 2 draggable 2D point lights computing analytical ray-segment soft shadows + 2.5D normal-dome
- * cel shading!
- */
-function buildRaytrace2dGiWorld(): WorldStateV9 {
-  const b = new ComplexBuilder();
+  // Luminous arched anime hair highlight ribbons (`screen` blend)
+  const hairHighlights = [
+    ...b.addTaperedStroke(
+      [
+        { x: -245, y: -335, rho: -80, c: rgba('#c4b5fd', 0.2) },
+        { x: -135, y: -395, rho: 115, c: rgba('#ede9fe', 0.85) },
+        { x: -20, y: -415, rho: 85, c: rgba('#ddd6fe', 0.7) },
+      ],
+      { group: 'char.hair.bangs', depthZ: 0.8 },
+    ),
+    ...b.addTaperedStroke(
+      [
+        { x: 55, y: -408, rho: 80, c: rgba('#ddd6fe', 0.65) },
+        { x: 175, y: -378, rho: 105, c: rgba('#c4b5fd', 0.78) },
+        { x: 255, y: -322, rho: -80, c: rgba('#a78bfa', 0.18) },
+      ],
+      { group: 'char.hair.bangs', depthZ: 0.8 },
+    ),
+  ];
 
-  // Floor / Alley Backdrop Plane
-  const backdrop = b.addCurvedLoop(
+  // Golden crescent hairpin
+  const hairpin = b.addTaperedStroke(
     [
-      { x: -1350, y: -960, rho: -100, cx: 0, cy: -960, cL: rgba('#111827') },
-      { x: 1350, y: -960, rho: -100, cx: 1350, cy: 0, cL: rgba('#0f172a') },
-      { x: 1350, y: 960, rho: -100, cx: 0, cy: 960, cL: rgba('#1e293b') },
-      { x: -1350, y: 960, rho: -100, cx: -1350, cy: 0, cL: rgba('#172033') },
+      { x: 230, y: -355, rho: 120, c: rgba('#fef08a') },
+      { x: 295, y: -325, rho: 145, c: rgba('#fbbf24') },
+      { x: 350, y: -275, rho: 90, c: rgba('#f59e0b') },
     ],
-    { kind: 'diffusionHarmonic' },
+    { group: 'char.hair.bangs', depthZ: 0.82 },
   );
 
-  // Analytical Occluder Pillar Left (casts real 2D raytraced soft shadows!)
-  const pillarL = b.addCurvedLoop(
-    [
-      { x: -820, y: -620, rho: 30, cx: -710, cy: -630, cL: rgba('#334155') },
-      { x: -600, y: -620, rho: 30, cx: -595, cy: -150, cL: rgba('#1e293b') },
-      { x: -600, y: 310, rho: 30, cx: -710, cy: 325, cL: rgba('#0f172a') },
-      { x: -820, y: 310, rho: 30, cx: -825, cy: -150, cL: rgba('#1e293b') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Analytical Occluder Block Right (casts real 2D raytraced soft shadows!)
-  const pillarR = b.addCurvedLoop(
-    [
-      { x: 590, y: -420, rho: 30, cx: 705, cy: -435, cL: rgba('#334155') },
-      { x: 820, y: -420, rho: 30, cx: 830, cy: 40, cL: rgba('#1e293b') },
-      { x: 820, y: 500, rho: 30, cx: 705, cy: 515, cL: rgba('#0f172a') },
-      { x: 590, y: 500, rho: 30, cx: 580, cy: 40, cL: rgba('#1e293b') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Overhead Canopy Occluder Slab
-  const canopy = b.addCurvedLoop(
-    [
-      { x: -420, y: -790, rho: 20, cx: 0, cy: -810, cL: rgba('#334155') },
-      { x: 420, y: -790, rho: 20, cx: 430, cy: -700, cL: rgba('#1e293b') },
-      { x: 420, y: -620, rho: 20, cx: 0, cy: -605, cL: rgba('#0f172a') },
-      { x: -420, y: -620, rho: 20, cx: -430, cy: -700, cL: rgba('#1e293b') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-
-  // Center Foreground Hooded Character Bust (receives 2.5D Normal-Dome Cel-Terminator + Rim Light!)
-  const cloak = b.addCurvedLoop(
-    [
-      { x: 0, y: -420, rho: 40, cx: 365, cy: -360, cL: rgba('#3b4c6e') },
-      { x: 420, y: 120, rho: 70, cx: 485, cy: 520, cL: rgba('#27344f') },
-      { x: 410, y: 820, rho: 50, cx: 0, cy: 870, cL: rgba('#1b253b') },
-      { x: -410, y: 820, rho: 50, cx: -485, cy: 520, cL: rgba('#222e47') },
-      { x: -420, y: 120, rho: 70, cx: -365, cy: -360, cL: rgba('#354566') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const face = b.addOval(
-    0,
-    -50,
-    245,
-    275,
-    { top: rgba('#f3ccb8'), right: rgba('#dda896'), bot: rgba('#e2b19e'), left: rgba('#fbe0d0') },
-    { kind: 'diffusionHarmonic' },
-  );
-  const hoodRim = b.addCurvedLoop(
-    [
-      { x: -275, y: -85, rho: 60, cx: 0, cy: -475, cL: rgba('#475569') },
-      { x: 275, y: -85, rho: 60, cx: 195, cy: -280, cL: rgba('#334155') },
-      { x: 0, y: -275, rho: -80, cx: -195, cy: -280, cL: rgba('#64748b') },
-    ],
-    { kind: 'diffusionHarmonic' },
-  );
-  const eyeL = b.addOval(-92, -38, 30, 26, { top: rgba('#0f172a'), right: rgba('#38bdf8'), bot: rgba('#7dd3fc'), left: rgba('#0284c7') }, { kind: 'diffusionHarmonic' });
-  const eyeR = b.addOval(92, -38, 30, 26, { top: rgba('#0f172a'), right: rgba('#0284c7'), bot: rgba('#7dd3fc'), left: rgba('#38bdf8') }, { kind: 'diffusionHarmonic' });
-
-  // Emissive Neon Sign Curve on Right Pillar
-  const neonSign = b.addOpenStroke([
-    { x: 565, y: -330, rho: 165, cx: 550, cy: -40, c: rgba('#22d3ee') },
-    { x: 565, y: 260, rho: 165, c: rgba('#38bdf8') },
+  // Build SceneTree in clean back-to-front visual hierarchy
+  const scene = b.groupNode([
+    b.faceNode([backdrop, archWindow]),
+    b.edgeNode(rainStreaks, { blend: 'screen', opacity: 620 }),
+    b.faceNode([pillarL.bodyFace, pillarR.bodyFace, canopy]),
+    b.edgeNode([...pillarL.trimEdges, ...pillarR.trimEdges]),
+    b.edgeNode(neonTube, { blend: 'add', opacity: 960 }),
+    b.faceNode([backHair, sideLockL1, sideLockR1]),
+    b.faceNode([coat.faceLeft, coat.faceRight, innerScarf]),
+    b.edgeNode(goldTrim),
+    b.faceNode([neck]),
+    b.faceNode([neckShadow], { blend: 'multiply', opacity: 780 }),
+    b.faceNode([earL, earR, face.faceLeft, face.faceRight]),
+    b.faceNode([blushL, blushR], { blend: 'multiply', opacity: 720 }),
+    b.faceNode([upperLip, lowerLip]),
+    b.edgeNode(noseStroke),
+    eyeL.node,
+    eyeR.node,
+    b.faceNode([bangsShadow], { blend: 'multiply', opacity: 700 }),
+    b.faceNode(bangLocks),
+    b.edgeNode(hairHighlights, { blend: 'screen', opacity: 820 }),
+    b.edgeNode(hairpin),
   ]);
 
-  const ports: PortSpec[] = [
-    { portId: 1, name: 'keyLight.x', domain: { kind: 'continuous' }, minVal: -1000, maxVal: 1000 },
-    { portId: 2, name: 'keyLight.y', domain: { kind: 'continuous' }, minVal: -850, maxVal: 750 },
-    { portId: 3, name: 'rimLight.x', domain: { kind: 'continuous' }, minVal: -1000, maxVal: 1000 },
-    { portId: 4, name: 'rimLight.y', domain: { kind: 'continuous' }, minVal: -850, maxVal: 750 },
-    { portId: 5, name: 'gi.mood', domain: { kind: 'discreteFin', count: 3 }, minVal: 0, maxVal: 2 },
+  const publicPorts: PortSpec[] = [
+    portCont(1, 'light.key_x', -900, 900),
+    portCont(2, 'light.key_y', -780, 620),
+    portCont(3, 'light.rim_x', -900, 900),
+    portCont(4, 'light.rim_y', -780, 620),
+    portFin(5, 'scene.mood', 3),
+    portCont(6, 'stroke.rho', -140, 200),
+    portCont(7, 'diffusion.softness', 150, 1000),
   ];
 
-  const sceneChildren: SceneNode[] = [
-    { id: 2, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'faces', faceIds: [backdrop.faceId] }, children: [] },
-    { id: 3, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'faces', faceIds: [pillarL.faceId, pillarR.faceId, canopy.faceId] }, children: [] },
-    { id: 4, visible: true, opacity: 1000, blend: 'normal', clipFace: null, payload: { kind: 'faces', faceIds: [cloak.faceId, face.faceId, hoodRim.faceId, eyeL.faceId, eyeR.faceId] }, children: [] },
-    { id: 5, visible: true, opacity: 1000, blend: 'add', clipFace: null, payload: { kind: 'edges', edgeIds: neonSign.edgeIds }, children: [] },
-  ];
+  const defaultPorts: Record<PortId, Scalar> = {
+    1: -560,
+    2: -430,
+    3: 610,
+    4: -170,
+    5: 0,
+    6: 35,
+    7: 620,
+  };
 
-  return finalizeShowcaseWorld(
-    'showcase/raytrace_2d_gi',
-    b.build(),
-    sceneChildren,
+  const world = finalizeFlagshipWorld('showcase/crimson_gallery', b, scene, publicPorts, defaultPorts);
+
+  const rigSpec: DeclarativeRigSpec = {
+    tags: b.buildTags(),
+    lighting2D: {
+      keyXPort: 1,
+      keyYPort: 2,
+      rimXPort: 3,
+      rimYPort: 4,
+      moodPort: 5,
+      rhoPort: 6,
+      softnessPort: 7,
+      celTerminator: 0.44,
+      rimStrength: 0.92,
+      giBounceStrength: 0.42,
+      breathGroups: ['char.coat', 'char.neck', 'char.face', 'char.head', 'char.eye', 'char.hair.bangs', 'char.hair.back'],
+      swayGroups: ['char.hair.sway', 'char.hair.back'],
+      moods: [
+        {
+          // 0: 雨夜绯廊
+          keyColor: [1.0, 0.72, 0.36],
+          rimColor: [0.16, 0.86, 0.98],
+          ambient: [0.22, 0.25, 0.35],
+          gradeKind: 'neutral',
+        },
+        {
+          // 1: 琥珀剧场
+          keyColor: [1.0, 0.76, 0.38],
+          rimColor: [0.98, 0.42, 0.58],
+          ambient: [0.28, 0.22, 0.24],
+          gradeKind: 'warmSunset',
+        },
+        {
+          // 2: 冷月青墨
+          keyColor: [0.76, 0.9, 1.0],
+          rimColor: [0.46, 0.68, 1.0],
+          ambient: [0.2, 0.26, 0.36],
+          gradeKind: 'coolInk',
+        },
+      ],
+    },
+  };
+
+  return { world, rigSpec };
+}
+
+// ---------------------------------------------------------------------------
+// 3. Flagship 02: 穹顶人偶 — 180° 球面双帧选择器转头 + Stage3D 景深视差
+// ---------------------------------------------------------------------------
+
+function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec } {
+  const b = new IllustrationBuilder();
+
+  // --- Depth -0.82: Flowing Multi-Lock Twin Tails (PhysicsStep Spring Inertia) ---
+  const tailLMain = b.addHairLock(
+    {
+      rootL: [-430, -350],
+      rootR: [-350, -310],
+      midL: [-780, 120],
+      midR: [-490, 210],
+      tip: [-640, 880],
+      colorRoot: rgba('#f472b6'),
+      colorMid: rgba('#db2777'),
+      colorTip: rgba('#831843'),
+    },
+    { group: 'doll.tailL', depthZ: -0.82 },
+  );
+  const tailLSub = b.addHairLock(
+    {
+      rootL: [-470, -310],
+      rootR: [-405, -260],
+      midL: [-860, 240],
+      midR: [-660, 320],
+      tip: [-770, 760],
+      colorRoot: rgba('#fbcfe8'),
+      colorMid: rgba('#ec4899'),
+      colorTip: rgba('#9d174d'),
+    },
+    { group: 'doll.tailL', depthZ: -0.85 },
+  );
+  const tailRMain = b.addHairLock(
+    {
+      rootL: [350, -310],
+      rootR: [430, -350],
+      midL: [490, 210],
+      midR: [780, 120],
+      tip: [640, 880],
+      colorRoot: rgba('#ec4899'),
+      colorMid: rgba('#be185d'),
+      colorTip: rgba('#500724'),
+    },
+    { group: 'doll.tailR', depthZ: -0.82 },
+  );
+  const tailRSub = b.addHairLock(
+    {
+      rootL: [405, -260],
+      rootR: [470, -310],
+      midL: [660, 320],
+      midR: [860, 240],
+      tip: [770, 760],
+      colorRoot: rgba('#f472b6'),
+      colorMid: rgba('#db2777'),
+      colorTip: rgba('#831843'),
+    },
+    { group: 'doll.tailR', depthZ: -0.85 },
+  );
+
+  // Twin-tail ribbon ties
+  const tieL = b.addSmoothOval(
+    -420,
+    -355,
+    68,
+    52,
+    { top: rgba('#7dd3fc'), right: rgba('#38bdf8'), bot: rgba('#0284c7'), left: rgba('#bae6fd') },
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.tailL', depthZ: -0.58, rotRad: -0.4 },
+  );
+  const tieR = b.addSmoothOval(
+    420,
+    -355,
+    68,
+    52,
+    { top: rgba('#7dd3fc'), right: rgba('#0284c7'), bot: rgba('#0369a1'), left: rgba('#38bdf8') },
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.tailR', depthZ: -0.58, rotRad: 0.4 },
+  );
+
+  // --- Depth -0.55: Layered Back Hair Dome ---
+  const backDome = b.addSmoothOval(
+    0,
+    -180,
+    535,
+    555,
+    { top: rgba('#f472b6'), right: rgba('#be185d'), bot: rgba('#500724'), left: rgba('#ec4899') },
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.hairBack', depthZ: -0.55 },
+  );
+
+  // --- Depth 0.10: Sailor Collar Torso & Layered Silk Bow ---
+  const bodice = b.addSharedSplitRegion(
     [
-      {
-        id: 1,
-        kind: 'stage3D',
-        camX: 0,
-        camY: 0,
-        camZ: 1000,
-        camYaw: 0,
-        camPitch: 0,
-        focusDist: 1000,
-        zNear: 100,
-      },
+      { x: 0, y: 505, rho: 15, cL: rgba('#f8fafc'), cR: rgba('#e2e8f0'), softness: 2.8 },
+      { x: 0, y: 980, rho: 20, cL: rgba('#1e293b'), cR: rgba('#0f172a'), softness: 2.8 },
     ],
+    [
+      { x: -520, y: 980, rho: 30, cL: rgba('#334155') },
+      { x: -495, y: 580, rho: 35, cL: rgba('#e2e8f0') },
+      { x: -165, y: 405, rho: 15, cL: rgba('#ffffff') },
+    ],
+    [
+      { x: 165, y: 405, rho: 15, cL: rgba('#e2e8f0') },
+      { x: 495, y: 580, rho: 35, cL: rgba('#cbd5e1') },
+      { x: 520, y: 980, rho: 30, cL: rgba('#1e293b') },
+    ],
+    { groupLeft: 'doll.torso', groupRight: 'doll.torso', depthZ: 0.12 },
+  );
+
+  const collarTrim = b.addTaperedStroke(
+    [
+      { x: -375, y: 490, rho: 60, c: rgba('#38bdf8') },
+      { x: -145, y: 565, rho: 75, c: rgba('#0284c7') },
+      { x: 0, y: 600, rho: 85, c: rgba('#38bdf8') },
+      { x: 145, y: 565, rho: 75, c: rgba('#0284c7') },
+      { x: 375, y: 490, rho: 60, c: rgba('#0369a1') },
+    ],
+    { group: 'doll.torso', depthZ: 0.16 },
+  );
+
+  const bowL = b.addOrganicLoop(
+    [
+      { x: -12, y: 590, rho: -50, cL: rgba('#7dd3fc') },
+      { x: -175, y: 515, rho: 10, cL: rgba('#38bdf8') },
+      { x: -225, y: 645, rho: 20, cL: rgba('#0284c7') },
+      { x: -32, y: 665, rho: -50, cL: rgba('#0369a1') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.torso', depthZ: 0.2 },
+  ).faceId;
+  const bowR = b.addOrganicLoop(
+    [
+      { x: 12, y: 590, rho: -50, cL: rgba('#7dd3fc') },
+      { x: 32, y: 665, rho: -50, cL: rgba('#0369a1') },
+      { x: 225, y: 645, rho: 20, cL: rgba('#0284c7') },
+      { x: 175, y: 515, rho: 10, cL: rgba('#38bdf8') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.torso', depthZ: 0.2 },
+  ).faceId;
+  const bowRibbonL = b.addHairLock(
+    {
+      rootL: [-42, 635],
+      rootR: [-5, 640],
+      midL: [-95, 765],
+      midR: [-45, 775],
+      tip: [-125, 920],
+      colorRoot: rgba('#38bdf8'),
+      colorMid: rgba('#0284c7'),
+      colorTip: rgba('#075985'),
+    },
+    { group: 'doll.torso', depthZ: 0.19 },
+  );
+  const bowRibbonR = b.addHairLock(
+    {
+      rootL: [5, 640],
+      rootR: [42, 635],
+      midL: [45, 775],
+      midR: [95, 765],
+      tip: [125, 920],
+      colorRoot: rgba('#38bdf8'),
+      colorMid: rgba('#0284c7'),
+      colorTip: rgba('#075985'),
+    },
+    { group: 'doll.torso', depthZ: 0.19 },
+  );
+  const bowKnot = b.addSmoothOval(
+    0,
+    622,
+    42,
+    38,
+    { top: rgba('#bae6fd'), right: rgba('#38bdf8'), bot: rgba('#0284c7'), left: rgba('#7dd3fc') },
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.torso', depthZ: 0.22 },
+  );
+
+  // --- Depth 0.20: Neck & Heteromorphic Left/Right Ears + Star Pendants ---
+  const neck = b.addOrganicLoop(
+    [
+      { x: -112, y: 245, rho: -80, cL: rgba('#e6a596') },
+      { x: 112, y: 245, rho: -80, cL: rgba('#d49082') },
+      { x: 138, y: 460, rho: -70, cL: rgba('#fad3c5') },
+      { x: 0, y: 520, rho: -70, cL: rgba('#ffe6dc') },
+      { x: -138, y: 460, rho: -70, cL: rgba('#ffe6dc') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.neck', depthZ: 0.22 },
+  ).faceId;
+
+  const earL = b.addSmoothOval(
+    -392,
+    8,
+    58,
+    98,
+    { top: rgba('#ffe9e0'), right: rgba('#f2b9aa'), bot: rgba('#df9b8e'), left: rgba('#ffdcd0') },
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.earL', depthZ: -0.45 },
+  );
+  const pendantL = b.addSmoothOval(
+    -405,
+    128,
+    24,
+    24,
+    { top: rgba('#fef08a'), right: rgba('#fbbf24'), bot: rgba('#d97706'), left: rgba('#fde68a') },
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.earL', depthZ: -0.44 },
+  );
+  const earR = b.addSmoothOval(
+    392,
+    8,
+    58,
+    98,
+    { top: rgba('#f6ccbc'), right: rgba('#df9b8e'), bot: rgba('#cc8578'), left: rgba('#ebb1a2') },
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.earR', depthZ: -0.45 },
+  );
+  const pendantR = b.addSmoothOval(
+    405,
+    128,
+    24,
+    24,
+    { top: rgba('#fef08a'), right: rgba('#f59e0b'), bot: rgba('#b45309'), left: rgba('#fbbf24') },
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.earR', depthZ: -0.44 },
+  );
+
+  // --- Depth 0.45: Shared-Edge Sculpted Face Contour ---
+  const face = b.addSharedSplitRegion(
+    [
+      { x: 0, y: -510, rho: -100, cL: rgba('#fff4ef'), cR: rgba('#fae0d6'), softness: 3.2 },
+      { x: 0, y: -25, rho: -150, cL: rgba('#ffebe3'), cR: rgba('#f5d0c3'), softness: 3.4 },
+      { x: 0, y: 335, rho: -70, cL: rgba('#fad1c3'), cR: rgba('#eab4a6'), softness: 2.8 },
+    ],
+    [
+      { x: -180, y: 272, rho: -40, cL: rgba('#fcd6c8') },
+      { x: -348, y: 120, rho: -15, cL: rgba('#ffe6dc') },
+      { x: -380, y: -185, rho: -25, cL: rgba('#fff1eb') },
+      { x: -265, y: -435, rho: -50, cL: rgba('#fff7f3') },
+    ],
+    [
+      { x: 265, y: -435, rho: -50, cL: rgba('#fae2d8') },
+      { x: 380, y: -185, rho: -25, cL: rgba('#f2c8ba') },
+      { x: 348, y: 120, rho: -15, cL: rgba('#eab3a4') },
+      { x: 180, y: 272, rho: -40, cL: rgba('#e5a597') },
+    ],
+    { groupLeft: 'doll.face', groupRight: 'doll.face', depthZ: 0.48 },
+  );
+
+  const cheekL = b.addSmoothOval(
+    -198,
+    98,
+    72,
+    36,
+    { top: rgba('#fb7185', 0.25), right: rgba('#f43f5e', 0.3), bot: rgba('#fda4af', 0.16), left: rgba('#fda4af', 0.16) },
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.face', depthZ: 0.5 },
+  );
+  const cheekR = b.addSmoothOval(
+    198,
+    98,
+    72,
+    36,
+    { top: rgba('#fb7185', 0.25), right: rgba('#fda4af', 0.16), bot: rgba('#fda4af', 0.16), left: rgba('#f43f5e', 0.3) },
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.face', depthZ: 0.5 },
+  );
+
+  const nose = b.addTaperedStroke(
+    [
+      { x: -4, y: 56, rho: -170, c: rgba('#d99386') },
+      { x: 6, y: 84, rho: -145, c: rgba('#c77b70') },
+    ],
+    { group: 'doll.face', depthZ: 0.54 },
+  );
+
+  // Morphable Mouth (`oneHotSimplex` DiscreteFin(4))
+  const mouth = b.addOrganicLoop(
+    [
+      { x: -72, y: 186, rho: -170, cL: rgba('#e11d48') },
+      { x: 0, y: 174, rho: -170, cL: rgba('#be123c') },
+      { x: 72, y: 186, rho: -170, cL: rgba('#e11d48') },
+      { x: 42, y: 232, rho: -170, cL: rgba('#fb7185') },
+      { x: -42, y: 232, rho: -170, cL: rgba('#fda4af') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.mouth', depthZ: 0.62 },
+  ).faceId;
+
+  // --- Depth 0.66: Dual Clipped Anime Eyes (Cyan-Violet Luminous Irises) ---
+  const dollEyePalette: AnimeEyePalette = {
+    scleraTop: rgba('#dbeafe'),
+    scleraBot: rgba('#ffffff'),
+    irisTop: rgba('#0f172a'),
+    irisMid: rgba('#0284c7'),
+    irisBot: rgba('#67e8f9'),
+    pupil: rgba('#0c1226'),
+    lash: rgba('#3b0764'),
+    lashTip: rgba('#831843'),
+    brow: rgba('#9d174d'),
+    crease: rgba('#c77b82', 0.65),
+  };
+  const eyeL = b.addAnimeEyeRig({
+    side: 'L',
+    cx: -158,
+    cy: -24,
+    scale: 1.02,
+    palette: dollEyePalette,
+    scleraGroup: 'doll.eyeL.sclera',
+    irisGroup: 'doll.eyeL.iris',
+    browGroup: 'doll.brow',
+    depthZ: 0.66,
+  });
+  const eyeR = b.addAnimeEyeRig({
+    side: 'R',
+    cx: 158,
+    cy: -24,
+    scale: 1.02,
+    palette: dollEyePalette,
+    scleraGroup: 'doll.eyeR.sclera',
+    irisGroup: 'doll.eyeR.iris',
+    browGroup: 'doll.brow',
+    depthZ: 0.66,
+  });
+
+  // --- Depth 0.88: 7-Lock Multi-Layer Foreground Bangs + Specular Ribbon + Star Hairpin ---
+  const foreheadShadow = b.addOrganicLoop(
+    [
+      { x: -345, y: -330, rho: -150, cL: rgba('#9d174d', 0.25) },
+      { x: 345, y: -330, rho: -150, cL: rgba('#831843', 0.28) },
+      { x: 230, y: -115, rho: -150, cL: rgba('#9d174d', 0.08) },
+      { x: 0, y: -90, rho: -150, cL: rgba('#9d174d', 0.16) },
+      { x: -230, y: -115, rho: -150, cL: rgba('#9d174d', 0.08) },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.bangs', depthZ: 0.78 },
+  ).faceId;
+
+  const bangs: FaceId[] = [
+    b.addHairLock(
+      {
+        rootL: [-435, -395],
+        rootR: [-275, -490],
+        midL: [-455, -75],
+        midR: [-295, -95],
+        tip: [-365, 290],
+        colorRoot: rgba('#f472b6'),
+        colorMid: rgba('#db2777'),
+        colorTip: rgba('#831843'),
+      },
+      { group: 'doll.bangs', depthZ: 0.86 },
+    ),
+    b.addHairLock(
+      {
+        rootL: [-305, -510],
+        rootR: [-145, -560],
+        midL: [-285, -245],
+        midR: [-160, -235],
+        tip: [-230, -35],
+        colorRoot: rgba('#f9a8d4'),
+        colorMid: rgba('#ec4899'),
+        colorTip: rgba('#be185d'),
+      },
+      { group: 'doll.bangs', depthZ: 0.88 },
+    ),
+    b.addHairLock(
+      {
+        rootL: [-165, -565],
+        rootR: [-15, -590],
+        midL: [-135, -270],
+        midR: [-35, -265],
+        tip: [-88, -52],
+        colorRoot: rgba('#fbcfe8'),
+        colorMid: rgba('#f472b6'),
+        colorTip: rgba('#db2777'),
+      },
+      { group: 'doll.bangs', depthZ: 0.9 },
+    ),
+    b.addHairLock(
+      {
+        rootL: [-35, -592],
+        rootR: [120, -580],
+        midL: [-15, -280],
+        midR: [95, -275],
+        tip: [32, -18],
+        colorRoot: rgba('#fbcfe8'),
+        colorMid: rgba('#ec4899'),
+        colorTip: rgba('#be185d'),
+      },
+      { group: 'doll.bangs', depthZ: 0.92 },
+    ),
+    b.addHairLock(
+      {
+        rootL: [110, -565],
+        rootR: [275, -515],
+        midL: [135, -245],
+        midR: [255, -255],
+        tip: [208, -42],
+        colorRoot: rgba('#f472b6'),
+        colorMid: rgba('#db2777'),
+        colorTip: rgba('#9d174d'),
+      },
+      { group: 'doll.bangs', depthZ: 0.88 },
+    ),
+    b.addHairLock(
+      {
+        rootL: [275, -490],
+        rootR: [435, -395],
+        midL: [295, -95],
+        midR: [455, -75],
+        tip: [365, 290],
+        colorRoot: rgba('#ec4899'),
+        colorMid: rgba('#be185d'),
+        colorTip: rgba('#701a45'),
+      },
+      { group: 'doll.bangs', depthZ: 0.86 },
+    ),
+  ];
+
+  const bangsHalo = b.addTaperedStroke(
+    [
+      { x: -275, y: -335, rho: -90, c: rgba('#fce7f3', 0.2) },
+      { x: -115, y: -400, rho: 115, c: rgba('#ffffff', 0.88) },
+      { x: 45, y: -410, rho: 120, c: rgba('#fdf2f8', 0.85) },
+      { x: 225, y: -348, rho: -80, c: rgba('#fbcfe8', 0.25) },
+    ],
+    { group: 'doll.bangs', depthZ: 0.94 },
+  );
+
+  const starClip = b.addSmoothOval(
+    -265,
+    -305,
+    46,
+    24,
+    { top: rgba('#fef08a'), right: rgba('#fbbf24'), bot: rgba('#d97706'), left: rgba('#fef9c3') },
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.bangs', depthZ: 0.95, rotRad: -0.35 },
+  );
+
+  const scene = b.groupNode([
+    b.faceNode([tailLSub, tailRSub, tailLMain, tailRMain, tieL, tieR]),
+    b.faceNode([backDome]),
+    b.faceNode([bodice.faceLeft, bodice.faceRight]),
+    b.edgeNode(collarTrim),
+    b.faceNode([bowRibbonL, bowRibbonR, bowL, bowR, bowKnot]),
+    b.faceNode([neck]),
+    b.faceNode([earL, pendantL]),
+    b.faceNode([earR, pendantR]),
+    b.faceNode([face.faceLeft, face.faceRight]),
+    b.faceNode([cheekL, cheekR], { blend: 'multiply', opacity: 720 }),
+    b.edgeNode(nose),
+    b.faceNode([mouth]),
+    eyeL.node,
+    eyeR.node,
+    b.faceNode([foreheadShadow], { blend: 'multiply', opacity: 640 }),
+    b.faceNode(bangs),
+    b.edgeNode(bangsHalo, { blend: 'screen', opacity: 820 }),
+    b.faceNode([starClip]),
+  ]);
+
+  const publicPorts: PortSpec[] = [
+    portCont(1, 'head.yaw', -1000, 1000),
+    portCont(2, 'head.pitch', -1000, 1000),
+    portCont(3, 'gaze.follow', 0, 1000),
+    portFin(4, 'avatar.expr', 4),
+    portCont(5, 'hair.damping', 650, 960),
+    portCont(6, 'stage3d.cam_z', 720, 1280),
+  ];
+
+  const defaultPorts: Record<PortId, Scalar> = {
+    1: 240,
+    2: -90,
+    3: 840,
+    4: 0,
+    5: 840,
+    6: 960,
+  };
+
+  // Real v9.1 Axiom 3 Matters: SphereRig + Dual ActionTimelines + Dual FrameSelectors + Stage3D Camera!
+  const matters: Matter[] = [
+    {
+      kind: 'sphereRig',
+      id: 10,
+      yaw: 240,
+      pitch: -90,
+      roll: 0,
+      anchorCount: 5,
+      blendMode: { kind: 'isomorphic', weights: oneHotSimplex(5, 0) },
+    },
+    { kind: 'actionTimeline', id: 11, name: 'HeadTurn_LR', isMainDefault: false, parentOrigin: null, cursorTick: 620, durationTicks: 1000, looping: false, topoEpoch: 0 },
+    { kind: 'actionTimeline', id: 12, name: 'HeadPitch_DU', isMainDefault: false, parentOrigin: null, cursorTick: 455, durationTicks: 1000, looping: false, topoEpoch: 0 },
+    { kind: 'frameSelector', id: 13, name: 'Selector_H', targetTimeline: 11, frameTick: 620, minTick: 0, maxTick: 1000, weight: 980 },
+    { kind: 'frameSelector', id: 14, name: 'Selector_V', targetTimeline: 12, frameTick: 455, minTick: 0, maxTick: 1000, weight: 1000 },
+    { kind: 'stage3D', id: 15, camX: 0, camY: 0, camZ: 960, camYaw: 0, camPitch: 0, focusDist: 960, zNear: 120 },
+  ];
+  const warpEdges: WarpEdge[] = [
+    { driver: 10, target: 13 },
+    { driver: 10, target: 14 },
+    { driver: 13, target: 11 },
+    { driver: 14, target: 12 },
+    { driver: 15, target: 10 },
+  ];
+  const warpRank: Record<number, number> = { 15: 0, 10: 1, 13: 2, 14: 2, 11: 3, 12: 3 };
+
+  const world = finalizeFlagshipWorld(
+    'showcase/sphere_doll',
+    b,
+    scene,
+    publicPorts,
+    defaultPorts,
+    matters,
+    warpEdges,
+    warpRank,
+  );
+
+  const rigSpec: DeclarativeRigSpec = {
+    tags: b.buildTags(),
+    sphereParallax: {
+      yawPort: 1,
+      pitchPort: 2,
+      gazePort: 3,
+      exprPort: 4,
+      dampPort: 5,
+      camZPort: 6,
+      tailGroups: ['doll.tailL', 'doll.tailR'],
+      earLeftGroup: 'doll.earL',
+      earRightGroup: 'doll.earR',
+      faceGroups: ['doll.face'],
+      eyeLeftScleraGroup: 'doll.eyeL.sclera',
+      eyeRightScleraGroup: 'doll.eyeR.sclera',
+      eyeLeftIrisGroup: 'doll.eyeL.iris',
+      eyeRightIrisGroup: 'doll.eyeR.iris',
+      browGroups: ['doll.brow'],
+      mouthGroup: 'doll.mouth',
+      bangsGroup: 'doll.bangs',
+      eyeCenterY: -24,
+      mouthCenterY: 196,
+      tailAnchorL: [-415, -345],
+      tailAnchorR: [415, -345],
+    },
+  };
+
+  return { world, rigSpec };
+}
+
+// ---------------------------------------------------------------------------
+// 4. Flagship 03: 多元舞律 — 0 帧分叉动作时间轴 + RK4 SVF 大弯折 + 帧精修
+// ---------------------------------------------------------------------------
+
+function buildMultiverseDance(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec } {
+  const b = new IllustrationBuilder();
+
+  // Luminous perspective stage floor disk
+  const stageRing = b.addSmoothOval(
+    0,
+    825,
+    680,
+    130,
+    { top: rgba('#38bdf8', 0.25), right: rgba('#818cf8', 0.16), bot: rgba('#0f172a', 0.08), left: rgba('#38bdf8', 0.22) },
+    { kind: 'diffusionHarmonic' },
+    { group: 'dance.stage', depthZ: -0.9 },
+  );
+
+  // Flowing twin silk dance ribbons (behind dancer)
+  const ribbonBackL = b.addTaperedStroke(
+    [
+      { x: -165, y: -180, rho: 110, c: rgba('#f472b6', 0.85) },
+      { x: -460, y: -320, rho: 145, c: rgba('#a855f7', 0.85) },
+      { x: -670, y: 120, rho: 125, c: rgba('#38bdf8', 0.8) },
+      { x: -490, y: 540, rho: -80, c: rgba('#67e8f9', 0.25) },
+    ],
+    { group: 'dance.ribbon', depthZ: -0.4 },
+  );
+  const ribbonBackR = b.addTaperedStroke(
+    [
+      { x: 165, y: -180, rho: 110, c: rgba('#38bdf8', 0.85) },
+      { x: 470, y: -270, rho: 145, c: rgba('#818cf8', 0.85) },
+      { x: 660, y: 180, rho: 125, c: rgba('#f472b6', 0.8) },
+      { x: 460, y: 580, rho: -80, c: rgba('#fda4af', 0.25) },
+    ],
+    { group: 'dance.ribbon', depthZ: -0.4 },
+  );
+
+  // Flowing high ponytail (behind head)
+  const ponytail = b.addHairLock(
+    {
+      rootL: [15, -620],
+      rootR: [115, -595],
+      midL: [215, -455],
+      midR: [345, -390],
+      tip: [425, -80],
+      colorRoot: rgba('#6366f1'),
+      colorMid: rgba('#4338ca'),
+      colorTip: rgba('#1e1b4b'),
+    },
+    { group: 'dance.hair', depthZ: -0.25 },
+  );
+
+  // Legs & Stylish Boots
+  const legL = b.addOrganicLoop(
+    [
+      { x: -145, y: 315, rho: -20, cL: rgba('#ffe0d4') },
+      { x: -42, y: 325, rho: -20, cL: rgba('#e8b2a2') },
+      { x: -82, y: 635, rho: -35, cL: rgba('#f5c9bb') },
+      { x: -176, y: 625, rho: -35, cL: rgba('#ffe0d4') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'dance.legs', depthZ: 0.05 },
+  ).faceId;
+  const bootL = b.addOrganicLoop(
+    [
+      { x: -178, y: 610, rho: -10, cL: rgba('#1e293b') },
+      { x: -80, y: 618, rho: -10, cL: rgba('#334155') },
+      { x: -95, y: 825, rho: 10, cL: rgba('#0f172a') },
+      { x: -235, y: 830, rho: 10, cL: rgba('#38bdf8') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'dance.legs', depthZ: 0.08 },
+  ).faceId;
+
+  const legR = b.addOrganicLoop(
+    [
+      { x: 42, y: 325, rho: -20, cL: rgba('#f5c9bb') },
+      { x: 145, y: 315, rho: -20, cL: rgba('#df9f90') },
+      { x: 176, y: 625, rho: -35, cL: rgba('#e8b2a2') },
+      { x: 82, y: 635, rho: -35, cL: rgba('#f5c9bb') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'dance.legs', depthZ: 0.05 },
+  ).faceId;
+  const bootR = b.addOrganicLoop(
+    [
+      { x: 80, y: 618, rho: -10, cL: rgba('#334155') },
+      { x: 178, y: 610, rho: -10, cL: rgba('#1e293b') },
+      { x: 235, y: 830, rho: 10, cL: rgba('#38bdf8') },
+      { x: 95, y: 825, rho: 10, cL: rgba('#0f172a') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'dance.legs', depthZ: 0.08 },
+  ).faceId;
+
+  // Arms & Flared Sleeve Cuffs
+  const armL = b.addOrganicLoop(
+    [
+      { x: -162, y: -255, rho: -15, cL: rgba('#ffe6dc') },
+      { x: -135, y: -155, rho: -20, cL: rgba('#eab4a6') },
+      { x: -535, y: -62, rho: -35, cL: rgba('#f5c9bb') },
+      { x: -560, y: -146, rho: -30, cL: rgba('#ffe6dc') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'dance.arms', depthZ: 0.14 },
+  ).faceId;
+  const sleeveL = b.addOrganicLoop(
+    [
+      { x: -325, y: -200, rho: 10, cL: rgba('#e0f2fe') },
+      { x: -305, y: -110, rho: 10, cL: rgba('#38bdf8') },
+      { x: -495, y: -35, rho: 20, cL: rgba('#0284c7') },
+      { x: -518, y: -165, rho: 20, cL: rgba('#bae6fd') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'dance.arms', depthZ: 0.18 },
+  ).faceId;
+
+  const armR = b.addOrganicLoop(
+    [
+      { x: 135, y: -155, rho: -20, cL: rgba('#eab4a6') },
+      { x: 162, y: -255, rho: -15, cL: rgba('#f5c9bb') },
+      { x: 560, y: -146, rho: -30, cL: rgba('#e8b2a2') },
+      { x: 535, y: -62, rho: -35, cL: rgba('#d99b8e') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'dance.arms', depthZ: 0.14 },
+  ).faceId;
+  const sleeveR = b.addOrganicLoop(
+    [
+      { x: 305, y: -110, rho: 10, cL: rgba('#0284c7') },
+      { x: 325, y: -200, rho: 10, cL: rgba('#7dd3fc') },
+      { x: 518, y: -165, rho: 20, cL: rgba('#38bdf8') },
+      { x: 495, y: -35, rho: 20, cL: rgba('#0369a1') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'dance.arms', depthZ: 0.18 },
+  ).faceId;
+
+  // Multi-Panel Shared-Edge Pleated Dance Skirt (Zero-Gap Center Seam!)
+  const skirt = b.addSharedSplitRegion(
+    [
+      { x: 0, y: 118, rho: 10, cL: rgba('#67e8f9'), cR: rgba('#38bdf8'), softness: 2.8 },
+      { x: -8, y: 295, rho: 20, cL: rgba('#38bdf8'), cR: rgba('#0284c7'), softness: 2.8 },
+      { x: 0, y: 468, rho: 25, cL: rgba('#818cf8'), cR: rgba('#4f46e5'), softness: 2.8 },
+    ],
+    [
+      { x: -345, y: 425, rho: 30, cL: rgba('#38bdf8') },
+      { x: -240, y: 250, rho: 20, cL: rgba('#7dd3fc') },
+      { x: -135, y: 112, rho: 10, cL: rgba('#bae6fd') },
+    ],
+    [
+      { x: 135, y: 112, rho: 10, cL: rgba('#38bdf8') },
+      { x: 240, y: 250, rho: 20, cL: rgba('#0284c7') },
+      { x: 345, y: 425, rho: 30, cL: rgba('#4338ca') },
+    ],
+    { groupLeft: 'dance.skirt', groupRight: 'dance.skirt', depthZ: 0.28 },
+  );
+
+  // Luminous Skirt Hem Trim
+  const skirtTrim = b.addTaperedStroke(
+    [
+      { x: -345, y: 425, rho: 90, c: rgba('#a5f3fc') },
+      { x: -170, y: 465, rho: 110, c: rgba('#38bdf8') },
+      { x: 0, y: 468, rho: 115, c: rgba('#c4b5fd') },
+      { x: 170, y: 465, rho: 110, c: rgba('#818cf8') },
+      { x: 345, y: 425, rho: 90, c: rgba('#f472b6') },
+    ],
+    { group: 'dance.skirt', depthZ: 0.32 },
+  );
+
+  // Tailored Shared-Edge Stage Bodice
+  const bodice = b.addSharedSplitRegion(
+    [
+      { x: 0, y: -275, rho: 10, cL: rgba('#f8fafc'), cR: rgba('#cbd5e1'), softness: 2.4 },
+      { x: 0, y: 122, rho: 15, cL: rgba('#38bdf8'), cR: rgba('#0284c7'), softness: 2.4 },
+    ],
+    [
+      { x: -136, y: 114, rho: 15, cL: rgba('#0ea5e9') },
+      { x: -165, y: -120, rho: 20, cL: rgba('#f1f5f9') },
+      { x: -145, y: -268, rho: 15, cL: rgba('#ffffff') },
+    ],
+    [
+      { x: 145, y: -268, rho: 15, cL: rgba('#e2e8f0') },
+      { x: 165, y: -120, rho: 20, cL: rgba('#cbd5e1') },
+      { x: 136, y: 114, rho: 15, cL: rgba('#0369a1') },
+    ],
+    { groupLeft: 'dance.torso', groupRight: 'dance.torso', depthZ: 0.34 },
+  );
+
+  const belt = b.addTaperedStroke(
+    [
+      { x: -142, y: 112, rho: 115, c: rgba('#fbbf24') },
+      { x: 0, y: 130, rho: 135, c: rgba('#fef08a') },
+      { x: 142, y: 112, rho: 115, c: rgba('#f59e0b') },
+    ],
+    { group: 'dance.torso', depthZ: 0.36 },
+  );
+
+  // Dancer Head + Sculpted Hair & Eyes
+  const neck = b.addOrganicLoop(
+    [
+      { x: -45, y: -360, rho: -80, cL: rgba('#f2bfb0') },
+      { x: 45, y: -360, rho: -80, cL: rgba('#dfa193') },
+      { x: 56, y: -265, rho: -70, cL: rgba('#fad3c5') },
+      { x: -56, y: -265, rho: -70, cL: rgba('#ffe6dc') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'dance.head', depthZ: 0.38 },
+  ).faceId;
+
+  const head = b.addSmoothOval(
+    0,
+    -515,
+    158,
+    176,
+    { top: rgba('#fff5f0'), right: rgba('#f2c2b4'), bot: rgba('#e5a79a'), left: rgba('#ffe7de') },
+    { kind: 'diffusionHarmonic' },
+    { group: 'dance.head', depthZ: 0.42 },
+  );
+
+  const dancerEyePal: AnimeEyePalette = {
+    scleraTop: rgba('#e0f2fe'),
+    scleraBot: rgba('#ffffff'),
+    irisTop: rgba('#1e1b4b'),
+    irisMid: rgba('#6366f1'),
+    irisBot: rgba('#38bdf8'),
+    pupil: rgba('#0f172a'),
+    lash: rgba('#1e1b4b'),
+    lashTip: rgba('#4338ca'),
+    brow: rgba('#312e81'),
+    crease: rgba('#b87e7a', 0.6),
+  };
+  const dEyeL = b.addAnimeEyeRig({
+    side: 'L',
+    cx: -56,
+    cy: -512,
+    scale: 0.4,
+    palette: dancerEyePal,
+    scleraGroup: 'dance.head',
+    irisGroup: 'dance.head',
+    browGroup: 'dance.head',
+    depthZ: 0.48,
+  });
+  const dEyeR = b.addAnimeEyeRig({
+    side: 'R',
+    cx: 56,
+    cy: -512,
+    scale: 0.4,
+    palette: dancerEyePal,
+    scleraGroup: 'dance.head',
+    irisGroup: 'dance.head',
+    browGroup: 'dance.head',
+    depthZ: 0.48,
+  });
+
+  const headBangs: FaceId[] = [
+    b.addHairLock(
+      {
+        rootL: [-175, -625],
+        rootR: [-35, -710],
+        midL: [-185, -485],
+        midR: [-75, -520],
+        tip: [-148, -365],
+        colorRoot: rgba('#818cf8'),
+        colorMid: rgba('#4f46e5'),
+        colorTip: rgba('#312e81'),
+      },
+      { group: 'dance.hair', depthZ: 0.56 },
+    ),
+    b.addHairLock(
+      {
+        rootL: [-55, -715],
+        rootR: [75, -710],
+        midL: [-28, -565],
+        midR: [45, -560],
+        tip: [12, -468],
+        colorRoot: rgba('#a5b4fc'),
+        colorMid: rgba('#6366f1'),
+        colorTip: rgba('#3730a3'),
+      },
+      { group: 'dance.hair', depthZ: 0.58 },
+    ),
+    b.addHairLock(
+      {
+        rootL: [45, -708],
+        rootR: [175, -620],
+        midL: [85, -520],
+        midR: [188, -485],
+        tip: [148, -365],
+        colorRoot: rgba('#6366f1'),
+        colorMid: rgba('#4338ca'),
+        colorTip: rgba('#1e1b4b'),
+      },
+      { group: 'dance.hair', depthZ: 0.56 },
+    ),
+  ];
+
+  const scene = b.groupNode([
+    b.faceNode([stageRing], { blend: 'screen', opacity: 750 }),
+    b.edgeNode([...ribbonBackL, ...ribbonBackR], { blend: 'screen', opacity: 880 }),
+    b.faceNode([ponytail]),
+    b.faceNode([legL, bootL, legR, bootR]),
+    b.faceNode([armL, sleeveL, armR, sleeveR]),
+    b.faceNode([skirt.faceLeft, skirt.faceRight]),
+    b.edgeNode(skirtTrim, { blend: 'add', opacity: 850 }),
+    b.faceNode([bodice.faceLeft, bodice.faceRight]),
+    b.edgeNode(belt),
+    b.faceNode([neck, head]),
+    dEyeL.node,
+    dEyeR.node,
+    b.faceNode(headBangs),
+  ]);
+
+  const publicPorts: PortSpec[] = [
+    portCont(1, 'timeline.tick', 0, 1000),
+    portCont(2, 'dance.amplitude', 200, 1000),
+    portFin(3, 'multiverse.clip', 3),
+    portCont(4, 'selector.weight', 0, 1000),
+    portCont(5, 'stage3d.cam_follow', 0, 1000),
+  ];
+  const defaultPorts: Record<PortId, Scalar> = {
+    1: 140,
+    2: 860,
+    3: 0,
+    4: 900,
+    5: 680,
+  };
+
+  // Real v9.1 Multiverse ActionTimelines forked from Frame 0 + First-Class FrameSelector!
+  const matters: Matter[] = [
+    { kind: 'actionTimeline', id: 40, name: 'MainTimeline', isMainDefault: true, parentOrigin: null, cursorTick: 140, durationTicks: TICKS_PER_SECOND * 2, looping: true, topoEpoch: 0 },
+    { kind: 'actionTimeline', id: 41, name: 'Groove_Warmup', isMainDefault: false, parentOrigin: [40, 0], cursorTick: 140, durationTicks: 1000, looping: true, topoEpoch: 0 },
+    { kind: 'actionTimeline', id: 42, name: 'Spin_Sleeves', isMainDefault: false, parentOrigin: [40, 0], cursorTick: 140, durationTicks: 1000, looping: true, topoEpoch: 0 },
+    { kind: 'actionTimeline', id: 43, name: 'Camera_HitBeat', isMainDefault: false, parentOrigin: [40, 0], cursorTick: 140, durationTicks: 1000, looping: true, topoEpoch: 0 },
+    { kind: 'frameSelector', id: 44, name: 'Dance_Selector', targetTimeline: 41, frameTick: 140, minTick: 0, maxTick: 1000, weight: 900 },
+  ];
+  const warpEdges: WarpEdge[] = [
+    { driver: 40, target: 41 },
+    { driver: 40, target: 42 },
+    { driver: 40, target: 43 },
+    { driver: 44, target: 41 },
+  ];
+  const warpRank: Record<number, number> = { 40: 0, 44: 0, 41: 1, 42: 1, 43: 1 };
+
+  const world = finalizeFlagshipWorld(
+    'showcase/multiverse_dance',
+    b,
+    scene,
+    publicPorts,
+    defaultPorts,
+    matters,
+    warpEdges,
+    warpRank,
+  );
+
+  const rigSpec: DeclarativeRigSpec = {
+    tags: b.buildTags(),
+    multiverseDance: {
+      tickPort: 1,
+      ampPort: 2,
+      clipPort: 3,
+      blendWeightPort: 4,
+      camFollowPort: 5,
+    },
+  };
+
+  return { world, rigSpec };
+}
+
+// ---------------------------------------------------------------------------
+// 5. Flagship 04: 苍穹骑士 — 人机共创闭环 + 造车/开车权限 + v1→v2 圣羽重绘升级
+// ---------------------------------------------------------------------------
+
+function buildAegisKnightVariant(isV2: boolean): { world: WorldStateV9; rigSpec: DeclarativeRigSpec } {
+  const b = new IllustrationBuilder();
+
+  // Optional v2 Radiant Seraphic Wing Array (6 layered translucent plasma plumes!)
+  const wingFaces: FaceId[] = [];
+  const wingGlowStrokes: EdgeId[] = [];
+  if (isV2) {
+    const wingSpecs = [
+      { side: -1, y0: -240, y1: -690, x1: -880, w: 120, c0: '#fef08a', c1: '#38bdf8' },
+      { side: -1, y0: -140, y1: -410, x1: -960, w: 115, c0: '#fde047', c1: '#0284c7' },
+      { side: -1, y0: -35, y1: -110, x1: -840, w: 100, c0: '#7dd3fc', c1: '#6366f1' },
+      { side: 1, y0: -240, y1: -690, x1: 880, w: 120, c0: '#fef08a', c1: '#38bdf8' },
+      { side: 1, y0: -140, y1: -410, x1: 960, w: 115, c0: '#fde047', c1: '#0284c7' },
+      { side: 1, y0: -35, y1: -110, x1: 840, w: 100, c0: '#7dd3fc', c1: '#6366f1' },
+    ];
+    for (const ws of wingSpecs) {
+      const mx = ws.x1 * 0.54;
+      const my = (ws.y0 + ws.y1) * 0.5 - 65;
+      wingFaces.push(
+        b.addHairLock(
+          {
+            rootL: [ws.side * 120, ws.y0 - 45],
+            rootR: [ws.side * 145, ws.y0 + 55],
+            midL: [mx, my - ws.w * 0.6],
+            midR: [mx * 0.92, my + ws.w * 0.7],
+            tip: [ws.x1, ws.y1],
+            colorRoot: rgba(ws.c0, 0.92),
+            colorMid: rgba(ws.c1, 0.85),
+            colorTip: rgba('#ffffff', 0.96),
+          },
+          { group: 'knight.wings', depthZ: -0.6 },
+        ),
+      );
+      wingGlowStrokes.push(
+        ...b.addTaperedStroke(
+          [
+            { x: ws.side * 130, y: ws.y0, rho: 95, c: rgba('#fef08a', 0.9) },
+            { x: mx, y: my, rho: 75, c: rgba('#38bdf8', 0.85) },
+            { x: ws.x1, y: ws.y1, rho: -110, c: rgba('#ffffff', 0.7) },
+          ],
+          { group: 'knight.wings', depthZ: -0.58 },
+        ),
+      );
+    }
+  }
+
+  // Flowing Two-Layer Cloak (shared center fold seam)
+  const cloak = b.addSharedSplitRegion(
+    [
+      { x: 0, y: -220, rho: 20, cL: rgba(isV2 ? '#b91c1c' : '#1e3a8a'), cR: rgba(isV2 ? '#7f1d1d' : '#172554'), softness: 3.0 },
+      { x: -18, y: 310, rho: 35, cL: rgba(isV2 ? '#991b1b' : '#1e40af'), cR: rgba(isV2 ? '#450a0a' : '#0f172a'), softness: 3.0 },
+      { x: 10, y: 880, rho: 40, cL: rgba(isV2 ? '#dc2626' : '#1d4ed8'), cR: rgba(isV2 ? '#7f1d1d' : '#1e1b4b'), softness: 3.0 },
+    ],
+    [
+      { x: -560, y: 845, rho: 45, cL: rgba(isV2 ? '#ef4444' : '#2563eb') },
+      { x: -495, y: 245, rho: 40, cL: rgba(isV2 ? '#b91c1c' : '#1d4ed8') },
+      { x: -290, y: -230, rho: 25, cL: rgba(isV2 ? '#991b1b' : '#1e3a8a') },
+    ],
+    [
+      { x: 290, y: -230, rho: 25, cL: rgba(isV2 ? '#7f1d1d' : '#172554') },
+      { x: 495, y: 245, rho: 40, cL: rgba(isV2 ? '#7f1d1d' : '#1e3a8a') },
+      { x: 560, y: 845, rho: 45, cL: rgba(isV2 ? '#450a0a' : '#0f172a') },
+    ],
+    { groupLeft: 'knight.cloak', groupRight: 'knight.cloak', depthZ: -0.35 },
+  );
+
+  // Sculpted Shared-Edge Chest Cuirass
+  const armor = b.addSharedSplitRegion(
+    [
+      { x: 0, y: -275, rho: 25, cL: rgba(isV2 ? '#f8fafc' : '#cbd5e1'), cR: rgba(isV2 ? '#cbd5e1' : '#64748b'), softness: 2.2 },
+      { x: 0, y: 35, rho: 35, cL: rgba(isV2 ? '#e2e8f0' : '#94a3b8'), cR: rgba(isV2 ? '#94a3b8' : '#475569'), softness: 2.2 },
+      { x: 0, y: 365, rho: 25, cL: rgba(isV2 ? '#94a3b8' : '#64748b'), cR: rgba(isV2 ? '#475569' : '#334155'), softness: 2.2 },
+    ],
+    [
+      { x: -188, y: 315, rho: 25, cL: rgba(isV2 ? '#cbd5e1' : '#64748b') },
+      { x: -275, y: -25, rho: 35, cL: rgba(isV2 ? '#f1f5f9' : '#94a3b8') },
+      { x: -255, y: -248, rho: 30, cL: rgba(isV2 ? '#ffffff' : '#cbd5e1') },
+    ],
+    [
+      { x: 255, y: -248, rho: 30, cL: rgba(isV2 ? '#cbd5e1' : '#64748b') },
+      { x: 275, y: -25, rho: 35, cL: rgba(isV2 ? '#94a3b8' : '#475569') },
+      { x: 188, y: 315, rho: 25, cL: rgba(isV2 ? '#64748b' : '#334155') },
+    ],
+    { groupLeft: 'knight.armor', groupRight: 'knight.armor', depthZ: 0.1 },
+  );
+
+  // Chest Energy Core & Golden Trim
+  const chestCore = b.addSmoothOval(
+    0,
+    -58,
+    56,
+    72,
+    { top: rgba('#e0f2fe'), right: rgba('#38bdf8'), bot: rgba('#0284c7'), left: rgba('#7dd3fc') },
+    { kind: 'diffusionHarmonic' },
+    { group: 'knight.glow', depthZ: 0.25 },
+  );
+
+  // Armored Pauldrons (Left & Right — pre-tagged for humanProtected contour locks!)
+  const pauldronL = b.addOrganicLoop(
+    [
+      { x: -215, y: -280, rho: 25, cL: rgba(isV2 ? '#fef08a' : '#e2e8f0') },
+      { x: -460, y: -210, rho: 45, cL: rgba(isV2 ? '#f59e0b' : '#94a3b8') },
+      { x: -500, y: -28, rho: 40, cL: rgba(isV2 ? '#b45309' : '#475569') },
+      { x: -245, y: -58, rho: 20, cL: rgba(isV2 ? '#fde047' : '#cbd5e1') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'knight.pauldron', depthZ: 0.2 },
+  );
+  const pauldronR = b.addOrganicLoop(
+    [
+      { x: 215, y: -280, rho: 25, cL: rgba(isV2 ? '#f59e0b' : '#94a3b8') },
+      { x: 245, y: -58, rho: 20, cL: rgba(isV2 ? '#b45309' : '#475569') },
+      { x: 500, y: -28, rho: 40, cL: rgba(isV2 ? '#78350f' : '#334155') },
+      { x: 460, y: -210, rho: 45, cL: rgba(isV2 ? '#d97706' : '#64748b') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'knight.pauldron', depthZ: 0.2 },
+  );
+
+  // Forged Energy Greatsword (Upgraded twin-core golden blade in v2!)
+  const swordBlade = b.addOrganicLoop(
+    [
+      { x: 490, y: 120, rho: 15, cL: rgba(isV2 ? '#fef08a' : '#e0f2fe') },
+      { x: 560, y: 120, rho: 15, cL: rgba(isV2 ? '#fbbf24' : '#38bdf8') },
+      { x: 645, y: -565, rho: 10, cL: rgba(isV2 ? '#fde047' : '#7dd3fc') },
+      { x: 590, y: -790, rho: -90, cL: rgba('#ffffff') },
+      { x: 525, y: -575, rho: 10, cL: rgba(isV2 ? '#fef9c3' : '#bae6fd') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'knight.sword', depthZ: 0.28 },
+  ).faceId;
+  const swordAura = b.addTaperedStroke(
+    [
+      { x: 525, y: 95, rho: 150, c: rgba(isV2 ? '#fbbf24' : '#38bdf8', 0.85) },
+      { x: 585, y: -520, rho: 175, c: rgba(isV2 ? '#fef08a' : '#7dd3fc', 0.92) },
+      { x: 590, y: -810, rho: -80, c: rgba('#ffffff', 0.95) },
+    ],
+    { group: 'knight.glow', depthZ: 0.32 },
+  );
+  const swordGuard = b.addTaperedStroke(
+    [
+      { x: 395, y: 112, rho: 115, c: rgba(isV2 ? '#f59e0b' : '#94a3b8') },
+      { x: 525, y: 145, rho: 145, c: rgba(isV2 ? '#fef08a' : '#e2e8f0') },
+      { x: 655, y: 112, rho: 115, c: rgba(isV2 ? '#d97706' : '#64748b') },
+    ],
+    { group: 'knight.sword', depthZ: 0.34 },
+  );
+
+  // Sculpted Shared-Edge Armored Helmet + Crown Crest + Glowing Visor
+  const helm = b.addSharedSplitRegion(
+    [
+      { x: 0, y: -710, rho: 15, cL: rgba(isV2 ? '#fef08a' : '#f1f5f9'), cR: rgba(isV2 ? '#f59e0b' : '#94a3b8'), softness: 2.0 },
+      { x: 0, y: -465, rho: 20, cL: rgba(isV2 ? '#ffffff' : '#cbd5e1'), cR: rgba(isV2 ? '#cbd5e1' : '#64748b'), softness: 2.0 },
+      { x: 0, y: -275, rho: 15, cL: rgba(isV2 ? '#cbd5e1' : '#94a3b8'), cR: rgba(isV2 ? '#64748b' : '#475569'), softness: 2.0 },
+    ],
+    [
+      { x: -135, y: -335, rho: 15, cL: rgba(isV2 ? '#e2e8f0' : '#94a3b8') },
+      { x: -205, y: -510, rho: 25, cL: rgba(isV2 ? '#f8fafc' : '#cbd5e1') },
+      { x: -145, y: -670, rho: 20, cL: rgba(isV2 ? '#fef08a' : '#f1f5f9') },
+    ],
+    [
+      { x: 145, y: -670, rho: 20, cL: rgba(isV2 ? '#f59e0b' : '#94a3b8') },
+      { x: 205, y: -510, rho: 25, cL: rgba(isV2 ? '#94a3b8' : '#64748b') },
+      { x: 135, y: -335, rho: 15, cL: rgba(isV2 ? '#64748b' : '#475569') },
+    ],
+    { groupLeft: 'knight.helm', groupRight: 'knight.helm', depthZ: 0.4 },
+  );
+
+  const visor = b.addOrganicLoop(
+    [
+      { x: -158, y: -515, rho: -90, cL: rgba('#38bdf8') },
+      { x: 0, y: -482, rho: -90, cL: rgba('#e0f2fe') },
+      { x: 158, y: -515, rho: -90, cL: rgba('#0284c7') },
+      { x: 122, y: -445, rho: -90, cL: rgba('#38bdf8') },
+      { x: 0, y: -425, rho: -90, cL: rgba('#ffffff') },
+      { x: -122, y: -445, rho: -90, cL: rgba('#7dd3fc') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'knight.glow', depthZ: 0.48 },
+  ).faceId;
+
+  const crownFinL = b.addTaperedStroke(
+    [
+      { x: -135, y: -635, rho: 110, c: rgba(isV2 ? '#fef08a' : '#38bdf8') },
+      { x: -245, y: -740, rho: 125, c: rgba(isV2 ? '#fbbf24' : '#7dd3fc') },
+      { x: -335, y: -845, rho: -100, c: rgba('#ffffff') },
+    ],
+    { group: 'knight.helm', depthZ: 0.46 },
+  );
+  const crownFinR = b.addTaperedStroke(
+    [
+      { x: 135, y: -635, rho: 110, c: rgba(isV2 ? '#fbbf24' : '#0284c7') },
+      { x: 245, y: -740, rho: 125, c: rgba(isV2 ? '#f59e0b' : '#38bdf8') },
+      { x: 335, y: -845, rho: -100, c: rgba('#e0f2fe') },
+    ],
+    { group: 'knight.helm', depthZ: 0.46 },
+  );
+
+  const sceneChildren: SceneNode[] = [];
+  if (isV2 && wingFaces.length > 0) {
+    sceneChildren.push(b.faceNode(wingFaces, { blend: 'screen', opacity: 860 }));
+    sceneChildren.push(b.edgeNode(wingGlowStrokes, { blend: 'add', opacity: 920 }));
+  }
+  sceneChildren.push(
+    b.faceNode([cloak.faceLeft, cloak.faceRight]),
+    b.faceNode([armor.faceLeft, armor.faceRight]),
+    b.faceNode([chestCore], { blend: 'add', opacity: 900 }),
+    b.faceNode([pauldronL.faceId, pauldronR.faceId]),
+    b.faceNode([swordBlade]),
+    b.edgeNode(swordAura, { blend: 'add', opacity: 880 }),
+    b.edgeNode(swordGuard),
+    b.faceNode([helm.faceLeft, helm.faceRight]),
+    b.faceNode([visor], { blend: 'add', opacity: 950 }),
+    b.edgeNode([...crownFinL, ...crownFinR]),
+  );
+  const scene = b.groupNode(sceneChildren);
+
+  const publicPorts: PortSpec[] = [
+    portCont(1, 'cape.wind', -800, 1000),
+    portCont(2, 'visor.energy', 150, 1000),
+    portFin(3, 'combat.stance', 3),
+    portFin(4, 'armor.palette', 3),
+    portCont(5, 'stage.tempo', 0, 1000),
+  ];
+  const defaultPorts: Record<PortId, Scalar> = {
+    1: 420,
+    2: 820,
+    3: 0,
+    4: 0,
+    5: 620,
+  };
+
+  // Pre-lock 3 hero contour vertices (helm crest + L/R pauldrons) as humanProtected!
+  const protectedVerts: VertexId[] = [
+    helm.seamVertexIds[0],
+    pauldronL.vertexIds[1],
+    pauldronR.vertexIds[3],
+  ];
+
+  const world = finalizeFlagshipWorld(
+    'showcase/aegis_cocreate',
+    b,
+    scene,
+    publicPorts,
+    defaultPorts,
+    [],
     [],
     {},
-    ports,
-    { 1: -430, 2: -360, 3: 490, 4: -140, 5: 0 },
+    protectedVerts,
   );
-}
 
-export function materializeShowcaseWorld(id: ShowcaseId, densityTier = 0): WorldStateV9 {
-  switch (id) {
-    case 'showcase/cel_portrait':
-      return buildCelPortraitWorld();
-    case 'showcase/live2d_avatar':
-      return buildLive2dAvatarWorld();
-    case 'showcase/dance_retarget':
-      return buildDanceRetargetWorld();
-    case 'showcase/cocreate_loop':
-      return buildCoCreateLoopWorld();
-    case 'showcase/builder_driver_v2':
-      return buildBuilderDriverV1World();
-    case 'showcase/code_warp_dag':
-      return buildCodeWarpDagWorld();
-    case 'showcase/cpu_gpu_isomorphic':
-      return buildCpuGpuIsomorphicWorld(densityTier);
-    case 'showcase/raytrace_2d_gi':
-      return buildRaytrace2dGiWorld();
-  }
-}
+  const rigSpec: DeclarativeRigSpec = {
+    tags: b.buildTags(),
+    knightCoCreate: {
+      windPort: 1,
+      energyPort: 2,
+      stancePort: 3,
+      themePort: 4,
+      tempoPort: 5,
+    },
+  };
 
-/** Upgrade any showcase world v1 → v2 while preserving all `publicPorts` & `portValues`. */
-export function upgradeShowcaseWorldV2(id: ShowcaseId, w: WorldStateV9): WorldStateV9 {
-  if (id === 'showcase/builder_driver_v2') {
-    return upgradeBuilderDriverToV2(w);
-  }
-  const targetEdge = findEdge(w.complex, 2) ?? w.complex.edges[0];
-  if (!targetEdge) return w;
-  const maxVid = w.complex.vertices.reduce((m, v) => Math.max(m, v.id), 0);
-  const maxEid = w.complex.edges.reduce((m, e) => Math.max(m, e.id), 0);
-  const vMidId = maxVid + 1;
-  const e1Id = maxEid + 1;
-  const e2Id = maxEid + 2;
-  const split = computeRationalSplit(w.complex, targetEdge.id, 0.5, vMidId);
-  const complex = splitComplexEdge(
-    w.complex,
-    targetEdge,
-    split.vMid,
-    e1Id,
-    e2Id,
-    split.ctrl1,
-    split.ctrl2,
-    split.w1,
-    split.w2,
-    split.cMid,
-  );
-  const scene = rewriteSceneForSplit(w.scene, targetEdge.id, e1Id, e2Id);
-  const assets = w.assets.map((a) => ({
-    ...a,
-    name: a.name.endsWith('@v2') ? a.name : `${a.name}@v2`,
-    privateComplex: complex,
-  }));
-  const next = syncEpochsFromComplex({ ...w, complex, scene, assets });
-  validateWorldWellFormed(next);
-  return next;
+  return { world, rigSpec };
 }
 
 // ---------------------------------------------------------------------------
-// 4. Pure Showcase Evaluator (Live Kinematics, 2.5D Parallax, WarpDAG & 2D GI)
+// 6. Flagship 05: 谐波羽翼 — 声明式无环 WarpDAG 代码联动 + CPU/GPU 同构压测
 // ---------------------------------------------------------------------------
 
-export interface EvaluatedShowcaseExtras {
-  readonly lighting2D?: LightingScene2D;
-  readonly warpFormula?: WarpFormulaTelemetry;
-}
+function buildHarmonicWings(densityTier = 0): { world: WorldStateV9; rigSpec: DeclarativeRigSpec } {
+  const b = new IllustrationBuilder();
+  const tier = Math.max(0, Math.min(2, Math.round(densityTier)));
+  const featherCount = tier === 2 ? 15 : tier === 1 ? 11 : 7;
+  const pivotX = -170;
+  const pivotY = 0;
 
-export type EvaluatedShowcaseStageView = EvaluatedStageView & EvaluatedShowcaseExtras;
+  // --- Driver Node 1: Master Tension Curve A (Left Arc — Drag to Drive Whole Wing!) ---
+  const masterEdges = b.addTaperedStroke(
+    [
+      { x: -720, y: -580, rho: 145, c: rgba('#fbbf24') },
+      { x: -640, y: 0, rho: 185, c: rgba('#fef08a') },
+      { x: -720, y: 580, rho: 145, c: rgba('#f59e0b') },
+    ],
+    { group: 'dag.masterA', depthZ: 0.6 },
+  );
 
-function tintColor(c: RgbaF64, rMul: number, gMul: number, bMul: number, addR = 0, addG = 0, addB = 0): RgbaF64 {
-  return [
-    Math.max(0, Math.min(1, c[0] * rMul + addR)),
-    Math.max(0, Math.min(1, c[1] * gMul + addG)),
-    Math.max(0, Math.min(1, c[2] * bMul + addB)),
-    c[3],
-  ];
-}
+  // --- Driven Node 2: Multi-Tier Symmetric Feather/Wing Array B ---
+  const featherFaces: FaceId[] = [];
+  const veinEdges: EdgeId[] = [];
+  for (let i = 0; i < featherCount; i++) {
+    const frac = i / (featherCount - 1);
+    const angle = (-68 + frac * 136) * (Math.PI / 180);
+    const distScale = 1 - Math.abs(frac - 0.5) * 0.42;
+    const len = 840 * distScale;
+    const halfSpread = (0.14 - tier * 0.025) * distScale;
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
 
-function rotateHueRgba(c: RgbaF64, deg: number): RgbaF64 {
-  if (Math.abs(deg) < 0.5) return c;
-  const rad = (deg * Math.PI) / 180;
-  const cosA = Math.cos(rad);
-  const sinA = Math.sin(rad);
-  const r = c[0];
-  const g = c[1];
-  const b = c[2];
-  const m00 = cosA + (1 - cosA) / 3;
-  const m01 = (1 - cosA) / 3 - Math.sqrt(1 / 3) * sinA;
-  const m02 = (1 - cosA) / 3 + Math.sqrt(1 / 3) * sinA;
-  const m10 = (1 - cosA) / 3 + Math.sqrt(1 / 3) * sinA;
-  const m11 = cosA + (1 - cosA) / 3;
-  const m12 = (1 - cosA) / 3 - Math.sqrt(1 / 3) * sinA;
-  const m20 = (1 - cosA) / 3 - Math.sqrt(1 / 3) * sinA;
-  const m21 = (1 - cosA) / 3 + Math.sqrt(1 / 3) * sinA;
-  const m22 = cosA + (1 - cosA) / 3;
-  return [
-    Math.max(0, Math.min(1, r * m00 + g * m01 + b * m02)),
-    Math.max(0, Math.min(1, r * m10 + g * m11 + b * m12)),
-    Math.max(0, Math.min(1, r * m20 + g * m21 + b * m22)),
-    c[3],
-  ];
-}
+    const tipX = pivotX + cosA * len;
+    const tipY = pivotY + sinA * len;
+    const midR = len * 0.54;
+    const midLX = pivotX + Math.cos(angle - halfSpread) * midR;
+    const midLY = pivotY + Math.sin(angle - halfSpread) * midR;
+    const midRX = pivotX + Math.cos(angle + halfSpread) * midR;
+    const midRY = pivotY + Math.sin(angle + halfSpread) * midR;
 
-export function evaluateShowcaseWithPorts(
-  world: WorldStateV9,
-  id: ShowcaseId,
-  animTick: number,
-  upgradedV2: boolean,
-): EvaluatedShowcaseStageView {
-  const pv = world.portValues;
-  const svfHandles: SvfHandle[] = [];
-  const textures = new Map<number, BitmapTextureV9>();
-  const guideLines: VisualGuideLine[] = [];
-  const lensHandles: InteractiveLensHandle[] = [];
-  let lighting2D: LightingScene2D | undefined;
-  let warpFormula: WarpFormulaTelemetry | undefined;
+    const cRoot = mixRgba(rgba('#38bdf8'), rgba('#a855f7'), frac);
+    const cMid = mixRgba(rgba('#0ea5e9'), rgba('#6366f1'), frac);
+    const cTip = mixRgba(rgba('#bae6fd'), rgba('#f472b6'), frac);
 
-  let vertices: Vertex[] = world.complex.vertices.map((v) => ({ ...v }));
-  let edges: CurveEdge[] = world.complex.edges.map((e) => ({ ...e }));
-  let scene: SceneNode = world.scene;
-
-  const tSec = animTick / 60;
-
-  switch (id) {
-    case 'showcase/cel_portrait': {
-      const lightAngle = (pv[1] ?? -280) / 1000;
-      const rhoOffset = pv[2] ?? 80;
-      const softnessScale = 0.4 + ((pv[3] ?? 640) / 1000) * 2.0;
-      const palette = pv[4] ?? 0;
-
-      // Subtle living breath + hair sway
-      const breath = Math.sin(tSec * 1.9) * 12;
-      const sway = Math.sin(tSec * 1.35) * 16;
-
-      // Palette grading (0: Morning Cel, 1: Sunset Painterly, 2: Indigo Ink-Wash)
-      const grade = (c: RgbaF64): RgbaF64 => {
-        if (palette === 1) return tintColor(c, 1.12, 0.94, 0.84, 0.04, 0.01, -0.02);
-        if (palette === 2) {
-          const lum = c[0] * 0.3 + c[1] * 0.55 + c[2] * 0.15;
-          return [
-            Math.max(0, Math.min(1, lum * 0.88 + c[0] * 0.12)),
-            Math.max(0, Math.min(1, lum * 0.96 + c[1] * 0.08)),
-            Math.max(0, Math.min(1, lum * 1.06 + c[2] * 0.12)),
-            c[3],
-          ];
-        }
-        return c;
-      };
-
-      const lightShift = lightAngle * 0.16;
-      vertices = vertices.map((v) => {
-        const isHairTip = v.y > 350 && Math.abs(v.x) > 350;
-        return {
-          ...v,
-          x: Math.round(v.x + (isHairTip ? sway : 0)),
-          y: Math.round(v.y + (v.y > 400 ? breath * 0.5 : breath * 0.25)),
-          rho: Math.round(v.rho + rhoOffset),
-        };
-      });
-      edges = edges.map((e) => {
-        const isRightSide = e.ctrlX > 20;
-        const shadeDelta = isRightSide ? -lightShift : lightShift;
-        const adj = (c: RgbaF64): RgbaF64 =>
-          tintColor(grade(c), 1 + shadeDelta, 1 + shadeDelta * 0.9, 1 + shadeDelta * 0.75);
-        return {
-          ...e,
-          ctrlRho: Math.round(e.ctrlRho + rhoOffset),
-          colorStart: {
-            left: adj(e.colorStart.left),
-            right: adj(e.colorStart.right),
-            softness: Math.max(0.5, e.colorStart.softness * softnessScale),
-          },
-          colorEnd: {
-            left: adj(e.colorEnd.left),
-            right: adj(e.colorEnd.right),
-            softness: Math.max(0.5, e.colorEnd.softness * softnessScale),
-          },
-        };
-      });
-
-      const lx = Math.sin(lightAngle * 1.35) * 860;
-      const ly = -760 + Math.abs(lightAngle) * 180;
-      guideLines.push({
-        tag: 'cel.light_ray',
-        colorHex: '#fbbf24',
-        pts: [[lx, ly], [0, -120]],
-        closed: false,
-        dashed: true,
-      });
-      lensHandles.push({
-        id: 'cel-light',
-        label: '主光方向',
-        worldX: lx,
-        worldY: ly,
-        portX: 1,
-      });
-      break;
-    }
-
-    case 'showcase/live2d_avatar': {
-      const yawMilli = pv[1] ?? 260;
-      const pitchMilli = pv[2] ?? -100;
-      const dualSel = sphereToDualSelectors(yawMilli, pitchMilli, 1000, 1000);
-      // v9.1 Spherical cos(phi) latitude contraction prevents polar horizontal overshoot
-      const yaw = (yawMilli / 1000) * (0.25 + 0.75 * (dualSel.weightH / 1000));
-      const pitch = pitchMilli / 1000;
-      const gazeFollow = (pv[3] ?? 850) / 1000;
-      const expr = pv[4] ?? 0; // 0: smile, 1: surprised, 2: tsundere, 3: wink
-      const damp = (pv[5] ?? 840) / 1000;
-
-      // Exact oneHotSimplex for discrete expression reproduction
-      const exprW = oneHotSimplex(4, expr);
-      const idleBreath = Math.sin(tSec * 2.2) * 14;
-      const autoBlink = expr === 3 ? 1 : (Math.sin(tSec * 0.85) > 0.97 ? 0.85 : 0);
-
-      // PhysicsStep twin-tail pendulum simulation driven by yaw inertia + subtle breeze
-      const windX = -yaw * 460 + Math.sin(tSec * 2.5) * 110;
-      const ribL = new PhysicsRibbonState([-460, -380], 5, 290);
-      const ribR = new PhysicsRibbonState([460, -380], 5, 290);
-      for (let i = 0; i < 16; i++) {
-        ribL.step([-460 - yaw * 110, -380 - pitch * 60], [windX - 90, 260], damp);
-        ribR.step([460 - yaw * 110, -380 - pitch * 60], [windX + 90, 260], damp);
-      }
-      const tailShiftX = (ribL.positions[4][0] - (-460)) * 0.35;
-
-      // Classify vertex depth layers for authentic 2.5D head rotation!
-      // Face IDs: 1,2=tails, 3=backHead, 4..9=torso/bow/neck/ears, 10,11=face, 12..19=eyes, 20=mouth, 21=bangs
-      const faceVerts = new Map<FaceId, Set<VertexId>>();
-      for (const f of world.complex.faces) {
-        const s = new Set<VertexId>();
-        for (const he of f.halfEdges) {
-          const e = world.complex.edges.find((item) => item.id === he.edge);
-          if (e) {
-            s.add(e.vStart);
-            s.add(e.vEnd);
-          }
-        }
-        faceVerts.set(f.id, s);
-      }
-      const inFaces = (vid: VertexId, fids: readonly number[]): boolean =>
-        fids.some((fid) => faceVerts.get(fid)?.has(vid));
-
-      const xformPt = (x: number, y: number, vid: VertexId | null): [number, number] => {
-        let nx = x;
-        let ny = y;
-        if (vid !== null && inFaces(vid, [1, 2])) {
-          // Twin tails: inverse head depth + physics spring sway!
-          const weight = Math.max(0, (y + 380) / 1200);
-          nx += -yaw * 130 + tailShiftX * weight;
-          ny += -pitch * 75 + idleBreath * 0.4;
-        } else if (vid !== null && inFaces(vid, [3])) {
-          // Back head crown: negative depth parallax
-          nx += -yaw * 95;
-          ny += -pitch * 65 + idleBreath * 0.3;
-        } else if (vid !== null && inFaces(vid, [4, 5, 6])) {
-          // Torso & bow: subtle breathing & slight shoulder follow
-          nx += yaw * 25;
-          ny += idleBreath * 0.6;
-        } else if (vid !== null && inFaces(vid, [8, 9])) {
-          // Ears: opposite yaw depth
-          nx += -yaw * 85;
-          ny += -pitch * 40 + idleBreath * 0.35;
-        } else if (vid !== null && inFaces(vid, [10, 11])) {
-          // Face contour: core 2.5D rotation + slight perspective foreshortening
-          nx = nx * (1 - Math.abs(yaw) * 0.08) + yaw * 115;
-          ny += pitch * 95 + idleBreath * 0.35;
-        } else if (vid !== null && inFaces(vid, [13, 14, 15, 17, 18, 19])) {
-          // Iris, pupil & highlight: gaze tracking inside clipped sclera!
-          const isRightEye = inFaces(vid, [17, 18, 19]);
-          const blinkScale = isRightEye && expr === 3 ? 0.08 : 1 - autoBlink * 0.85;
-          nx += yaw * (155 + gazeFollow * 48);
-          ny = -22 + (ny - -22) * blinkScale + pitch * (120 + gazeFollow * 34) + idleBreath * 0.35;
-        } else if (vid !== null && inFaces(vid, [12, 16])) {
-          // Sclera: wink / surprised scale
-          const isRightEye = inFaces(vid, [16]);
-          const openY =
-            isRightEye && expr === 3
-              ? 0.1
-              : expr === 1
-                ? 1.18
-                : 1 - autoBlink * 0.85;
-          nx += yaw * 155;
-          ny = -25 + (ny - -25) * openY + pitch * 118 + idleBreath * 0.35;
-        } else if (vid !== null && inFaces(vid, [20])) {
-          // Mouth morph by DiscreteFin(4) oneHotSimplex
-          const mScaleX =
-            (exprW.weights[0] * 1.0 + exprW.weights[1] * 0.62 + exprW.weights[2] * 0.8 + exprW.weights[3] * 1.12) / 1000;
-          const mScaleY =
-            (exprW.weights[0] * 1.0 + exprW.weights[1] * 2.1 + exprW.weights[2] * 0.42 + exprW.weights[3] * 1.25) / 1000;
-          nx = nx * mScaleX + yaw * 165;
-          ny = 195 + (ny - 195) * mScaleY + pitch * 128 + idleBreath * 0.35;
-        } else if (vid !== null && inFaces(vid, [21])) {
-          // Front bangs: highest positive parallax!
-          nx += yaw * 175 + Math.sin(tSec * 2.2) * 8;
-          ny += pitch * 135 + idleBreath * 0.4;
-        } else {
-          // Lashes, brows & hairpin
-          nx += yaw * 165;
-          ny += pitch * 125 + idleBreath * 0.35;
-          if (expr === 2 && ny < -100 && ny > -220) {
-            // Tsundere angled brows
-            ny += Math.abs(nx) < 160 ? 28 : -16;
-          }
-        }
-        return [Math.round(nx), Math.round(ny)];
-      };
-
-      const vPosBefore = new Map(world.complex.vertices.map((v) => [v.id, v]));
-      vertices = vertices.map((v) => {
-        const [nx, ny] = xformPt(v.x, v.y, v.id);
-        return { ...v, x: nx, y: ny };
-      });
-      edges = edges.map((e) => {
-        const v0 = vPosBefore.get(e.vStart);
-        const [cx, cy] = xformPt(e.ctrlX, e.ctrlY, v0 ? v0.id : null);
-        return { ...e, ctrlX: cx, ctrlY: cy };
-      });
-
-      // SphereRig 2D holographic reference wireframe
-      const sphereR = 660;
-      const ringPts: [number, number][] = [];
-      const meridPts: [number, number][] = [];
-      const latPts: [number, number][] = [];
-      for (let i = 0; i <= 32; i++) {
-        const a = (i / 32) * Math.PI * 2;
-        ringPts.push([Math.cos(a) * sphereR, -100 + Math.sin(a) * sphereR]);
-        meridPts.push([Math.sin(yaw * 1.1) * Math.cos(a) * sphereR, -100 + Math.sin(a) * sphereR]);
-        latPts.push([Math.cos(a) * sphereR, -100 + Math.sin(pitch * 0.9) * Math.cos(a) * sphereR * 0.35 + Math.sin(pitch * 0.9) * 320]);
-      }
-      // v9.1 Dual FrameSelector 2D control lines (Horizontal L<->R + Vertical D<->U)
-      const hX0 = -760;
-      const hX1 = 760;
-      const hY = 760;
-      const hCursorX = hX0 + (hX1 - hX0) * (dualSel.frameH / 1000);
-      const hWeightHalf = ((hX1 - hX0) * 0.5) * (dualSel.weightH / 1000);
-      const vX = 830;
-      const vY0 = -720;
-      const vY1 = 620;
-      const vCursorY = vY0 + (vY1 - vY0) * (dualSel.frameV / 1000);
-      const vWeightHalf = ((vY1 - vY0) * 0.5) * (dualSel.weightV / 1000);
-      const vMidY = (vY0 + vY1) * 0.5;
-
-      guideLines.push(
-        { tag: 'sphere.outer', colorHex: 'rgba(56,189,248,0.48)', pts: ringPts, closed: true, dashed: true },
-        { tag: 'sphere.meridian', colorHex: 'rgba(56,189,248,0.68)', pts: meridPts, closed: false, dashed: false },
-        { tag: 'sphere.latitude', colorHex: 'rgba(167,139,250,0.55)', pts: latPts, closed: false, dashed: true },
-        { tag: 'physics.tailL', colorHex: 'rgba(244,114,182,0.55)', pts: ribL.positions, closed: false, dashed: true },
-        { tag: 'physics.tailR', colorHex: 'rgba(244,114,182,0.55)', pts: ribR.positions, closed: false, dashed: true },
-        { tag: 'frameSelector.h.rail', colorHex: '#38bdf8', pts: [[hX0, hY], [hX1, hY]], closed: false, dashed: false },
-        { tag: 'frameSelector.h.weight', colorHex: '#fbbf24', pts: [[-hWeightHalf, hY - 18], [hWeightHalf, hY - 18]], closed: false, dashed: false },
-        { tag: 'frameSelector.h.cursor', colorHex: '#f8fafc', pts: [[hCursorX, hY - 34], [hCursorX, hY + 34]], closed: false, dashed: false },
-        { tag: 'frameSelector.v.rail', colorHex: '#a78bfa', pts: [[vX, vY0], [vX, vY1]], closed: false, dashed: false },
-        { tag: 'frameSelector.v.weight', colorHex: '#34d399', pts: [[vX + 18, vMidY - vWeightHalf], [vX + 18, vMidY + vWeightHalf]], closed: false, dashed: false },
-        { tag: 'frameSelector.v.cursor', colorHex: '#f8fafc', pts: [[vX - 34, vCursorY], [vX + 34, vCursorY]], closed: false, dashed: false },
-      );
-
-      lensHandles.push(
+    featherFaces.push(
+      b.addHairLock(
         {
-          id: 'sphere-gaze',
-          label: `2.5D 视线球 (wH=${dualSel.weightH} wC=${dualSel.weightCorr})`,
-          worldX: (yawMilli / 1000) * 560,
-          worldY: -100 + pitch * 460,
-          portX: 1,
-          portY: 2,
+          rootL: [pivotX + Math.cos(angle - 0.14) * 105, pivotY + Math.sin(angle - 0.14) * 105],
+          rootR: [pivotX + Math.cos(angle + 0.14) * 105, pivotY + Math.sin(angle + 0.14) * 105],
+          midL: [midLX, midLY],
+          midR: [midRX, midRY],
+          tip: [tipX, tipY],
+          colorRoot: cRoot,
+          colorMid: cMid,
+          colorTip: cTip,
         },
-        {
-          id: 'selector-h',
-          label: `H帧选择器 f=${dualSel.frameH} w=${dualSel.weightH}`,
-          worldX: hCursorX,
-          worldY: hY,
-          portX: 1,
-        },
-      );
-      break;
-    }
+        { group: 'dag.drivenB', depthZ: 0.2 },
+      ),
+    );
 
-    case 'showcase/dance_retarget': {
-      const baseTick = pv[1] ?? 120;
-      const amp = (pv[2] ?? 850) / 1000;
-      const clip = pv[3] ?? 0;
-      const camFollow = (pv[4] ?? 650) / 1000;
-
-      // Advance phase smoothly with animTick when playing, or exact scrub via dance.tick!
-      const phaseNorm = ((baseTick / 1000) + (animTick / 240)) % 1;
-      const theta = phaseNorm * Math.PI * 2;
-      const beat2 = theta * 2;
-
-      // Three distinct choreographed reference dance clips!
-      const hipX =
-        (clip === 0 ? Math.sin(theta) * 145 : clip === 1 ? Math.sin(theta) * 210 : Math.cos(beat2) * 130) * amp;
-      const bounceY = -Math.abs(Math.sin(beat2)) * 95 * amp;
-      const torsoLean = (clip === 1 ? Math.sin(theta) * 0.24 : Math.sin(theta) * 0.14) * amp;
-      const armLAng = (clip === 0 ? Math.sin(beat2) * 0.72 : clip === 1 ? Math.sin(theta) * 1.15 : Math.cos(beat2) * 0.95) * amp;
-      const armRAng = (clip === 0 ? -Math.cos(beat2) * 0.72 : clip === 1 ? Math.sin(theta + 0.6) * 1.1 : -Math.sin(beat2) * 0.95) * amp;
-      const legKick = Math.sin(theta) * 0.34 * amp;
-
-      // Drive smooth RK4 SE(2) SVF handles — mathematically guarantees det(J) > 0, zero pinching!
-      svfHandles.push(
-        createSvfHandle([0, -0.05], 0.95, torsoLean, [hipX / 1000, bounceY / 1000], 1.1),
-        createSvfHandle([-0.42, -0.18], 0.48, armLAng, [0, -Math.sin(beat2) * 0.16 * amp], 1.25),
-        createSvfHandle([0.42, -0.18], 0.48, armRAng, [0, Math.cos(beat2) * 0.16 * amp], 1.25),
-        createSvfHandle([-0.16, 0.56], 0.46, legKick, [0, 0], 0.95),
-        createSvfHandle([0.16, 0.56], 0.46, -legKick, [0, 0], 0.95),
-      );
-
-      // Stage3D synced camera choreography
-      const camZoom = 1 + (clip === 2 ? Math.sin(beat2) * 0.12 : Math.sin(theta) * 0.04) * camFollow;
-      const camPanX = -hipX * 0.35 * camFollow;
-      vertices = vertices.map((v) => ({
-        ...v,
-        x: Math.round(v.x * camZoom + camPanX),
-        y: Math.round(v.y * camZoom),
-      }));
-      edges = edges.map((e) => ({
-        ...e,
-        ctrlX: Math.round(e.ctrlX * camZoom + camPanX),
-        ctrlY: Math.round(e.ctrlY * camZoom),
-      }));
-
-      // Reference skeleton + Timeline scrub rail guides
-      const sHead: [number, number] = [hipX * 0.9, -540 + bounceY];
-      const sNeck: [number, number] = [hipX * 0.85, -310 + bounceY];
-      const sPelvis: [number, number] = [hipX, 200 + bounceY * 0.6];
-      const sHandL: [number, number] = [-540 + hipX, -120 - Math.sin(beat2) * 240 * amp + bounceY];
-      const sHandR: [number, number] = [540 + hipX, -120 + Math.cos(beat2) * 240 * amp + bounceY];
-      const sFootL: [number, number] = [-190 - Math.sin(theta) * 90 * amp, 820];
-      const sFootR: [number, number] = [190 + Math.sin(theta) * 90 * amp, 820];
-
-      const railY = 980;
-      const px = -840 + phaseNorm * 1680;
-      guideLines.push(
-        { tag: 'dance.spine', colorHex: 'rgba(56,189,248,0.72)', pts: [sHead, sNeck, sPelvis], closed: false, dashed: true },
-        { tag: 'dance.arms', colorHex: 'rgba(251,191,36,0.78)', pts: [sHandL, sNeck, sHandR], closed: false, dashed: false },
-        { tag: 'dance.legs', colorHex: 'rgba(56,189,248,0.68)', pts: [sFootL, sPelvis, sFootR], closed: false, dashed: false },
-        { tag: 'timeline.rail', colorHex: '#64748b', pts: [[-840, railY], [840, railY]], closed: false, dashed: false },
-        { tag: 'timeline.playhead', colorHex: '#f59e0b', pts: [[px, railY - 64], [px, railY + 64]], closed: false, dashed: false },
-      );
-      lensHandles.push({
-        id: 'timeline-playhead',
-        label: '舞蹈时间轴',
-        worldX: px,
-        worldY: railY,
-        portX: 1,
-      });
-      break;
-    }
-
-    case 'showcase/cocreate_loop': {
-      const glow = (pv[1] ?? 920) / 1000;
-      const shadowW = (pv[2] ?? 650) / 1000;
-      const theme = pv[3] ?? 0;
-
-      const grade = (c: RgbaF64): RgbaF64 => {
-        if (theme === 1) return tintColor(c, 1.25, 0.88, 0.62); // Crimson-Gold Sentinel
-        if (theme === 2) return tintColor(c, 0.58, 0.64, 0.78); // Night Stealth
-        return c;
-      };
-
-      edges = edges.map((e) => {
-        const isRight = e.ctrlX > 20;
-        const dim = isRight ? 1 - (shadowW - 0.5) * 0.3 : 1;
-        return {
-          ...e,
-          colorStart: {
-            ...e.colorStart,
-            left: tintColor(grade(e.colorStart.left), dim, dim, dim),
-            right: tintColor(grade(e.colorStart.right), dim, dim, dim),
-          },
-          colorEnd: {
-            ...e.colorEnd,
-            left: tintColor(grade(e.colorEnd.left), dim, dim, dim),
-            right: tintColor(grade(e.colorEnd.right), dim, dim, dim),
-          },
-        };
-      });
-
-      // Patch visor glow opacity cleanly on SceneTree node #4
-      const patchOp = (n: SceneNode): SceneNode => ({
-        ...n,
-        opacity: n.id === 4 ? Math.round(glow * 1000) : n.opacity,
-        children: n.children.map(patchOp),
-      });
-      scene = patchOp(scene);
-
-      // Highlight locked golden contour cage guide
-      const lockedPts: [number, number][] = [];
-      for (const vid of world.humanProtected) {
-        const v = world.complex.vertices.find((item) => item.id === vid);
-        if (v) lockedPts.push([v.x, v.y]);
-      }
-      if (lockedPts.length >= 2) {
-        guideLines.push({
-          tag: 'cocreate.protected_hull',
-          colorHex: 'rgba(245,158,11,0.48)',
-          pts: lockedPts,
-          closed: true,
-          dashed: true,
-        });
-      }
-      break;
-    }
-
-    case 'showcase/builder_driver_v2': {
-      const wind = (pv[1] ?? 380) / 1000;
-      const energy = (pv[2] ?? 720) / 1000;
-      const stance = pv[3] ?? 0; // 0: Idle, 1: Slash, 2: Guard
-      const tempo = (pv[4] ?? 680) / 1000;
-
-      const phase = tSec * (1.2 + tempo * 2.2);
-      const bob = Math.sin(phase * 2) * 28;
-      const capeWave = wind * 0.42 + Math.sin(phase * 1.7) * 0.16;
-      const stanceRot =
-        stance === 1
-          ? -0.22 + Math.sin(phase * 2.4) * 0.18
-          : stance === 2
-            ? 0.14
-            : Math.sin(phase) * 0.06;
-
-      svfHandles.push(
-        createSvfHandle([0, -0.15], 1.15, stanceRot, [stance === 1 ? 0.14 : 0, bob / 1000], 1.0),
-        createSvfHandle([0, 0.52], 0.72, capeWave * 0.45, [capeWave * 0.42, 0.04], 1.15),
-        createSvfHandle([0.52, -0.2], 0.58, stance === 1 ? -0.58 : stance === 2 ? 0.45 : Math.sin(phase) * 0.12, [0, 0], 1.2),
-      );
-
-      // Modulate sword energy aura / upgraded v2 wing brightness
-      const patchOp = (n: SceneNode): SceneNode => ({
-        ...n,
-        opacity: n.blend === 'add' || n.blend === 'screen' ? Math.round(350 + energy * 650) : n.opacity,
-        children: n.children.map(patchOp),
-      });
-      scene = patchOp(scene);
-
-      // Wind arrow visual guide + draggable wind handle
-      const wx = -740 + wind * 320;
-      guideLines.push({
-        tag: 'knight.wind',
-        colorHex: '#fbbf24',
-        pts: [[-740, 420], [wx, 420 + Math.sin(phase * 2) * 35]],
-        closed: false,
-        dashed: true,
-      });
-      lensHandles.push({
-        id: 'wind-vec',
-        label: upgradedV2 ? 'v2 披风风场' : 'v1 披风风场',
-        worldX: wx,
-        worldY: 420,
-        portX: 1,
-      });
-      break;
-    }
-
-    case 'showcase/code_warp_dag': {
-      const bendPort = (pv[1] ?? 420) / 1000;
-      const kThick = (pv[2] ?? 720) / 1000;
-      const kFan = (pv[3] ?? 780) / 1000;
-      const kHue = (pv[4] ?? 600) / 1000;
-
-      // Animate subtle harmonic breathing on Master Curve A if playing
-      const wave = Math.sin(tSec * 1.9) * 140;
-      const bendPx = bendPort * 360 + wave;
-
-      // 1. Deform Master Curve A center vertex (v2) cleanly
-      const v1 = vertices[0];
-      const v2 = vertices[1];
-      const v3 = vertices[2];
-      if (v1 && v2 && v3) {
-        vertices[1] = { ...v2, x: Math.round(v2.x + bendPx) };
-        // Update Master Curve A's 2 edges' control points to match smooth arc
-        if (edges[0]) edges[0] = { ...edges[0], ctrlX: Math.round(edges[0].ctrlX + bendPx * 0.65) };
-        if (edges[1]) edges[1] = { ...edges[1], ctrlX: Math.round(edges[1].ctrlX + bendPx * 0.65) };
-      }
-
-      // 2. Compute exact geometric invariants of Master Curve A (arc length & curvature!)
-      const m0 = vertices[0];
-      const m1 = vertices[1];
-      const m2 = vertices[2];
-      const len1 = m0 && m1 ? Math.hypot(m1.x - m0.x, m1.y - m0.y) : 560;
-      const len2 = m1 && m2 ? Math.hypot(m2.x - m1.x, m2.y - m1.y) : 560;
-      const chord = m0 && m2 ? Math.max(1, Math.hypot(m2.x - m0.x, m2.y - m0.y)) : 1120;
-      const arcLen = len1 + len2;
-      const curvature = Math.max(0, (arcLen / chord - 1.0) * 6.5);
-      const bendSigned = m1 && m0 ? (m1.x - m0.x) / 450 : 0;
-
-      // 3. Pure Acyclic WarpDAG transfer functions: Curve A -> Driven Feathers B -> Core Halo C
-      const drivenRho = Math.round(-120 + curvature * 580 * kThick);
-      const fanExpand = 0.65 + (0.35 + curvature * 0.95) * kFan;
-      const hueShiftDeg = bendSigned * 120 * kHue;
-
-      const ox = -180;
-      const oy = 0;
-      for (let i = 3; i < vertices.length; i++) {
-        const v = vertices[i];
-        const dx = v.x - ox;
-        const dy = v.y - oy;
-        const r = Math.hypot(dx, dy);
-        if (r > 135) {
-          const baseAng = Math.atan2(dy, dx);
-          const newAng = baseAng * fanExpand;
-          const stretch = 1 + curvature * 0.22 * kFan;
-          vertices[i] = {
-            ...v,
-            x: Math.round(ox + Math.cos(newAng) * r * stretch),
-            y: Math.round(oy + Math.sin(newAng) * r * stretch),
-            rho: Math.round(v.rho + drivenRho),
-          };
-        }
-      }
-      for (let i = 2; i < edges.length; i++) {
-        const e = edges[i];
-        const dx = e.ctrlX - ox;
-        const dy = e.ctrlY - oy;
-        const r = Math.hypot(dx, dy);
-        let nx = e.ctrlX;
-        let ny = e.ctrlY;
-        if (r > 135) {
-          const newAng = Math.atan2(dy, dx) * fanExpand;
-          const stretch = 1 + curvature * 0.22 * kFan;
-          nx = Math.round(ox + Math.cos(newAng) * r * stretch);
-          ny = Math.round(oy + Math.sin(newAng) * r * stretch);
-        }
-        edges[i] = {
-          ...e,
-          ctrlX: nx,
-          ctrlY: ny,
-          ctrlRho: Math.round(e.ctrlRho + drivenRho),
-          colorStart: {
-            ...e.colorStart,
-            left: rotateHueRgba(e.colorStart.left, hueShiftDeg),
-            right: rotateHueRgba(e.colorStart.right, hueShiftDeg),
-          },
-          colorEnd: {
-            ...e.colorEnd,
-            left: rotateHueRgba(e.colorEnd.left, hueShiftDeg),
-            right: rotateHueRgba(e.colorEnd.right, hueShiftDeg),
-          },
-        };
-      }
-
-      warpFormula = {
-        masterArcLength: Number((arcLen / 1000).toFixed(3)),
-        masterCurvature: Number(curvature.toFixed(3)),
-        masterBendRatio: Number(bendSigned.toFixed(3)),
-        drivenThicknessRho: drivenRho,
-        drivenFanAngleDeg: Number((fanExpand * 97).toFixed(1)),
-        drivenHueShiftDeg: Number(hueShiftDeg.toFixed(1)),
-        dagEdgeSummary: 'CurveA(1) → FeathersB(2) → HaloC(3) · Acyclic Rank [0 < 1 < 2]',
-      };
-
-      // Visual DAG dataflow link from Master Curve A to Coupled Cluster B
-      if (vertices[1]) {
-        guideLines.push({
-          tag: 'dag.edge_AB',
-          colorHex: '#f59e0b',
-          pts: [[vertices[1].x, vertices[1].y], [ox, oy]],
-          closed: false,
-          dashed: true,
-        });
-        lensHandles.push({
-          id: 'curveA-bend',
-          label: '主弦 A (拖拽联动)',
-          worldX: vertices[1].x,
-          worldY: vertices[1].y,
-          portX: 1,
-        });
-      }
-      break;
-    }
-
-    case 'showcase/cpu_gpu_isomorphic': {
-      const vortex = (pv[1] ?? 520) / 1000;
-      const speed = (pv[2] ?? 640) / 1000;
-      const phase = tSec * (0.5 + speed * 2.0);
-
-      svfHandles.push(
-        createSvfHandle([0, 0], 1.05, vortex * 0.65 * Math.sin(phase), [Math.cos(phase) * 0.14, Math.sin(phase) * 0.12], 1.0),
-        createSvfHandle([-0.68, -0.2], 0.62, -vortex * 0.45 * Math.cos(phase), [0, Math.sin(phase * 1.4) * 0.16], 0.9),
-        createSvfHandle([0.68, 0.2], 0.62, vortex * 0.45 * Math.cos(phase), [0, -Math.sin(phase * 1.4) * 0.16], 0.9),
-      );
-
-      // Seeded deterministic GPU-parity particle sparks
-      const sparks = evalParticlesSeeded(
-        { id: 1, kind: 'particle', capacity: 96, rate: 720, seed: 2026 },
-        [0, 0],
-        Math.round(Math.sin(phase) * 500),
-        Math.floor(animTick / 2) + 20,
-      );
-      for (const s of sparks.slice(0, 28)) {
-        guideLines.push({
-          tag: 'prism.spark',
-          colorHex: 'rgba(125,211,252,0.72)',
-          pts: [[s.x, s.y], [s.x - s.vx * 0.08, s.y - s.vy * 0.08]],
-          closed: false,
-          dashed: false,
-        });
-      }
-      break;
-    }
-
-    case 'showcase/raytrace_2d_gi': {
-      const kx = (pv[1] ?? -430) + Math.sin(tSec * 1.1) * 35;
-      const ky = (pv[2] ?? -360) + Math.cos(tSec * 0.9) * 20;
-      const rx = (pv[3] ?? 490) + Math.cos(tSec * 1.3) * 24;
-      const ry = (pv[4] ?? -140) + Math.sin(tSec * 1.1) * 18;
-      const mood = pv[5] ?? 0; // 0: Rain Neon, 1: Amber Theater, 2: Cold Moon Rim
-
-      const keyCol: [number, number, number] =
-        mood === 1 ? [1.0, 0.72, 0.34] : mood === 2 ? [0.76, 0.88, 1.0] : [1.0, 0.68, 0.32];
-      const rimCol: [number, number, number] =
-        mood === 1 ? [0.96, 0.38, 0.56] : mood === 2 ? [0.48, 0.64, 1.0] : [0.16, 0.84, 0.96];
-      const amb: [number, number, number] =
-        mood === 1 ? [0.16, 0.12, 0.14] : mood === 2 ? [0.11, 0.14, 0.22] : [0.1, 0.14, 0.22];
-
-      lighting2D = {
-        enabled: true,
-        ambient: amb,
-        lights: [
-          {
-            id: 'key-light',
-            worldX: kx,
-            worldY: ky,
-            color: keyCol,
-            intensity: 1.25,
-            radiusWorld: 1950,
-            softSpread: 78,
-            castsShadows: true,
-          },
-          {
-            id: 'rim-light',
-            worldX: rx,
-            worldY: ry,
-            color: rimCol,
-            intensity: 1.08,
-            radiusWorld: 1750,
-            softSpread: 64,
-            castsShadows: true,
-          },
+    veinEdges.push(
+      ...b.addTaperedStroke(
+        [
+          { x: pivotX + cosA * 125, y: pivotY + sinA * 125, rho: 50, c: rgba('#ffffff', 0.72) },
+          { x: pivotX + cosA * (len * 0.62), y: pivotY + sinA * (len * 0.62), rho: 25, c: cTip },
+          { x: tipX, y: tipY, rho: -140, c: rgba('#ffffff', 0.9) },
         ],
-        occluderFaceIds: [2, 3, 4], // Left Pillar, Right Pillar, Overhead Canopy!
-        characterFaceIds: [5, 6, 7], // Cloak, Face, Hood Rim!
-        emissiveEdgeIds: [world.complex.edges[world.complex.edges.length - 1]?.id ?? 1],
-        celTerminator: 0.42,
-        rimStrength: 0.88,
-        giBounceStrength: 0.38,
-      };
-
-      // Light ray guides + 2 draggable light handles directly on stage!
-      guideLines.push(
-        { tag: 'gi.key_ray', colorHex: 'rgba(251,191,36,0.52)', pts: [[kx, ky], [0, -50]], closed: false, dashed: true },
-        { tag: 'gi.rim_ray', colorHex: 'rgba(34,211,238,0.52)', pts: [[rx, ry], [0, -50]], closed: false, dashed: true },
-      );
-      lensHandles.push(
-        { id: 'gi-key-light', label: '暖色主光源', worldX: kx, worldY: ky, portX: 1, portY: 2 },
-        { id: 'gi-rim-light', label: '青色霓虹光', worldX: rx, worldY: ry, portX: 3, portY: 4 },
-      );
-      break;
-    }
+        { group: 'dag.drivenB', depthZ: 0.28 },
+      ),
+    );
   }
 
-  const renderWorld: WorldStateV9 = {
-    ...world,
-    complex: { ...world.complex, vertices, edges },
-    scene,
+  // --- Driven Node 3: Concentric Harmonic Energy Halo C ---
+  const coreOuter = b.addSmoothOval(
+    pivotX,
+    pivotY,
+    132,
+    132,
+    { top: rgba('#7dd3fc'), right: rgba('#38bdf8'), bot: rgba('#818cf8'), left: rgba('#bae6fd') },
+    { kind: 'diffusionHarmonic' },
+    { group: 'dag.drivenB', depthZ: 0.4 },
+  );
+  const coreInner = b.addSmoothOval(
+    pivotX,
+    pivotY,
+    66,
+    66,
+    { top: rgba('#ffffff'), right: rgba('#e0f2fe'), bot: rgba('#38bdf8'), left: rgba('#ffffff') },
+    { kind: 'diffusionHarmonic' },
+    { group: 'dag.drivenB', depthZ: 0.46 },
+  );
+
+  const scene = b.groupNode([
+    b.faceNode(featherFaces),
+    b.edgeNode(veinEdges, { blend: 'screen', opacity: 840 }),
+    b.faceNode([coreOuter]),
+    b.faceNode([coreInner], { blend: 'add', opacity: 920 }),
+    b.edgeNode(masterEdges, { blend: 'add', opacity: 960 }),
+  ]);
+
+  const publicPorts: PortSpec[] = [
+    portCont(1, 'curveA.bend', -1000, 1000),
+    portCont(2, 'dag.thick_gain', 0, 1000),
+    portCont(3, 'dag.fan_gain', 0, 1000),
+    portCont(4, 'dag.hue_gain', 0, 1000),
+    portFin(5, 'bench.density_tier', 3),
+  ];
+  const defaultPorts: Record<PortId, Scalar> = {
+    1: 420,
+    2: 740,
+    3: 800,
+    4: 620,
+    5: tier,
   };
 
-  return {
-    renderWorld,
-    guideLines,
-    svfHandles,
-    textures,
-    lensHandles,
-    lighting2D,
-    warpFormula,
+  // Strict Acyclic WarpDAG edges: CurveA(1) -> FeathersB(2) -> HaloC(3)
+  const warpEdges: WarpEdge[] = [
+    { driver: 1, target: 2 },
+    { driver: 2, target: 3 },
+  ];
+  const warpRank: Record<number, number> = { 1: 0, 2: 1, 3: 2 };
+
+  const world = finalizeFlagshipWorld(
+    'showcase/harmonic_wings',
+    b,
+    scene,
+    publicPorts,
+    defaultPorts,
+    [],
+    warpEdges,
+    warpRank,
+  );
+
+  const rigSpec: DeclarativeRigSpec = {
+    tags: b.buildTags(),
+    warpDagFormula: {
+      bendPort: 1,
+      thickPort: 2,
+      fanPort: 3,
+      huePort: 4,
+      densityPort: 5,
+      masterGroup: 'dag.masterA',
+      drivenGroup: 'dag.drivenB',
+      pivot: [pivotX, pivotY],
+      particleCapacity: 96,
+    },
   };
+
+  return { world, rigSpec };
+}
+
+// ---------------------------------------------------------------------------
+// 7. Unified Asset Registry (5 Flagship Showcases + 8 Normative @std/* Starters)
+// ---------------------------------------------------------------------------
+
+const STD_ANIMATED_SET = new Set<StdStarterId>([
+  '@std/particle_fx_emitter',
+  '@std/timeline_clip_rig',
+  '@std/hair_ribbon_physics',
+]);
+
+export const FLAGSHIP_ASSETS: readonly UnifiedAssetDescriptor[] = [
+  {
+    id: 'showcase/crimson_gallery',
+    category: 'flagship',
+    index: '01',
+    title: '绯夜画廊：高密笔触与 2D 光追',
+    shortTitle: '绯夜画廊 · 笔触光追',
+    subtitle: '百边共边扩散人物 + 裁剪双瞳 + 实时 2D 软阴影与 2.5D 明暗交界线',
+    axiomProof: '公理 1 + 公理 2 · shared_edge_deform_zero_gap & 2D 解析光追',
+    guideHint:
+      '直接拖拽画布上的暖色主光源与青色边缘光手柄，观察拱柱软阴影与角色面颊 2.5D 立体受光；切换透视态可直拽面部或领口共边验证零白缝。',
+    defaultCapability: 'builder',
+    autoAnimate: true,
+    defaultShowGuides: false,
+    alwaysShowHandles: true,
+    portLabels: {
+      1: '暖主光 X',
+      2: '暖主光 Y',
+      3: '霓虹光 X',
+      4: '霓虹光 Y',
+      5: '光影画风预设',
+      6: '笔触粗细 (ρ)',
+      7: '扩散柔度',
+    },
+    discreteLabels: {
+      5: ['雨夜绯廊', '琥珀剧场', '冷月青墨'],
+    },
+    actions: [
+      { kind: 'toggle_guides', label: '显示拓扑共边与光路', altLabel: '纯净成品画幅', tone: 'accent' },
+      { kind: 'cycle_mood', label: '切换光影画风', tone: 'default', portId: 5, portCount: 3 },
+      { kind: 'split_edge', label: '切分选定曲线边', tone: 'default' },
+    ],
+    quickAction: { kind: 'cycle_mood', label: '切换光影画风', tone: 'accent', portId: 5, portCount: 3 },
+    liveReadout: 'lighting_boundary',
+    materialize: () => buildCrimsonGallery(),
+  },
+  {
+    id: 'showcase/sphere_doll',
+    category: 'flagship',
+    index: '02',
+    title: '穹顶人偶：180° 球面转头与视差',
+    shortTitle: '穹顶人偶 · 2.5D 转头',
+    subtitle: '3D 参考球 + 双帧选择器线 + 异构耳饰翻面 + Stage3D 景深 + 发丝弹簧',
+    axiomProof: '公理 3 · sphereDualSelector_axis_exact & projectPositiveWeight_exact',
+    guideHint:
+      '拖拽琥珀色 180° 视线球或底部 H 帧选择器线观察多层深度视差、cos φ 极点收敛、大角度远侧耳自动遮挡与双马尾惯性跟随。',
+    defaultCapability: 'driver',
+    autoAnimate: true,
+    defaultShowGuides: true,
+    alwaysShowHandles: true,
+    portLabels: {
+      1: '头部水平转角 (Yaw)',
+      2: '头部俯仰角 (Pitch)',
+      3: '视线追踪强度',
+      4: '离散表情热切',
+      5: '双马尾物理阻尼',
+      6: 'Stage3D 相机焦距',
+    },
+    discreteLabels: {
+      4: ['微笑', '惊讶', '傲娇', '眨眼'],
+    },
+    actions: [
+      { kind: 'toggle_guides', label: '显示 3D 球与双选择器', altLabel: '纯享直播视角', tone: 'accent' },
+      { kind: 'reset_view', label: '复位正面视角', tone: 'default' },
+    ],
+    quickAction: { kind: 'toggle_guides', label: '显示 3D 参考线', altLabel: '纯享直播视角', tone: 'accent' },
+    liveReadout: 'dual_selector',
+    materialize: () => buildSphereDoll(),
+  },
+  {
+    id: 'showcase/multiverse_dance',
+    category: 'flagship',
+    index: '03',
+    title: '多元舞律：分叉时间轴与帧精修',
+    shortTitle: '多元舞律 · 帧精修',
+    subtitle: '0 帧分叉多元动作时间线 + 帧选择器加权融合 + RK4 SVF 大弯折零拧断',
+    axiomProof: '公理 3 · evalWeightedDelta & 16-step RK4 SE(2) SVF (det J > 0)',
+    guideHint:
+      '先拖拽底部多元动作帧选择器或调节融合权重观察 0 帧基准差值混合；随时点击「暂停并手修当前帧」，直接拽动裙摆或手臂精修后继续播放。',
+    defaultCapability: 'builder',
+    autoAnimate: true,
+    defaultShowGuides: true,
+    alwaysShowHandles: true,
+    portLabels: {
+      1: '时间轴采样帧',
+      2: '律动幅度',
+      3: '多元宇宙舞段',
+      4: '帧选择器权重 (w)',
+      5: 'Stage3D 运镜跟随',
+    },
+    discreteLabels: {
+      3: ['律动热身', '旋身甩袖', '推镜卡点'],
+    },
+    actions: [
+      { kind: 'pause_sculpt', label: '暂停并手修当前帧', altLabel: '继续播放舞蹈', tone: 'amber' },
+      { kind: 'open_cocreate', label: '查看 SemanticDiff 记录', tone: 'default' },
+    ],
+    quickAction: { kind: 'pause_sculpt', label: '暂停手修此帧', altLabel: '继续播放舞蹈', tone: 'amber' },
+    liveReadout: 'multiverse_timelines',
+    materialize: () => buildMultiverseDance(),
+  },
+  {
+    id: 'showcase/aegis_cocreate',
+    category: 'flagship',
+    index: '04',
+    title: '苍穹骑士：人机共创与 v2 无损换装',
+    shortTitle: '苍穹骑士 · 共创换装',
+    subtitle: '人类保护锁 + MVCC 零污染 AI 分支 + Driver 权限隔离 + v1→v2 圣羽重绘',
+    axiomProof: '公理 4 · human_protected_safety & worldUpgrade_preserves_driver_script',
+    guideHint:
+      '头冠与双肩已加金圈保护锁。先在 Builder 下测试 AI 安全提案与锁定点拦截；再切入 Driver 验证几何只读，最后在演出中一键原地升级 v2 圣羽重甲。',
+    defaultCapability: 'builder',
+    autoAnimate: true,
+    defaultShowGuides: true,
+    alwaysShowHandles: true,
+    showVerticesInDriver: true,
+    portLabels: {
+      1: '披风风场强度',
+      2: '能量面甲 / 光翼亮度',
+      3: '战斗姿态',
+      4: '装甲涂装',
+      5: '演出节奏',
+    },
+    discreteLabels: {
+      3: ['警戒待机', '挥剑突刺', '圣盾格挡'],
+      4: ['霜蓝原型', '赤金圣卫', '暗夜潜行'],
+    },
+    actions: [
+      { kind: 'fork_ai_safe', label: 'AI 安全润色（MVCC 分支）', tone: 'accent' },
+      { kind: 'fork_ai_protected', label: 'AI 尝试改锁定点', tone: 'danger' },
+      { kind: 'upgrade_v2', label: '原地升级美术 v1 → v2', altLabel: 'v2 圣羽重绘已生效', tone: 'emerald' },
+      { kind: 'test_driver_guard', label: '验证 Driver 拦截几何', tone: 'amber' },
+    ],
+    quickAction: { kind: 'upgrade_v2', label: '升级 v2 圣羽重甲', altLabel: '已升级 v2', tone: 'emerald' },
+    liveReadout: 'cocreate_proposal',
+    materialize: () => buildAegisKnightVariant(false),
+    upgradeV2: (currentWorld) => {
+      const upgraded = buildAegisKnightVariant(true);
+      const pv = { ...currentWorld.portValues };
+      const nextWorld: WorldStateV9 = {
+        ...upgraded.world,
+        portValues: pv,
+        assets: upgraded.world.assets.map((a) => ({ ...a, portValues: pv })),
+      };
+      validateWorldWellFormed(nextWorld);
+      return { world: nextWorld, rigSpec: upgraded.rigSpec };
+    },
+  },
+  {
+    id: 'showcase/harmonic_wings',
+    category: 'flagship',
+    index: '05',
+    title: '谐波羽翼：代码联动与同构压测',
+    shortTitle: '谐波羽翼 · 联动同构',
+    subtitle: '无环 WarpDAG 弧长/曲率驱动百边羽翼 + 成环拦截 + CPU↔WGSL f32 同构校验',
+    axiomProof: '公理 3 + 公理 5 · warpDag_no_cycle & RFC-002 CPU↔WGSL Parity',
+    guideHint:
+      '拖动左侧主控张力弦 A，观察羽翼阵列以无环纯函数实时联动粗细、开扇与色相；切换密度档位并现场执行成环拦截与 CPU↔WGSL 同构像素校验。',
+    defaultCapability: 'driver',
+    autoAnimate: true,
+    defaultShowGuides: true,
+    alwaysShowHandles: true,
+    portLabels: {
+      1: '主弦弯曲度 (A)',
+      2: '曲率→粗细增益',
+      3: '弧长→开扇增益',
+      4: '耦合色相偏移',
+      5: '羽翼密度档位',
+    },
+    discreteLabels: {
+      5: ['标准 (7 羽)', '密集 (11 羽)', '压测 (15 羽)'],
+    },
+    actions: [
+      { kind: 'test_dag_cycle', label: '测试成环拦截 (warpDag_no_cycle)', tone: 'amber' },
+      { kind: 'run_wgsl_parity', label: '运行 CPU ↔ WGSL f32 校验', tone: 'accent' },
+      { kind: 'toggle_wgsl_source', label: '查看同构 WGSL 着色器', altLabel: '收起 WGSL 源码', tone: 'default' },
+    ],
+    quickAction: { kind: 'run_wgsl_parity', label: 'CPU↔WGSL 校验', tone: 'accent' },
+    liveReadout: 'warp_dag_and_parity',
+    rebuildOnPort: 5,
+    materialize: (tier = 0) => buildHarmonicWings(tier),
+  },
+];
+
+export const STD_ASSETS: readonly UnifiedAssetDescriptor[] = STD_STARTER_META.map((meta, idx) => ({
+  id: meta.id,
+  category: 'std',
+  index: `S${idx + 1}`,
+  title: meta.id,
+  shortTitle: meta.label,
+  subtitle: meta.shortDesc,
+  axiomProof: 'RFC-003 标准原件 · 底层规范与 CI 升级回归基准',
+  guideHint: meta.shortDesc,
+  defaultCapability: 'builder',
+  autoAnimate: STD_ANIMATED_SET.has(meta.id),
+  defaultShowGuides: true,
+  alwaysShowHandles: true,
+  portLabels: {},
+  discreteLabels: meta.discreteLabels,
+  actions: [
+    { kind: 'toggle_guides', label: '显示辅助参考线', altLabel: '隐藏辅助参考线', tone: 'accent' },
+    { kind: 'upgrade_v2', label: '验证标准 v1 → v2 升级', altLabel: '已完成 v2 升级', tone: 'emerald' },
+  ],
+  quickAction: { kind: 'upgrade_v2', label: '升级美术 v2', altLabel: '已升级 v2', tone: 'emerald' },
+  liveReadout: 'multiverse_timelines',
+  materialize: () => ({ world: materializeStarterWorld(meta.id) }),
+  upgradeV2: (currentWorld) => ({ world: upgradeMaterializedWorldV2(currentWorld) }),
+  evaluateCustom: (world, animTick) => evaluateWorldWithPorts(world, meta.id, animTick),
+}));
+
+export const UNIFIED_ASSETS: readonly UnifiedAssetDescriptor[] = [
+  ...FLAGSHIP_ASSETS,
+  ...STD_ASSETS,
+];
+
+const ASSET_REGISTRY_MAP = new Map<string, UnifiedAssetDescriptor>(
+  UNIFIED_ASSETS.map((d) => [d.id, d]),
+);
+
+export function getUnifiedAssetDescriptor(id: string): UnifiedAssetDescriptor {
+  const desc = ASSET_REGISTRY_MAP.get(id);
+  if (!desc) {
+    throw new Error(`Unknown mo2d asset id '${id}'`);
+  }
+  return desc;
+}
+
+/** Backwards-friendly alias for flagship showcase metadata list. */
+export const SHOWCASE_META = FLAGSHIP_ASSETS;
+export function getShowcaseMeta(id: ShowcaseId): UnifiedAssetDescriptor {
+  return getUnifiedAssetDescriptor(id);
+}
+
+export function isValidStageAssetId(id: string): id is StageAssetId {
+  return isShowcaseId(id) || (STD_STARTER_IDS as readonly string[]).includes(id);
 }

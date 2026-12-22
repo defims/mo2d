@@ -88,6 +88,12 @@ export interface VisualGuideLine {
   readonly dashed: boolean;
 }
 
+/** Declarative affine mapping from world milli-unit coordinate `w` to port scalar: `round((w + offset) * scale)`. */
+export interface LensAxisMapping {
+  readonly offset: number;
+  readonly scale: number;
+}
+
 /** Interactive 2D LawfulLens handle projected on the canvas for direct Driver manipulation. */
 export interface InteractiveLensHandle {
   readonly id: string;
@@ -96,6 +102,9 @@ export interface InteractiveLensHandle {
   readonly worldY: number; // milli-units (Scalar scale)
   readonly portX: PortId;
   readonly portY?: PortId;
+  readonly mapX?: LensAxisMapping;
+  readonly mapY?: LensAxisMapping;
+  readonly accent?: 'amber' | 'cyan' | 'violet' | 'emerald';
 }
 
 export function guideLineToVisualLine(g: VisualGuideLine, tagId: number): VisualLine {
@@ -1595,6 +1604,9 @@ export function evaluateWorldWithPorts(
           worldY: Math.sin(pitchNorm * 0.7) * 740 * 0.85,
           portX: 1,
           portY: 2,
+          mapX: { offset: 0, scale: 1000 / 560 },
+          mapY: { offset: 0, scale: 1000 / 520 },
+          accent: 'amber',
         },
         {
           id: 'selector-h',
@@ -1602,6 +1614,8 @@ export function evaluateWorldWithPorts(
           worldX: -760 + (pose.selectors.frameH / 1000) * 1520,
           worldY: 830,
           portX: 1,
+          mapX: { offset: 0, scale: 1000 / 760 },
+          accent: 'cyan',
         },
       );
       break;
@@ -1620,6 +1634,9 @@ export function evaluateWorldWithPorts(
         worldY: ikY * 665,
         portX: 1,
         portY: 2,
+        mapX: { offset: -320, scale: 1000 / 570 },
+        mapY: { offset: 0, scale: 1000 / 665 },
+        accent: 'amber',
       });
       break;
     }
@@ -1640,6 +1657,9 @@ export function evaluateWorldWithPorts(
         worldY: -camY * 500,
         portX: 1,
         portY: 2,
+        mapX: { offset: 0, scale: -2 },
+        mapY: { offset: 0, scale: -2 },
+        accent: 'cyan',
       });
       break;
     }
@@ -1675,6 +1695,8 @@ export function evaluateWorldWithPorts(
           worldX: -840 + ev.normalizedPhase * 1680,
           worldY: 740,
           portX: 1,
+          mapX: { offset: 840, scale: 1000 / 1680 },
+          accent: 'amber',
         });
       }
       break;
@@ -1692,6 +1714,9 @@ export function evaluateWorldWithPorts(
         worldY: bend * 500,
         portX: 2,
         portY: 1,
+        mapX: { offset: 0, scale: 1000 / 600 },
+        mapY: { offset: 0, scale: 1000 / 500 },
+        accent: 'violet',
       });
       break;
     }
@@ -1708,6 +1733,8 @@ export function evaluateWorldWithPorts(
         worldX: Math.cos(rad) * 520,
         worldY: 140 + Math.sin(rad) * 520,
         portX: 2,
+        mapX: { offset: 0, scale: 1000 / 520 },
+        accent: 'amber',
       });
       break;
     }
@@ -1722,6 +1749,9 @@ export function evaluateWorldWithPorts(
         worldY: -560 + wy * 650 * 1.4,
         portX: 1,
         portY: 2,
+        mapX: { offset: 780, scale: 1000 / (650 * 1.4) },
+        mapY: { offset: 560, scale: 1000 / (650 * 1.4) },
+        accent: 'emerald',
       });
       break;
     }

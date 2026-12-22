@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>mo2d — v9.0 五公理二维矢量共创舞台</title>
-  <meta name="description" content="mo2d v9.0 生产级交互舞台：复杂矢量渐变笔触人物、Live2D 实时数字人、舞蹈动作迁移、人机往复共创、造车/开车 v1→v2 零报废升级、代码线联动 WarpDAG、CPU/GPU 同构加速与 2D 实时光追打光。" />
-  <meta property="og:title" content="mo2d — v9.0 五公理二维矢量共创舞台" />
-  <meta property="og:description" content="mo2d v9.0 生产级交互舞台：8 大核心宣传点旗舰示例与底层 RFC-003 标准原件实时演示。" />
+  <title>mo2d — v9.1 五公理高密矢量共创舞台</title>
+  <meta name="description" content="mo2d v9.1 生产级交互舞台：5 大高密矢量旗舰综合示例（绯夜画廊光追插画、穹顶人偶 180° 球面转头、多元舞律分叉时间轴、苍穹骑士人机共创与 v2 换装、谐波羽翼 WarpDAG 与同构压测）及 RFC-003 标准原件库。" />
+  <meta property="og:title" content="mo2d — v9.1 五公理高密矢量共创舞台" />
+  <meta property="og:description" content="mo2d v9.1 生产级交互舞台：5 大高密矢量旗舰综合示例与 RFC-003 标准原件实时演示。" />
   <meta property="og:url" content="https://mo2d.com/" />
   <link rel="canonical" href="https://mo2d.com/" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -453,6 +453,42 @@
       padding-left: 24px;
     }
 
+    .std-details {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .std-summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      padding: 4px 2px;
+      user-select: none;
+    }
+
+    .std-summary::-webkit-details-marker { display: none; }
+
+    .std-summary::before {
+      content: '▸';
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-right: 4px;
+      transition: transform 0.14s ease;
+    }
+
+    .std-details[open] .std-summary::before {
+      content: '▾';
+      color: var(--accent);
+    }
+
+    .std-summary .section-title {
+      flex: 1 1 auto;
+    }
+
     .std-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
@@ -668,7 +704,7 @@
   <header class="topbar">
     <div class="brand">mo2d</div>
     <nav class="nav-links" aria-label="工作台导航">
-      <button type="button" class="nav-link active" id="nav-showcase">精选示例</button>
+      <button type="button" class="nav-link active" id="nav-showcase">旗舰示例</button>
       <button type="button" class="nav-link" id="nav-cocreate">共创工作台</button>
       <button type="button" class="nav-link" id="nav-ports">端口与场景</button>
       <button type="button" class="nav-link" id="nav-docs">技术文档</button>
@@ -678,14 +714,14 @@
 
   <main class="workspace">
     <section class="stage-wrap">
-      <canvas id="stage" aria-label="mo2d v9.0 交互式曲线复形舞台"></canvas>
+      <canvas id="stage" aria-label="mo2d v9.1 交互式高密曲线复形舞台"></canvas>
       <div class="feedback-bar" id="feedback-bar" data-kind="info">
-        已载入精选示例 01. 复杂矢量渐变笔触人物
+        已载入旗舰示例 01. 绯夜画廊：高密笔触与 2D 光追
       </div>
 
       <div class="toolbar-left">
-        <select class="select-input" id="asset-select" aria-label="切换旗舰示例或标准原件"></select>
-        <button type="button" class="btn-subtle btn-accent-outline" id="btn-quick-action">升级 v2</button>
+        <select class="select-input" id="asset-select" aria-label="切换旗舰综合示例或基础原件"></select>
+        <button type="button" class="btn-subtle btn-accent-outline" id="btn-quick-action">切换光影画风</button>
         <button type="button" class="btn-subtle" id="btn-reset">重置</button>
       </div>
 
@@ -703,7 +739,7 @@
 
     <aside class="drawer" id="studio-drawer" aria-label="工作台检视面板">
       <div class="drawer-header">
-        <h2 class="drawer-title" id="drawer-title">精选示例</h2>
+        <h2 class="drawer-title" id="drawer-title">旗舰示例</h2>
         <button type="button" class="drawer-close" id="btn-close-drawer" aria-label="收起面板">&times;</button>
       </div>
       <div class="drawer-body" id="drawer-body"></div>

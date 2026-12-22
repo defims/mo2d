@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 /**
- * mo2d v9.0 Headless Co-Creation Stage & Builder/Driver Studio Controller (RFC-004).
+ * mo2d v9.1 Unified Headless Co-Creation Stage & Builder/Driver Studio Controller (RFC-004).
  *
- * Pure TypeScript state machine (zero DOM dependencies) uniting:
- * - M1 Deterministic `WorldMachine` + `MvccWorld` candidate branches + `.mo2d/v9.0` serializer
- * - M2 `DamageRenderer64x32` incremental 64×32 tile renderer + `SE(2)` SVF `WarpDAG`
- * - M3 Standard 7 `Matter` library + 8 canonical `@std/*` starter `EncapsulatedAsset` presets
- * - M4 RFC-004 Compact Scene Digest, lossless `Coalesce -> SemanticDiff` stream,
- *   `human_protected_safety` & `topoEpoch` merge guard, `Builder` vs. `Driver` capability
- *   isolation, and live v1 -> v2 artwork overhaul with Driver script preservation.
+ * Pure TypeScript state machine (zero DOM dependencies, zero `isShowcaseId` dual-track forks):
+ * routes BOTH the 5 high-density Flagship Showcases and all 8 normative RFC-003 `@std/*`
+ * Starters through the single `UnifiedAssetDescriptor` registry and `evaluateDeclarativeStage`.
  */
 
 import {
@@ -31,6 +27,7 @@ import {
   type VertexId,
 } from './curve_complex.ts';
 import { worldToJsonString } from './format_v9.ts';
+import { validateAndToposortWarpDag } from './matter_lens.ts';
 import {
   createRenderOptsV9,
   DamageRenderer64x32,
@@ -42,26 +39,18 @@ import {
   type ImageV9,
   type ParityReportV9,
 } from './render_v9.ts';
-import { validateAndToposortWarpDag } from './matter_lens.ts';
-import { packWorldForGpuV9, renderWorldGpuSimF32 } from './wgsl_v9.ts';
 import { type BlendMode } from './scene_tree.ts';
 import {
-  evaluateWorldWithPorts,
-  materializeStarterWorld,
-  STD_STARTER_IDS,
-  upgradeMaterializedWorldV2,
-  type EvaluatedStageView,
-  type StdStarterId,
-} from './std_library.ts';
-import {
-  evaluateShowcaseWithPorts,
-  getShowcaseMeta,
-  isShowcaseId,
-  materializeShowcaseWorld,
-  upgradeShowcaseWorldV2,
-  type EvaluatedShowcaseStageView,
-  type ShowcaseId,
+  getUnifiedAssetDescriptor,
+  type StageAssetId,
 } from './showcase_library.ts';
+import {
+  evaluateDeclarativeStage,
+  type DeclarativeRigSpec,
+  type EvaluatedShowcaseStageView,
+  type UnifiedAssetDescriptor,
+} from './unified_stage.ts';
+import { packWorldForGpuV9, renderWorldGpuSimF32 } from './wgsl_v9.ts';
 import {
   buildSceneDigest,
   getVertexEpoch,
@@ -73,8 +62,6 @@ import {
   type WorldStateV9,
   type WorldStepResult,
 } from './world_machine.ts';
-
-export type StageAssetId = ShowcaseId | StdStarterId;
 
 export type AiProposalKind = 'sculpt_safe' | 'touch_protected' | 'refine_seam';
 
@@ -134,8 +121,11 @@ export class StageControllerV9 {
   public upgradedV2 = false;
   public lastFeedback: StageFeedback = {
     kind: 'info',
-    message: 'Loaded native v9.0 CurveComplex world.',
+    message: '已载入原生 v9.1 曲线复形世界。',
   };
+
+  private activeDesc: UnifiedAssetDescriptor;
+  private activeRigSpec: DeclarativeRigSpec | undefined;
 
   private nextBranchId = 1;
   private nextVertexId = 200;
@@ -156,14 +146,20 @@ export class StageControllerV9 {
 
   constructor(initialAsset: StageAssetId = '@std/avatar_sphere_head') {
     this.currentAssetId = initialAsset;
-    if (isShowcaseId(initialAsset)) {
-      const meta = getShowcaseMeta(initialAsset);
-      this.mvcc = new MvccWorld(materializeShowcaseWorld(initialAsset));
-      this.capability = meta.defaultCapability;
-      this.lastFeedback = { kind: 'info', message: `已载入精选示例 ${meta.index}. ${meta.title}` };
-    } else {
-      this.mvcc = new MvccWorld(materializeStarterWorld(initialAsset));
-    }
+    this.activeDesc = getUnifiedAssetDescriptor(initialAsset);
+    const mat = this.activeDesc.materialize(0);
+    this.mvcc = new MvccWorld(mat.world);
+    this.activeRigSpec = mat.rigSpec;
+    this.capability = this.activeDesc.defaultCapability;
+    this.selectedVertexId = mat.world.complex.vertices[0]?.id ?? null;
+    this.selectedEdgeId = mat.world.complex.edges[1]?.id ?? mat.world.complex.edges[0]?.id ?? null;
+    this.lastFeedback = {
+      kind: 'info',
+      message:
+        this.activeDesc.category === 'flagship'
+          ? `已载入旗舰示例 ${this.activeDesc.index}. ${this.activeDesc.title}`
+          : `已载入标准原件 ${this.activeDesc.id}`,
+    };
     this.syncIdCounters();
   }
 
@@ -172,6 +168,10 @@ export class StageControllerV9 {
     const maxE = this.mvcc.committed.complex.edges.reduce((m, e) => Math.max(m, e.id), 0);
     this.nextVertexId = Math.max(200, maxV + 10);
     this.nextEdgeId = Math.max(200, maxE + 10);
+  }
+
+  public get descriptor(): UnifiedAssetDescriptor {
+    return this.activeDesc;
   }
 
   public get world(): WorldStateV9 {
@@ -183,48 +183,34 @@ export class StageControllerV9 {
   }
 
   public selectAsset(id: StageAssetId): void {
-    if (isShowcaseId(id)) {
-      const meta = getShowcaseMeta(id);
-      this.currentAssetId = id;
-      this.mvcc = new MvccWorld(materializeShowcaseWorld(id));
-      this.capability = meta.defaultCapability;
-      this.activeBranch = null;
-      this.activeDragVertex = null;
-      this.dragBuffer = [];
-      this.semanticDiffLog = [];
-      this.upgradedV2 = false;
-      this.selectedVertexId = this.mvcc.committed.complex.vertices[0]?.id ?? null;
-      this.selectedEdgeId =
-        this.mvcc.committed.complex.edges[1]?.id ?? this.mvcc.committed.complex.edges[0]?.id ?? null;
-      this.damageRenderer = new DamageRenderer64x32();
-      this.syncIdCounters();
-      this.lastFeedback = {
-        kind: 'info',
-        message: `已载入 ${meta.index}. ${meta.title}（${meta.defaultCapability === 'driver' ? 'Driver 开车模式' : 'Builder 造车模式'}）`,
-      };
-      return;
-    }
-
-    if (!STD_STARTER_IDS.includes(id)) {
-      throw new Error(`Unknown starter asset '${id}'`);
-    }
+    const desc = getUnifiedAssetDescriptor(id);
+    const mat = desc.materialize(0);
     this.currentAssetId = id;
-    this.mvcc = new MvccWorld(materializeStarterWorld(id));
+    this.activeDesc = desc;
+    this.activeRigSpec = mat.rigSpec;
+    this.mvcc = new MvccWorld(mat.world);
+    this.capability = desc.defaultCapability;
     this.activeBranch = null;
     this.activeDragVertex = null;
     this.dragBuffer = [];
     this.semanticDiffLog = [];
     this.upgradedV2 = false;
-    this.selectedVertexId = this.mvcc.committed.complex.vertices[0]?.id ?? null;
-    this.selectedEdgeId = this.mvcc.committed.complex.edges[1]?.id ?? this.mvcc.committed.complex.edges[0]?.id ?? null;
+    this.selectedVertexId = mat.world.complex.vertices[0]?.id ?? null;
+    this.selectedEdgeId = mat.world.complex.edges[1]?.id ?? mat.world.complex.edges[0]?.id ?? null;
     this.damageRenderer = new DamageRenderer64x32();
     this.syncIdCounters();
-    this.lastFeedback = { kind: 'info', message: `Loaded ${id}.` };
+    this.lastFeedback = {
+      kind: 'info',
+      message:
+        desc.category === 'flagship'
+          ? `已载入 ${desc.index}. ${desc.title}（${desc.defaultCapability === 'driver' ? 'Driver 开车模式' : 'Builder 造车模式'}）`
+          : `已载入标准原件 ${desc.id}`,
+    };
   }
 
   public resetCurrentAsset(): void {
     this.selectAsset(this.currentAssetId);
-    this.lastFeedback = { kind: 'info', message: `已重置当前场景至初始状态。` };
+    this.lastFeedback = { kind: 'info', message: '已重置当前场景至初始状态。' };
   }
 
   public setCapability(cap: Capability): void {
@@ -266,18 +252,18 @@ export class StageControllerV9 {
       }
     }
 
-    // Dynamic density tier rematerialization for Showcase 07 CPU/GPU benchmark
-    if (this.currentAssetId === 'showcase/cpu_gpu_isomorphic' && portId === 3) {
-      const rebuilt = materializeShowcaseWorld('showcase/cpu_gpu_isomorphic', intVal);
+    // Declarative rebuild-on-port (e.g., density tier selection) — zero hardcoded asset ID checks!
+    if (this.activeDesc.rebuildOnPort === portId) {
+      const rebuilt = this.activeDesc.materialize(intVal);
+      const mergedPorts = { ...next.portValues, [portId]: intVal };
       next = {
-        ...rebuilt,
-        portValues: { ...next.portValues, 3: intVal },
-        assets: rebuilt.assets.map((a) => ({
-          ...a,
-          portValues: { ...next.portValues, 3: intVal },
-        })),
+        ...rebuilt.world,
+        portValues: mergedPorts,
+        assets: rebuilt.world.assets.map((a) => ({ ...a, portValues: mergedPorts })),
       };
+      this.activeRigSpec = rebuilt.rigSpec;
       this.damageRenderer = new DamageRenderer64x32();
+      this.syncIdCounters();
       this.lastFeedback = {
         kind: 'ok',
         message: `已切换曲线负载档位：${next.complex.vertices.length} 顶点 / ${next.complex.edges.length} 有理贝塞尔边。`,
@@ -322,14 +308,13 @@ export class StageControllerV9 {
         kind: 'rejected',
         message:
           res.kind === 'rejectedCapability'
-            ? 'Blocked in Driver mode: private CurveComplex vertices are read-only.'
-            : `Vertex deform rejected: ${res.kind}.`,
+            ? 'Driver 模式拦截：私有 CurveComplex 几何顶点为只读状态。'
+            : `顶点变形被拒绝: ${res.kind}。`,
       };
       return res;
     }
 
     let next = res.world;
-    // Human edits automatically mark the touched vertex as human-protected (RFC-004 §3).
     if (!isVertexHumanProtected(next, vid)) {
       const pRes = worldStep('builder', next, { kind: 'protectVertex', vertexId: vid });
       if (pRes.kind === 'ok') next = pRes.world;
@@ -359,17 +344,16 @@ export class StageControllerV9 {
     const first = diff.entries[0];
     this.diffSeq += 1;
     const summary = first
-      ? `v${first.vertexId} (${first.netDelta.dx >= 0 ? '+' : ''}${first.netDelta.dx}, ${first.netDelta.dy >= 0 ? '+' : ''}${first.netDelta.dy}) · ${diff.rawEventCount} -> 1 op · protected`
-      : `${diff.rawEventCount} events -> net zero`;
+      ? `v${first.vertexId} (${first.netDelta.dx >= 0 ? '+' : ''}${first.netDelta.dx}, ${first.netDelta.dy >= 0 ? '+' : ''}${first.netDelta.dy}) · ${diff.rawEventCount} → 1 op · 已加保护锁`
+      : `${diff.rawEventCount} 帧拖拽 → 净位移 0`;
     this.semanticDiffLog = [{ seq: this.diffSeq, summary, diff }, ...this.semanticDiffLog.slice(0, 15)];
     this.lastFeedback = {
       kind: 'ok',
-      message: `Coalesced ${diff.rawEventCount} drag frames into lossless SemanticDiff.`,
+      message: `已无损折叠 ${diff.rawEventCount} 帧拖拽为 1 条 SemanticDiff 并自动锁定该顶点。`,
     };
     return diff;
   }
 
-  /** Toggle humanProtected lock on a vertex (Builder only). */
   public toggleProtectVertex(vid: VertexId): WorldStepResult {
     const isProt = isVertexHumanProtected(this.mvcc.committed, vid);
     const op: WorldOp = isProt
@@ -380,15 +364,14 @@ export class StageControllerV9 {
       this.mvcc.committed = res.world;
       this.lastFeedback = {
         kind: 'ok',
-        message: isProt ? `Unlocked vertex v${vid}.` : `Locked vertex v${vid} as human-protected.`,
+        message: isProt ? `已解除顶点 v${vid} 的人类保护锁。` : `已锁定顶点 v${vid}（受 human_protected_safety 守护）。`,
       };
     } else {
-      this.lastFeedback = { kind: 'rejected', message: `Lock toggle rejected: ${res.kind}.` };
+      this.lastFeedback = { kind: 'rejected', message: `保护锁切换被拒绝: ${res.kind}。` };
     }
     return res;
   }
 
-  /** Atomically split an edge via exact rational de Casteljau subdivision (`splitEdge`). */
   public splitEdge(edgeId?: EdgeId, u = 0.5): WorldStepResult {
     const targetId = edgeId ?? this.selectedEdgeId ?? this.mvcc.committed.complex.edges[0]?.id;
     if (targetId === undefined || !findEdge(this.mvcc.committed.complex, targetId)) {
@@ -416,15 +399,15 @@ export class StageControllerV9 {
       this.selectedEdgeId = e1Id;
       this.lastFeedback = {
         kind: 'ok',
-        message: `Split edge e${targetId} -> e${e1Id} + e${e2Id} (v${vMidId}, topoEpoch bumped).`,
+        message: `已切分曲线边 e${targetId} → e${e1Id} + e${e2Id}（新增 v${vMidId}，topoEpoch 递增）。`,
       };
     } else {
       this.lastFeedback = {
         kind: 'rejected',
         message:
           res.kind === 'rejectedCapability'
-            ? 'Blocked in Driver mode: topology splits require Builder capability.'
-            : `Split rejected: ${res.kind}.`,
+            ? 'Driver 模式拦截：拓扑切分需要 Builder 造车权限。'
+            : `切分被拒绝: ${res.kind}。`,
       };
     }
     return res;
@@ -439,7 +422,7 @@ export class StageControllerV9 {
     if (res.kind === 'ok') {
       this.mvcc.committed = res.world;
     } else {
-      this.lastFeedback = { kind: 'rejected', message: `Scene edit rejected: ${res.kind}.` };
+      this.lastFeedback = { kind: 'rejected', message: `场景树编辑被拒绝: ${res.kind}。` };
     }
     return res;
   }
@@ -453,7 +436,7 @@ export class StageControllerV9 {
     if (res.kind === 'ok') {
       this.mvcc.committed = res.world;
     } else {
-      this.lastFeedback = { kind: 'rejected', message: `Blend edit rejected: ${res.kind}.` };
+      this.lastFeedback = { kind: 'rejected', message: `混合模式修改被拒绝: ${res.kind}。` };
     }
     return res;
   }
@@ -467,7 +450,7 @@ export class StageControllerV9 {
     if (res.kind === 'ok') {
       this.mvcc.committed = res.world;
     } else {
-      this.lastFeedback = { kind: 'rejected', message: `Clip edit rejected: ${res.kind}.` };
+      this.lastFeedback = { kind: 'rejected', message: `裁剪面修改被拒绝: ${res.kind}。` };
     }
     return res;
   }
@@ -492,7 +475,6 @@ export class StageControllerV9 {
     let label: string;
 
     if (kind === 'touch_protected') {
-      // Ensure at least one vertex is human-protected so the safety guard demonstrates live.
       if (this.mvcc.committed.humanProtected.length === 0) {
         const lockVid = this.selectedVertexId ?? verts[0].id;
         const pRes = worldStep('builder', this.mvcc.committed, {
@@ -503,17 +485,17 @@ export class StageControllerV9 {
       }
       targetVertex = this.mvcc.committed.humanProtected[0];
       delta = { dx: 220, dy: -180, drho: 0 };
-      label = `AI overwrite attempt on locked v${targetVertex}`;
+      label = `AI 尝试修改人类锁定点 v${targetVertex}`;
     } else if (kind === 'refine_seam') {
       const seamV = findVertex(this.mvcc.committed.complex, 2) ?? verts[0];
       targetVertex = seamV.id;
       delta = { dx: 140, dy: 110, drho: 0 };
-      label = `AI seam contour pass on v${targetVertex}`;
+      label = `AI 共边轮廓细化 v${targetVertex}`;
     } else {
       const unprotected = verts.find((v) => !isVertexHumanProtected(this.mvcc.committed, v.id));
       targetVertex = unprotected ? unprotected.id : verts[verts.length - 1].id;
       delta = { dx: 165, dy: -130, drho: 0 };
-      label = `AI silhouette polish on v${targetVertex}`;
+      label = `AI 安全轮廓润色 v${targetVertex}`;
     }
 
     const expectedEpoch = getVertexEpoch(this.mvcc.committed, targetVertex);
@@ -532,7 +514,7 @@ export class StageControllerV9 {
     const info = this.getActiveProposal()!;
     this.lastFeedback = {
       kind: 'info',
-      message: `Forked MVCC branch #${branchId} (${label}) with zero committed pollution.`,
+      message: `已创建隔离 MVCC 分支 #${branchId}（${label}），主画布零污染。`,
     };
     return info;
   }
@@ -562,22 +544,22 @@ export class StageControllerV9 {
       this.activeBranch = null;
       this.lastFeedback = {
         kind: 'ok',
-        message: `Merged MVCC branch #${branchId} (${label}) cleanly.`,
+        message: `MVCC 分支 #${branchId}（${label}）通过检查并原子合入主干。`,
       };
     } else if (res.kind === 'rejectedProtected') {
       this.lastFeedback = {
         kind: 'rejected',
-        message: `Merge blocked by human_protected_safety: AI cannot alter locked vertex v${res.vertexId}.`,
+        message: `human_protected_safety 拦截：AI 禁止修改人类锁定顶点 v${res.vertexId}。`,
       };
     } else if (res.kind === 'rejectedStaleTopology') {
       this.lastFeedback = {
         kind: 'rejected',
-        message: `Merge blocked by stale topoEpoch on v${res.id} (expected ${res.expected}, actual ${res.actual}).`,
+        message: `拓扑版本过期拦截：v${res.id} 预期 topoEpoch ${res.expected}，实际 ${res.actual}。`,
       };
     } else {
       this.lastFeedback = {
         kind: 'rejected',
-        message: `Merge rejected: ${res.kind}.`,
+        message: `分支合入被拒绝: ${res.kind}。`,
       };
     }
     return res;
@@ -590,28 +572,34 @@ export class StageControllerV9 {
     this.activeBranch = null;
     this.lastFeedback = {
       kind: 'info',
-      message: `Discarded MVCC branch #${bid} with zero committed changes.`,
+      message: `已丢弃 MVCC 分支 #${bid}，主画布保持零变更。`,
     };
     return ok;
   }
 
   // -------------------------------------------------------------------------
-  // Live v1 -> v2 Asset Overhaul & Driver Script Compatibility Proof
+  // Unified Live v1 -> v2 Asset Overhaul & Driver Script Compatibility Proof
   // -------------------------------------------------------------------------
 
   public upgradeAssetToV2(): { upgraded: boolean; driverScriptPreserved: boolean } {
     if (this.upgradedV2) {
-      this.lastFeedback = { kind: 'info', message: `当前资产已完成 v2 升级。` };
+      this.lastFeedback = { kind: 'info', message: '当前资产已完成 v2 升级。' };
       return { upgraded: false, driverScriptPreserved: true };
     }
+    if (!this.activeDesc.upgradeV2) {
+      this.lastFeedback = { kind: 'info', message: '当前场景未配置独立的 v2 换装变体。' };
+      return { upgraded: false, driverScriptPreserved: true };
+    }
+
     const beforeAsset = this.mvcc.committed.assets[0];
     const beforeVerts = this.mvcc.committed.complex.vertices.length;
-    const nextWorld = isShowcaseId(this.currentAssetId)
-      ? upgradeShowcaseWorldV2(this.currentAssetId, this.mvcc.committed)
-      : upgradeMaterializedWorldV2(this.mvcc.committed);
+    const upgraded = this.activeDesc.upgradeV2(this.mvcc.committed);
+    const nextWorld = upgraded.world;
+    if (upgraded.rigSpec) {
+      this.activeRigSpec = upgraded.rigSpec;
+    }
     const afterAsset = nextWorld.assets[0];
 
-    // Live-verify Driver script preservation (`worldUpgrade_preserves_driver_script`)
     let scriptOk = true;
     if (beforeAsset && afterAsset) {
       const script: AssetOp[] = beforeAsset.publicPorts.map((p) => ({
@@ -629,22 +617,17 @@ export class StageControllerV9 {
 
     this.mvcc.committed = nextWorld;
     this.upgradedV2 = true;
-    this.selectedVertexId = isShowcaseId(this.currentAssetId)
-      ? (nextWorld.complex.vertices[0]?.id ?? null)
-      : 99;
-    this.selectedEdgeId = isShowcaseId(this.currentAssetId)
-      ? (nextWorld.complex.edges[0]?.id ?? null)
-      : 101;
+    this.selectedVertexId = nextWorld.complex.vertices[0]?.id ?? null;
+    this.selectedEdgeId = nextWorld.complex.edges[0]?.id ?? null;
     this.syncIdCounters();
     const deltaV = nextWorld.complex.vertices.length - beforeVerts;
     this.lastFeedback = {
       kind: 'ok',
-      message: `原地升级 v1 → v2 完成（+${deltaV} 顶点），${nextWorld.publicPorts.length} 个 Driver 端口与演出脚本 100% 零报错继承。`,
+      message: `原地升级 v1 → v2 完成（${deltaV >= 0 ? '+' : ''}${deltaV} 顶点），${nextWorld.publicPorts.length} 个 Driver 端口与演出脚本 100% 零报错继承。`,
     };
     return { upgraded: true, driverScriptPreserved: scriptOk };
   }
 
-  /** Live-demonstrate formal `warpDag_no_cycle` guard by attempting to inject a feedback cycle. */
   public testWarpDagCycleRejection(): { rejected: boolean; reason: string } {
     const existing = this.mvcc.committed.warpEdges;
     const cyclic = [...existing, { driver: 3, target: 1 }];
@@ -661,7 +644,6 @@ export class StageControllerV9 {
     }
   }
 
-  /** Execute real CPU oracle vs. WGSL f32 buffer parity probe on the active world. */
   public runCpuGpuParityProbe(animTick = 0): CpuGpuParityProbeResult {
     const probeWidth = 48;
     const probeHeight = 36;
@@ -714,21 +696,26 @@ export class StageControllerV9 {
     };
   }
 
-  /** Export canonical byte-deterministic `.mo2d/v9.0` JSON string. */
   public exportMo2dJson(): string {
     return worldToJsonString(this.mvcc.committed);
   }
 
+  /** Single unified evaluation dispatch — zero `isShowcaseId` branches. */
   private evaluateActiveView(w: WorldStateV9, animTick: number): EvaluatedShowcaseStageView {
-    if (isShowcaseId(this.currentAssetId)) {
-      return evaluateShowcaseWithPorts(w, this.currentAssetId, animTick, this.upgradedV2);
+    if (this.activeRigSpec) {
+      return evaluateDeclarativeStage(w, this.activeRigSpec, animTick, this.upgradedV2);
     }
-    return evaluateWorldWithPorts(w, this.currentAssetId, animTick);
+    if (this.activeDesc.evaluateCustom) {
+      return this.activeDesc.evaluateCustom(w, animTick, this.upgradedV2);
+    }
+    return {
+      renderWorld: w,
+      guideLines: [],
+      svfHandles: [],
+      textures: new Map(),
+      lensHandles: [],
+    };
   }
-
-  // -------------------------------------------------------------------------
-  // Render Committed World + Optional Isolated MVCC Proposal Preview
-  // -------------------------------------------------------------------------
 
   public renderFrame(
     width: number,
@@ -756,10 +743,6 @@ export class StageControllerV9 {
     return { image, stats, view, proposalView };
   }
 
-  /**
-   * Fast interactive evaluation running the exact M2 Stage 1 RK4 SE(2) SVF
-   * `evaluateComplex` pipeline for 60-120 FPS Retina Canvas2D + MVC harmonic rendering.
-   */
   public evaluateInteractiveFrame(
     width: number,
     height: number,

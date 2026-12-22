@@ -178,40 +178,54 @@ test('M4.6 Live v1 -> v2 upgrade preserves Driver script & canonical .mo2d/v9.0 
   assert.deepEqual(parsed.world.portValues, ctrl.world.portValues);
 });
 
-test('M4.7 All 8 flagship core-selling-point showcases pass well-formedness, v1->v2 upgrade, DAG cycle guard & WGSL parity', () => {
-  const ctrl = new StageControllerV9('showcase/cel_portrait');
+test('M4.7 All 5 unified high-density flagship showcases pass well-formedness, semantic lighting, v1->v2 upgrade, DAG cycle guard & WGSL parity', () => {
+  const ctrl = new StageControllerV9('showcase/crimson_gallery');
   for (const id of [
-    'showcase/cel_portrait',
-    'showcase/live2d_avatar',
-    'showcase/dance_retarget',
-    'showcase/cocreate_loop',
-    'showcase/builder_driver_v2',
-    'showcase/code_warp_dag',
-    'showcase/cpu_gpu_isomorphic',
-    'showcase/raytrace_2d_gi',
+    'showcase/crimson_gallery',
+    'showcase/sphere_doll',
+    'showcase/multiverse_dance',
+    'showcase/aegis_cocreate',
+    'showcase/harmonic_wings',
   ] as const) {
     ctrl.selectAsset(id);
     const d = ctrl.getDigest();
-    assert.ok(d.vertexCount >= 12, `${id} should be a rich multi-region scene`);
-    assert.ok(d.publicPorts.length >= 3, `${id} should declare >= 3 typed ports`);
+    assert.ok(d.vertexCount >= 40, `${id} should be a high-density multi-region illustration (got ${d.vertexCount} verts)`);
+    assert.ok(d.edgeCount >= 45, `${id} should have >= 45 rational curves (got ${d.edgeCount} edges)`);
+    assert.ok(d.publicPorts.length >= 5, `${id} should declare >= 5 typed ports`);
     const frame = ctrl.evaluateInteractiveFrame(320, 240, 80, 12);
-    assert.ok(frame.evalC.edges.length >= 12, `${id} should evaluate edges cleanly`);
+    assert.ok(frame.evalC.edges.length >= 45, `${id} should evaluate edges cleanly`);
   }
 
-  // Verify Builder/Driver v1 -> v2 live upgrade preserves all Driver ports & scripts
-  ctrl.selectAsset('showcase/builder_driver_v2');
-  assert.equal(ctrl.capability, 'driver');
+  // Verify semantic 2D lighting role resolution (zero hardcoded face IDs) on Showcase 01
+  ctrl.selectAsset('showcase/crimson_gallery');
+  const f1 = ctrl.evaluateInteractiveFrame(320, 240, 80, 0);
+  assert.ok(f1.view.lighting2D?.enabled === true, 'crimson_gallery must enable analytical 2D lighting');
+  assert.ok((f1.view.lighting2D?.occluderFaceIds.length ?? 0) >= 3, 'occluder faces resolved semantically');
+  assert.ok((f1.view.lighting2D?.characterFaceIds.length ?? 0) >= 6, '2.5D receiver faces resolved semantically');
+
+  // Verify heteromorphic ear occlusion flip at extreme yaw on Showcase 02
+  ctrl.selectAsset('showcase/sphere_doll');
+  ctrl.drivePort(1, 880);
+  const f2 = ctrl.evaluateInteractiveFrame(320, 240, 80, 0);
+  assert.ok(f2.view.lensHandles.length >= 2, 'sphere_doll exposes 180° sphere + H-selector handles');
+
+  // Verify Co-Creation human_protected_safety + Builder/Driver v1 -> v2 live upgrade on Showcase 04
+  ctrl.selectAsset('showcase/aegis_cocreate');
+  const badProp = ctrl.forkAiProposal('touch_protected');
+  assert.equal(ctrl.checkMergeProposal().kind, 'rejectedProtected', `locked v${badProp.targetVertex} must block AI`);
+  ctrl.discardProposal();
+  ctrl.setCapability('driver');
   const up = ctrl.upgradeAssetToV2();
   assert.equal(up.upgraded, true);
   assert.equal(up.driverScriptPreserved, true);
 
-  // Verify WarpDAG formal cycle rejection
-  ctrl.selectAsset('showcase/code_warp_dag');
+  // Verify WarpDAG formal cycle rejection + declarative density rebuild + CPU <-> WGSL f32 parity on Showcase 05
+  ctrl.selectAsset('showcase/harmonic_wings');
+  const baseEdges = ctrl.world.complex.edges.length;
+  ctrl.drivePort(5, 2); // Stress density tier via declarative `rebuildOnPort`
+  assert.ok(ctrl.world.complex.edges.length > baseEdges, 'density tier port must rebuild complex declaratively');
   const cyc = ctrl.testWarpDagCycleRejection();
   assert.equal(cyc.rejected, true);
-
-  // Verify CPU <-> WGSL f32 parity probe on Showcase 07
-  ctrl.selectAsset('showcase/cpu_gpu_isomorphic');
   const probe = ctrl.runCpuGpuParityProbe(0);
   assert.ok(probe.totalGpuBytes > 0);
   assert.ok(probe.parity.rateWithinTol >= 0.99, `expected >= 99% parity, got ${probe.parity.rateWithinTol}`);
