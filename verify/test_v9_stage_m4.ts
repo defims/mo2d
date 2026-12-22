@@ -203,11 +203,18 @@ test('M4.7 All 5 unified high-density flagship showcases pass well-formedness, s
   assert.ok((f1.view.lighting2D?.occluderFaceIds.length ?? 0) >= 3, 'occluder faces resolved semantically');
   assert.ok((f1.view.lighting2D?.characterFaceIds.length ?? 0) >= 6, '2.5D receiver faces resolved semantically');
 
-  // Verify heteromorphic ear occlusion flip at extreme yaw on Showcase 02
+  // Verify 3 concurrent orthogonal ActionTimeline sets (3D Turn + Expression + LipSync) on Showcase 02
   ctrl.selectAsset('showcase/sphere_doll');
-  ctrl.drivePort(1, 880);
-  const f2 = ctrl.evaluateInteractiveFrame(320, 240, 80, 0);
-  assert.ok(f2.view.lensHandles.length >= 2, 'sphere_doll exposes 180° sphere + H-selector handles');
+  const sphereTimelines = ctrl.world.matters.filter((m) => m.kind === 'actionTimeline');
+  const sphereSelectors = ctrl.world.matters.filter((m) => m.kind === 'frameSelector');
+  assert.equal(sphereTimelines.length, 4, 'sphere_doll must carry 4 parallel ActionTimelines (TurnH/TurnV/Expr/LipSync)');
+  assert.equal(sphereSelectors.length, 4, 'sphere_doll must carry 4 first-class FrameSelectors');
+  ctrl.drivePort(1, 880); // 3D Yaw (extreme right -> heteromorphic far-ear occlusion)
+  ctrl.drivePort(4, 1);   // Expression_Set -> 惊讶
+  ctrl.drivePort(7, 1);   // LipSync_Visemes -> A(啊)
+  ctrl.drivePort(8, 950); // Selector_LipSync weight
+  const f2 = ctrl.evaluateInteractiveFrame(320, 240, 80, 18);
+  assert.ok(f2.view.lensHandles.length >= 3, 'sphere_doll exposes 180° sphere + H-selector + LipSync handles');
 
   // Verify Co-Creation human_protected_safety + Builder/Driver v1 -> v2 live upgrade on Showcase 04
   ctrl.selectAsset('showcase/aegis_cocreate');

@@ -154,6 +154,8 @@ export interface SphereParallaxRigSpec {
   readonly exprPort: PortId;
   readonly dampPort: PortId;
   readonly camZPort?: PortId;
+  readonly lipSyncPort?: PortId;
+  readonly mouthWeightPort?: PortId;
   readonly tailGroups: readonly string[];
   readonly earLeftGroup: string;
   readonly earRightGroup: string;
@@ -164,6 +166,9 @@ export interface SphereParallaxRigSpec {
   readonly eyeRightIrisGroup: string;
   readonly browGroups: readonly string[];
   readonly mouthGroup: string;
+  readonly teethGroup?: string;
+  readonly tongueGroup?: string;
+  readonly lipsGroup?: string;
   readonly bangsGroup: string;
   readonly eyeCenterY: number;
   readonly mouthCenterY: number;
@@ -464,6 +469,81 @@ export function evaluateDeclarativeStage(
     const idleBreath = Math.sin(tSec * 2.1) * 12;
     const autoBlink = expr === 3 ? 1 : Math.sin(tSec * 0.85) > 0.965 ? 0.88 : 0;
 
+    // Action Set 3: LipSync_Visemes (`ActionTimeline #18` + `FrameSelector #19`)
+    // Keyframes: 0=M(闭口), 200=A, 400=I, 600=U, 800=E, 1000=O
+    const lipMode = sp.lipSyncPort !== undefined ? (pv[sp.lipSyncPort] ?? 0) : 0;
+    const mouthWeight =
+      sp.mouthWeightPort !== undefined
+        ? Math.max(0, Math.min(1000, pv[sp.mouthWeightPort] ?? 860))
+        : 860;
+
+    const visemePresets: readonly {
+      readonly name: string;
+      readonly tick: number;
+      readonly sx: number;
+      readonly sy: number;
+      readonly drop: number;
+      readonly tongueLift: number;
+    }[] = [
+      { name: 'M(闭)', tick: 0, sx: 0.88, sy: 0.06, drop: -6, tongueLift: 0 },
+      { name: 'A(啊)', tick: 200, sx: 1.08, sy: 1.72, drop: 26, tongueLift: -8 },
+      { name: 'I(衣)', tick: 400, sx: 1.38, sy: 0.68, drop: 8, tongueLift: -2 },
+      { name: 'U(乌)', tick: 600, sx: 0.56, sy: 1.18, drop: 18, tongueLift: 4 },
+      { name: 'E(鹅)', tick: 800, sx: 1.24, sy: 1.14, drop: 16, tongueLift: -4 },
+      { name: 'O(哦)', tick: 1000, sx: 0.74, sy: 1.56, drop: 24, tongueLift: 2 },
+    ];
+
+    let liveLipTick = 0;
+    let liveLipName = 'M(闭)';
+    let targetSx = 1.0;
+    let targetSy = 0.08;
+    let targetDrop = 0;
+    let targetTongueLift = 0;
+
+    if (sp.lipSyncPort !== undefined) {
+      if (lipMode === 0) {
+        // Deterministic anime speech cadence across syllables with natural micro-pauses
+        const seq = [1, 4, 2, 0, 5, 1, 3, 4, 1, 0, 2, 5] as const;
+        const rate = 4.6;
+        const fIdx = tSec * rate;
+        const i0 = Math.floor(fIdx) % seq.length;
+        const i1 = (i0 + 1) % seq.length;
+        const frac = fIdx - Math.floor(fIdx);
+        const smooth = 0.5 - 0.5 * Math.cos(frac * Math.PI);
+        const p0 = visemePresets[seq[i0]];
+        const p1 = visemePresets[seq[i1]];
+        liveLipTick = Math.round(p0.tick + (p1.tick - p0.tick) * smooth);
+        liveLipName = smooth < 0.5 ? p0.name : p1.name;
+        targetSx = p0.sx + (p1.sx - p0.sx) * smooth;
+        targetSy = p0.sy + (p1.sy - p0.sy) * smooth;
+        targetDrop = p0.drop + (p1.drop - p0.drop) * smooth;
+        targetTongueLift = p0.tongueLift + (p1.tongueLift - p0.tongueLift) * smooth;
+      } else {
+        const preset = visemePresets[Math.max(1, Math.min(5, lipMode))];
+        liveLipTick = preset.tick;
+        liveLipName = preset.name;
+        targetSx = preset.sx;
+        targetSy = preset.sy;
+        targetDrop = preset.drop;
+        targetTongueLift = preset.tongueLift;
+      }
+    } else {
+      targetSx =
+        (exprW.weights[0] * 1.0 + exprW.weights[1] * 0.65 + exprW.weights[2] * 0.82 + exprW.weights[3] * 1.15) /
+        1000;
+      targetSy =
+        (exprW.weights[0] * 1.0 + exprW.weights[1] * 2.15 + exprW.weights[2] * 0.44 + exprW.weights[3] * 1.28) /
+        1000;
+    }
+
+    // Orthogonal `evalWeightedDelta` superposition between Expression_Set and LipSync_Visemes!
+    const lipSx = evalWeightedDelta(920, Math.round((targetSx - 0.92) * 1000), mouthWeight) / 1000;
+    const lipSy = evalWeightedDelta(70, Math.round((targetSy - 0.07) * 1000), mouthWeight) / 1000;
+    const lipDrop = evalWeightedDelta(0, Math.round(targetDrop), mouthWeight);
+    const exprCornerLift = expr === 0 ? -10 : expr === 1 ? 6 : expr === 2 ? 12 : -14;
+    const exprMouthScaleX = expr === 0 ? 1.04 : expr === 1 ? 0.84 : expr === 2 ? 0.86 : 1.08;
+    const exprMouthScaleY = expr === 1 ? 1.24 : expr === 2 ? 0.72 : 1.0;
+
     // Optional Stage3DMatter perspective projection factor (`projectPositiveWeight_exact`)
     const stageMatter = world.matters.find((m) => m.kind === 'stage3D');
     const projRef =
@@ -508,19 +588,35 @@ export function evaluateDeclarativeStage(
           isRight && expr === 3 ? 0.1 : expr === 1 ? 1.18 : 1 - autoBlink * 0.86;
         nx = nx * (1 - Math.abs(yaw) * 0.08) + yaw * 158;
         ny = sp.eyeCenterY + (ny - sp.eyeCenterY) * openY + pitch * 120 + idleBreath * 0.35;
-      } else if (vid !== null && mem.inGroup(vid, sp.mouthGroup)) {
-        const mScaleX =
-          (exprW.weights[0] * 1.0 + exprW.weights[1] * 0.65 + exprW.weights[2] * 0.82 + exprW.weights[3] * 1.15) /
-          1000;
-        const mScaleY =
-          (exprW.weights[0] * 1.0 + exprW.weights[1] * 2.15 + exprW.weights[2] * 0.44 + exprW.weights[3] * 1.28) /
-          1000;
-        nx = nx * mScaleX + yaw * (168 + corrBoost * 45);
-        ny = sp.mouthCenterY + (ny - sp.mouthCenterY) * mScaleY + pitch * 130 + idleBreath * 0.35;
+      } else if (
+        vid !== null &&
+        (mem.inGroup(vid, sp.mouthGroup) ||
+          (sp.teethGroup !== undefined && mem.inGroup(vid, sp.teethGroup)) ||
+          (sp.tongueGroup !== undefined && mem.inGroup(vid, sp.tongueGroup)) ||
+          (sp.lipsGroup !== undefined && mem.inGroup(vid, sp.lipsGroup)))
+      ) {
+        const isTeeth = sp.teethGroup !== undefined && mem.inGroup(vid, sp.teethGroup);
+        const isTongue = sp.tongueGroup !== undefined && mem.inGroup(vid, sp.tongueGroup);
+        const combinedSx = lipSx * exprMouthScaleX * (1 - Math.abs(yaw) * 0.12);
+        const combinedSy = Math.max(0.06, lipSy * exprMouthScaleY);
+        const cornerFactor = Math.min(1, Math.abs(x) / 68);
+        const cornerY = exprCornerLift * cornerFactor;
+
+        let localY = (ny - sp.mouthCenterY) * combinedSy;
+        if (isTeeth) {
+          localY = (ny - sp.mouthCenterY) * (0.45 + 0.55 * combinedSy) - Math.max(0, (combinedSy - 0.5) * 6);
+        } else if (isTongue) {
+          localY = (ny - sp.mouthCenterY) * combinedSy + targetTongueLift * (mouthWeight / 1000);
+        }
+
+        nx = nx * combinedSx + yaw * (168 + corrBoost * 45);
+        ny = sp.mouthCenterY + localY + lipDrop * 0.35 + cornerY + pitch * 130 + idleBreath * 0.35;
       } else if (vid !== null && mem.inAnyGroup(vid, sp.browGroups)) {
         nx = nx * (1 - Math.abs(yaw) * 0.07) + yaw * 166;
         ny += pitch * 124 + idleBreath * 0.35;
-        if (expr === 2) {
+        if (expr === 1) {
+          ny -= 18;
+        } else if (expr === 2) {
           ny += Math.abs(nx) < 155 ? 26 : -14;
         }
       } else if (vid !== null && mem.inAnyGroup(vid, sp.faceGroups)) {
@@ -594,6 +690,43 @@ export function evaluateDeclarativeStage(
         accent: 'cyan',
       },
     );
+
+    if (sp.mouthWeightPort !== undefined) {
+      const lipTrackLeft = -760;
+      const lipTrackRight = 760;
+      const lipCursorX = lipTrackLeft + (mouthWeight / 1000) * (lipTrackRight - lipTrackLeft);
+      guideLines.push(
+        {
+          tag: 'frameSelector.lipSync.track',
+          colorHex: 'rgba(167,139,250,0.45)',
+          pts: [
+            [lipTrackLeft, 955],
+            [lipTrackRight, 955],
+          ],
+          closed: false,
+          dashed: true,
+        },
+        {
+          tag: 'frameSelector.lipSync.weight',
+          colorHex: '#a78bfa',
+          pts: [
+            [lipTrackLeft, 955],
+            [lipCursorX, 955],
+          ],
+          closed: false,
+          dashed: false,
+        },
+      );
+      lensHandles.push({
+        id: 'selector-lipsync',
+        label: `口型 ${liveLipName} f=${liveLipTick} w=${mouthWeight}`,
+        worldX: lipCursorX,
+        worldY: 955,
+        portX: sp.mouthWeightPort,
+        mapX: { offset: 760, scale: 1000 / 1520 },
+        accent: 'violet',
+      });
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -919,44 +1052,93 @@ export function evaluateDeclarativeStage(
   };
 }
 
-/** Format a live Multiverse timeline + FrameSelector readout for any world carrying those Matters. */
-export function formatMultiverseSummary(world: WorldStateV9): string | null {
+/** Format a live native Axiom 3 (ActionTimeline / FrameSelector / WarpDAG) readout directly from world truth. */
+export function formatMultiverseSummary(
+  world: WorldStateV9,
+  animTick = 0,
+): string | null {
   const timelines = world.matters.filter((m): m is ActionTimelineMatter => m.kind === 'actionTimeline');
   const selectors = world.matters.filter((m): m is FrameSelectorMatter => m.kind === 'frameSelector');
   if (timelines.length === 0 && selectors.length === 0) return null;
 
   const pv = world.portValues;
-  const lines: string[] = [];
-  if (timelines.length > 0) {
-    lines.push('多元宇宙动作时间线 (ActionTimeline · 0帧分叉):');
-    for (const tl of timelines) {
-      const origin = tl.isMainDefault
-        ? '默认全局主动作'
-        : tl.parentOrigin === null
-          ? '0帧分叉'
-          : `自 TL#${tl.parentOrigin[0]}@f${tl.parentOrigin[1]} 分叉`;
-      lines.push(`  • #${tl.id} ${tl.name} (${origin}, ${tl.durationTicks} ticks)`);
-    }
+  const isSphere = world.matters.some((m) => m.kind === 'sphereRig');
+  const dual = isSphere ? sphereToDualSelectors(pv[1] ?? 240, pv[2] ?? -90, 1000, 1000) : null;
+
+  const matterById = new Map(world.matters.map((m) => [m.id, m]));
+  const selByTl = new Map<number, FrameSelectorMatter>();
+  for (const fs of selectors) {
+    selByTl.set(fs.targetTimeline, fs);
   }
-  if (selectors.length > 0) {
-    lines.push('一等帧选择器 (FrameSelector · LawfulLens):');
-    const isSphere = world.matters.some((m) => m.kind === 'sphereRig');
-    const dual = isSphere ? sphereToDualSelectors(pv[1] ?? 180, pv[2] ?? -80, 1000, 1000) : null;
-    for (const fs of selectors) {
-      let liveF = fs.frameTick;
-      let liveW = fs.weight;
-      if (dual && fs.targetTimeline === 11) {
-        liveF = dual.frameH;
-        liveW = dual.weightH;
-      } else if (dual && fs.targetTimeline === 12) {
-        liveF = dual.frameV;
-        liveW = dual.weightV;
-      } else if (pv[1] !== undefined) {
-        liveF = pv[1];
-        liveW = pv[4] ?? pv[3] ?? fs.weight;
+  const driversOf = new Map<number, number[]>();
+  for (const edge of world.warpEdges) {
+    const list = driversOf.get(edge.target) ?? [];
+    list.push(edge.driver);
+    driversOf.set(edge.target, list);
+  }
+
+  const formatLineEntry = (tl: ActionTimelineMatter): string => {
+    const origin = tl.isMainDefault
+      ? '主时间线'
+      : tl.parentOrigin === null
+        ? '0帧分叉'
+        : `分叉←#${tl.parentOrigin[0]}@f${tl.parentOrigin[1]}`;
+    const fs = selByTl.get(tl.id);
+    if (!fs) {
+      return `#${tl.id} ${tl.name} (${origin})`;
+    }
+    let liveF = fs.frameTick;
+    let liveW = fs.weight;
+    let extraTag = '';
+    if (dual && fs.targetTimeline === 11) {
+      liveF = dual.frameH;
+      liveW = dual.weightH;
+    } else if (dual && fs.targetTimeline === 12) {
+      liveF = dual.frameV;
+      liveW = dual.weightV;
+    } else if (fs.targetTimeline === 16) {
+      const exprIdx = Math.max(0, Math.min(3, pv[4] ?? 0));
+      const exprNames = ['微笑', '惊讶', '傲娇', '眨眼'];
+      liveF = Math.round((exprIdx / 3) * 1000);
+      liveW = 1000;
+      extraTag = ` [${exprNames[exprIdx]}]`;
+    } else if (fs.targetTimeline === 18) {
+      const lipMode = pv[7] ?? 0;
+      const visemeNames = ['M', 'A', 'I', 'U', 'E', 'O'];
+      if (lipMode === 0) {
+        const seq = [1, 4, 2, 0, 5, 1, 3, 4, 1, 0, 2, 5] as const;
+        const idx = seq[Math.floor((animTick / 60) * 4.6) % seq.length];
+        liveF = idx * 200;
+        extraTag = ` [自动:${visemeNames[idx]}]`;
+      } else {
+        const idx = Math.max(1, Math.min(5, lipMode));
+        liveF = idx * 200;
+        extraTag = ` [${visemeNames[idx]}]`;
       }
-      lines.push(`  • #${fs.id} ${fs.name} → TL#${fs.targetTimeline} (f=${liveF}, w=${liveW}/1000)`);
+      liveW = pv[8] ?? fs.weight;
+    } else if (pv[1] !== undefined) {
+      liveF = pv[1];
+      liveW = pv[4] ?? pv[3] ?? fs.weight;
     }
+    const selDrivers = driversOf.get(fs.id) ?? [];
+    const upstreamTag = selDrivers
+      .map((did) => {
+        const dm = matterById.get(did);
+        if (!dm) return '';
+        return dm.kind === 'sphereRig' ? `SphereRig #${did}` : `${dm.kind} #${did}`;
+      })
+      .filter(Boolean)
+      .join('+');
+    const chain = upstreamTag ? `${upstreamTag} → ${fs.name}` : fs.name;
+    return `${chain} → #${tl.id} ${tl.name} · f=${liveF}, w=${liveW}/1000${extraTag}`;
+  };
+
+  const lines: string[] = [
+    `多元宇宙时间线 & WarpDAG (${timelines.length} Timelines · ${selectors.length} Selectors · ${world.warpEdges.length} DAG 边):`,
+  ];
+  for (const tl of timelines) {
+    lines.push(`  ─ ${formatLineEntry(tl)}`);
   }
+
   return lines.join('\n');
 }

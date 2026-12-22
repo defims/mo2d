@@ -4,7 +4,7 @@ title: "mo2d 技术白皮书 v9.1：五公理正交内核、多元宇宙动作�
 description: mo2d v9.1 独立架构宪法——围绕五条正交公理构建：支持共边零缝隙填色与双边扩散曲线的纯 2D 曲线复形、内禀无环 SceneTree 与正交 Clip/四态 BlendMode、以可复合 LawfulLens、多元宇宙动作时间线（主时间线即默认全局动作）、一级帧选择器线与 3D 球形参考双选择器 180° 转头融合、统一 SimplexWeights BlendSpace 驱动的无形 Matter 与无环 SVF RK4 WarpDAG、支持人机往复共创与造车/开车能力封装的三元平权 Op，以及 100% 构造性零 sorry Lean 4.14.0 形式化内核（formal/Mo2dV9/）与连续数值反例门禁。
 tags: [whitepaper, v9.1, v9.0, orthogonal-core, five-axioms, lean4, formal-verification, curve-complex, shared-edge, diffusion-curves, scene-tree, blend-mode, lawful-lens, blend-space, simplex-weights, warp-dag, se2-ode-flow, stage3d, timeline-matter, multiverse-timeline, frame-selector, sphere-fusion, human-ai-cocreation, capabilities, builder-driver]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T03:39:02Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T14:38:06Z" }
 sources:
   - id: vision-doc
     resource: /overview.zh-CN.md

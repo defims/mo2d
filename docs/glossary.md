@@ -4,7 +4,7 @@ title: "mo2d v9.0 Creator Guide & Glossary (EN / 中文)"
 description: Everyday zero-jargon creator guide (vernacular layer + six-step loop), canonical v9.0 terminology covering all Five Orthogonal Axioms, and a legacy-to-v9.0 translation table.
 tags: [glossary, vernacular, creator-guide, ux, v9.0, terminology, reference]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T03:39:02Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T14:38:06Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -29,7 +29,7 @@ mo2d's math is proven in Lean 4 so creators **never have to think about the math
 | Paint soft gradients or crisp anime cel-shading without messy layers | **Two-Sided Color Line** | `BilateralColor` (`left`, `right`, `softness`) Diffusion Curve |
 | Clip eyes inside the face or add glowing highlights / multiply shadows | **Group & Mask** | Acyclic `SceneTree`, `clipFace`, 4-state `BlendMode` (`Normal`/`Multiply`/`Screen`/`Add`) |
 | Turn a 2D head freely in 180°/360° using two simple turn actions without dummy bones | **Frame Selector Lines & 3D Sphere** | `ActionTimeline` (Left↔Right + Down↔Up) + `FrameSelector` lines + `SphereRigMatter` (`evalSphereDualSelector`) |
-| Reuse actions, nest shots, or switch from animation scrubbing to live game control | **Multiverse Timelines** | Every timeline (including Main Timeline as default global action) is an `ActionTimeline` branching from Frame 0 |
+| Reuse actions, nest shots, or blend turn/expression/lip-sync timelines concurrently on stage | **Multiverse Timelines** | Parallel `ActionTimeline`s forked from Frame 0 coupled via `FrameSelector` & `WarpDAG` (stage layout & visibility live natively in `SceneTree`; reusable rigs seal in `EncapsulatedAsset`) |
 | Drag a 3D reference ball, timeline, selector, or bone directly on the drawing | **Live Control Line** | `Visualizable` 2D line + bidirectional `LawfulLens` (`frameSelectorLens`, `sphereLens`) |
 | Bend an elbow 180° without pinching or collapsing the sleeve | **Smooth Bend** | 16-step RK4 $SE(2)$ SVF flow on acyclic `WarpDAG` |
 | Let AI draft, tweak it by hand, and have AI respect your hand-drawn edits | **Safe Co-Drawing** | `Coalesce → SemanticDiff`, MVCC `Branch`, `human_protected_safety` |
@@ -67,7 +67,7 @@ mo2d's math is proven in Lean 4 so creators **never have to think about the math
 ## 3. Axiom 3 — `Matter`, `LawfulLens`, Multiverse `ActionTimeline`, `FrameSelector`, `BlendSpace` & `WarpDAG`
 
 - **`Matter`** (*无形高维驱动体*): Invisible high-dimensional driving systems (`TimelineMatter`/`ActionTimeline` + `FrameSelector`, `SphereRigMatter`, `SkeletonMatter`, `Stage3DMatter`, `ParticleMatter`, `BitmapMatter`, plus decoupled stateful `PhysicsStep`).
-- **`ActionTimeline` (Multiverse Timeline)** (*多元宇宙动作时间线*): Branching timeline rooted at Frame 0 ($\mathcal{W}_0$) or a parent fork point. The **Main Timeline** is simply the default global action (`isMainDefault = true`) driven by the playback clock; all other actions superpose non-destructively at evaluation time.
+- **`ActionTimeline`** (*多元宇宙动作时间线*): An atomic parallel timeline rooted at Frame 0 ($\mathcal{W}_0$) or a parent fork point—one timeline is one universe. The **Main Timeline** is simply the default global action (`isMainDefault = true`) driven by the playback clock; all other timelines superpose non-destructively along `WarpDAG`, project as 2D lines inside `SceneTree` (`matterVisual`), and seal into `EncapsulatedAsset` when packaged for reuse.
 - **`FrameSelector`** (*一级帧选择器线*): First-class 2D control line (`frameSelectorLens : LawfulLens FrameSelector (Nat × Nat)`) directly selecting `(frameTick, weight)` on a target `ActionTimeline` with zero dummy proxy bones. Composing Horizontal + Vertical selectors with `SphereRigMatter` (`evalSphereDualSelector`) fuses a 180° free head turn (`sphereDualSelector_axis_exact`, `sphereDualSelector_commute`).
 - **`LawfulLens M V`** (*可复合双向透镜*): `(get, put)` pair obeying `GetPut`, `PutGet`, and `PutPut` (replacing non-existent field inverses $\Pi^\dagger$); composes cleanly via `LawfulLens.compose`.
 - **`SimplexWeights k` / `BlendDomain k`** (*大一统单形混合空间*): Unifies smooth `.isomorphic` convex/weighted-delta pose blending and discrete `.heteromorphic` topological switching (`oneHotSimplex`) with 100% bit-exact anchor reproduction (`anchor_reproduction_exact`).

@@ -981,18 +981,60 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
     { group: 'doll.face', depthZ: 0.54 },
   );
 
-  // Morphable Mouth (`oneHotSimplex` DiscreteFin(4))
-  const mouth = b.addOrganicLoop(
+  // High-Density Clipped Lip-Sync Mouth Rig (Cavity + Clipped Upper Teeth + Clipped Tongue + Tapered Lips)
+  const mouthCavity = b.addOrganicLoop(
     [
-      { x: -72, y: 186, rho: -170, cL: rgba('#e11d48') },
-      { x: 0, y: 174, rho: -170, cL: rgba('#be123c') },
-      { x: 72, y: 186, rho: -170, cL: rgba('#e11d48') },
-      { x: 42, y: 232, rho: -170, cL: rgba('#fb7185') },
-      { x: -42, y: 232, rho: -170, cL: rgba('#fda4af') },
+      { x: -68, y: 196, rho: -175, cL: rgba('#881337') },
+      { x: -24, y: 184, rho: -175, cL: rgba('#500724') },
+      { x: 24, y: 184, rho: -175, cL: rgba('#500724') },
+      { x: 68, y: 196, rho: -175, cL: rgba('#881337') },
+      { x: 40, y: 228, rho: -175, cL: rgba('#9f1239') },
+      { x: -40, y: 228, rho: -175, cL: rgba('#9f1239') },
     ],
     { kind: 'diffusionHarmonic' },
-    { group: 'doll.mouth', depthZ: 0.62 },
+    { group: 'doll.mouth', depthZ: 0.61 },
   ).faceId;
+
+  const upperTeeth = b.addOrganicLoop(
+    [
+      { x: -50, y: 182, rho: -180, cL: rgba('#ffffff') },
+      { x: 50, y: 182, rho: -180, cL: rgba('#f8fafc') },
+      { x: 42, y: 198, rho: -180, cL: rgba('#e2e8f0') },
+      { x: -42, y: 198, rho: -180, cL: rgba('#e2e8f0') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.mouth.teeth', depthZ: 0.62 },
+  ).faceId;
+
+  const tongue = b.addSmoothOval(
+    0,
+    220,
+    46,
+    20,
+    { top: rgba('#fb7185'), right: rgba('#f43f5e'), bot: rgba('#e11d48'), left: rgba('#fda4af') },
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.mouth.tongue', depthZ: 0.62 },
+  );
+
+  const upperLip = b.addTaperedStroke(
+    [
+      { x: -72, y: 196, rho: -140, c: rgba('#be123c') },
+      { x: -24, y: 183, rho: -90, c: rgba('#9f1239') },
+      { x: 0, y: 186, rho: -105, c: rgba('#be123c') },
+      { x: 24, y: 183, rho: -90, c: rgba('#9f1239') },
+      { x: 72, y: 196, rho: -140, c: rgba('#be123c') },
+    ],
+    { group: 'doll.mouth.lips', depthZ: 0.63 },
+  );
+
+  const lowerLip = b.addTaperedStroke(
+    [
+      { x: -46, y: 227, rho: -155, c: rgba('#fb7185', 0.78) },
+      { x: 0, y: 234, rho: -115, c: rgba('#f43f5e', 0.85) },
+      { x: 46, y: 227, rho: -155, c: rgba('#fb7185', 0.78) },
+    ],
+    { group: 'doll.mouth.lips', depthZ: 0.63 },
+  );
 
   // --- Depth 0.66: Dual Clipped Anime Eyes (Cyan-Violet Luminous Irises) ---
   const dollEyePalette: AnimeEyePalette = {
@@ -1156,7 +1198,11 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
     b.faceNode([face.faceLeft, face.faceRight]),
     b.faceNode([cheekL, cheekR], { blend: 'multiply', opacity: 720 }),
     b.edgeNode(nose),
-    b.faceNode([mouth]),
+    b.groupNode([
+      b.faceNode([mouthCavity]),
+      b.faceNode([tongue, upperTeeth], { clipFace: mouthCavity }),
+      b.edgeNode([...upperLip, ...lowerLip]),
+    ]),
     eyeL.node,
     eyeR.node,
     b.faceNode([foreheadShadow], { blend: 'multiply', opacity: 640 }),
@@ -1172,6 +1218,8 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
     portFin(4, 'avatar.expr', 4),
     portCont(5, 'hair.damping', 650, 960),
     portCont(6, 'stage3d.cam_z', 720, 1280),
+    portFin(7, 'mouth.viseme', 6),
+    portCont(8, 'mouth.open_weight', 0, 1000),
   ];
 
   const defaultPorts: Record<PortId, Scalar> = {
@@ -1181,9 +1229,11 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
     4: 0,
     5: 840,
     6: 960,
+    7: 0,
+    8: 860,
   };
 
-  // Real v9.1 Axiom 3 Matters: SphereRig + Dual ActionTimelines + Dual FrameSelectors + Stage3D Camera!
+  // Real v9.1 Axiom 3 Matters: 3 Orthogonal ActionTimeline Sets (3D Turn + Expression + Lip-Sync) + 4 FrameSelectors!
   const matters: Matter[] = [
     {
       kind: 'sphereRig',
@@ -1199,15 +1249,32 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
     { kind: 'frameSelector', id: 13, name: 'Selector_H', targetTimeline: 11, frameTick: 620, minTick: 0, maxTick: 1000, weight: 980 },
     { kind: 'frameSelector', id: 14, name: 'Selector_V', targetTimeline: 12, frameTick: 455, minTick: 0, maxTick: 1000, weight: 1000 },
     { kind: 'stage3D', id: 15, camX: 0, camY: 0, camZ: 960, camYaw: 0, camPitch: 0, focusDist: 960, zNear: 120 },
+    { kind: 'actionTimeline', id: 16, name: 'Expression_Set', isMainDefault: false, parentOrigin: null, cursorTick: 0, durationTicks: 1000, looping: false, topoEpoch: 0 },
+    { kind: 'frameSelector', id: 17, name: 'Selector_Expr', targetTimeline: 16, frameTick: 0, minTick: 0, maxTick: 1000, weight: 1000 },
+    { kind: 'actionTimeline', id: 18, name: 'LipSync_Visemes', isMainDefault: false, parentOrigin: null, cursorTick: 200, durationTicks: 1000, looping: true, topoEpoch: 0 },
+    { kind: 'frameSelector', id: 19, name: 'Selector_LipSync', targetTimeline: 18, frameTick: 200, minTick: 0, maxTick: 1000, weight: 860 },
   ];
   const warpEdges: WarpEdge[] = [
+    { driver: 15, target: 10 },
     { driver: 10, target: 13 },
     { driver: 10, target: 14 },
     { driver: 13, target: 11 },
     { driver: 14, target: 12 },
-    { driver: 15, target: 10 },
+    { driver: 17, target: 16 },
+    { driver: 19, target: 18 },
   ];
-  const warpRank: Record<number, number> = { 15: 0, 10: 1, 13: 2, 14: 2, 11: 3, 12: 3 };
+  const warpRank: Record<number, number> = {
+    15: 0,
+    10: 1,
+    13: 2,
+    14: 2,
+    17: 2,
+    19: 2,
+    11: 3,
+    12: 3,
+    16: 3,
+    18: 3,
+  };
 
   const world = finalizeFlagshipWorld(
     'showcase/sphere_doll',
@@ -1229,6 +1296,8 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
       exprPort: 4,
       dampPort: 5,
       camZPort: 6,
+      lipSyncPort: 7,
+      mouthWeightPort: 8,
       tailGroups: ['doll.tailL', 'doll.tailR'],
       earLeftGroup: 'doll.earL',
       earRightGroup: 'doll.earR',
@@ -1239,9 +1308,12 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
       eyeRightIrisGroup: 'doll.eyeR.iris',
       browGroups: ['doll.brow'],
       mouthGroup: 'doll.mouth',
+      teethGroup: 'doll.mouth.teeth',
+      tongueGroup: 'doll.mouth.tongue',
+      lipsGroup: 'doll.mouth.lips',
       bangsGroup: 'doll.bangs',
       eyeCenterY: -24,
-      mouthCenterY: 196,
+      mouthCenterY: 202,
       tailAnchorL: [-415, -345],
       tailAnchorR: [415, -345],
     },
@@ -2091,32 +2163,35 @@ export const FLAGSHIP_ASSETS: readonly UnifiedAssetDescriptor[] = [
     id: 'showcase/sphere_doll',
     category: 'flagship',
     index: '02',
-    title: '穹顶人偶：180° 球面转头与视差',
-    shortTitle: '穹顶人偶 · 2.5D 转头',
-    subtitle: '3D 参考球 + 双帧选择器线 + 异构耳饰翻面 + Stage3D 景深 + 发丝弹簧',
-    axiomProof: '公理 3 · sphereDualSelector_axis_exact & projectPositiveWeight_exact',
+    title: '穹顶人偶：180° 转头 · 表情 · 口型三路并发',
+    shortTitle: '穹顶人偶 · 三路并发',
+    subtitle: '3D 球面双选择器转头 + 离散表情切换 + 裁剪齿舌口型同步（原生 WarpDAG 正交叠加）',
+    axiomProof: '公理 3 · SphereRig + 多路 ActionTimeline & FrameSelector (WarpDAG 无环融合)',
     guideHint:
-      '拖拽琥珀色 180° 视线球或底部 H 帧选择器线观察多层深度视差、cos φ 极点收敛、大角度远侧耳自动遮挡与双马尾惯性跟随。',
+      '舞台上的参考球与选择器线均为场景树内的 2D 视觉投影，由 WarpDAG 驱动三路时间线并发叠加：拖拽琥珀球 180° 转头、切换表情、拨动底部紫色口型选择器线或指定 A/I/U/E/O 音素说话。',
     defaultCapability: 'driver',
     autoAnimate: true,
     defaultShowGuides: true,
     alwaysShowHandles: true,
     portLabels: {
-      1: '头部水平转角 (Yaw)',
-      2: '头部俯仰角 (Pitch)',
+      1: '3D 转头 · 水平 Yaw',
+      2: '3D 转头 · 俯仰 Pitch',
       3: '视线追踪强度',
-      4: '离散表情热切',
+      4: '表情切换 (Expression_Set)',
       5: '双马尾物理阻尼',
       6: 'Stage3D 相机焦距',
+      7: '口型音素 (LipSync_Visemes)',
+      8: '口型融合权重 (w)',
     },
     discreteLabels: {
       4: ['微笑', '惊讶', '傲娇', '眨眼'],
+      7: ['自动说话', 'A', 'I', 'U', 'E', 'O'],
     },
     actions: [
-      { kind: 'toggle_guides', label: '显示 3D 球与双选择器', altLabel: '纯享直播视角', tone: 'accent' },
+      { kind: 'toggle_guides', label: '显示参考球与选择器线', altLabel: '纯享直播视角', tone: 'accent' },
       { kind: 'reset_view', label: '复位正面视角', tone: 'default' },
     ],
-    quickAction: { kind: 'toggle_guides', label: '显示 3D 参考线', altLabel: '纯享直播视角', tone: 'accent' },
+    quickAction: { kind: 'toggle_guides', label: '显示控制线投影', altLabel: '纯享直播视角', tone: 'accent' },
     liveReadout: 'dual_selector',
     materialize: () => buildSphereDoll(),
   },
@@ -2124,21 +2199,21 @@ export const FLAGSHIP_ASSETS: readonly UnifiedAssetDescriptor[] = [
     id: 'showcase/multiverse_dance',
     category: 'flagship',
     index: '03',
-    title: '多元舞律：分叉时间轴与帧精修',
-    shortTitle: '多元舞律 · 帧精修',
-    subtitle: '0 帧分叉多元动作时间线 + 帧选择器加权融合 + RK4 SVF 大弯折零拧断',
+    title: '多元舞律：分叉时间线与帧精修',
+    shortTitle: '多元舞律 · 分叉宇宙',
+    subtitle: '0 帧分叉动作时间线加权融合 + RK4 SVF 大弯折零拧断 + 暂停手修当前帧',
     axiomProof: '公理 3 · evalWeightedDelta & 16-step RK4 SE(2) SVF (det J > 0)',
     guideHint:
-      '先拖拽底部多元动作帧选择器或调节融合权重观察 0 帧基准差值混合；随时点击「暂停并手修当前帧」，直接拽动裙摆或手臂精修后继续播放。',
+      '拖动底部舞步帧选择器线或调节权重观察 0 帧分叉时间线融合；随时点击「暂停并手修当前帧」，直接拽动裙摆或手臂精修后继续播放。',
     defaultCapability: 'builder',
     autoAnimate: true,
     defaultShowGuides: true,
     alwaysShowHandles: true,
     portLabels: {
-      1: '时间轴采样帧',
+      1: '时间线采样帧',
       2: '律动幅度',
-      3: '多元宇宙舞段',
-      4: '帧选择器权重 (w)',
+      3: '分叉舞步时间线',
+      4: '选择器融合权重 (w)',
       5: 'Stage3D 运镜跟随',
     },
     discreteLabels: {

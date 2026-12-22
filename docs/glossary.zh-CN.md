@@ -4,7 +4,7 @@ title: "mo2d v9.0 创作者白话指南与术语表（EN / 中文）"
 description: 融合零术语创作者白话指南（日常画室语言 + 新手六步循环）、五条正交公理权威中英术语表与旧代术语映射速查表。
 tags: [glossary, vernacular, creator-guide, ux, v9.0, terminology, reference, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T03:39:02Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T14:38:06Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -29,7 +29,7 @@ mo2d 把复杂数学锁进了 Lean 4 证明里，为的就是让创作者**完�
 | 一笔画出柔边厚涂渐变，或利落赛璐璐明暗交界 | **双面色线** | `BilateralColor`（左色、右色、柔和度）扩散曲线 |
 | 把眼睛裁剪在脸框内，或叠正片叠底阴影 / 发光高光 | **分组与遮罩** | 无环 `SceneTree`、`clipFace` 遮罩、四态混合（正常/正片叠底/滤色/叠加发光） |
 | 只画左右、上下两条简单转头动作，零假骨骼融合出 180°/360° 自由转头 | **帧选择器线与 3D 球参考** | `ActionTimeline`（左转右 + 上转下）+ `FrameSelector` 线 + `SphereRigMatter`（`evalSphereDualSelector`） |
-| 复用动作、嵌套镜头，或把动画直接切到游戏实时控制 | **多元宇宙时间线** | 每条时间线（含主时间线作为默认全局动作）都是从 0 帧分叉的 `ActionTimeline` |
+| 复用动作、把转头/表情/口型多路并发融合，并在舞台上归类操控整套角色 | **多元宇宙时间线** | 从 0 帧分叉的多条 `ActionTimeline` 经 `FrameSelector` 与无环 `WarpDAG` 并发融合；舞台上的控制线归类与显隐原生归入 `SceneTree`（`matterVisual`），整包复用归入 `EncapsulatedAsset` |
 | 直接在画布上拖拉 3D 参考球、时间线、帧选择器或骨骼调姿势 | **活的参考线** | `Visualizable` 二维控制线 + 双向 `LawfulLens`（`frameSelectorLens`、`sphereLens`） |
 | 手肘弯曲 180° 依然圆润饱满，不折瘪、不拧糖果纸 | **柔顺弯折** | 无环 `WarpDAG` 上的 16 步 RK4 $SE(2)$ SVF 流动变形 |
 | 让 AI 打草稿、你亲手修几笔，再让 AI 顺着你的手笔继续画 | **安全往复共绘** | `Coalesce → SemanticDiff`、MVCC 隔离预览、`human_protected_safety` 防覆盖 |
@@ -67,7 +67,7 @@ mo2d 把复杂数学锁进了 Lean 4 证明里，为的就是让创作者**完�
 ## 3. 公理三 —— `Matter`、`LawfulLens`、多元宇宙 `ActionTimeline`、帧选择器线、`BlendSpace` 与 `WarpDAG`
 
 - **`Matter`（无形高维驱动体）**：`TimelineMatter`/`ActionTimeline` + `FrameSelector`、`SphereRigMatter`、`SkeletonMatter`、`Stage3DMatter`、`ParticleMatter`、`BitmapMatter` 及诚实解耦的有状态 `PhysicsStep`。
-- **`ActionTimeline`（多元宇宙动作时间线）**：以 0 帧（$\mathcal{W}_0$）或父时间线分叉点为原点生长的平行时间线分支。**主时间线**只是默认绑定在全局时钟上的全局动作（`isMainDefault = true`）；其余动作在求值期非破坏性实时加权叠加。
+- **`ActionTimeline`（多元宇宙动作时间线）**：以 0 帧（$\mathcal{W}_0$）或父时间线分叉点为原点生长的原子平行时间线——一条时间线即一个宇宙。**主时间线**只是默认绑定在全局时钟上的主动作（`isMainDefault = true`）；其余时间线沿 `WarpDAG` 非破坏性实时加权叠加，其舞台控制线投影直接挂入 `SceneTree`（`matterVisual`）统一排布与显隐，整包复用则由 `EncapsulatedAsset` 封装，无需额外新增中间概念。
 - **`FrameSelector`（一级帧选择器线）**：一级二维控制线（`frameSelectorLens : LawfulLens FrameSelector (Nat × Nat)`），直接选取目标 `ActionTimeline` 的 `(frameTick, weight)`，零多余假骨骼；将水平/垂直双选择器线结合 `SphereRigMatter`（`evalSphereDualSelector`）即可融合 180° 自由转头（`sphereDualSelector_axis_exact`、`sphereDualSelector_commute`）。
 - **`LawfulLens M V`（可复合双向透镜）**：满足 `GetPut`/`PutGet`/`PutPut` 三大回写律的 `(get, put)` 对（取代不存在的场伪逆 $\Pi^\dagger$），支持 `LawfulLens.compose` 层级复合。
 - **`SimplexWeights k` / `BlendDomain k`（大一统单形混合空间）**：统一连续 `.isomorphic` 姿态/加权差值混合与离散 `.heteromorphic` 拓扑切换（`oneHotSimplex`），确保 100% 比特精确锚点复现（`anchor_reproduction_exact`）。
