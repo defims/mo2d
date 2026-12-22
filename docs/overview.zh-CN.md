@@ -1,17 +1,17 @@
 ---
 type: Reference
-title: "mo2d v9.0 产品全景、愿景与核心亮点"
-description: mo2d v9.0 统一产品愿景、定位与场景矩阵——涵盖视觉一元论/本体正交论原则、14 项核心宣传卖点（8 项主推亮点 + 6 项结构性壁垒）、formal/Mo2dV9/ Lean 4 定理溯源与诚实技术边界。
-tags: [overview, vision, highlights, scenarios, positioning, v9.0, visual-monism, ontological-orthogonality, live2d, cocreation, video-retargeting, builder-driver, gpu-isomorphism, 2d-raytracing, zh-CN]
+title: "mo2d v9.1 产品全景、愿景与核心亮点"
+description: mo2d v9.1 统一产品愿景、定位与场景矩阵——涵盖视觉一元论/本体正交论原则、v9.1 多元宇宙动作时间线与双帧选择器 180° 球面转头、14 项核心宣传卖点、formal/Mo2dV9/ Lean 4 定理溯源与诚实技术边界。
+tags: [overview, vision, highlights, scenarios, positioning, v9.1, visual-monism, ontological-orthogonality, live2d, cocreation, video-retargeting, builder-driver, gpu-isomorphism, 2d-raytracing, action-timeline, frame-selector, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T04:10:52Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
-    title: "本 bundle:技术白皮书 v9.0"
+    title: "本 bundle:技术白皮书 v9.1"
   - id: architecture-doc
     resource: /architecture.zh-CN.md
-    title: "本 bundle:v9.0 系统架构与路线图"
+    title: "本 bundle:v9.1 系统架构与路线图"
   - id: legal-risks-doc
     resource: /legal-risks.zh-CN.md
     title: "本 bundle:法律风险登记表"
@@ -21,7 +21,7 @@ sources:
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# mo2d v9.0 产品全景、愿景与核心亮点
+# mo2d v9.1 产品全景、愿景与核心亮点
 
 > **一句话定位**：mo2d 不和 3D 引擎拼写实三维建模/路径追踪，也不和像素视频大模型拼写实摄影；它专攻**“可控、可直接精修、零闪烁、高帧率、人/码/AI 真正同台共创的 2D/2.5D 活矢量世界”**。
 
@@ -35,15 +35,15 @@ sources:
 1. **传统工具的孤岛割裂**：图层面板、三角网格蒙皮笼、时间轴、权重刷与黑盒脚本彼此割裂，人类淹没在繁杂控件中，AI 也无法结构化理解或安全协同。
 2. **过度坍缩的过载单结构体**：把几何、图层树、裁剪、物理碰撞墙与 3D 控制器硬塞进同一个结构体，纸面上看似极简，一经形式化审视就会在成环、共边裂缝、逆映射不存在与破坏绑定等问题上全面崩塌。
 
-### 2. v9.0 第一性原理与三元平权公民
+### 2. v9.1 第一性原理与三元平权公民
 
-mo2d v9.0 用一条核心法则破局[^whitepaper-v9]：
-- **视觉一元论（`Visualizable`）**：画布上的一切——描边、共边填色、扩散曲线、3D 转头参考球、骨骼、3D 相机视锥与时间轴导轨——都干净地投射为**二维线条**。人类直接在画布上绘线与推拉，AI 直接读写紧凑的线条与端口语义差分。
+mo2d v9.1 用一条核心法则破局[^whitepaper-v9]：
+- **视觉一元论（`Visualizable`）**：画布上的一切——描边、共边填色、扩散曲线、3D 转头参考球、骨骼、3D 相机视锥、多元宇宙 `ActionTimeline` 轨道与一等 `FrameSelector` 帧选择器线——都干净地投射为**二维线条**（零多余 UI 代理废骨）。人类直接在画布上绘线与推拉，AI 直接读写紧凑的线条与端口语义差分。
 - **本体正交论（五条公理）**：在统一的视觉投影之下，几何真值（`CurveComplex`）、合成层级（`SceneTree`）、无形高维驱动体（`Matter` / `LawfulLens` / `BlendSpace` / `WarpDAG`）与协同事务（`Op` / `Capability`）严格解耦，每一条离散不变量均在 Lean 4.14.0（`formal/Mo2dV9/`）中完成构造性机证。
 
 在这套统一真值层上，**三元平权公民**各司其职：
 - **人类**贡献审美判断、直接落笔精修与导演意图——由 `human_protected_safety` 守护，AI 永不静默覆盖手绘精修。
-- **代码**提供 120Hz 确定性求值、RK4 $SE(2)$ SVF 连续变形、`TimelineMatter` 播放与 `Capability::Driver` 边界隔离。
+- **代码**提供 120Hz 确定性求值、RK4 $SE(2)$ SVF 连续变形、多元宇宙 `ActionTimeline` / `FrameSelector` 求值与 `Capability::Driver` 边界隔离。
 - **AI**通过无损 `Coalesce → SemanticDiff`、不相交自动 Rebase、MVCC 隔离 `Branch` 预览与强类型 `EncapsulatedAsset` 端口，与人类往复共创。
 
 通过严格分离 **Builder（造车者）**（在稳定 `PublicInterface` 之后构建私有 `CurveComplex` 拓扑与 `Matter` 绑定）与 **Driver（开车者）**（仅通过公开端口做动画、驱动演出或编写游戏逻辑），mo2d 既能让独立创作者与 AI 并肩作画，也能让动画与游戏团队在美术 v1 → v2 彻底改版时，保证所有既有动画片段与演出脚本零报错继续运行。
@@ -59,8 +59,8 @@ mo2d v9.0 用一条核心法则破局[^whitepaper-v9]：
 * **核心价值**：根除传统印章叠画的半透明黑斑，并由拓扑共边从根上杜绝变形后相邻色块裂出白缝（`shared_edge_deform_zero_gap`）。
 
 ### 2. Live2D 式实时数字人
-* **核心能力**：以无限清晰度矢量曲线（同时兼容外部 PSD 位图 `BitmapMatter`）驱动 120Hz 实时 2.5D 数字人，无缝整合 `SphereRigMatter` 3D 参考球转头、四态混合模式（`Normal | Multiply | Screen | Add`）光影、离散表情/手势热切换（`oneHotSimplex`）与可选发丝/衣摆次级物理（`PhysicsStep`）。
-* **核心价值**：4K/8K 放大永不发糊、大角度转身不露馅，并向中之人与 AI 大模型同时暴露标准化实时驱动端口。
+* **核心能力**：以无限清晰度矢量曲线（同时兼容外部 PSD 位图 `BitmapMatter`）驱动 120Hz 实时 2.5D 数字人，直接以左↔右与下↔上两条一等 `FrameSelector` 帧选择器线结合 `SphereRigMatter` 3D 参考球（$\cos\phi$ 极点防过冲与相对差值加权求和）融合 180° 自由转头（零冗余代理骨骼），无缝整合四态混合模式光影、离散表情/手势热切换（`oneHotSimplex`）与可选发丝/衣摆次级物理（`PhysicsStep`）。
+* **核心价值**：4K/8K 放大永不发糊、大角度转身不露馅且无代理废骨负担，并向中之人与 AI 大模型同时暴露标准化实时驱动端口。
 
 ### 3. 参考跳舞视频 → 2D 矢量人物动画迁移
 * **核心能力**：上游视觉/AI 模型从参考跳舞视频提取的姿态、头部朝向、表情与镜头轨迹，直接落入 `TimelineMatter` 并驱动 `EncapsulatedAsset` 公开端口——由 `SkeletonMatter`（16 步 RK4 SVF 流）、`SphereRigMatter`（大转身与翻面）和 `Stage3DMatter`（同步运镜）高保真复现。
@@ -92,12 +92,12 @@ mo2d v9.0 用一条核心法则破局[^whitepaper-v9]：
 
 | # | 宣传卖点 | 核心用户价值 | 对应公理与机证支撑 |
 |---|---|---|---|
-| **9** | **编辑态即运行态（动画工具与游戏引擎二合一）** | 同一份真值既支持动画制作期 $O(1)$ 时间轴精修，又能直接以 120Hz 作为游戏/互动运行时运行，彻底消灭导出/重接损耗。 | 公理 3（`TimelineMatter`、`WarpDAG`）、公理 4（`WorldOp`） |
-| **10** | **用 2D 直觉驾驭 3D 表现（零 3D 建模门槛）** | 不学复杂 3D 建模软件，直接在纯 2D 画布上拽 3D 参考球、3D 相机视锥与景深焦面，做出 360° 转头、翻面自叠与电影景深运镜。 | 公理 2（`Visualizable`）、公理 3（`SphereRigMatter`、`Stage3DMatter`、`projectPositiveWeight_exact`） |
+| **9** | **编辑态即运行态 & 多元宇宙动作时间线** | 主时间线本身即默认全局 `ActionTimeline`，所有动作皆从 0 帧（$\mathcal{W}_0$）分叉构成多元宇宙并经 `FrameSelector` 线非破坏性采样叠加，动画制作与 120Hz 互动运行零损耗合一。 | 公理 3（`ActionTimeline`、`FrameSelector`、`WarpDAG`）、公理 4（`WorldOp`） |
+| **10** | **用 2D 直觉驾驭 3D 表现（零 3D 建模门槛）** | 不学复杂 3D 建模软件、无需多余代理骨骼，直接在纯 2D 画布上拽 3D 参考球与双帧选择器线、3D 相机视锥与景深焦面，做出 180°/360° 自由转头与电影景深运镜。 | 公理 2（`Visualizable`）、公理 3（`SphereRigMatter`、`FrameSelector`、`Stage3DMatter`、`projectPositiveWeight_exact`） |
 | **11** | **大弯折永不拧断 & 共边零裂口** | 肢体 $\pm 210^\circ$ 剧烈弯折永不出现“糖果纸拧断/自交破面”（$\min \det(J) > 0$），相邻色块无论如何拉扯绝无白缝。 | 公理 1（`shared_edge_deform_zero_gap`）、B 层门禁（`verify/falsify_continuous.ts` SVF RK4 验证） |
 | **12** | **美术重绘升级，旧动画与游戏脚本零报废** | 画师把角色从草图/v1 彻底重绘升级到 v2，只要 `publicPorts` 端口不变，既有时间轴动画、舞蹈与游戏逻辑一键继承、零报错。 | 公理 4（`upgrade_preserves_driver_script`）、`WorldMachine.lean`（`worldUpgrade_preserves_driver_script`） |
 | **13** | **Git 级多分支零污染试错（MVCC 创作分支）** | 告别线性 Ctrl+Z：可在隔离分支里让 AI 并行试多种画风与动作，对主画布零污染，选中后经三路冲突检查原子合入。 | 公理 4（`worldBranch_zero_pollution`、`worldBranch_merge_preserves_wf`、`versioned_merge_catches_split`） |
-| **14** | **极致轻量、无限分辨率 & 数学机证开源内核** | 矢量文件极小、4K/8K 任意放大锐利（并兼容 PSD 位图混排）；底层 5 公理状态机经 **Lean 4.14.0 零 `sorry` / 零 `Classical.choice` 构造性机证**，采用 **MIT OR Apache-2.0** 宽松开源。 | 公理 5（`formal/Mo2dV9/` 5 模块 29+ 定理）、`legal-risks.zh-CN.md` R8[^legal-risks-doc] |
+| **14** | **极致轻量、无限分辨率 & 数学机证开源内核** | 矢量文件极小、4K/8K 任意放大锐利（并兼容 PSD 位图混排）；底层 5 公理状态机经 **Lean 4.14.0 零 `sorry` / 零 `Classical.choice` 构造性机证**，采用 **MIT OR Apache-2.0** 宽松开源。 | 公理 5（`formal/Mo2dV9/` 5 模块 34+ 定理）、`legal-risks.zh-CN.md` R8[^legal-risks-doc] |
 
 ---
 

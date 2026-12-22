@@ -21,6 +21,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
+  actionTimelineScrubLens,
   addVertexDelta,
   applyAssetScript,
   applyDeltaStream,
@@ -38,10 +39,13 @@ import {
   createVertex,
   deformComplexVertex,
   deformVertexRecord,
+  evalSphereDualSelector,
+  evalWeightedDelta,
   findEdge,
   findFace,
   findVertex,
   flipHalfEdge,
+  frameSelectorLens,
   mergeProtectedOp,
   MvccWorld,
   negVertexDelta,
@@ -57,6 +61,7 @@ import {
   setSceneVisible,
   skeletonAnglesLens,
   sphereLens,
+  sphereToDualSelectors,
   splitEdgeMultiDescending,
   splitSequenceDescending,
   splitTwoDescending,
@@ -72,10 +77,12 @@ import {
   worldRun,
   worldStep,
   worldToJsonBytes,
+  type ActionTimelineMatter,
   type AssetOp,
   type CurveComplex,
   type DeformEvent,
   type EncapsulatedAsset,
+  type FrameSelectorMatter,
   type LawfulLens,
   type Matter,
   type MultiSplitRequest,
@@ -746,4 +753,150 @@ runTest('.mo2d/v9.0: Byte-determinism, unknown-key passthrough, dual containers 
   assert.throws(() => worldFromJsonString(jsonText.replace('"clipFace": 0', '"clipFace": 999')));
 });
 
-console.log(`ALL ${passed} MILESTONE M1 v9.0 CORE RUNTIME & FORMAT GATES PASSED.`);
+runTest('v9.1 Multiverse ActionTimeline, FrameSelector LawfulLens, Sphere Dual-Selector & Acyclicity', () => {
+  // 1. ActionTimeline & FrameSelector LawfulLens laws (GetPut / PutGet / PutPut)
+  const mainTl: ActionTimelineMatter = {
+    kind: 'actionTimeline',
+    id: 100,
+    name: 'main.global',
+    parentOrigin: null,
+    isMainDefault: true,
+    cursorTick: 120,
+    durationTicks: TICKS_PER_SECOND,
+    looping: true,
+    topoEpoch: 1,
+  };
+  assert.deepEqual(actionTimelineScrubLens.put(mainTl, actionTimelineScrubLens.get(mainTl)), mainTl);
+  assert.equal(actionTimelineScrubLens.get(actionTimelineScrubLens.put(mainTl, 777)), 777);
+  assert.deepEqual(
+    actionTimelineScrubLens.put(actionTimelineScrubLens.put(mainTl, 10), 20),
+    actionTimelineScrubLens.put(mainTl, 20),
+  );
+
+  const fs: FrameSelectorMatter = {
+    kind: 'frameSelector',
+    id: 101,
+    name: 'selector.horizontal',
+    targetTimeline: 100,
+    frameTick: 500,
+    weight: 800,
+    minTick: 0,
+    maxTick: TICKS_PER_SECOND,
+  };
+  assert.deepEqual(frameSelectorLens.put(fs, frameSelectorLens.get(fs)), fs);
+  assert.deepEqual(frameSelectorLens.get(frameSelectorLens.put(fs, [250, 950])), [250, 950]);
+  assert.deepEqual(
+    frameSelectorLens.put(frameSelectorLens.put(fs, [100, 200]), [300, 400]),
+    frameSelectorLens.put(fs, [300, 400]),
+  );
+
+  // 2. Relative-delta weighted summation exactness
+  assert.equal(evalWeightedDelta(120, 450, 0), 120);
+  assert.equal(evalWeightedDelta(120, 450, 1000), 570);
+  assert.equal(evalWeightedDelta(120, -400, 500), -80);
+
+  // 3. 3D Sphere Dual-Selector 180° Head Turn exactness + spherical cos(phi) polar contraction
+  const restSel = sphereToDualSelectors(0, 0, 1000, 1000);
+  assert.equal(restSel.frameH, 500);
+  assert.equal(restSel.frameV, 500);
+  assert.equal(restSel.weightH, 1000);
+  assert.equal(restSel.weightV, 1000);
+  assert.equal(restSel.weightCorr, 0);
+
+  // Equator (pitch = 0): pure horizontal turn, zero corrective weight
+  const eqSel = sphereToDualSelectors(1000, 0, 1000, 1000);
+  assert.equal(eqSel.frameH, 1000);
+  assert.equal(eqSel.weightH, 1000);
+  assert.equal(eqSel.weightCorr, 0);
+  assert.equal(evalSphereDualSelector(100, 250, eqSel.weightH, 0, eqSel.weightV, 99, eqSel.weightCorr), 350);
+
+  // Pole (pitch = ±1000): cos(±90°) = 0 extinguishes horizontal overshoot!
+  const poleSel = sphereToDualSelectors(1000, 1000, 1000, 1000);
+  assert.equal(poleSel.weightH, 0);
+  assert.equal(poleSel.weightV, 1000);
+  assert.equal(poleSel.weightCorr, 1000);
+  assert.equal(evalSphereDualSelector(100, 250, poleSel.weightH, -120, poleSel.weightV, 40, poleSel.weightCorr), 20);
+
+  // H/V commutativity (`sphereDualSelector_commute`)
+  assert.equal(
+    evalSphereDualSelector(50, 300, 700, -180, 1000, 40, 500),
+    evalSphereDualSelector(50, -180, 1000, 300, 700, 40, 500),
+  );
+
+  // 4. Canonical .mo2d/v9.0 round-trip with ActionTimeline + FrameSelector
+  const base = makeSharedEdgeWorld();
+  const childTl: ActionTimelineMatter = {
+    kind: 'actionTimeline',
+    id: 102,
+    name: 'action.turn',
+    parentOrigin: [100, 0],
+    isMainDefault: false,
+    cursorTick: 500,
+    durationTicks: 1000,
+    looping: false,
+    topoEpoch: 1,
+  };
+  const selChild: FrameSelectorMatter = {
+    kind: 'frameSelector',
+    id: 103,
+    name: 'selector.turn',
+    targetTimeline: 102,
+    frameTick: 500,
+    weight: 850,
+    minTick: 0,
+    maxTick: 1000,
+  };
+  const mvWorld: WorldStateV9 = {
+    ...base,
+    matters: [...base.matters, mainTl, childTl, selChild],
+  };
+  validateWorldWellFormed(mvWorld);
+  const bytes1 = worldToJsonBytes(mvWorld);
+  const reparsed = worldFromJsonString(new TextDecoder().decode(bytes1));
+  assert.deepEqual(reparsed.world, mvWorld);
+  assert.deepEqual(worldToJsonBytes(reparsed.world), bytes1);
+
+  // 5. Reject duplicate isMainDefault ActionTimeline
+  const dupMain: WorldStateV9 = {
+    ...mvWorld,
+    matters: [
+      ...mvWorld.matters,
+      { ...childTl, id: 104, name: 'second.main', isMainDefault: true, parentOrigin: null },
+    ],
+  };
+  assert.throws(() => validateWorldWellFormed(dupMain));
+
+  // 6. Reject dangling FrameSelector targetTimeline
+  const badTarget: WorldStateV9 = {
+    ...mvWorld,
+    matters: [...mvWorld.matters, { ...selChild, id: 105, targetTimeline: 9999 }],
+  };
+  assert.throws(() => validateWorldWellFormed(badTarget));
+
+  // 7. Reject cross-timeline cycle (A forks from B, B forks from A)
+  const cycA: ActionTimelineMatter = {
+    kind: 'actionTimeline',
+    id: 201,
+    name: 'cyc.a',
+    parentOrigin: [202, 0],
+    isMainDefault: false,
+    cursorTick: 0,
+    durationTicks: 1000,
+    looping: false,
+    topoEpoch: 1,
+  };
+  const cycB: ActionTimelineMatter = {
+    kind: 'actionTimeline',
+    id: 202,
+    name: 'cyc.b',
+    parentOrigin: [201, 0],
+    isMainDefault: false,
+    cursorTick: 0,
+    durationTicks: 1000,
+    looping: false,
+    topoEpoch: 1,
+  };
+  assert.throws(() => validateWorldWellFormed({ ...base, matters: [...base.matters, cycA, cycB] }));
+});
+
+console.log(`ALL ${passed} MILESTONE M1 v9.1 CORE RUNTIME & FORMAT GATES PASSED.`);

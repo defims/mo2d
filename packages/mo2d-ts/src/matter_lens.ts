@@ -189,6 +189,115 @@ export const timelineScrubLens: LawfulLens<TimelineMatter, number> = {
   put: (m, cursorTick) => ({ ...m, cursorTick }),
 };
 
+/**
+ * v9.1 Multiverse Action Timeline (`ActionTimeline`):
+ * Every timeline — including the Main Timeline (`isMainDefault = true`) — is a branch
+ * from the shared Frame-0 rest universe (`parentOrigin = null`) or a parent fork point.
+ */
+export interface ActionTimelineMatter {
+  readonly kind: 'actionTimeline';
+  readonly id: MatterId;
+  readonly name: string;
+  readonly parentOrigin: readonly [MatterId, number] | null;
+  readonly isMainDefault: boolean;
+  readonly cursorTick: number;
+  readonly durationTicks: number;
+  readonly looping: boolean;
+  readonly topoEpoch: number;
+}
+
+export const actionTimelineScrubLens: LawfulLens<ActionTimelineMatter, number> = {
+  get: (m) => m.cursorTick,
+  put: (m, cursorTick) => ({ ...m, cursorTick }),
+};
+
+/**
+ * v9.1 First-Class `FrameSelector` Line (`Visualizable` + `LawfulLens`):
+ * Directly maps a control line onto `(frameTick, weight)` of a target `ActionTimeline`
+ * without dummy UI proxy bones.
+ */
+export interface FrameSelectorMatter {
+  readonly kind: 'frameSelector';
+  readonly id: MatterId;
+  readonly name: string;
+  readonly targetTimeline: MatterId;
+  readonly frameTick: number;
+  readonly weight: number;
+  readonly minTick: number;
+  readonly maxTick: number;
+}
+
+export const frameSelectorLens: LawfulLens<FrameSelectorMatter, readonly [number, number]> = {
+  get: (m) => [m.frameTick, m.weight],
+  put: (m, [frameTick, weight]) => ({ ...m, frameTick, weight }),
+};
+
+/** Weighted relative-delta superposition of a single parallel `ActionTimeline` branch over Frame 0. */
+export function evalWeightedDelta(restVal: Scalar, delta: Scalar, weight: number): Scalar {
+  return restVal + Math.trunc((Math.trunc(weight) * delta) / SIMPLEX_SCALE);
+}
+
+/** 3D Sphere Dual-Selector Fusion for 180° Free Head Turn (1:1 mirror of Lean 4 `evalSphereDualSelector`). */
+export function evalSphereDualSelector(
+  restVal: Scalar,
+  deltaH: Scalar,
+  wH: number,
+  deltaV: Scalar,
+  wV: number,
+  deltaCorr: Scalar,
+  wCorr: number,
+): Scalar {
+  return (
+    restVal +
+    Math.trunc((Math.trunc(wH) * deltaH) / SIMPLEX_SCALE) +
+    Math.trunc((Math.trunc(wV) * deltaV) / SIMPLEX_SCALE) +
+    Math.trunc((Math.trunc(wCorr) * deltaCorr) / SIMPLEX_SCALE)
+  );
+}
+
+export interface SphereDualSelectorOutput {
+  readonly frameH: number;
+  readonly weightH: number;
+  readonly frameV: number;
+  readonly weightV: number;
+  readonly weightCorr: number;
+  /** 0=UL (yaw<0,pitch>0), 1=UR (yaw>=0,pitch>0), 2=DL (yaw<0,pitch<=0), 3=DR (yaw>=0,pitch<=0) */
+  readonly quadrant: 0 | 1 | 2 | 3;
+}
+
+/**
+ * Derive coupled Horizontal & Vertical `FrameSelection`s from `SphereRigMatter` `(yaw, pitch)`
+ * in `[-1000, 1000]` (mapping `[-90°, +90°]`), modulating horizontal weight by spherical `cos(phi)`.
+ */
+export function sphereToDualSelectors(
+  yaw: Scalar,
+  pitch: Scalar,
+  durationH: number,
+  durationV: number,
+): SphereDualSelectorOutput {
+  const cy = Math.max(-1000, Math.min(1000, Math.trunc(yaw)));
+  const cp = Math.max(-1000, Math.min(1000, Math.trunc(pitch)));
+  const u = (cy + 1000) / 2000;
+  const v = (cp + 1000) / 2000;
+  const frameH = Math.round(u * Math.max(0, durationH));
+  const frameV = Math.round(v * Math.max(0, durationV));
+
+  // Spherical latitude contraction: horizontal circumference contracts by cos(phi) toward ±90° poles
+  const phiRad = (cp / 1000) * (Math.PI / 2);
+  const cosPhi = Math.max(0, Math.cos(phiRad));
+  const weightH = Math.min(SIMPLEX_SCALE, Math.round(SIMPLEX_SCALE * cosPhi));
+  const weightV = SIMPLEX_SCALE;
+  const weightCorr = Math.min(
+    SIMPLEX_SCALE,
+    Math.round(SIMPLEX_SCALE * (Math.abs(cy) / 1000) * (Math.abs(cp) / 1000)),
+  );
+
+  const quadrant: 0 | 1 | 2 | 3 =
+    cy < 0 ? (cp > 0 ? 0 : 2) : cp > 0 ? 1 : 3;
+
+  return { frameH, weightH, frameV, weightV, weightCorr, quadrant };
+}
+
 export interface ParticleMatter {
   readonly kind: 'particle';
   readonly id: MatterId;
@@ -217,6 +326,8 @@ export type Matter =
   | SkeletonMatter
   | Stage3DMatter
   | TimelineMatter
+  | ActionTimelineMatter
+  | FrameSelectorMatter
   | ParticleMatter
   | BitmapMatter
   | PhysicsStepMatter;
@@ -236,6 +347,25 @@ export function validateMatter(m: Matter): void {
     case 'timeline':
       if (!Number.isSafeInteger(m.durationTicks) || m.durationTicks < 0) {
         throw new Error(`TimelineMatter ${m.id} durationTicks must be >= 0`);
+      }
+      break;
+    case 'actionTimeline':
+      if (!Number.isSafeInteger(m.durationTicks) || m.durationTicks < 0) {
+        throw new Error(`ActionTimelineMatter ${m.id} durationTicks must be >= 0`);
+      }
+      if (m.parentOrigin !== null && m.parentOrigin[0] === m.id) {
+        throw new Error(`ActionTimelineMatter ${m.id} cannot fork from itself`);
+      }
+      break;
+    case 'frameSelector':
+      if (!Number.isSafeInteger(m.minTick) || !Number.isSafeInteger(m.maxTick) || m.minTick > m.maxTick) {
+        throw new Error(`FrameSelectorMatter ${m.id} minTick (${m.minTick}) > maxTick (${m.maxTick})`);
+      }
+      if (!Number.isSafeInteger(m.weight) || m.weight < 0 || m.weight > SIMPLEX_SCALE) {
+        throw new Error(`FrameSelectorMatter ${m.id} weight (${m.weight}) out of [0, ${SIMPLEX_SCALE}]`);
+      }
+      if (m.targetTimeline === m.id) {
+        throw new Error(`FrameSelectorMatter ${m.id} cannot select itself`);
       }
       break;
     case 'particle':

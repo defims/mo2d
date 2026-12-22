@@ -17,12 +17,12 @@ use std::collections::BTreeMap;
 use mo2d_core::cocreate_caps::{apply_asset_op, apply_asset_script, AssetOp, Capability};
 use mo2d_core::curve_complex::{PosWeight, VertexDelta};
 use mo2d_core::matter_lens::{
-    BitmapMatter, ComposedLens, LawfulLens, ParticleMatter, SkeletonMatter, SphereRigMatter,
+    BitmapMatter, ComposedLens, LawfulLens, Matter, ParticleMatter, SkeletonMatter, SphereRigMatter,
     Stage3DCamPosLens, Stage3DMatter, TimelineMatter, TICKS_PER_SECOND,
 };
 use mo2d_core::std_library::{
     create_all_starter_assets, create_starter_asset, eval_particles_seeded, eval_skeleton_pose,
-    eval_sphere_rig_anchors, eval_stage3d_projection, eval_timeline_o1,
+    eval_sphere_dual_head_pose, eval_sphere_rig_anchors, eval_stage3d_projection, eval_timeline_o1,
     generate_procedural_bitmap, materialize_starter_world, project_matter_visuals,
     sphere_rig_simplex_weights, upgrade_starter_asset_v2, PhysicsCheckpointCache,
     PhysicsRibbonState, StageAndSphereRig, StageRigOuterLens, STD_STARTER_IDS,
@@ -209,4 +209,33 @@ fn gate_m3_all_8_starter_assets_and_v2_upgrade_preserves_driver_script() {
         let _empty: BTreeMap<u32, i64> = BTreeMap::new();
         assert_eq!(res_v2.public_ports.len(), asset_v1.public_ports.len());
     }
+}
+
+#[test]
+fn gate_m3_v9_1_dual_selector_head_and_multiverse_timeline() {
+    let head = materialize_starter_world("@std/avatar_sphere_head").unwrap();
+    assert!(head.matters.iter().all(|m| !matches!(m, Matter::Skeleton(_))));
+    assert_eq!(
+        head.matters.iter().filter(|m| matches!(m, Matter::ActionTimeline(_))).count(),
+        2
+    );
+    assert_eq!(
+        head.matters.iter().filter(|m| matches!(m, Matter::FrameSelector(_))).count(),
+        2
+    );
+
+    let pole = eval_sphere_dual_head_pose(1000, 1000, (0, 0), (300, 0), (0, -200), (25, -15));
+    assert_eq!(pole.selectors.weight_h, 0);
+    assert_eq!(pole.x, 25);
+    assert_eq!(pole.y, -215);
+
+    let tl = materialize_starter_world("@std/timeline_clip_rig").unwrap();
+    assert_eq!(
+        tl.matters
+            .iter()
+            .filter(|m| matches!(m, Matter::ActionTimeline(a) if a.is_main_default))
+            .count(),
+        1
+    );
+    assert!(tl.matters.iter().any(|m| matches!(m, Matter::FrameSelector(_))));
 }

@@ -1,20 +1,23 @@
 ---
 type: Design Document
-title: "mo2d v9.0 System Architecture & Execution Roadmap"
-description: End-to-end runtime architecture mapping the Lean 4.14.0 formal kernel (formal/Mo2dV9/) to a deterministic CPU oracle + WebGPU/wgpu renderer, covering the 5-module runtime layout, incremental damage rendering, verification gates, explicit non-goals, and execution milestones M0–M4.
-tags: [architecture, roadmap, milestones, v9.0, formal-to-runtime, cpu-oracle, wgpu, damage-rendering, verification]
+title: "mo2d v9.1 System Architecture & Execution Roadmap"
+description: End-to-end runtime architecture mapping the Lean 4.14.0 formal kernel (formal/Mo2dV9/) to a deterministic CPU oracle + WebGPU/wgpu renderer, covering the 5-module runtime layout, multiverse ActionTimeline & first-class FrameSelector lines, incremental damage rendering, verification gates, explicit non-goals, and execution milestones M0–M5.
+tags: [architecture, roadmap, milestones, v9.1, formal-to-runtime, cpu-oracle, wgpu, damage-rendering, verification, action-timeline, frame-selector]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T13:26:49Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T04:10:52Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
-    title: "This bundle: Technical Whitepaper v9.0"
+    title: "This bundle: Technical Whitepaper v9.1"
   - id: rfc-001
     resource: /specs/01-curve-complex-and-scene-layout.md
     title: "This bundle: RFC-001 (v9.0)"
   - id: rfc-002
     resource: /specs/02-diffusion-render-and-warp-gpu.md
     title: "This bundle: RFC-002 (v9.0)"
+  - id: rfc-003
+    resource: /specs/03-matter-library-and-blendspace.md
+    title: "This bundle: RFC-003 (v9.1)"
   - id: legal-risks
     resource: /legal-risks.md
     title: "This bundle: Legal Risk Register"
@@ -24,7 +27,7 @@ sources:
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# mo2d v9.0 System Architecture & Execution Roadmap
+# mo2d v9.1 System Architecture & Execution Roadmap
 
 mo2d v9.0 adopts a **specification-first, two-tier verified architecture**[^whitepaper-v9]: every discrete algebraic, topological, collaborative, and encapsulation invariant is proven constructively in Lean 4.14.0 (`formal/Mo2dV9/`), while the runtime mirrors those exact 5 orthogonal modules with a deterministic CPU oracle and a parity-verified GPU accelerator.
 
@@ -38,7 +41,7 @@ mo2d v9.0 adopts a **specification-first, two-tier verified architecture**[^whit
 |---|---|---|---|
 | **M1 — Geometry Truth** | `CurveComplex.lean` | [RFC-001](specs/01-curve-complex-and-scene-layout.md) | Planar `(V, E, F)` arena, static `PosWeight > 0`, `BilateralColor`, shared-edge `HalfEdge` faces, atomic `splitEdge` |
 | **M2 — Compositing Tree** | `SceneTree.lean` | [RFC-001](specs/01-curve-complex-and-scene-layout.md) | Inductive acyclic `SceneNode`, orthogonal `clipFace`, 4-state `BlendMode`, `Visualizable` line projection |
-| **M3 — Drivers & Warp** | `MatterLens.lean` | [RFC-003](specs/03-matter-library-and-blendspace.md) | Standard `Matter` library (`SphereRig`, `Skeleton`, `Stage3D`, `Timeline`, `Particle`, `Bitmap`, decoupled `PhysicsStep`), composable `LawfulLens`, `BlendSpace`, acyclic `WarpDAG` |
+| **M3 — Drivers & Warp** | `MatterLens.lean` | [RFC-003](specs/03-matter-library-and-blendspace.md) | Standard `Matter` library (`SphereRig`, `Skeleton`, `Stage3D`, multiverse `ActionTimeline` + `FrameSelector` lines, `Particle`, `Bitmap`, decoupled `PhysicsStep`), composable `LawfulLens`, `BlendSpace`, acyclic `WarpDAG` |
 | **M4 — Co-Creation & Caps** | `CoCreateAndCaps.lean` | [RFC-004](specs/04-cocreate-diff-and-asset-protocol.md) | Tri-equal `Op`, `Coalesce → SemanticDiff`, disjoint auto-rebase, `human_protected_safety`, MVCC `Branch`, `EncapsulatedAsset` (`Builder`/`Driver`) |
 | **M5 — Unified World & Render** | `WorldMachine.lean` | [RFC-002](specs/02-diffusion-render-and-warp-gpu.md) | Single `worldStep`/`worldRun` state machine, CPU oracle, WebGPU/wgpu RK4 SVF + Diffusion Curve renderer |
 
@@ -70,7 +73,7 @@ Every architectural or runtime change passes four orthogonal gates:
 
 - **No Arbitrary Side-Effect Host Scripting**: Untrusted imperative plugins with hidden mutable globals are excluded; automation uses pure typed `Matter` modules or `Capability::Driver` `AssetOp` port scripts.
 - **No Unbounded Filter Bloat Inside Core Truth**: Heavy post-process shaders (bloom, Gaussian blur, chromatic aberration) remain optional downstream render-pass extensions outside `CurveComplex` and `SceneTree`.
-- **No Hidden Editor-Only Object Graphs**: All control handles, reference spheres, skeletons, cameras, and timeline rails render through the same `Visualizable` 2D line projection shared by humans and AI.
+- **No Hidden Editor-Only Object Graphs or Dummy Proxy Bones**: All control handles, reference spheres, skeletons, cameras, multiverse timeline rails, and first-class `FrameSelector` lines render through the same `Visualizable` 2D line projection shared by humans and AI—eliminating redundant UI proxy bones used to drive action timelines.
 
 ---
 
@@ -105,3 +108,9 @@ Every architectural or runtime change passes four orthogonal gates:
 
 - [x] Upgrade the live web stage (`packages/studio-web/public/index.html`, `packages/studio-web/src/app.ts`, `packages/mo2d-ts/src/stage_controller.ts`) to native v9.0 `CurveComplex` + `SceneTree` + `Matter` (`Visualizable` 2D lines) + MVCC `Branch` candidate preview overlays rendered via interactive GPU Canvas2D + M2 `DamageRenderer64x32` parity.
 - [x] Expose the [RFC-004](specs/04-cocreate-diff-and-asset-protocol.md) compact topology digest, lossless `SemanticDiff` stream, `human_protected_safety` & `topoEpoch` merge guards, live v1 → v2 asset upgrade, `.mo2d/v9.0` export, and `Builder` / `Driver` workspace toggle with end-to-end verification (`verify/test_v9_stage_m4.ts`).
+
+### Milestone M5 — v9.1 Multiverse Action Timelines & Dual FrameSelector 180° Sphere Fusion (**Completed**)
+
+- [x] Extend `formal/Mo2dV9/MatterLens.lean` with constructive `ActionTimeline`, `FrameSelector`, `frameSelectorLens`, `evalWeightedDelta`, and `evalSphereDualSelector` (`evalWeightedDelta_zero_weight`, `evalWeightedDelta_full_weight`, `sphereDualSelector_axis_exact`, `sphereDualSelector_commute`).
+- [x] Mirror `ActionTimelineMatter`, `FrameSelectorMatter`, `sphereToDualSelectors` ($\cos\phi$ polar contraction + 45° corner corrective weight), cross-timeline acyclicity validation, and canonical `.mo2d` serialization across Rust (`crates/mo2d-core/`) and TypeScript (`packages/mo2d-ts/`) while maintaining 100% v9.0 backward compatibility.
+- [x] Refactor `@std/avatar_sphere_head` (zero dummy proxy bones, Horizontal + Vertical `FrameSelector` coupled with `SphereRigMatter`), `@std/timeline_clip_rig` (Main global universe + forked child actions + `FrameSelector`), flagship `showcase/live2d_avatar`, and Studio Web interactive selector lines & multiverse readouts, verified by Rust & TS v9.1 acceptance gates.

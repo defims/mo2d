@@ -106,10 +106,59 @@ impl WorldState {
         self.scene.validate_refs(&self.complex)?;
 
         let mut matter_ids = BTreeSet::new();
+        let mut timeline_ids = BTreeSet::new();
+        let mut main_default_count: usize = 0;
         for m in &self.matters {
             m.validate()?;
             if !matter_ids.insert(m.id()) {
                 return Err(format!("duplicate MatterId {}", m.id()));
+            }
+            match m {
+                Matter::Timeline(tl) => {
+                    timeline_ids.insert(tl.id);
+                }
+                Matter::ActionTimeline(atl) => {
+                    timeline_ids.insert(atl.id);
+                    if atl.is_main_default {
+                        main_default_count += 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if main_default_count > 1 {
+            return Err(format!(
+                "World has {} default main ActionTimelines (at most 1 allowed)",
+                main_default_count
+            ));
+        }
+
+        // Verify v9.1 multiverse timeline parent references and FrameSelector targets,
+        // and verify combined WarpDAG + cross-timeline dependency acyclicity (`warpDag_no_cycle`).
+        let mut combined_edges = self.warp_edges.clone();
+        for m in &self.matters {
+            match m {
+                Matter::ActionTimeline(atl) => {
+                    if let Some((pid, _)) = atl.parent_origin {
+                        if !timeline_ids.contains(&pid) {
+                            return Err(format!(
+                                "ActionTimeline {} parent_origin {} does not reference a timeline",
+                                atl.id, pid
+                            ));
+                        }
+                        combined_edges.push(WarpEdge::new(pid, atl.id));
+                    }
+                }
+                Matter::FrameSelector(fs) => {
+                    if !timeline_ids.contains(&fs.target_timeline) {
+                        return Err(format!(
+                            "FrameSelector {} target_timeline {} does not reference a timeline",
+                            fs.id, fs.target_timeline
+                        ));
+                    }
+                    combined_edges.push(WarpEdge::new(fs.id, fs.target_timeline));
+                }
+                _ => {}
             }
         }
 
@@ -119,6 +168,9 @@ impl WorldState {
             Some(&self.warp_rank)
         };
         validate_and_toposort_warp_dag(&self.warp_edges, ranks_opt)?;
+        if combined_edges.len() > self.warp_edges.len() {
+            validate_and_toposort_warp_dag(&combined_edges, None)?;
+        }
 
         let mut port_ids = BTreeSet::new();
         for p in &self.public_ports {

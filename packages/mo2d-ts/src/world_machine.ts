@@ -123,16 +123,48 @@ export function validateWorldWellFormed(w: WorldStateV9): void {
   validateSceneRefs(w.scene, w.complex);
 
   const matterIds = new Set<MatterId>();
+  const timelineIds = new Set<MatterId>();
+  let mainDefaultCount = 0;
   for (const m of w.matters) {
     validateMatter(m);
     if (matterIds.has(m.id)) {
       throw new Error(`duplicate MatterId ${m.id}`);
     }
     matterIds.add(m.id);
+    if (m.kind === 'timeline') {
+      timelineIds.add(m.id);
+    } else if (m.kind === 'actionTimeline') {
+      timelineIds.add(m.id);
+      if (m.isMainDefault) mainDefaultCount++;
+    }
+  }
+  if (mainDefaultCount > 1) {
+    throw new Error(`World has ${mainDefaultCount} default main ActionTimelines (at most 1 allowed)`);
+  }
+
+  const combinedEdges: WarpEdge[] = [...w.warpEdges];
+  for (const m of w.matters) {
+    if (m.kind === 'actionTimeline' && m.parentOrigin !== null) {
+      const [pid] = m.parentOrigin;
+      if (!timelineIds.has(pid)) {
+        throw new Error(`ActionTimeline ${m.id} parentOrigin ${pid} does not reference a timeline`);
+      }
+      combinedEdges.push({ driver: pid, target: m.id });
+    } else if (m.kind === 'frameSelector') {
+      if (!timelineIds.has(m.targetTimeline)) {
+        throw new Error(
+          `FrameSelector ${m.id} targetTimeline ${m.targetTimeline} does not reference a timeline`,
+        );
+      }
+      combinedEdges.push({ driver: m.id, target: m.targetTimeline });
+    }
   }
 
   const ranksOpt = Object.keys(w.warpRank).length > 0 ? w.warpRank : undefined;
   validateAndToposortWarpDag(w.warpEdges, ranksOpt);
+  if (combinedEdges.length > w.warpEdges.length) {
+    validateAndToposortWarpDag(combinedEdges);
+  }
 
   const portIds = new Set<PortId>();
   for (const p of w.publicPorts) {

@@ -5,6 +5,7 @@
 /target/
 crates/*/target/
 packages/studio-web/public/dist/
+dist-pages/
 node_modules/
 formal/.lake/
 **/__pycache__/

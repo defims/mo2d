@@ -323,9 +323,14 @@ theorem projectPositiveWeight_exact (wOrig : PosWeight) (layerZ zNear : Nat)
     exact Nat.sub_add_cancel hProdPos
   exact ⟨hEq, hEq ▸ hProdPos⟩
 
-/-- 3D. Parametric Keyframe Timeline (`TimelineMatter`):
-    Enables O(1) scrubbing & easing curve authoring in animation mode, and deterministic
-    action clip playback in game mode. -/
+/-- 3D. Multiverse Action Timelines (`TimelineMatter` / `ActionTimeline`),
+    First-Class `FrameSelector` Lines & 3D Sphere Dual-Selector Fusion:
+    Every animation timeline — including the Main Timeline (simply the default global
+    action) — is a branch from the shared Frame-0 rest universe (`W_0`). A `FrameSelector`
+    is a first-class 2D control line (`LawfulLens`) selecting `(frameTick, weight)` on an
+    `ActionTimeline` directly, without dummy proxy bones. Combining orthogonal Horizontal
+    and Vertical `FrameSelector` lines with `SphereRigMatter` fuses a 180° free head turn
+    via weighted relative-delta superposition plus optional diagonal corrective anchors. -/
 structure TimelineMatter where
   cursorTick : Nat
   duration   : Nat
@@ -337,6 +342,116 @@ def timelineScrubLens : LawfulLens TimelineMatter Nat where
   getPut m := by cases m; rfl
   putGet m t := rfl
   putPut m t1 t2 := by cases m; rfl
+
+abbrev TimelineId := Nat
+
+/-- A multiverse timeline branch originating from Frame 0 (`parentOrigin = none`) or
+    forking from `(parentId, forkTick)`. The Main Timeline is simply the default global
+    `ActionTimeline` (`isMainDefault = true`). -/
+structure ActionTimeline where
+  id            : TimelineId
+  parentOrigin  : Option (TimelineId × Nat)
+  isMainDefault : Bool
+  duration      : Nat
+  looping       : Bool
+  topoEpoch     : Epoch
+  deriving DecidableEq, Repr
+
+/-- Sampled frame and explicit fixed-point weight (`0..SIMPLEX_SCALE`) on an `ActionTimeline`. -/
+structure FrameSelection where
+  targetTimeline : TimelineId
+  frameTick      : Nat
+  weight         : Nat
+  deriving DecidableEq, Repr
+
+/-- First-class 2D control line (`Visualizable` + `LawfulLens`) directly selecting both
+    the sampled frame and blend weight of a target `ActionTimeline` — eliminating dummy
+    UI proxy bones. -/
+structure FrameSelector where
+  targetTimeline : TimelineId
+  frameTick      : Nat
+  weight         : Nat
+  minTick        : Nat
+  maxTick        : Nat
+  deriving DecidableEq, Repr
+
+def frameSelectorLens : LawfulLens FrameSelector (Nat × Nat) where
+  get s := (s.frameTick, s.weight)
+  put s fw := { s with frameTick := fw.1, weight := fw.2 }
+  getPut s := by cases s; rfl
+  putGet s fw := by cases fw; rfl
+  putPut s fw1 fw2 := by cases s; rfl
+
+/-- Weighted relative-delta superposition of a single parallel `ActionTimeline` branch
+    over the Frame-0 rest value `restVal`. -/
+def evalWeightedDelta (restVal delta : Scalar) (weight : Nat) : Scalar :=
+  restVal + (Int.ofNat weight * delta) / Int.ofNat SIMPLEX_SCALE
+
+/-- Theorem 3.5 (Zero-Weight Branch Invariance):
+    An inactive multiverse action branch (`weight = 0`) leaves the Frame-0 rest pose
+    bit-identically untouched. -/
+theorem evalWeightedDelta_zero_weight (restVal delta : Scalar) :
+    evalWeightedDelta restVal delta 0 = restVal := by
+  unfold evalWeightedDelta
+  have hMul : Int.ofNat 0 * delta = 0 := Int.zero_mul delta
+  have hDiv : (0 : Int) / Int.ofNat SIMPLEX_SCALE = 0 := by decide
+  rw [hMul, hDiv, Int.add_zero]
+
+/-- Theorem 3.6 (Full-Weight Action Exactness):
+    At full weight (`SIMPLEX_SCALE = 1000`, e.g., the Main Timeline bound to the global
+    clock or a solo action), evaluating `evalWeightedDelta` reproduces `restVal + delta`
+    100% bit-identically. -/
+theorem evalWeightedDelta_full_weight (restVal delta : Scalar) :
+    evalWeightedDelta restVal delta SIMPLEX_SCALE = restVal + delta := by
+  unfold evalWeightedDelta
+  have hNe : (Int.ofNat SIMPLEX_SCALE) ≠ 0 := by decide
+  rw [Int.mul_comm, Int.mul_ediv_cancel delta hNe]
+
+/-- 3D Sphere Dual-Selector Fusion for 180° Free Head Turn:
+    Combines a Horizontal selector `(deltaH, wH)` (Left↔Right action), a Vertical selector
+    `(deltaV, wV)` (Down↔Up action), and an optional spherical diagonal corrective anchor
+    `(deltaCorr, wCorr)` relative to the shared Frame-0 rest value `restVal`. -/
+def evalSphereDualSelector (restVal deltaH : Scalar) (wH : Nat)
+    (deltaV : Scalar) (wV : Nat) (deltaCorr : Scalar) (wCorr : Nat) : Scalar :=
+  restVal +
+    (Int.ofNat wH * deltaH) / Int.ofNat SIMPLEX_SCALE +
+    (Int.ofNat wV * deltaV) / Int.ofNat SIMPLEX_SCALE +
+    (Int.ofNat wCorr * deltaCorr) / Int.ofNat SIMPLEX_SCALE
+
+/-- Theorem 3.7 (3D Sphere Dual-Selector Rest & Principal-Axis Exact Reproduction):
+    (1) At rest (`wH = wV = wCorr = 0`), Frame 0 `restVal` is bit-identically reproduced;
+    (2) Along the pure horizontal equator (`wH = 1000, wV = 0, wCorr = 0`), the artist's
+        Left↔Right action pose `restVal + deltaH` is 100% bit-identically reproduced;
+    (3) Along the pure vertical meridian (`wH = 0, wV = 1000, wCorr = 0`), the artist's
+        Down↔Up action pose `restVal + deltaV` is 100% bit-identically reproduced. -/
+theorem sphereDualSelector_axis_exact (restVal deltaH deltaV deltaCorr : Scalar) :
+    evalSphereDualSelector restVal deltaH 0 deltaV 0 deltaCorr 0 = restVal ∧
+    evalSphereDualSelector restVal deltaH SIMPLEX_SCALE deltaV 0 deltaCorr 0 = restVal + deltaH ∧
+    evalSphereDualSelector restVal deltaH 0 deltaV SIMPLEX_SCALE deltaCorr 0 = restVal + deltaV := by
+  have hNe : (Int.ofNat SIMPLEX_SCALE) ≠ 0 := by decide
+  have hDiv0 : (0 : Int) / Int.ofNat SIMPLEX_SCALE = 0 := by decide
+  have hZH : Int.ofNat 0 * deltaH = 0 := Int.zero_mul deltaH
+  have hZV : Int.ofNat 0 * deltaV = 0 := Int.zero_mul deltaV
+  have hZC : Int.ofNat 0 * deltaCorr = 0 := Int.zero_mul deltaCorr
+  refine ⟨?_, ?_, ?_⟩
+  · unfold evalSphereDualSelector
+    rw [hZH, hZV, hZC, hDiv0, Int.add_zero, Int.add_zero, Int.add_zero]
+  · unfold evalSphereDualSelector
+    rw [Int.mul_comm (Int.ofNat SIMPLEX_SCALE) deltaH, Int.mul_ediv_cancel deltaH hNe,
+        hZV, hZC, hDiv0, Int.add_zero, Int.add_zero]
+  · unfold evalSphereDualSelector
+    rw [hZH, Int.mul_comm (Int.ofNat SIMPLEX_SCALE) deltaV, Int.mul_ediv_cancel deltaV hNe,
+        hZC, hDiv0, Int.add_zero, Int.add_zero]
+
+/-- Theorem 3.8 (Order-Independent Dual-Selector Superposition):
+    Fusing Horizontal then Vertical selectors yields the exact same result as fusing
+    Vertical then Horizontal selectors (commutativity of multiverse delta superposition). -/
+theorem sphereDualSelector_commute (restVal deltaH : Scalar) (wH : Nat)
+    (deltaV : Scalar) (wV : Nat) (deltaCorr : Scalar) (wCorr : Nat) :
+    evalSphereDualSelector restVal deltaH wH deltaV wV deltaCorr wCorr =
+    evalSphereDualSelector restVal deltaV wV deltaH wH deltaCorr wCorr := by
+  unfold evalSphereDualSelector
+  rw [Int.add_right_comm restVal]
 
 /-! ### 4. `WarpDAG` Acyclicity (Single-Pass Deterministic SVF ODE Evaluation) -/
 

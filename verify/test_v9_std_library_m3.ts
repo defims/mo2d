@@ -21,6 +21,7 @@ import {
   createStarterAsset,
   evalParticlesSeeded,
   evalSkeletonPose,
+  evalSphereDualHeadPose,
   evalSphereRigAnchors,
   evalStage3DProjection,
   evalTimelineO1,
@@ -158,7 +159,7 @@ test('M3.6 All 8 canonical @std/* starter assets match RFC-003 §5 port tables &
     '@std/avatar_sphere_head': ['head.yaw', 'head.pitch', 'head.roll', 'mouth.open', 'blink.left', 'blink.right'],
     '@std/character_multiskeleton': ['arm.ik_x', 'arm.ik_y', 'body.pose_variant'],
     '@std/stage3d_parallax_camera': ['cam.x', 'cam.y', 'cam.z', 'cam.fov', 'cam.focus_dist'],
-    '@std/timeline_clip_rig': ['timeline.tick', 'clip.active'],
+    '@std/timeline_clip_rig': ['timeline.tick', 'clip.active', 'selector.weight'],
     '@std/bitmap_warp_card': ['warp.bend', 'warp.twist', 'opacity'],
     '@std/particle_fx_emitter': ['emit.rate', 'emit.angle', 'emit.seed'],
     '@std/hair_ribbon_physics': ['wind.x', 'wind.y', 'sim.damping', 'sim.bake_checkpoint'],
@@ -240,6 +241,40 @@ test('M3.7 Automated worldUpgrade_preserves_driver_script across all 8 @std/* as
     assert.deepEqual(worldV2.publicPorts, worldV1.publicPorts);
     assert.ok(worldV2.complex.vertices.length > worldV1.complex.vertices.length);
   }
+});
+
+test('M3.8 v9.1 Dual-Selector 180° Head Turn (@std/avatar_sphere_head) & Multiverse (@std/timeline_clip_rig)', () => {
+  // 1. @std/avatar_sphere_head uses SphereRig + H/V ActionTimelines + H/V FrameSelectors (zero dummy bones!)
+  const headWorld = materializeStarterWorld('@std/avatar_sphere_head');
+  assert.equal(headWorld.matters.filter((m) => m.kind === 'skeleton').length, 0);
+  assert.equal(headWorld.matters.filter((m) => m.kind === 'actionTimeline').length, 2);
+  assert.equal(headWorld.matters.filter((m) => m.kind === 'frameSelector').length, 2);
+
+  const headView = evaluateWorldWithPorts(headWorld, '@std/avatar_sphere_head', 0);
+  assert.ok(headView.guideLines.some((g) => g.tag === 'frameSelector.h.weight'));
+  assert.ok(headView.guideLines.some((g) => g.tag === 'frameSelector.v.weight'));
+
+  // Dual-selector math: rest pose exact, equator pure H, pole cos(±90°)=0 suppresses H
+  const restPose = evalSphereDualHeadPose(0, 0, [10, 20], [0, 0], [0, 0], [50, 50]);
+  assert.equal(restPose.x, 10);
+  assert.equal(restPose.y, 20);
+  const polePose = evalSphereDualHeadPose(1000, 1000, [0, 0], [300, 0], [0, -200], [25, -15]);
+  assert.equal(polePose.selectors.weightH, 0);
+  assert.equal(polePose.x, 25);
+  assert.equal(polePose.y, -215);
+
+  // 2. @std/timeline_clip_rig models Main Timeline (isMainDefault=true) + forked child actions + FrameSelector
+  const tlWorld = materializeStarterWorld('@std/timeline_clip_rig');
+  const mainTls = tlWorld.matters.filter((m) => m.kind === 'actionTimeline' && m.isMainDefault);
+  assert.equal(mainTls.length, 1);
+  assert.ok(tlWorld.matters.some((m) => m.kind === 'frameSelector'));
+  const tlViewZero = evaluateWorldWithPorts(
+    { ...tlWorld, portValues: { ...tlWorld.portValues, 3: 0 } },
+    '@std/timeline_clip_rig',
+    0,
+  );
+  // Zero selector.weight reproduces exact Frame 0 vertices
+  assert.deepEqual(tlViewZero.renderWorld.complex.vertices, tlWorld.complex.vertices);
 });
 
 console.log(`=== M3 Gate Complete: ${passed}/${passed} checks PASSED ===`);

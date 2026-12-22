@@ -1,20 +1,23 @@
 ---
 type: Design Document
-title: "mo2d v9.0 系统架构与演进路线图"
-description: 从 Lean 4.14.0 形式化内核（formal/Mo2dV9/）到确定性 CPU 预言机 + WebGPU/wgpu 渲染器的端到端运行时架构，涵盖五模块拓扑、增量脏区渲染、双层验证门禁、显式非目标与 M0–M4 工程里程碑。
-tags: [architecture, roadmap, milestones, v9.0, formal-to-runtime, cpu-oracle, wgpu, damage-rendering, verification, zh-CN]
+title: "mo2d v9.1 系统架构与演进路线图"
+description: 从 Lean 4.14.0 形式化内核（formal/Mo2dV9/）到确定性 CPU 预言机 + WebGPU/wgpu 渲染器的端到端运行时架构，涵盖五模块拓扑、多元宇宙 ActionTimeline 与一等 FrameSelector 线、增量脏区渲染、双层验证门禁、显式非目标与 M0–M5 工程里程碑。
+tags: [architecture, roadmap, milestones, v9.1, formal-to-runtime, cpu-oracle, wgpu, damage-rendering, verification, action-timeline, frame-selector, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T13:26:49Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T04:10:52Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
-    title: "本 bundle:技术白皮书 v9.0"
+    title: "本 bundle:技术白皮书 v9.1"
   - id: rfc-001
     resource: /specs/01-curve-complex-and-scene-layout.zh-CN.md
     title: "本 bundle:RFC-001 (v9.0)"
   - id: rfc-002
     resource: /specs/02-diffusion-render-and-warp-gpu.zh-CN.md
     title: "本 bundle:RFC-002 (v9.0)"
+  - id: rfc-003
+    resource: /specs/03-matter-library-and-blendspace.zh-CN.md
+    title: "本 bundle:RFC-003 (v9.1)"
   - id: legal-risks
     resource: /legal-risks.zh-CN.md
     title: "本 bundle:法律风险登记表"
@@ -24,7 +27,7 @@ sources:
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# mo2d v9.0 系统架构与演进路线图
+# mo2d v9.1 系统架构与演进路线图
 
 mo2d v9.0 采用**“规范先行、双层机证”的运行时架构**[^whitepaper-v9]：所有离散代数、拓扑、协同与封装不变量先在 Lean 4.14.0（`formal/Mo2dV9/`）中完成 100% 构造性机证，运行时再以 1:1 五模块正交拓扑落地为“确定性 CPU 预言机 + 像素一致性验证 GPU 加速器”。
 
@@ -38,7 +41,7 @@ mo2d v9.0 采用**“规范先行、双层机证”的运行时架构**[^whitepa
 |---|---|---|---|
 | **M1 —— 几何真值** | `CurveComplex.lean` | [RFC-001](specs/01-curve-complex-and-scene-layout.zh-CN.md) | 纯 2D `(V, E, F)` 内存池、静态 `PosWeight > 0`、`BilateralColor`、共边 `HalfEdge` 面、原子 `splitEdge` |
 | **M2 —— 合成场景树** | `SceneTree.lean` | [RFC-001](specs/01-curve-complex-and-scene-layout.zh-CN.md) | 归纳无环 `SceneNode`、正交 `clipFace`、四态 `BlendMode`、`Visualizable` 线条投影 |
-| **M3 —— 驱动体与变形** | `MatterLens.lean` | [RFC-003](specs/03-matter-library-and-blendspace.zh-CN.md) | 标准 `Matter` 库（`SphereRig`/`Skeleton`/`Stage3D`/`Timeline`/`Particle`/`Bitmap` 及解耦的 `PhysicsStep`）、可复合 `LawfulLens`、`BlendSpace`、无环 `WarpDAG` |
+| **M3 —— 驱动体与变形** | `MatterLens.lean` | [RFC-003](specs/03-matter-library-and-blendspace.zh-CN.md) | 标准 `Matter` 库（`SphereRig`/`Skeleton`/`Stage3D`/多元宇宙 `ActionTimeline` + 一等 `FrameSelector` 线/`Particle`/`Bitmap` 及解耦的 `PhysicsStep`）、可复合 `LawfulLens`、`BlendSpace`、无环 `WarpDAG` |
 | **M4 —— 共创与能力隔离** | `CoCreateAndCaps.lean` | [RFC-004](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md) | 三元 `Op`、`Coalesce → SemanticDiff`、不相交自动 Rebase、`human_protected_safety`、MVCC `Branch`、`EncapsulatedAsset`（`Builder`/`Driver`） |
 | **M5 —— 统一世界与渲染** | `WorldMachine.lean` | [RFC-002](specs/02-diffusion-render-and-warp-gpu.zh-CN.md) | 统一 `worldStep`/`worldRun` 状态机、CPU 预言机、WebGPU/wgpu RK4 SVF + 扩散曲线渲染器 |
 
@@ -70,7 +73,7 @@ mo2d v9.0 采用**“规范先行、双层机证”的运行时架构**[^whitepa
 
 - **不包含通用有状态宿主脚本语言**：拒绝带隐藏全局副作用的命令式脚本插件；一切自动化走纯类型 `Matter` 模块或 `Capability::Driver` 的 `AssetOp` 端口脚本。
 - **核心真值不吸纳重型后期滤镜**：辉光、高斯模糊、色散等滤镜严格作为核心几何与场景树之外的可选下游渲染扩展。
-- **不存在隐藏的编辑器专用对象图**：所有控制柄、参考球、骨骼、相机视锥与时间轴轨道均经由人机共享的 `Visualizable` 二维线条统一投影。
+- **不存在隐藏的编辑器专用对象图与冗余 UI 代理骨骼**：所有控制柄、参考球、骨骼、相机视锥、多元宇宙时间轴轨道与一等 `FrameSelector` 帧选择器均经由人机共享的 `Visualizable` 二维线条统一投影，彻底废除用多余骨骼映射动作时间线的冗余设计。
 
 ---
 
@@ -105,3 +108,9 @@ mo2d v9.0 采用**“规范先行、双层机证”的运行时架构**[^whitepa
 
 - [x] 将实时 Web 舞台（`packages/studio-web/public/index.html`、`packages/studio-web/src/app.ts`、`packages/mo2d-ts/src/stage_controller.ts`）升级至原生 v9.0 `CurveComplex` + `SceneTree` + `Matter`（`Visualizable` 2D 引导线）+ MVCC `Branch` 候选预览叠层，支持交互式 GPU 加速 Canvas2D 渲染与 M2 `DamageRenderer64x32` 确定性一致性验证。
 - [x] 开放 [RFC-004](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md) 紧凑拓扑摘要、无损 `SemanticDiff` 折叠流、`human_protected_safety` 与 `topoEpoch` 受检合并沙箱、实时 v1 → v2 美术升级、`.mo2d/v9.0` 规范导出与 `Builder` / `Driver` 双模式切换，并配套端到端验收门禁（`verify/test_v9_stage_m4.ts`）。
+
+### 里程碑 M5 —— v9.1 多元宇宙动作时间线与双帧选择器 180° 球面融合（**已完成**）
+
+- [x] 扩展 `formal/Mo2dV9/MatterLens.lean` 构造性定义 `ActionTimeline`、`FrameSelector`、`frameSelectorLens`、`evalWeightedDelta` 与 `evalSphereDualSelector`（新增 4 条纯构造性定理：`evalWeightedDelta_zero_weight`、`evalWeightedDelta_full_weight`、`sphereDualSelector_axis_exact`、`sphereDualSelector_commute`）。
+- [x] 在 Rust（`crates/mo2d-core/`）与 TypeScript（`packages/mo2d-ts/`）双端 1:1 落地 `ActionTimelineMatter`、`FrameSelectorMatter`、`sphereToDualSelectors`（含 $\cos\phi$ 极点防过冲与 45° 斜角修正权重）、跨时间线无环校验与 `.mo2d` 规范序列化，同时保持对 v9.0 的 100% 向后兼容。
+- [x] 重构 `@std/avatar_sphere_head`（零代理废骨、水平/垂直双 `FrameSelector` 结合 `SphereRigMatter`）、`@std/timeline_clip_rig`（默认主宇宙 + 分叉子动作 + `FrameSelector`）、旗舰 `showcase/live2d_avatar` 与 Web 舞台交互式帧选择器线与多元宇宙面板，并补齐 Rust 与 TS v9.1 验收门禁。

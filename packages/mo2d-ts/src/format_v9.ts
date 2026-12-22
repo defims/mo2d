@@ -248,6 +248,29 @@ function serializeMatter(m: Matter): Record<string, unknown> {
         durationTicks: m.durationTicks,
         looping: m.looping,
       };
+    case 'actionTimeline':
+      return {
+        kind: 'actionTimeline',
+        id: m.id,
+        name: m.name,
+        parentOrigin: m.parentOrigin === null ? null : [m.parentOrigin[0], m.parentOrigin[1]],
+        isMainDefault: m.isMainDefault,
+        cursorTick: m.cursorTick,
+        durationTicks: m.durationTicks,
+        looping: m.looping,
+        topoEpoch: m.topoEpoch,
+      };
+    case 'frameSelector':
+      return {
+        kind: 'frameSelector',
+        id: m.id,
+        name: m.name,
+        targetTimeline: m.targetTimeline,
+        frameTick: m.frameTick,
+        weight: m.weight,
+        minTick: m.minTick,
+        maxTick: m.maxTick,
+      };
     case 'particle':
       return {
         kind: 'particle',
@@ -643,6 +666,42 @@ function parseMatter(v: unknown, ctx: string): Matter {
         cursorTick: asInt(o.cursorTick, `${ctx}.cursorTick`),
         durationTicks: asInt(o.durationTicks, `${ctx}.durationTicks`),
         looping: o.looping !== undefined ? asBool(o.looping, `${ctx}.looping`) : false,
+      };
+      break;
+    case 'actionTimeline': {
+      let parentOrigin: readonly [number, number] | null = null;
+      if (o.parentOrigin !== undefined && o.parentOrigin !== null) {
+        if (!Array.isArray(o.parentOrigin) || o.parentOrigin.length !== 2) {
+          throw new Error(`${ctx}.parentOrigin must be null or [parentId, forkTick]`);
+        }
+        parentOrigin = [
+          asUInt(o.parentOrigin[0], `${ctx}.parentOrigin[0]`),
+          asInt(o.parentOrigin[1], `${ctx}.parentOrigin[1]`),
+        ];
+      }
+      m = {
+        kind: 'actionTimeline',
+        id,
+        name: o.name !== undefined ? asStr(o.name, `${ctx}.name`) : 'action',
+        parentOrigin,
+        isMainDefault: o.isMainDefault !== undefined ? asBool(o.isMainDefault, `${ctx}.isMainDefault`) : false,
+        cursorTick: asInt(o.cursorTick, `${ctx}.cursorTick`),
+        durationTicks: asInt(o.durationTicks, `${ctx}.durationTicks`),
+        looping: o.looping !== undefined ? asBool(o.looping, `${ctx}.looping`) : false,
+        topoEpoch: o.topoEpoch !== undefined ? asUInt(o.topoEpoch, `${ctx}.topoEpoch`) : 1,
+      };
+      break;
+    }
+    case 'frameSelector':
+      m = {
+        kind: 'frameSelector',
+        id,
+        name: o.name !== undefined ? asStr(o.name, `${ctx}.name`) : 'selector',
+        targetTimeline: asUInt(o.targetTimeline, `${ctx}.targetTimeline`),
+        frameTick: asInt(o.frameTick, `${ctx}.frameTick`),
+        weight: asUInt(o.weight, `${ctx}.weight`),
+        minTick: asInt(o.minTick, `${ctx}.minTick`),
+        maxTick: asInt(o.maxTick, `${ctx}.maxTick`),
       };
       break;
     case 'particle':

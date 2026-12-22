@@ -301,6 +301,142 @@ impl LawfulLens<TimelineMatter, i64> for TimelineScrubLens {
     }
 }
 
+/// v9.1 Multiverse Action Timeline (`ActionTimeline`):
+/// Every timeline — including the Main Timeline (`is_main_default = true`) — is a branch
+/// from the shared Frame-0 rest universe (`parent_origin = None`) or a parent fork point.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActionTimelineMatter {
+    pub id: MatterId,
+    pub name: String,
+    pub parent_origin: Option<(MatterId, i64)>,
+    pub is_main_default: bool,
+    pub cursor_tick: i64,
+    pub duration_ticks: i64,
+    pub looping: bool,
+    pub topo_epoch: u64,
+}
+
+pub struct ActionTimelineScrubLens;
+
+impl LawfulLens<ActionTimelineMatter, i64> for ActionTimelineScrubLens {
+    fn get(&self, m: &ActionTimelineMatter) -> i64 {
+        m.cursor_tick
+    }
+
+    fn put(&self, m: &ActionTimelineMatter, tick: i64) -> ActionTimelineMatter {
+        ActionTimelineMatter {
+            cursor_tick: tick,
+            ..m.clone()
+        }
+    }
+}
+
+/// v9.1 First-Class `FrameSelector` Line (`Visualizable` + `LawfulLens`):
+/// Directly maps a control line onto `(frame_tick, weight)` of a target `ActionTimeline`
+/// without dummy UI proxy bones.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrameSelectorMatter {
+    pub id: MatterId,
+    pub name: String,
+    pub target_timeline: MatterId,
+    pub frame_tick: i64,
+    pub weight: u32,
+    pub min_tick: i64,
+    pub max_tick: i64,
+}
+
+pub struct FrameSelectorLens;
+
+impl LawfulLens<FrameSelectorMatter, (i64, u32)> for FrameSelectorLens {
+    fn get(&self, m: &FrameSelectorMatter) -> (i64, u32) {
+        (m.frame_tick, m.weight)
+    }
+
+    fn put(&self, m: &FrameSelectorMatter, fw: (i64, u32)) -> FrameSelectorMatter {
+        FrameSelectorMatter {
+            frame_tick: fw.0,
+            weight: fw.1,
+            ..m.clone()
+        }
+    }
+}
+
+/// Weighted relative-delta superposition of an `ActionTimeline` branch over Frame-0 `rest_val`
+/// (exact 1:1 mirror of Lean 4 `evalWeightedDelta`).
+pub fn eval_weighted_delta(rest_val: Scalar, delta: Scalar, weight: u32) -> Scalar {
+    rest_val + ((weight as i64) * delta) / (SIMPLEX_SCALE as i64)
+}
+
+/// 3D Sphere Dual-Selector Fusion for 180° Free Head Turn
+/// (exact 1:1 mirror of Lean 4 `evalSphereDualSelector`).
+pub fn eval_sphere_dual_selector(
+    rest_val: Scalar,
+    delta_h: Scalar,
+    w_h: u32,
+    delta_v: Scalar,
+    w_v: u32,
+    delta_corr: Scalar,
+    w_corr: u32,
+) -> Scalar {
+    let s = SIMPLEX_SCALE as i64;
+    rest_val
+        + ((w_h as i64) * delta_h) / s
+        + ((w_v as i64) * delta_v) / s
+        + ((w_corr as i64) * delta_corr) / s
+}
+
+/// Coupled Horizontal/Vertical `FrameSelection` outputs derived from `SphereRigMatter` `(yaw, pitch)`
+/// in `[-1000, 1000]` (mapping `[-90°, +90°]`), with spherical `cos(phi)` polar modulation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SphereDualSelectorOutput {
+    pub frame_h: i64,
+    pub weight_h: u32,
+    pub frame_v: i64,
+    pub weight_v: u32,
+    pub weight_corr: u32,
+    /// Diagonal quadrant index: 0=UL (yaw<0,pitch>0), 1=UR (yaw>=0,pitch>0),
+    /// 2=DL (yaw<0,pitch<=0), 3=DR (yaw>=0,pitch<=0).
+    pub quadrant: usize,
+}
+
+pub fn sphere_to_dual_selectors(
+    yaw: Scalar,
+    pitch: Scalar,
+    duration_h: i64,
+    duration_v: i64,
+) -> SphereDualSelectorOutput {
+    let cy = yaw.clamp(-1000, 1000);
+    let cp = pitch.clamp(-1000, 1000);
+    let u = (cy + 1000) as f64 / 2000.0;
+    let v = (cp + 1000) as f64 / 2000.0;
+    let frame_h = (u * (duration_h.max(0) as f64)).round() as i64;
+    let frame_v = (v * (duration_v.max(0) as f64)).round() as i64;
+
+    // 3D spherical latitude contraction: horizontal circumference scales by cos(phi)
+    let phi_rad = (cp as f64 / 1000.0) * std::f64::consts::FRAC_PI_2;
+    let cos_phi = phi_rad.cos().max(0.0);
+    let weight_h = ((SIMPLEX_SCALE as f64) * cos_phi).round() as u32;
+    let weight_v = SIMPLEX_SCALE;
+    let weight_corr = ((SIMPLEX_SCALE as f64) * (cy.abs() as f64 / 1000.0) * (cp.abs() as f64 / 1000.0))
+        .round() as u32;
+
+    let quadrant = match (cy >= 0, cp > 0) {
+        (false, true) => 0,
+        (true, true) => 1,
+        (false, false) => 2,
+        (true, false) => 3,
+    };
+
+    SphereDualSelectorOutput {
+        frame_h,
+        weight_h: weight_h.min(SIMPLEX_SCALE),
+        frame_v,
+        weight_v,
+        weight_corr: weight_corr.min(SIMPLEX_SCALE),
+        quadrant,
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParticleMatter {
     pub id: MatterId,
@@ -324,13 +460,15 @@ pub struct PhysicsStepMatter {
     pub checkpoint_tick: i64,
 }
 
-/// Unified enum for all 7 standard `Matter` modules (RFC-003 §4).
+/// Unified enum for all standard `Matter` modules (RFC-003 v9.1 §5).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Matter {
     SphereRig(SphereRigMatter),
     Skeleton(SkeletonMatter),
     Stage3D(Stage3DMatter),
     Timeline(TimelineMatter),
+    ActionTimeline(ActionTimelineMatter),
+    FrameSelector(FrameSelectorMatter),
     Particle(ParticleMatter),
     Bitmap(BitmapMatter),
     PhysicsStep(PhysicsStepMatter),
@@ -343,6 +481,8 @@ impl Matter {
             Matter::Skeleton(m) => m.id,
             Matter::Stage3D(m) => m.id,
             Matter::Timeline(m) => m.id,
+            Matter::ActionTimeline(m) => m.id,
+            Matter::FrameSelector(m) => m.id,
             Matter::Particle(m) => m.id,
             Matter::Bitmap(m) => m.id,
             Matter::PhysicsStep(m) => m.id,
@@ -367,6 +507,44 @@ impl Matter {
                     return Err(format!(
                         "TimelineMatter {} duration_ticks must be >= 0, got {}",
                         m.id, m.duration_ticks
+                    ));
+                }
+                Ok(())
+            }
+            Matter::ActionTimeline(m) => {
+                if m.duration_ticks < 0 {
+                    return Err(format!(
+                        "ActionTimelineMatter {} duration_ticks must be >= 0, got {}",
+                        m.id, m.duration_ticks
+                    ));
+                }
+                if let Some((pid, _)) = m.parent_origin {
+                    if pid == m.id {
+                        return Err(format!(
+                            "ActionTimelineMatter {} cannot fork from itself",
+                            m.id
+                        ));
+                    }
+                }
+                Ok(())
+            }
+            Matter::FrameSelector(m) => {
+                if m.min_tick > m.max_tick {
+                    return Err(format!(
+                        "FrameSelectorMatter {} min_tick {} > max_tick {}",
+                        m.id, m.min_tick, m.max_tick
+                    ));
+                }
+                if m.weight > SIMPLEX_SCALE {
+                    return Err(format!(
+                        "FrameSelectorMatter {} weight {} exceeds SIMPLEX_SCALE {}",
+                        m.id, m.weight, SIMPLEX_SCALE
+                    ));
+                }
+                if m.target_timeline == m.id {
+                    return Err(format!(
+                        "FrameSelectorMatter {} cannot select itself",
+                        m.id
                     ));
                 }
                 Ok(())

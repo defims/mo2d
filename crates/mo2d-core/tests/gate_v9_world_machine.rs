@@ -33,8 +33,10 @@ use mo2d_core::format_v9::{
 };
 use mo2d_core::json;
 use mo2d_core::matter_lens::{
-    project_positive_weight, validate_and_toposort_warp_dag, BitmapMatter, BlendDomain,
-    ComposedLens, LawfulLens, Matter, SimplexWeights, SkeletonAnglesLens, SkeletonMatter,
+    eval_sphere_dual_selector, eval_weighted_delta, project_positive_weight,
+    sphere_to_dual_selectors, validate_and_toposort_warp_dag, ActionTimelineMatter,
+    ActionTimelineScrubLens, BitmapMatter, BlendDomain, ComposedLens, FrameSelectorLens,
+    FrameSelectorMatter, LawfulLens, Matter, SimplexWeights, SkeletonAnglesLens, SkeletonMatter,
     SphereLens, SphereRigMatter, Stage3DCamPosLens, Stage3DMatter, TimelineMatter,
     TimelineScrubLens, WarpEdge, TICKS_PER_SECOND,
 };
@@ -685,4 +687,136 @@ fn v9_format_determinism_dual_containers_and_load_gates() {
     // Gate E: Missing clipFace rejected
     let bad_clip = base_text.replace("\"clipFace\": 0", "\"clipFace\": 999");
     assert!(world_from_json_str(&bad_clip).is_err(), "dangling clipFace must be rejected");
+}
+
+#[test]
+fn v9_1_multiverse_action_timeline_and_dual_frame_selectors() {
+    // 1. ActionTimelineScrubLens & FrameSelectorLens laws
+    let main_tl = ActionTimelineMatter {
+        id: 100,
+        name: "main.global".to_string(),
+        parent_origin: None,
+        is_main_default: true,
+        cursor_tick: 120,
+        duration_ticks: TICKS_PER_SECOND,
+        looping: true,
+        topo_epoch: 1,
+    };
+    assert_eq!(ActionTimelineScrubLens.put(&main_tl, ActionTimelineScrubLens.get(&main_tl)), main_tl);
+    assert_eq!(ActionTimelineScrubLens.get(&ActionTimelineScrubLens.put(&main_tl, 777)), 777);
+
+    let fs = FrameSelectorMatter {
+        id: 101,
+        name: "selector.horizontal".to_string(),
+        target_timeline: 100,
+        frame_tick: 500,
+        weight: 800,
+        min_tick: 0,
+        max_tick: TICKS_PER_SECOND,
+    };
+    assert_eq!(FrameSelectorLens.put(&fs, FrameSelectorLens.get(&fs)), fs);
+    assert_eq!(FrameSelectorLens.get(&FrameSelectorLens.put(&fs, (250, 950))), (250, 950));
+
+    // 2. Relative-delta weighted summation exactness
+    assert_eq!(eval_weighted_delta(120, 450, 0), 120);
+    assert_eq!(eval_weighted_delta(120, 450, 1000), 570);
+    assert_eq!(eval_weighted_delta(120, -400, 500), -80);
+
+    // 3. 3D Sphere Dual-Selector 180° Head Turn + polar cos(±90°) = 0 contraction
+    let eq = sphere_to_dual_selectors(1000, 0, 1000, 1000);
+    assert_eq!(eq.weight_h, 1000);
+    assert_eq!(eq.weight_corr, 0);
+    assert_eq!(eval_sphere_dual_selector(100, 250, eq.weight_h, 0, eq.weight_v, 99, eq.weight_corr), 350);
+
+    let pole = sphere_to_dual_selectors(1000, 1000, 1000, 1000);
+    assert_eq!(pole.weight_h, 0);
+    assert_eq!(pole.weight_v, 1000);
+    assert_eq!(pole.weight_corr, 1000);
+    assert_eq!(eval_sphere_dual_selector(100, 250, pole.weight_h, -120, pole.weight_v, 40, pole.weight_corr), 20);
+
+    // H/V commutativity
+    assert_eq!(
+        eval_sphere_dual_selector(50, 300, 700, -180, 1000, 40, 500),
+        eval_sphere_dual_selector(50, -180, 1000, 300, 700, 40, 500)
+    );
+
+    // 4. Canonical .mo2d/v9.0 round-trip with ActionTimeline + FrameSelector
+    let mut mv = make_shared_edge_world();
+    let child_tl = ActionTimelineMatter {
+        id: 102,
+        name: "action.turn".to_string(),
+        parent_origin: Some((100, 0)),
+        is_main_default: false,
+        cursor_tick: 500,
+        duration_ticks: 1000,
+        looping: false,
+        topo_epoch: 1,
+    };
+    let sel_child = FrameSelectorMatter {
+        id: 103,
+        name: "selector.turn".to_string(),
+        target_timeline: 102,
+        frame_tick: 500,
+        weight: 850,
+        min_tick: 0,
+        max_tick: 1000,
+    };
+    mv.matters.push(Matter::ActionTimeline(main_tl));
+    mv.matters.push(Matter::ActionTimeline(child_tl.clone()));
+    mv.matters.push(Matter::FrameSelector(sel_child.clone()));
+    mv.validate_well_formed().unwrap();
+
+    let bytes1 = world_to_json_bytes(&mv, &[]).unwrap();
+    let (reparsed, _) = world_from_json_str(std::str::from_utf8(&bytes1).unwrap()).unwrap();
+    assert_eq!(reparsed, mv);
+    assert_eq!(world_to_json_bytes(&reparsed, &[]).unwrap(), bytes1);
+
+    // 5. Reject duplicate is_main_default, dangling target_timeline, and cross-timeline cycle
+    let mut dup_main = mv.clone();
+    dup_main.matters.push(Matter::ActionTimeline(ActionTimelineMatter {
+        id: 104,
+        name: "second.main".to_string(),
+        parent_origin: None,
+        is_main_default: true,
+        cursor_tick: 0,
+        duration_ticks: 1000,
+        looping: false,
+        topo_epoch: 1,
+    }));
+    assert!(dup_main.validate_well_formed().is_err());
+
+    let mut bad_target = mv.clone();
+    bad_target.matters.push(Matter::FrameSelector(FrameSelectorMatter {
+        id: 105,
+        name: "bad.sel".to_string(),
+        target_timeline: 9999,
+        frame_tick: 0,
+        weight: 500,
+        min_tick: 0,
+        max_tick: 1000,
+    }));
+    assert!(bad_target.validate_well_formed().is_err());
+
+    let mut cyc = make_shared_edge_world();
+    cyc.matters.push(Matter::ActionTimeline(ActionTimelineMatter {
+        id: 201,
+        name: "cyc.a".to_string(),
+        parent_origin: Some((202, 0)),
+        is_main_default: false,
+        cursor_tick: 0,
+        duration_ticks: 1000,
+        looping: false,
+        topo_epoch: 1,
+    }));
+    cyc.matters.push(Matter::ActionTimeline(ActionTimelineMatter {
+        id: 202,
+        name: "cyc.b".to_string(),
+        parent_origin: Some((201, 0)),
+        is_main_default: false,
+        cursor_tick: 0,
+        duration_ticks: 1000,
+        looping: false,
+        topo_epoch: 1,
+    }));
+    assert!(cyc.validate_well_formed().is_err());
 }

@@ -387,6 +387,8 @@ export function evaluateWarpDag(
         break;
       }
       case 'timeline':
+      case 'actionTimeline':
+      case 'frameSelector':
       case 'particle':
       case 'bitmap':
       case 'physicsStep':

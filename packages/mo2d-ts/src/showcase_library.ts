@@ -40,6 +40,7 @@ import {
 import {
   createSimplexWeights,
   oneHotSimplex,
+  sphereToDualSelectors,
   TICKS_PER_SECOND,
   type Matter,
   type WarpEdge,
@@ -2393,8 +2394,12 @@ export function evaluateShowcaseWithPorts(
     }
 
     case 'showcase/live2d_avatar': {
-      const yaw = (pv[1] ?? 260) / 1000;
-      const pitch = (pv[2] ?? -100) / 1000;
+      const yawMilli = pv[1] ?? 260;
+      const pitchMilli = pv[2] ?? -100;
+      const dualSel = sphereToDualSelectors(yawMilli, pitchMilli, 1000, 1000);
+      // v9.1 Spherical cos(phi) latitude contraction prevents polar horizontal overshoot
+      const yaw = (yawMilli / 1000) * (0.25 + 0.75 * (dualSel.weightH / 1000));
+      const pitch = pitchMilli / 1000;
       const gazeFollow = (pv[3] ?? 850) / 1000;
       const expr = pv[4] ?? 0; // 0: smile, 1: surprised, 2: tsundere, 3: wink
       const damp = (pv[5] ?? 840) / 1000;
@@ -2518,22 +2523,50 @@ export function evaluateShowcaseWithPorts(
         meridPts.push([Math.sin(yaw * 1.1) * Math.cos(a) * sphereR, -100 + Math.sin(a) * sphereR]);
         latPts.push([Math.cos(a) * sphereR, -100 + Math.sin(pitch * 0.9) * Math.cos(a) * sphereR * 0.35 + Math.sin(pitch * 0.9) * 320]);
       }
+      // v9.1 Dual FrameSelector 2D control lines (Horizontal L<->R + Vertical D<->U)
+      const hX0 = -760;
+      const hX1 = 760;
+      const hY = 760;
+      const hCursorX = hX0 + (hX1 - hX0) * (dualSel.frameH / 1000);
+      const hWeightHalf = ((hX1 - hX0) * 0.5) * (dualSel.weightH / 1000);
+      const vX = 830;
+      const vY0 = -720;
+      const vY1 = 620;
+      const vCursorY = vY0 + (vY1 - vY0) * (dualSel.frameV / 1000);
+      const vWeightHalf = ((vY1 - vY0) * 0.5) * (dualSel.weightV / 1000);
+      const vMidY = (vY0 + vY1) * 0.5;
+
       guideLines.push(
         { tag: 'sphere.outer', colorHex: 'rgba(56,189,248,0.48)', pts: ringPts, closed: true, dashed: true },
         { tag: 'sphere.meridian', colorHex: 'rgba(56,189,248,0.68)', pts: meridPts, closed: false, dashed: false },
         { tag: 'sphere.latitude', colorHex: 'rgba(167,139,250,0.55)', pts: latPts, closed: false, dashed: true },
         { tag: 'physics.tailL', colorHex: 'rgba(244,114,182,0.55)', pts: ribL.positions, closed: false, dashed: true },
         { tag: 'physics.tailR', colorHex: 'rgba(244,114,182,0.55)', pts: ribR.positions, closed: false, dashed: true },
+        { tag: 'frameSelector.h.rail', colorHex: '#38bdf8', pts: [[hX0, hY], [hX1, hY]], closed: false, dashed: false },
+        { tag: 'frameSelector.h.weight', colorHex: '#fbbf24', pts: [[-hWeightHalf, hY - 18], [hWeightHalf, hY - 18]], closed: false, dashed: false },
+        { tag: 'frameSelector.h.cursor', colorHex: '#f8fafc', pts: [[hCursorX, hY - 34], [hCursorX, hY + 34]], closed: false, dashed: false },
+        { tag: 'frameSelector.v.rail', colorHex: '#a78bfa', pts: [[vX, vY0], [vX, vY1]], closed: false, dashed: false },
+        { tag: 'frameSelector.v.weight', colorHex: '#34d399', pts: [[vX + 18, vMidY - vWeightHalf], [vX + 18, vMidY + vWeightHalf]], closed: false, dashed: false },
+        { tag: 'frameSelector.v.cursor', colorHex: '#f8fafc', pts: [[vX - 34, vCursorY], [vX + 34, vCursorY]], closed: false, dashed: false },
       );
 
-      lensHandles.push({
-        id: 'sphere-gaze',
-        label: '2.5D 视线球',
-        worldX: yaw * 560,
-        worldY: -100 + pitch * 460,
-        portX: 1,
-        portY: 2,
-      });
+      lensHandles.push(
+        {
+          id: 'sphere-gaze',
+          label: `2.5D 视线球 (wH=${dualSel.weightH} wC=${dualSel.weightCorr})`,
+          worldX: (yawMilli / 1000) * 560,
+          worldY: -100 + pitch * 460,
+          portX: 1,
+          portY: 2,
+        },
+        {
+          id: 'selector-h',
+          label: `H帧选择器 f=${dualSel.frameH} w=${dualSel.weightH}`,
+          worldX: hCursorX,
+          worldY: hY,
+          portX: 1,
+        },
+      );
       break;
     }
 

@@ -39,17 +39,23 @@ import {
   blendScalars,
   composeLens,
   createSimplexWeights,
+  evalSphereDualSelector,
+  evalWeightedDelta,
   oneHotSimplex,
   projectPositiveWeight,
   SIMPLEX_SCALE,
+  sphereToDualSelectors,
   stage3DCamPosLens,
   TICKS_PER_SECOND,
+  type ActionTimelineMatter,
   type BitmapMatter,
+  type FrameSelectorMatter,
   type LawfulLens,
   type Matter,
   type ParticleMatter,
   type SimplexWeights,
   type SkeletonMatter,
+  type SphereDualSelectorOutput,
   type SphereRigMatter,
   type Stage3DMatter,
   type TimelineMatter,
@@ -133,6 +139,48 @@ export function evalSphereRigAnchors(
 ): readonly [Scalar, Scalar] {
   const sw = sphereRigSimplexWeights(yaw, pitch);
   return [blendScalars(sw, anchorsX), blendScalars(sw, anchorsY)];
+}
+
+/** Result of v9.1 3D Sphere Dual-Selector 180° Head Turn evaluation (RFC-003 §4.1.2). */
+export interface SphereDualHeadPoseEval {
+  readonly x: Scalar;
+  readonly y: Scalar;
+  readonly selectors: SphereDualSelectorOutput;
+}
+
+/**
+ * Evaluate a 180° free head turn by coupling Horizontal (Left<->Right) and Vertical (Down<->Up)
+ * `FrameSelector` lines with `SphereRigMatter` latitude contraction (`cos(phi)`) and optional
+ * 45° diagonal corrective delta (`evalSphereDualSelector`). Zero dummy proxy bones required.
+ */
+export function evalSphereDualHeadPose(
+  yaw: Scalar,
+  pitch: Scalar,
+  restPos: readonly [Scalar, Scalar],
+  deltaH: readonly [Scalar, Scalar],
+  deltaV: readonly [Scalar, Scalar],
+  deltaCorr: readonly [Scalar, Scalar] = [0, 0],
+): SphereDualHeadPoseEval {
+  const selectors = sphereToDualSelectors(yaw, pitch, 1000, 1000);
+  const x = evalSphereDualSelector(
+    restPos[0],
+    deltaH[0],
+    selectors.weightH,
+    deltaV[0],
+    selectors.weightV,
+    deltaCorr[0],
+    selectors.weightCorr,
+  );
+  const y = evalSphereDualSelector(
+    restPos[1],
+    deltaH[1],
+    selectors.weightH,
+    deltaV[1],
+    selectors.weightV,
+    deltaCorr[1],
+    selectors.weightCorr,
+  );
+  return { x, y, selectors };
 }
 
 export interface SkeletonPoseEval {
@@ -609,6 +657,163 @@ export function projectMatterVisuals(
       });
       break;
     }
+    case 'actionTimeline': {
+      // Multiverse ActionTimeline 2D line projection (v9.1 §4.2):
+      // Main global universe renders in warm amber; child action branches fork in cyan/violet.
+      let phase =
+        matter.durationTicks > 0 ? Math.max(0, Math.min(1, matter.cursorTick / matter.durationTicks)) : 0;
+      if (matter.id === 11) {
+        const sel = sphereToDualSelectors(portValues[1] ?? 180, portValues[2] ?? -80, 1000, 1000);
+        phase = sel.frameH / 1000;
+      } else if (matter.id === 12) {
+        const sel = sphereToDualSelectors(portValues[1] ?? 180, portValues[2] ?? -80, 1000, 1000);
+        phase = sel.frameV / 1000;
+      } else if (portValues[1] !== undefined) {
+        phase = Math.max(0, Math.min(1, portValues[1] / 1000));
+      }
+
+      const x0 = -840;
+      const x1 = 840;
+      const laneIdx = matter.isMainDefault ? 0 : (matter.id % 4) + 1;
+      const y = matter.id === 11 ? 915 : matter.id === 12 ? 955 : 800 + laneIdx * 42;
+      const trackColor = matter.isMainDefault
+        ? '#f59e0b'
+        : matter.id === 12
+          ? '#a78bfa'
+          : '#38bdf8';
+
+      lines.push({
+        tag: matter.isMainDefault ? 'actionTimeline.main' : 'actionTimeline.branch',
+        colorHex: trackColor,
+        pts: [[x0, y], [x1, y]],
+        closed: false,
+        dashed: !matter.isMainDefault,
+      });
+      // Frame-0 multiverse origin marker (W_0)
+      lines.push({
+        tag: 'actionTimeline.origin',
+        colorHex: '#e2e8f0',
+        pts: [[x0, y - 18], [x0, y + 18]],
+        closed: false,
+        dashed: false,
+      });
+      // Fork stem back to parent timeline if forked
+      if (matter.parentOrigin !== null) {
+        const forkX =
+          x0 + Math.max(0, Math.min(1, matter.parentOrigin[1] / Math.max(1, matter.durationTicks))) * (x1 - x0);
+        lines.push({
+          tag: 'actionTimeline.fork',
+          colorHex: '#64748b',
+          pts: [[forkX, 800], [forkX, y]],
+          closed: false,
+          dashed: true,
+        });
+      }
+      // Playhead cursor on timeline line
+      const px = x0 + (x1 - x0) * phase;
+      lines.push({
+        tag: 'actionTimeline.playhead',
+        colorHex: matter.isMainDefault ? '#fbbf24' : '#34d399',
+        pts: [[px, y - 24], [px, y + 24]],
+        closed: false,
+        dashed: false,
+      });
+      break;
+    }
+    case 'frameSelector': {
+      // First-class 2D FrameSelector control line (v9.1 §4.3):
+      // Displays both selected frame cursor and active relative-delta weight bar (0..1000).
+      if (matter.targetTimeline === 11) {
+        // Horizontal L<->R selector coupled to SphereRigMatter (bottom rail)
+        const sel = sphereToDualSelectors(portValues[1] ?? 180, portValues[2] ?? -80, 1000, 1000);
+        const x0 = -760;
+        const x1 = 760;
+        const y = 830;
+        const cx = x0 + (x1 - x0) * (sel.frameH / 1000);
+        const wHalf = ((x1 - x0) * 0.5) * (sel.weightH / 1000);
+        lines.push({
+          tag: 'frameSelector.h.rail',
+          colorHex: '#38bdf8',
+          pts: [[x0, y], [x1, y]],
+          closed: false,
+          dashed: false,
+        });
+        // Weight bar shows cos(phi) spherical contraction around center
+        lines.push({
+          tag: 'frameSelector.h.weight',
+          colorHex: '#fbbf24',
+          pts: [[-wHalf, y - 16], [wHalf, y - 16]],
+          closed: false,
+          dashed: false,
+        });
+        lines.push({
+          tag: 'frameSelector.h.cursor',
+          colorHex: '#f8fafc',
+          pts: [[cx, y - 34], [cx, y + 34]],
+          closed: false,
+          dashed: false,
+        });
+      } else if (matter.targetTimeline === 12) {
+        // Vertical D<->U selector coupled to SphereRigMatter (right rail)
+        const sel = sphereToDualSelectors(portValues[1] ?? 180, portValues[2] ?? -80, 1000, 1000);
+        const x = 860;
+        const y0 = -740;
+        const y1 = 740;
+        const cy = y0 + (y1 - y0) * (sel.frameV / 1000);
+        const wHalf = ((y1 - y0) * 0.5) * (sel.weightV / 1000);
+        lines.push({
+          tag: 'frameSelector.v.rail',
+          colorHex: '#a78bfa',
+          pts: [[x, y0], [x, y1]],
+          closed: false,
+          dashed: false,
+        });
+        lines.push({
+          tag: 'frameSelector.v.weight',
+          colorHex: '#34d399',
+          pts: [[x + 16, -wHalf], [x + 16, wHalf]],
+          closed: false,
+          dashed: false,
+        });
+        lines.push({
+          tag: 'frameSelector.v.cursor',
+          colorHex: '#f8fafc',
+          pts: [[x - 34, cy], [x + 34, cy]],
+          closed: false,
+          dashed: false,
+        });
+      } else {
+        // Generic FrameSelector rail (e.g., @std/timeline_clip_rig)
+        const tickPhase = Math.max(0, Math.min(1, (portValues[1] ?? matter.frameTick) / 1000));
+        const weightRatio = Math.max(0, Math.min(1, (portValues[3] ?? matter.weight) / 1000));
+        const x0 = -840;
+        const x1 = 840;
+        const y = 740;
+        const cx = x0 + (x1 - x0) * tickPhase;
+        lines.push({
+          tag: 'frameSelector.rail',
+          colorHex: '#2dd4bf',
+          pts: [[x0, y], [x1, y]],
+          closed: false,
+          dashed: false,
+        });
+        lines.push({
+          tag: 'frameSelector.weight',
+          colorHex: '#fbbf24',
+          pts: [[x0, y - 18], [x0 + (x1 - x0) * weightRatio, y - 18]],
+          closed: false,
+          dashed: false,
+        });
+        lines.push({
+          tag: 'frameSelector.cursor',
+          colorHex: '#f8fafc',
+          pts: [[cx, y - 34], [cx, y + 34]],
+          closed: false,
+          dashed: false,
+        });
+      }
+      break;
+    }
   }
   return lines;
 }
@@ -646,7 +851,7 @@ export const STD_STARTER_META: readonly StdStarterMeta[] = [
   {
     id: '@std/avatar_sphere_head',
     label: 'Avatar Sphere Head',
-    shortDesc: 'SphereRigMatter Loomis 2D compass + isomorphic SimplexWeights',
+    shortDesc: 'SphereRigMatter + Dual FrameSelector (H+V) 180° spherical fusion',
   },
   {
     id: '@std/character_multiskeleton',
@@ -662,8 +867,8 @@ export const STD_STARTER_META: readonly StdStarterMeta[] = [
   {
     id: '@std/timeline_clip_rig',
     label: 'Timeline Clip Rig',
-    shortDesc: 'TimelineMatter O(1) rational tick scrub + 3 discrete clips',
-    discreteLabels: { 2: ['Idle', 'Wave', 'Jump'] },
+    shortDesc: 'Multiverse ActionTimeline + FrameSelector weighted-delta clips',
+    discreteLabels: { 2: ['Main', 'Wave', 'Jump'] },
   },
   {
     id: '@std/bitmap_warp_card',
@@ -790,7 +995,8 @@ export function createStarterAsset(id: StdStarterId | string): EncapsulatedAsset
       };
       break;
 
-    case '@std/avatar_sphere_head':
+    case '@std/avatar_sphere_head': {
+      const initSel = sphereToDualSelectors(180, -80, 1000, 1000);
       asset = {
         assetId: 102,
         name: id,
@@ -813,6 +1019,48 @@ export function createStarterAsset(id: StdStarterId | string): EncapsulatedAsset
             anchorCount: 4,
             blendMode: { kind: 'isomorphic', weights: sphereRigSimplexWeights(180, -80) },
           },
+          {
+            kind: 'actionTimeline',
+            id: 11,
+            name: 'turn.horizontal',
+            parentOrigin: null,
+            isMainDefault: false,
+            cursorTick: initSel.frameH,
+            durationTicks: 1000,
+            looping: false,
+            topoEpoch: 1,
+          },
+          {
+            kind: 'actionTimeline',
+            id: 12,
+            name: 'tilt.vertical',
+            parentOrigin: null,
+            isMainDefault: false,
+            cursorTick: initSel.frameV,
+            durationTicks: 1000,
+            looping: false,
+            topoEpoch: 1,
+          },
+          {
+            kind: 'frameSelector',
+            id: 13,
+            name: 'selector.horizontal',
+            targetTimeline: 11,
+            frameTick: initSel.frameH,
+            weight: initSel.weightH,
+            minTick: 0,
+            maxTick: 1000,
+          },
+          {
+            kind: 'frameSelector',
+            id: 14,
+            name: 'selector.vertical',
+            targetTimeline: 12,
+            frameTick: initSel.frameV,
+            weight: initSel.weightV,
+            minTick: 0,
+            maxTick: 1000,
+          },
         ],
         publicPorts: [
           portCont(1, 'head.yaw', -1000, 1000),
@@ -825,6 +1073,7 @@ export function createStarterAsset(id: StdStarterId | string): EncapsulatedAsset
         portValues: { 1: 180, 2: -80, 3: 0, 4: 150, 5: 0, 6: 0 },
       };
       break;
+    }
 
     case '@std/character_multiskeleton':
       asset = {
@@ -920,18 +1169,55 @@ export function createStarterAsset(id: StdStarterId | string): EncapsulatedAsset
         ),
         privateMatters: [
           {
-            kind: 'timeline',
+            kind: 'actionTimeline',
             id: 40,
+            name: 'main.global',
+            parentOrigin: null,
+            isMainDefault: true,
             cursorTick: Math.trunc(TICKS_PER_SECOND / 4),
             durationTicks: TICKS_PER_SECOND,
             looping: true,
+            topoEpoch: 1,
+          },
+          {
+            kind: 'actionTimeline',
+            id: 41,
+            name: 'action.wave',
+            parentOrigin: [40, 0],
+            isMainDefault: false,
+            cursorTick: Math.trunc(TICKS_PER_SECOND / 4),
+            durationTicks: TICKS_PER_SECOND,
+            looping: true,
+            topoEpoch: 1,
+          },
+          {
+            kind: 'actionTimeline',
+            id: 42,
+            name: 'action.jump',
+            parentOrigin: [40, 0],
+            isMainDefault: false,
+            cursorTick: 0,
+            durationTicks: TICKS_PER_SECOND,
+            looping: false,
+            topoEpoch: 1,
+          },
+          {
+            kind: 'frameSelector',
+            id: 43,
+            name: 'selector.clip',
+            targetTimeline: 41,
+            frameTick: 250,
+            weight: 1000,
+            minTick: 0,
+            maxTick: TICKS_PER_SECOND,
           },
         ],
         publicPorts: [
           portCont(1, 'timeline.tick', 0, 1000),
           portFin(2, 'clip.active', 3),
+          portCont(3, 'selector.weight', 0, 1000),
         ],
-        portValues: { 1: 250, 2: 0 },
+        portValues: { 1: 250, 2: 0, 3: 1000 },
       };
       break;
 
@@ -1053,7 +1339,22 @@ export function materializeStarterWorld(id: StdStarterId | string): WorldStateV9
   const asset = createStarterAsset(id);
   const warpEdges: WarpEdge[] = [];
   const warpRank: Record<number, number> = {};
-  if (asset.privateMatters.length >= 2) {
+  if (id === '@std/avatar_sphere_head') {
+    // SphereRig(10) -> Dual FrameSelectors(13,14) -> ActionTimelines(11,12)
+    warpEdges.push({ driver: 10, target: 13 }, { driver: 10, target: 14 });
+    warpRank[10] = 1;
+    warpRank[13] = 2;
+    warpRank[14] = 2;
+    warpRank[11] = 3;
+    warpRank[12] = 3;
+  } else if (id === '@std/timeline_clip_rig') {
+    // Multiverse Main Timeline(40) forks Child Actions(41,42); FrameSelector(43) drives Action(41)
+    warpEdges.push({ driver: 40, target: 41 }, { driver: 43, target: 41 });
+    warpRank[40] = 1;
+    warpRank[43] = 1;
+    warpRank[41] = 2;
+    warpRank[42] = 2;
+  } else if (asset.privateMatters.length >= 2) {
     const drv = asset.privateMatters[0].id;
     const tgt = asset.privateMatters[1].id;
     warpEdges.push({ driver: drv, target: tgt });
@@ -1256,23 +1557,53 @@ export function evaluateWorldWithPorts(
       break;
     }
     case '@std/avatar_sphere_head': {
-      const yaw = (pv[1] ?? 180) / 1000;
-      const pitch = (pv[2] ?? -80) / 1000;
+      const yawMilli = pv[1] ?? 180;
+      const pitchMilli = pv[2] ?? -80;
       const roll = (pv[3] ?? 0) / 1000;
       const mouth = (pv[4] ?? 150) / 1000;
-      tx = yaw * 240;
-      ty = pitch * 180;
+      // v9.1 Dual-Selector 180° spherical fusion:
+      // Couple Horizontal L<->R FrameSelector (cos(phi) weighted) + Vertical D<->U FrameSelector
+      // + 45° corner corrective delta around Frame 0 rest pose.
+      const yawNorm = yawMilli / 1000;
+      const pitchNorm = pitchMilli / 1000;
+      const pose = evalSphereDualHeadPose(
+        yawMilli,
+        pitchMilli,
+        [0, 0],
+        [Math.round(yawNorm * 260), 0],
+        [0, Math.round(pitchNorm * 190)],
+        [Math.round(Math.sign(yawNorm) * 28), Math.round(Math.sign(pitchNorm) * 20)],
+      );
+      tx = pose.x;
+      ty = pose.y;
       rotRad = roll * 0.45;
       scaleY = 1 + mouth * 0.14;
-      svfHandles.push(createSvfHandle([0, 0], 1.15, roll * 0.3, [yaw * 0.18, pitch * 0.14], 1.0));
-      lensHandles.push({
-        id: 'sphere-gaze',
-        label: 'head.yaw / pitch',
-        worldX: Math.sin(yaw * 0.9) * 740 * 0.85,
-        worldY: Math.sin(pitch * 0.7) * 740 * 0.85,
-        portX: 1,
-        portY: 2,
-      });
+      svfHandles.push(
+        createSvfHandle(
+          [0, 0],
+          1.15,
+          roll * 0.3,
+          [(pose.x / 260) * 0.18, (pose.y / 190) * 0.14],
+          1.0,
+        ),
+      );
+      lensHandles.push(
+        {
+          id: 'sphere-gaze',
+          label: `head.yaw / pitch (wH=${pose.selectors.weightH} wC=${pose.selectors.weightCorr})`,
+          worldX: Math.sin(yawNorm * 0.9) * 740 * 0.85,
+          worldY: Math.sin(pitchNorm * 0.7) * 740 * 0.85,
+          portX: 1,
+          portY: 2,
+        },
+        {
+          id: 'selector-h',
+          label: `H-Selector f=${pose.selectors.frameH} w=${pose.selectors.weightH}`,
+          worldX: -760 + (pose.selectors.frameH / 1000) * 1520,
+          worldY: 830,
+          portX: 1,
+        },
+      );
       break;
     }
     case '@std/character_multiskeleton': {
@@ -1313,22 +1644,36 @@ export function evaluateWorldWithPorts(
       break;
     }
     case '@std/timeline_clip_rig': {
-      const tl = world.matters.find((m): m is TimelineMatter => m.kind === 'timeline');
+      const tl = world.matters.find(
+        (m): m is ActionTimelineMatter | TimelineMatter =>
+          m.kind === 'actionTimeline' || m.kind === 'timeline',
+      );
       const tickPort = pv[1] ?? 250;
       const clip = pv[2] ?? 0;
+      const selWeight = Math.max(0, Math.min(1000, Math.round(pv[3] ?? 1000)));
       if (tl) {
+        const legacyTl: TimelineMatter =
+          tl.kind === 'timeline'
+            ? tl
+            : {
+                kind: 'timeline',
+                id: tl.id,
+                cursorTick: tl.cursorTick,
+                durationTicks: tl.durationTicks,
+                looping: tl.looping,
+              };
         const ev = evalTimelineO1(
-          { ...tl, cursorTick: Math.round((tickPort / 1000) * tl.durationTicks) },
+          { ...legacyTl, cursorTick: Math.round((tickPort / 1000) * legacyTl.durationTicks) },
           clip,
         );
-        tx = ev.waveX;
-        ty = ev.waveY;
-        rotRad = Math.sin(ev.normalizedPhase * Math.PI * 2) * 0.22;
+        tx = evalWeightedDelta(0, Math.round(ev.waveX), selWeight);
+        ty = evalWeightedDelta(0, Math.round(ev.waveY), selWeight);
+        rotRad = (Math.sin(ev.normalizedPhase * Math.PI * 2) * 0.22 * selWeight) / 1000;
         lensHandles.push({
           id: 'timeline-playhead',
-          label: 'timeline.tick',
+          label: `timeline.tick (w=${selWeight})`,
           worldX: -840 + ev.normalizedPhase * 1680,
-          worldY: 840,
+          worldY: 740,
           portX: 1,
         });
       }

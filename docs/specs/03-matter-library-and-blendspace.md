@@ -1,14 +1,14 @@
 ---
 type: Design Document
-title: "RFC-003 (v9.0): Standard Matter Library, Composable LawfulLens, Unified BlendSpace & Starter Assets"
-description: Normative specification for mo2d v9.0 Axiom 3 — invisible high-dimensional Matter modules (SphereRig, Skeleton, Stage3D, Timeline, Particle, Bitmap, decoupled PhysicsStep), bidirectional LawfulLens composition, unified SimplexWeights BlendSpace, acyclic WarpDAG, and the 8 canonical @std/* EncapsulatedAsset starter presets.
-tags: [rfc-003, v9.0, matter, lawful-lens, blend-space, simplex-weights, sphere-rig, skeleton, stage3d, timeline, physics-step, standard-library, encapsulated-asset]
+title: "RFC-003 (v9.1): Standard Matter Library, Composable LawfulLens, Multiverse ActionTimelines, FrameSelector Lines, Unified BlendSpace & Starter Assets"
+description: Normative specification for mo2d v9.1 Axiom 3 — invisible high-dimensional Matter modules (Multiverse ActionTimeline & FrameSelector lines, SphereRig dual-selector 180° fusion, Skeleton, Stage3D, Particle, Bitmap, decoupled PhysicsStep), bidirectional LawfulLens composition, unified SimplexWeights BlendSpace, acyclic WarpDAG, and the 8 canonical @std/* EncapsulatedAsset starter presets.
+tags: [rfc-003, v9.1, v9.0, matter, lawful-lens, blend-space, simplex-weights, sphere-rig, sphere-fusion, skeleton, stage3d, timeline, multiverse-timeline, frame-selector, physics-step, standard-library, encapsulated-asset]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T03:39:02Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
-    title: "This bundle: Technical Whitepaper v9.0"
+    title: "This bundle: Technical Whitepaper v9.1"
   - id: rfc-001
     resource: /specs/01-curve-complex-and-scene-layout.md
     title: "This bundle: RFC-001 (v9.0)"
@@ -21,15 +21,15 @@ sources:
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# RFC-003 (v9.0): Standard `Matter` Library, Composable `LawfulLens` & Unified `BlendSpace`
+# RFC-003 (v9.1): Standard `Matter` Library, Multiverse `ActionTimeline`s, `FrameSelector` Lines & Unified `BlendSpace`
 
-**Status:** Normative (`v9.0`) | **Formal Mirror:** `formal/Mo2dV9/{MatterLens,WorldMachine}.lean`[^whitepaper-v9][^rfc-001]
+**Status:** Normative (`v9.1`) | **Formal Mirror:** `formal/Mo2dV9/{MatterLens,WorldMachine}.lean`[^whitepaper-v9][^rfc-001]
 
 ---
 
 ## 1. Bidirectional `LawfulLens M V` (Replacing Non-Existent $\Pi^\dagger$)
 
-Because an invisible high-dimensional `Matter` state $M$ has strictly more degrees of freedom than its 2D visual control lines $V$ ($\dim(M) > \dim(V)$), no general inverse $\Pi^\dagger : V \to M$ exists. Instead, every interactive projection in mo2d v9.0 implements a **`LawfulLens M V`**:
+Because an invisible high-dimensional `Matter` state $M$ has strictly more degrees of freedom than its 2D visual control lines $V$ ($\dim(M) > \dim(V)$), no general inverse $\Pi^\dagger : V \to M$ exists. Instead, every interactive projection in mo2d implements a **`LawfulLens M V`**:
 
 - `get : M → V` projects `Matter` state into 2D visual handles (`Visualizable`).
 - `put : M → V → M` writes dragged 2D handle values back into $M$ while strictly preserving unprojected orthogonal dimensions.
@@ -37,60 +37,84 @@ Because an invisible high-dimensional `Matter` state $M$ has strictly more degre
   1. `GetPut`: $\mathsf{put}(m, \mathsf{get}(m)) = m$
   2. `PutGet`: $\mathsf{get}(\mathsf{put}(m, v)) = v$
   3. `PutPut`: $\mathsf{put}(\mathsf{put}(m, v_1), v_2) = \mathsf{put}(m, v_2)$
-- **Hierarchical Composition (`LawfulLens.compose`)**: `Stage3DMatter → CharacterRig → SphereRigMatter` composes into a single lawful lens with zero drift.
+- **Hierarchical Composition (`LawfulLens.compose`)**: `Stage3DMatter → CharacterRig → SphereRigMatter → FrameSelector` composes into a single lawful lens with zero drift.
 
 ---
 
-## 2. Unified `BlendSpace`: `SimplexWeights k` & `BlendDomain k`
+## 2. Multiverse `ActionTimeline`s, First-Class `FrameSelector` Lines & 3D Sphere Dual-Selector Fusion
 
-Continuous pose interpolation and discrete topological switching share one type-safe simplex algebra:
+### 2.1 Time as a Branching Multiverse (`ActionTimeline`)
+- **Single Temporal Primitive**: Every animation clip, pose sweep, shot, and the **Main Timeline** itself share the exact same type `ActionTimeline` (`id`, `parentOrigin : Option (TimelineId × Nat)`, `isMainDefault : Bool`, `duration`, `looping`, `topoEpoch`), branching from the shared Frame-0 rest universe ($\mathcal{W}_0$) or a parent branch point.
+- **Main Timeline = Default Global Action**: The Main Timeline (`isMainDefault = true`) has zero special-case data structures—it is simply the default root action whose frame selector binds to the global playback clock (`frameTick = t`, `weight = 1000`).
+- **Recursive Nesting & Acyclicity**: Any `ActionTimeline` may keyframe `FrameSelector`s targeting other `ActionTimeline`s (actions driving actions, shots embedded in master sequences). Every cross-timeline link registers in `WarpDAG` (`warpDag_no_cycle`), statically preventing temporal cycles.
+- **Duality with Axiom 4 MVCC `Branch`**: MVCC `Branch` commits persistent 3-way merges into history; multiverse `ActionTimeline`s perform **non-destructive live weighted superposition** at evaluation time.
+
+### 2.2 First-Class `FrameSelector` Lines (Zero Dummy Proxy Bones)
+- **`FrameSelector`**: A first-class 2D visual control line (`Visualizable` + **`frameSelectorLens : LawfulLens FrameSelector (Nat × Nat)`**) directly projecting and updating `(frameTick, weight)` on a target `ActionTimeline` while preserving `[minTick, maxTick]` and `targetTimeline`.
+- **No Dummy Bones**: Riggers never insert fake UI slider bones into anatomical `SkeletonMatter` rigs to scrub actions. Anatomical joint angles may optionally feed a `FrameSelector`, on equal footing with 2D handle lines, 3D spheres, and gameplay state machines.
+- **Weighted Relative-Delta Evaluation (`evalWeightedDelta`)**:
+  $$P = P_0 + \sum_i \frac{w_i}{1000}\,\Delta_i(t_i), \qquad \Delta_i(t_i) = P_i(t_i) - P_0$$
+  Proven invariants in `MatterLens.lean`: `evalWeightedDelta_zero_weight` (inactive branch $w = 0$ leaves Frame 0 untouched) and `evalWeightedDelta_full_weight` ($w = 1000$ reproduces `restVal + delta` 100% bit-identically).
+
+### 2.3 Composing Orthogonal Selectors + `SphereRigMatter` → 180° Free Head Turn
+- Pair two orthogonal `ActionTimeline`s branching from Frame 0 ($P_0$): Horizontal turn $A_H$ (`Left ↔ Front ↔ Right`) mapped to `FrameSelector` $S_H$, and Vertical tilt $A_V$ (`Down ↔ Front ↔ Up`) mapped to `FrameSelector` $S_V$.
+- Bind $S_H$ and $S_V$ to `SphereRigMatter` $(\theta, \phi)$ to evaluate **`evalSphereDualSelector`**:
+  $$P(\theta, \phi) = P_0 + \frac{w_H(\theta,\phi)}{1000}\,\Delta_H\big(t_H(\theta)\big) + \frac{w_V(\theta,\phi)}{1000}\,\Delta_V\big(t_V(\phi)\big) + \sum_k \frac{w_k(\theta,\phi)}{1000}\,\Delta_k^{\text{corr}}$$
+  where spherical latitude contraction ($w_H \propto \cos\phi$) prevents high-pitch polar overshoot, relative-delta summation prevents 45° frontal shrinkage, and artist-sculpted diagonal adjustments record automatically as local corrective deltas $\Delta_k^{\text{corr}}$ (zero on the principal axes).
+- **Proven Invariants**: `sphereDualSelector_axis_exact` (100% bit-exact rest Frame 0, horizontal equator, and vertical meridian reproduction) and `sphereDualSelector_commute` (order-independent Horizontal/Vertical fusion).
+
+---
+
+## 3. Unified `BlendSpace`: `SimplexWeights k` & `BlendDomain k`
+
+Continuous pose interpolation and discrete topological switching share one type-safe simplex algebra gated by per-entity `topoEpoch`:
 
 - **`SimplexWeights k`**: Fixed-point weights $w_i \in \mathbb{N}$ satisfying $\sum_{i=0}^{k-1} w_i = 1000$.
 - **`BlendDomain k`**:
-  - **`.isomorphic (weights : SimplexWeights k)`**: Smooth convex blending across topologically identical key poses (e.g., 3D head yaw/pitch anchors, facial expression morphs, PSD corrective deltas).
-  - **`.heteromorphic (active : Fin k)`**: Disjoint topologies (front/back flips, mutually exclusive skeleton variants, discrete hand/mouth swaps) are statically restricted to **`oneHotSimplex active`**, forbidding nonsensical vertex interpolation across mismatched graphs.
+  - **`.isomorphic (weights : SimplexWeights k)`**: Smooth convex blending and weighted relative-delta superposition across topologically identical poses/timelines sharing Frame-0 `topoEpoch` (3D head yaw/pitch actions, facial expression morphs, diagonal corrective deltas).
+  - **`.heteromorphic (active : Fin k)`**: Disjoint topologies and structural switches during a 180° turn (far-ear occlusion, nose silhouette flip, hair z-order swap, front/back flips, mutually exclusive skeleton variants, discrete hand/mouth swaps) are statically restricted to **`oneHotSimplex active`**, forbidding nonsensical vertex interpolation across mismatched graphs.
 - **100% Exact Anchor Fidelity (`anchor_reproduction_exact`)**: At every artist-drawn anchor pose (`oneHotSimplex active`), evaluation reproduces the anchor bit-identically with zero smoothing blur.
 
 ---
 
-## 3. Acyclic `WarpDAG`
+## 4. Acyclic `WarpDAG`
 
-All `Matter` drivers register explicit directed dependency edges `(src_matter -> dst_target)` in `WarpDAG`:
+All `Matter`, `ActionTimeline`, and `FrameSelector` drivers register explicit directed dependency edges `(src_matter -> dst_target)` in `WarpDAG`:
 - Acyclicity is enforced for **arbitrary cycle lengths $k \ge 1$** (`warpDag_no_cycle` in `WorldMachine.lean`).
 - Evaluation executes in a single deterministic topological pass, lowering every spatial deformation into the unified 16-step RK4 $SE(2)$ SVF ODE flow (RFC-002).
 
 ---
 
-## 4. Standard `Matter` Library
+## 5. Standard `Matter` Library
 
-mo2d v9.0 provides seven orthogonal standard `Matter` modules (explicitly excluding arbitrary stateful host scripting):
+mo2d v9.1 provides seven orthogonal standard `Matter` modules (explicitly excluding arbitrary stateful host scripting and dummy proxy-bone action dials):
 
 | Matter | State & `LawfulLens` | Visual Projection (`Visualizable`) | Core Invariants |
 |---|---|---|---|
-| **`SphereRigMatter`** | `(yaw, pitch, roll)` + `BlendDomain` key poses; `sphereLens` projects `(yaw, pitch)` preserving `roll` | Loomis head meridians/equator & 2D compass ring | 360°/omni-directional head & torso turn; 100% exact anchor poses |
-| **`SkeletonMatter`** | Joint angles, bone lengths, capsule falloff radii, `activeVariant : Fin n`; `skeletonAnglesLens`, `skeletonVariantLens` | Bone sticks + capsule influence rings | Mutually exclusive multi-skeleton hot-swap via `.heteromorphic`; zero candy-wrapper collapse via RK4 SVF |
+| **`TimelineMatter` / `ActionTimeline` & `FrameSelector`** | Multiverse timeline branches from Frame 0 (Main Timeline = default global action) + first-class `FrameSelector` lines (`timelineScrubLens`, `frameSelectorLens`) | On-canvas timeline tracks, playhead lines & direct `FrameSelector` rail/dial lines | **$O(1)$ random-access scrubbing** in animation mode; live weighted superposition (`evalWeightedDelta_zero_weight`, `evalWeightedDelta_full_weight`) in game & rig modes; `WarpDAG` cycle-free nesting |
+| **`SphereRigMatter`** | `(yaw, pitch, roll)` + dual Horizontal/Vertical `FrameSelector` fusion (`evalSphereDualSelector`) + `BlendDomain` anchors; `sphereLens` projects `(yaw, pitch)` preserving `roll` | Loomis head meridians/equator & 2D compass ring | 180°/360° free head & torso turn; `sphereDualSelector_axis_exact`, `sphereDualSelector_commute`, 100% exact anchor poses |
+| **`SkeletonMatter`** | Joint angles, bone lengths, capsule falloff radii, `activeVariant : Fin n`; `skeletonAnglesLens`, `skeletonVariantLens` | Bone sticks + capsule influence rings | Mutually exclusive multi-skeleton hot-swap via `.heteromorphic`; zero candy-wrapper collapse via RK4 SVF; pure anatomical rigs free of dummy slider bones |
 | **`Stage3DMatter`** | 3D camera `(pos, target, fovY, zNear, focusDist)` + pure-2D layer depths `layerZ`; `stage3DCamPosLens` | Camera frustum & parallax depth rail lines | **`projectPositiveWeight_exact`**: when `zNear < layerZ`, perspective homography strictly preserves `PosWeight > 0` and rational Bézier closure; composes with `SphereRigMatter` |
-| **`TimelineMatter`** | Parametric keyframes & easing curves over canonical `Tick`; `timelineScrubLens` | On-canvas timeline rail & playhead line | **$O(1)$ random-access scrubbing** in authoring mode; deterministic action-clip playback in game mode |
 | **`ParticleMatter`** | Deterministic seeded fixed-capacity particle pool | Emitter vector & spread cone lines | Lives strictly outside `Op` undo/history logs (zero transaction bloat) |
 | **`BitmapMatter`** | Read-only immutable external image/PSD blob bound to `Face` (`FillStyle.matterTexture`) | UV anchor frame lines | Deforms seamlessly through `WarpDAG` SVF flow; pixel output is a pure function of the blob |
 | **Stateful `PhysicsStep`** *(optional)* | Secondary hair/cloth Verlet inertia & collision state | Force streamline & pin handles | **Honestly decoupled from $O(1)$ scrubbing**: scrubbing replays deterministically from keyframe checkpoints or baked caches rather than claiming invertible dissipative physics |
 
 ---
 
-## 5. Standard `EncapsulatedAsset` Starter Library (`@std/*`)
+## 6. Standard `EncapsulatedAsset` Starter Library (`@std/*`)
 
-Every canonical starter asset below ships as a clean **`EncapsulatedAsset`** separating its sealed internal `CurveComplex` + `Matter` graph (`Capability::Builder`) from its stable typed **`PublicInterface`** (`Capability::Driver`)[^rfc-004]:
+Every canonical starter asset below ships as a clean **`EncapsulatedAsset`** separating its sealed internal `CurveComplex` + `Matter` / `ActionTimeline` graph (`Capability::Builder`) from its stable typed **`PublicInterface`** (`Capability::Driver`)[^rfc-004]:
 
-| Starter Asset ID | Underlying `Matter` / Axiom | Exposed `PublicInterface` (`Driver` Ports) | Demonstrated v9.0 Capability |
+| Starter Asset ID | Underlying `Matter` / Axiom | Exposed `PublicInterface` (`Driver` Ports) | Demonstrated v9.1 Capability |
 |---|---|---|---|
 | `@std/portrait_diffusion_canvas` | `CurveComplex` (`HalfEdge` + `BilateralColor`) + `SceneTree` | `shading.softness`, `shadow.opacity` | Shared-edge zero-gap cel & painterly Diffusion Curve coloring with `Multiply` shadow layer & orthogonal `clipFace` |
-| `@std/avatar_sphere_head` | `SphereRigMatter` + `.isomorphic` `SimplexWeights` | `head.yaw`, `head.pitch`, `head.roll`, `mouth.open`, `blink.left`, `blink.right` | Loomis 2D meridian visual lines (`sphereLens`), 100% bit-exact artist anchors (`anchor_reproduction_exact`), zero blending blur |
+| `@std/avatar_sphere_head` | `SphereRigMatter` + Dual Horizontal/Vertical `FrameSelector`s + `ActionTimeline`s + `BlendDomain` | `head.yaw`, `head.pitch`, `head.roll`, `mouth.open`, `blink.left`, `blink.right` | Loomis 2D meridian visual lines (`sphereLens`), dual-selector 180° free turn (`sphereDualSelector_axis_exact`), zero dummy bones, 100% bit-exact artist anchors |
 | `@std/character_multiskeleton` | `SkeletonMatter` + `.heteromorphic` `BlendDomain` + `WarpDAG` | `arm.ik_x`, `arm.ik_y`, `body.pose_variant` (`Fin 3`: Front / 3-4 / Side) | Mutually exclusive multi-skeleton hot-swap (`oneHotSimplex`) + 16-step RK4 $SE(2)$ SVF joint bending with zero candy-wrapper collapse |
 | `@std/stage3d_parallax_camera` | `Stage3DMatter` composed with `SphereRigMatter` | `cam.x`, `cam.y`, `cam.z`, `cam.fov`, `cam.focus_dist` | 3D camera guiding pure-2D layers with `projectPositiveWeight_exact` (`zNear < layerZ`) & composable `LawfulLens.compose` |
-| `@std/timeline_clip_rig` | `TimelineMatter` | `timeline.tick`, `clip.active` (`Fin k`) | $O(1)$ random-access scrubbing in animation mode; deterministic action-clip triggering in interactive/game mode |
+| `@std/timeline_clip_rig` | Multiverse `ActionTimeline` + `FrameSelector` | `timeline.tick`, `clip.active` (`Fin k`), `selector.weight` | Main Timeline as default global action with $O(1)$ scrubbing; live weighted action superposition for interactive/game mode |
 | `@std/bitmap_warp_card` | `BitmapMatter` + `WarpDAG` | `warp.bend`, `warp.twist`, `opacity` | Read-only PSD/PNG face texture (`FillStyle.matterTexture`) deformed seamlessly by the unified RK4 SVF operator |
 | `@std/particle_fx_emitter` | `ParticleMatter` | `emit.rate`, `emit.angle`, `emit.seed` | Deterministic fixed-capacity sparks/petals evaluated completely outside the `Op` undo log |
 | `@std/hair_ribbon_physics` | `SkeletonMatter` + optional stateful `PhysicsStep` | `wind.x`, `wind.y`, `sim.damping`, `sim.bake_checkpoint` | Honest separation between stateful secondary hair/cloth inertia and $O(1)$ timeline scrubbing via deterministic checkpoints |
 
 ### Upgrade & Safety Contract
-Builders may open any `@std/*` asset with `Capability::Builder`, redesign its `CurveComplex` art style or internal `WarpDAG`, and publish `v2` while preserving the `PublicInterface` port table above. By `worldUpgrade_preserves_driver_script`, every Driver timeline, gameplay script, and AI performance prompt targeting the asset continues executing cleanly with zero errors.
+Builders may open any `@std/*` asset with `Capability::Builder`, redesign its `CurveComplex` art style, internal `ActionTimeline` branches, or `WarpDAG`, and publish `v2` while preserving the `PublicInterface` port table above. By `worldUpgrade_preserves_driver_script`, every Driver timeline, gameplay script, and AI performance prompt targeting the asset continues executing cleanly with zero errors.

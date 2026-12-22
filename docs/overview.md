@@ -1,17 +1,17 @@
 ---
 type: Reference
-title: "mo2d v9.0 Product Overview, Vision & Flagship Highlights"
-description: Unified product vision, positioning, 14 flagship selling points & target scenarios (8 primary highlights + 6 structural differentiators), formal Lean 4 traceability (formal/Mo2dV9/), and honest architectural boundaries of mo2d v9.0.
-tags: [overview, vision, highlights, scenarios, positioning, v9.0, visual-monism, ontological-orthogonality, live2d, cocreation, video-retargeting, builder-driver, gpu-isomorphism, 2d-raytracing]
+title: "mo2d v9.1 Product Overview, Vision & Flagship Highlights"
+description: Unified product vision, positioning, 14 flagship selling points & target scenarios (including v9.1 multiverse ActionTimelines, first-class FrameSelector lines, and 3D sphere dual-selector 180° head turns), formal Lean 4 traceability (formal/Mo2dV9/), and honest architectural boundaries of mo2d v9.1.
+tags: [overview, vision, highlights, scenarios, positioning, v9.1, visual-monism, ontological-orthogonality, live2d, cocreation, video-retargeting, builder-driver, gpu-isomorphism, 2d-raytracing, action-timeline, frame-selector]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T04:10:52Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
-    title: "This bundle: Technical Whitepaper v9.0"
+    title: "This bundle: Technical Whitepaper v9.1"
   - id: architecture-doc
     resource: /architecture.md
-    title: "This bundle: v9.0 System Architecture & Roadmap"
+    title: "This bundle: v9.1 System Architecture & Roadmap"
   - id: legal-risks-doc
     resource: /legal-risks.md
     title: "This bundle: Legal Risk Register"
@@ -21,7 +21,7 @@ sources:
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# mo2d v9.0 Product Overview, Vision & Flagship Highlights
+# mo2d v9.1 Product Overview, Vision & Flagship Highlights
 
 > **One-Sentence Positioning**: mo2d does not compete with 3D engines on photorealistic 3D modeling/path tracing, nor with pixel-video models on raw photography; it owns the high-leverage space of **controllable, directly editable, zero-flicker, high-frame-rate 2D/2.5D living vector worlds built jointly by humans, code, and AI**.
 
@@ -35,15 +35,15 @@ Modern 2D creation—complex vector illustration, Live2D-class interactive avata
 1. **Fragmented Legacy Silos**: Layers, triangle mesh cages, timelines, bone weights, and black-box scripts live in separate panels with incompatible rules. Humans drown in UI overhead, and AI cannot reason over or safely edit the underlying structure.
 2. **Overloaded Monoliths**: Collapsing geometry, compositing trees, clipping, physics walls, and 3D rigs into one single struct looks simple on paper but breaks under formal scrutiny (cycles, shared-edge seams, non-existent inverses, and accidental rig destruction).
 
-### 2. The v9.0 Principle & Three Co-Equal Citizens
+### 2. The v9.1 Principle & Three Co-Equal Citizens
 
-mo2d v9.0 resolves this tension with one guiding law[^whitepaper-v9]:
-- **Visual Monism (`Visualizable`)**: Everything on the canvas—ink outlines, shared-edge color fills, Diffusion Curves, 3D head-turn reference spheres, skeleton bones, 3D camera frustums, and timeline rails—projects cleanly into **2D lines**. Humans draw and drag directly on the canvas; AI reads and emits compact semantic line/port diffs.
+mo2d v9.1 resolves this tension with one guiding law[^whitepaper-v9]:
+- **Visual Monism (`Visualizable`)**: Everything on the canvas—ink outlines, shared-edge color fills, Diffusion Curves, 3D head-turn reference spheres, skeletons, 3D camera frustums, multiverse `ActionTimeline` tracks, and first-class `FrameSelector` lines—projects cleanly into **2D lines** (zero dummy UI proxy bones). Humans draw and drag directly on the canvas; AI reads and emits compact semantic line/port diffs.
 - **Ontological Orthogonality (Five Axioms)**: Beneath the unified visual surface, geometry (`CurveComplex`), compositing hierarchy (`SceneTree`), invisible high-dimensional drivers (`Matter` / `LawfulLens` / `BlendSpace` / `WarpDAG`), and collaboration (`Op` / `Capability`) remain strictly decoupled types—each constructively proven in Lean 4.14.0 (`formal/Mo2dV9/`).
 
 On this single truth layer, **three co-equal citizens** collaborate seamlessly:
 - **Humans** bring artistic taste, direct stroke sculpting, and creative direction—protected by `human_protected_safety` so AI never silently overwrites hand-refined art.
-- **Code** provides rock-solid 120Hz determinism, RK4 $SE(2)$ SVF deformation, `TimelineMatter` playback, and `Capability::Driver` safety.
+- **Code** provides rock-solid 120Hz determinism, RK4 $SE(2)$ SVF deformation, multiverse `ActionTimeline` / `FrameSelector` evaluation, and `Capability::Driver` safety.
 - **AI** drafts scenes, expands detail, and iterates with humans through lossless `Coalesce → SemanticDiff`, disjoint auto-rebase, isolated MVCC `Branch` previews, and typed `EncapsulatedAsset` ports.
 
 By separating **Builders** ("build the car": sculpting private `CurveComplex` topology and `Matter` rigs behind a stable `PublicInterface`) from **Drivers** ("drive the car": animating, performing, or scripting solely through public ports), mo2d scales from a solo artist sketching with an AI partner to a studio upgrading character artwork v1 → v2 without breaking a single animation clip or game script.
@@ -59,8 +59,8 @@ Every claim below traces directly to the Five Orthogonal Axioms and machine-chec
 * **Why It Matters**: Eliminates overlapping-stamp alpha blotches and anti-aliasing cracks between adjacent color regions (`shared_edge_deform_zero_gap`).
 
 ### 2. Live2D-Class Real-Time Digital Avatars
-* **Capability**: Drive 120Hz interactive 2.5D avatars using resolution-independent vector curves (or imported PSD textures via `BitmapMatter`), combining `SphereRigMatter` head turns, `BlendMode` (`Normal | Multiply | Screen | Add`) shading, discrete expression/hand hot-swaps (`oneHotSimplex`), and optional secondary hair/cloth physics (`PhysicsStep`).
-* **Why It Matters**: Stays razor-sharp at 4K/8K, survives extreme turns without triangle-mesh tearing, and exposes clean named ports for both human performers and AI agents.
+* **Capability**: Drive 120Hz interactive 2.5D avatars using resolution-independent vector curves (or imported PSD textures via `BitmapMatter`), coupling Horizontal (Left↔Right) + Vertical (Down↔Up) `FrameSelector` lines with `SphereRigMatter` ($\cos\phi$ polar contraction + relative-delta summation for a zero-dummy-bone 180° free head turn), `BlendMode` (`Normal | Multiply | Screen | Add`) shading, discrete expression/hand hot-swaps (`oneHotSimplex`), and optional secondary hair/cloth physics (`PhysicsStep`).
+* **Why It Matters**: Stays razor-sharp at 4K/8K, eliminates redundant UI proxy bones and triangle-mesh tearing, and exposes clean named ports for both human performers and AI agents.
 
 ### 3. Reference Dance Video → 2D Vector Character Retargeting
 * **Capability**: Feed pose, head orientation, expression, and camera trajectories extracted by upstream CV/AI models directly into `TimelineMatter` and public `EncapsulatedAsset` ports—driving `SkeletonMatter` (16-step RK4 SVF flow), `SphereRigMatter` (omni-directional turns & flips), and `Stage3DMatter` (synchronized camera motion).
@@ -92,12 +92,12 @@ Every claim below traces directly to the Five Orthogonal Axioms and machine-chec
 
 | # | Differentiator | Core Value | Formal / Architectural Backing |
 |---|---|---|---|
-| **9** | **Edit-Equals-Runtime (Animation Tool + Game Engine in One)** | One canonical truth powers $O(1)$ timeline authoring (`TimelineMatter`) and 120Hz live gameplay—zero export/import pipeline loss. | Axiom 3 (`TimelineMatter`, `WarpDAG`), Axiom 4 (`WorldOp`) |
-| **10** | **2D Intuition Controlling 3D Expression** | Manipulate 3D reference spheres, 3D cameras, depth of field, and page/body flips directly as 2D lines—zero 3D modeling viewport required. | Axiom 2 (`Visualizable`), Axiom 3 (`SphereRigMatter`, `Stage3DMatter`, `projectPositiveWeight_exact`) |
+| **9** | **Edit-Equals-Runtime & Multiverse Action Timelines** | The Main Timeline is itself a default global `ActionTimeline`, and all actions fork as a multiverse from Frame 0 ($\mathcal{W}_0$) sampled non-destructively via `FrameSelector` lines—unifying $O(1)$ authoring and 120Hz gameplay with zero export loss. | Axiom 3 (`ActionTimeline`, `FrameSelector`, `WarpDAG`), Axiom 4 (`WorldOp`) |
+| **10** | **2D Intuition Controlling 3D Expression** | Manipulate 3D reference spheres coupled with Dual `FrameSelector` lines (180° free head turn), 3D cameras, depth of field, and page/body flips directly as 2D lines—zero 3D modeling viewport and zero dummy proxy bones required. | Axiom 2 (`Visualizable`), Axiom 3 (`SphereRigMatter`, `FrameSelector`, `Stage3DMatter`, `projectPositiveWeight_exact`) |
 | **11** | **Zero Candy-Wrapper Collapse & Zero-Gap Seams** | Severe limb bends ($\pm 210^\circ$) never invert or self-fold ($\min \det(J) > 0$), and shared-edge faces never crack apart during deformation. | Axiom 1 (`shared_edge_deform_zero_gap`), Layer B (`verify/falsify_continuous.ts` SVF RK4 gate) |
 | **12** | **Non-Breaking Visual Upgrades for Assets** | Artists can completely redraw a character from v1 to v2; as long as `publicPorts` match, all existing timelines, dances, and game scripts run with zero breakage. | Axiom 4 (`upgrade_preserves_driver_script`), `WorldMachine.lean` (`worldUpgrade_preserves_driver_script`) |
 | **13** | **Git-Style Zero-Pollution Branching (MVCC)** | Explore multiple AI styles or animation drafts in isolated candidate branches with zero canvas pollution and 3-way checked merge (`topoEpoch` + human lock). | Axiom 4 (`worldBranch_zero_pollution`, `worldBranch_merge_preserves_wf`, `versioned_merge_catches_split`) |
-| **14** | **Tiny Vector Footprint, Infinite Resolution & Verified Open Core** | Compact vector assets scale crisply to 4K/8K (with optional PSD bitmap mixing), backed by a **0-`sorry`, 0-`Classical.choice` Lean 4.14.0 kernel** and permissive **MIT OR Apache-2.0** dual licensing. | Axiom 5 (`formal/Mo2dV9/` 5 modules, 29+ theorems), `legal-risks.md` R8[^legal-risks-doc] |
+| **14** | **Tiny Vector Footprint, Infinite Resolution & Verified Open Core** | Compact vector assets scale crisply to 4K/8K (with optional PSD bitmap mixing), backed by a **0-`sorry`, 0-`Classical.choice` Lean 4.14.0 kernel** and permissive **MIT OR Apache-2.0** dual licensing. | Axiom 5 (`formal/Mo2dV9/` 5 modules, 34+ theorems), `legal-risks.md` R8[^legal-risks-doc] |
 
 ---
 

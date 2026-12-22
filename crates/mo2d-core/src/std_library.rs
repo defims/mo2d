@@ -18,9 +18,10 @@ use super::curve_complex::{
     PortId, PosWeight, Scalar, Vertex,
 };
 use super::matter_lens::{
-    project_positive_weight, BlendDomain, LawfulLens, Matter, PhysicsStepMatter, ParticleMatter,
-    SimplexWeights, SkeletonMatter, SphereRigMatter, Stage3DMatter, TimelineMatter, WarpEdge,
-    BitmapMatter, SIMPLEX_SCALE, TICKS_PER_SECOND,
+    eval_sphere_dual_selector, project_positive_weight, sphere_to_dual_selectors,
+    ActionTimelineMatter, BitmapMatter, BlendDomain, FrameSelectorMatter, LawfulLens, Matter,
+    ParticleMatter, PhysicsStepMatter, SimplexWeights, SkeletonMatter, SphereDualSelectorOutput,
+    SphereRigMatter, Stage3DMatter, TimelineMatter, WarpEdge, SIMPLEX_SCALE, TICKS_PER_SECOND,
 };
 use super::scene_tree::{BlendMode, DrawPayload, SceneNode, VisualLine};
 use super::world_machine::WorldState;
@@ -89,6 +90,47 @@ pub fn eval_sphere_rig_anchors(
     let x = sw.blend_scalars(anchors_x)?;
     let y = sw.blend_scalars(anchors_y)?;
     Ok((x, y))
+}
+
+/// Result of v9.1 3D Sphere Dual-Selector 180° Head Turn evaluation (RFC-003 §4.1.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SphereDualHeadPoseEval {
+    pub x: Scalar,
+    pub y: Scalar,
+    pub selectors: SphereDualSelectorOutput,
+}
+
+/// Evaluate a 180° free head turn by coupling Horizontal (Left<->Right) and Vertical (Down<->Up)
+/// `FrameSelector` lines with `SphereRigMatter` latitude contraction (`cos(phi)`) and optional
+/// 45° diagonal corrective delta (`eval_sphere_dual_selector`). Zero dummy proxy bones required.
+pub fn eval_sphere_dual_head_pose(
+    yaw: Scalar,
+    pitch: Scalar,
+    rest_pos: (Scalar, Scalar),
+    delta_h: (Scalar, Scalar),
+    delta_v: (Scalar, Scalar),
+    delta_corr: (Scalar, Scalar),
+) -> SphereDualHeadPoseEval {
+    let selectors = sphere_to_dual_selectors(yaw, pitch, 1000, 1000);
+    let x = eval_sphere_dual_selector(
+        rest_pos.0,
+        delta_h.0,
+        selectors.weight_h,
+        delta_v.0,
+        selectors.weight_v,
+        delta_corr.0,
+        selectors.weight_corr,
+    );
+    let y = eval_sphere_dual_selector(
+        rest_pos.1,
+        delta_h.1,
+        selectors.weight_h,
+        delta_v.1,
+        selectors.weight_v,
+        delta_corr.1,
+        selectors.weight_corr,
+    );
+    SphereDualHeadPoseEval { x, y, selectors }
 }
 
 /// Analytic 2-bone IK + FK skeleton evaluation (RFC-003 §4.2).
@@ -631,6 +673,154 @@ pub fn project_matter_visuals(
                 dashed: true,
             });
         }
+        Matter::ActionTimeline(at) => {
+            let phase = if at.id == 11 {
+                let sel = sphere_to_dual_selectors(
+                    *port_values.get(&1).unwrap_or(&180),
+                    *port_values.get(&2).unwrap_or(&-80),
+                    1000,
+                    1000,
+                );
+                sel.frame_h as f64 / 1000.0
+            } else if at.id == 12 {
+                let sel = sphere_to_dual_selectors(
+                    *port_values.get(&1).unwrap_or(&180),
+                    *port_values.get(&2).unwrap_or(&-80),
+                    1000,
+                    1000,
+                );
+                sel.frame_v as f64 / 1000.0
+            } else if let Some(&tick_port) = port_values.get(&1) {
+                (tick_port as f64 / 1000.0).clamp(0.0, 1.0)
+            } else if at.duration_ticks > 0 {
+                (at.cursor_tick as f64 / at.duration_ticks as f64).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let x0 = origin.0 - 120.0;
+            let x1 = origin.0 + 120.0;
+            let lane_idx = if at.is_main_default { 0.0 } else { ((at.id % 4) + 1) as f64 };
+            let y = origin.1 + 108.0 + lane_idx * 10.0;
+            lines.push(VisualGuideLine {
+                tag: if at.is_main_default { "actionTimeline.main" } else { "actionTimeline.branch" },
+                color_hex: if at.is_main_default { "#f59e0b" } else { "#38bdf8" },
+                pts: vec![(x0, y), (x1, y)],
+                closed: false,
+                dashed: !at.is_main_default,
+            });
+            lines.push(VisualGuideLine {
+                tag: "actionTimeline.origin",
+                color_hex: "#e2e8f0",
+                pts: vec![(x0, y - 5.0), (x0, y + 5.0)],
+                closed: false,
+                dashed: false,
+            });
+            let px = x0 + (x1 - x0) * phase;
+            lines.push(VisualGuideLine {
+                tag: "actionTimeline.playhead",
+                color_hex: if at.is_main_default { "#fbbf24" } else { "#34d399" },
+                pts: vec![(px, y - 8.0), (px, y + 8.0)],
+                closed: false,
+                dashed: false,
+            });
+        }
+        Matter::FrameSelector(fs) => {
+            if fs.target_timeline == 11 {
+                let sel = sphere_to_dual_selectors(
+                    *port_values.get(&1).unwrap_or(&180),
+                    *port_values.get(&2).unwrap_or(&-80),
+                    1000,
+                    1000,
+                );
+                let x0 = origin.0 - 110.0;
+                let x1 = origin.0 + 110.0;
+                let y = origin.1 + 105.0;
+                let cx = x0 + (x1 - x0) * (sel.frame_h as f64 / 1000.0);
+                let w_half = ((x1 - x0) * 0.5) * (sel.weight_h as f64 / 1000.0);
+                lines.push(VisualGuideLine {
+                    tag: "frameSelector.h.rail",
+                    color_hex: "#38bdf8",
+                    pts: vec![(x0, y), (x1, y)],
+                    closed: false,
+                    dashed: false,
+                });
+                lines.push(VisualGuideLine {
+                    tag: "frameSelector.h.weight",
+                    color_hex: "#fbbf24",
+                    pts: vec![(origin.0 - w_half, y - 4.0), (origin.0 + w_half, y - 4.0)],
+                    closed: false,
+                    dashed: false,
+                });
+                lines.push(VisualGuideLine {
+                    tag: "frameSelector.h.cursor",
+                    color_hex: "#f8fafc",
+                    pts: vec![(cx, y - 9.0), (cx, y + 9.0)],
+                    closed: false,
+                    dashed: false,
+                });
+            } else if fs.target_timeline == 12 {
+                let sel = sphere_to_dual_selectors(
+                    *port_values.get(&1).unwrap_or(&180),
+                    *port_values.get(&2).unwrap_or(&-80),
+                    1000,
+                    1000,
+                );
+                let x = origin.0 + 115.0;
+                let y0 = origin.1 - 105.0;
+                let y1 = origin.1 + 105.0;
+                let cy = y0 + (y1 - y0) * (sel.frame_v as f64 / 1000.0);
+                let w_half = ((y1 - y0) * 0.5) * (sel.weight_v as f64 / 1000.0);
+                lines.push(VisualGuideLine {
+                    tag: "frameSelector.v.rail",
+                    color_hex: "#a78bfa",
+                    pts: vec![(x, y0), (x, y1)],
+                    closed: false,
+                    dashed: false,
+                });
+                lines.push(VisualGuideLine {
+                    tag: "frameSelector.v.weight",
+                    color_hex: "#34d399",
+                    pts: vec![(x + 4.0, origin.1 - w_half), (x + 4.0, origin.1 + w_half)],
+                    closed: false,
+                    dashed: false,
+                });
+                lines.push(VisualGuideLine {
+                    tag: "frameSelector.v.cursor",
+                    color_hex: "#f8fafc",
+                    pts: vec![(x - 9.0, cy), (x + 9.0, cy)],
+                    closed: false,
+                    dashed: false,
+                });
+            } else {
+                let tick_phase = (*port_values.get(&1).unwrap_or(&(fs.frame_tick as i64)) as f64 / 1000.0).clamp(0.0, 1.0);
+                let weight_ratio = (*port_values.get(&3).unwrap_or(&(fs.weight as i64)) as f64 / 1000.0).clamp(0.0, 1.0);
+                let x0 = origin.0 - 120.0;
+                let x1 = origin.0 + 120.0;
+                let y = origin.1 + 98.0;
+                let cx = x0 + (x1 - x0) * tick_phase;
+                lines.push(VisualGuideLine {
+                    tag: "frameSelector.rail",
+                    color_hex: "#2dd4bf",
+                    pts: vec![(x0, y), (x1, y)],
+                    closed: false,
+                    dashed: false,
+                });
+                lines.push(VisualGuideLine {
+                    tag: "frameSelector.weight",
+                    color_hex: "#fbbf24",
+                    pts: vec![(x0, y - 4.0), (x0 + (x1 - x0) * weight_ratio, y - 4.0)],
+                    closed: false,
+                    dashed: false,
+                });
+                lines.push(VisualGuideLine {
+                    tag: "frameSelector.cursor",
+                    color_hex: "#f8fafc",
+                    pts: vec![(cx, y - 9.0), (cx, y + 9.0)],
+                    closed: false,
+                    dashed: false,
+                });
+            }
+        }
     }
     lines
 }
@@ -773,6 +963,7 @@ pub fn create_starter_asset(id: &str) -> Result<EncapsulatedAsset, String> {
             for (pid, val) in [(1, 180), (2, -80), (3, 0), (4, 150), (5, 0), (6, 0)] {
                 port_values.insert(pid, val);
             }
+            let init_sel = sphere_to_dual_selectors(180, -80, 1000, 1000);
             EncapsulatedAsset {
                 asset_id: 102,
                 name: id.to_string(),
@@ -785,14 +976,54 @@ pub fn create_starter_asset(id: &str) -> Result<EncapsulatedAsset, String> {
                     FillStyle::DiffusionHarmonic,
                     FillStyle::DiffusionHarmonic,
                 ),
-                private_matters: vec![Matter::SphereRig(SphereRigMatter {
-                    id: 10,
-                    yaw: 180,
-                    pitch: -80,
-                    roll: 0,
-                    anchor_count: 4,
-                    blend_mode: BlendDomain::Isomorphic(sphere_rig_simplex_weights(180, -80)),
-                })],
+                private_matters: vec![
+                    Matter::SphereRig(SphereRigMatter {
+                        id: 10,
+                        yaw: 180,
+                        pitch: -80,
+                        roll: 0,
+                        anchor_count: 4,
+                        blend_mode: BlendDomain::Isomorphic(sphere_rig_simplex_weights(180, -80)),
+                    }),
+                    Matter::ActionTimeline(ActionTimelineMatter {
+                        id: 11,
+                        name: "turn.horizontal".to_string(),
+                        parent_origin: None,
+                        is_main_default: false,
+                        cursor_tick: init_sel.frame_h,
+                        duration_ticks: 1000,
+                        looping: false,
+                        topo_epoch: 1,
+                    }),
+                    Matter::ActionTimeline(ActionTimelineMatter {
+                        id: 12,
+                        name: "tilt.vertical".to_string(),
+                        parent_origin: None,
+                        is_main_default: false,
+                        cursor_tick: init_sel.frame_v,
+                        duration_ticks: 1000,
+                        looping: false,
+                        topo_epoch: 1,
+                    }),
+                    Matter::FrameSelector(FrameSelectorMatter {
+                        id: 13,
+                        name: "selector.horizontal".to_string(),
+                        target_timeline: 11,
+                        frame_tick: init_sel.frame_h,
+                        weight: init_sel.weight_h,
+                        min_tick: 0,
+                        max_tick: 1000,
+                    }),
+                    Matter::FrameSelector(FrameSelectorMatter {
+                        id: 14,
+                        name: "selector.vertical".to_string(),
+                        target_timeline: 12,
+                        frame_tick: init_sel.frame_v,
+                        weight: init_sel.weight_v,
+                        min_tick: 0,
+                        max_tick: 1000,
+                    }),
+                ],
                 public_ports: vec![
                     port_cont(1, "head.yaw", -1000, 1000),
                     port_cont(2, "head.pitch", -1000, 1000),
@@ -885,6 +1116,7 @@ pub fn create_starter_asset(id: &str) -> Result<EncapsulatedAsset, String> {
         "@std/timeline_clip_rig" => {
             port_values.insert(1, 250);
             port_values.insert(2, 0);
+            port_values.insert(3, 1000);
             EncapsulatedAsset {
                 asset_id: 105,
                 name: id.to_string(),
@@ -897,15 +1129,51 @@ pub fn create_starter_asset(id: &str) -> Result<EncapsulatedAsset, String> {
                     FillStyle::DiffusionHarmonic,
                     FillStyle::DiffusionHarmonic,
                 ),
-                private_matters: vec![Matter::Timeline(TimelineMatter {
-                    id: 40,
-                    cursor_tick: TICKS_PER_SECOND / 4,
-                    duration_ticks: TICKS_PER_SECOND,
-                    looping: true,
-                })],
+                private_matters: vec![
+                    Matter::ActionTimeline(ActionTimelineMatter {
+                        id: 40,
+                        name: "main.global".to_string(),
+                        parent_origin: None,
+                        is_main_default: true,
+                        cursor_tick: TICKS_PER_SECOND / 4,
+                        duration_ticks: TICKS_PER_SECOND,
+                        looping: true,
+                        topo_epoch: 1,
+                    }),
+                    Matter::ActionTimeline(ActionTimelineMatter {
+                        id: 41,
+                        name: "action.wave".to_string(),
+                        parent_origin: Some((40, 0)),
+                        is_main_default: false,
+                        cursor_tick: TICKS_PER_SECOND / 4,
+                        duration_ticks: TICKS_PER_SECOND,
+                        looping: true,
+                        topo_epoch: 1,
+                    }),
+                    Matter::ActionTimeline(ActionTimelineMatter {
+                        id: 42,
+                        name: "action.jump".to_string(),
+                        parent_origin: Some((40, 0)),
+                        is_main_default: false,
+                        cursor_tick: 0,
+                        duration_ticks: TICKS_PER_SECOND,
+                        looping: false,
+                        topo_epoch: 1,
+                    }),
+                    Matter::FrameSelector(FrameSelectorMatter {
+                        id: 43,
+                        name: "selector.clip".to_string(),
+                        target_timeline: 41,
+                        frame_tick: 250,
+                        weight: 1000,
+                        min_tick: 0,
+                        max_tick: TICKS_PER_SECOND,
+                    }),
+                ],
                 public_ports: vec![
                     port_cont(1, "timeline.tick", 0, 1000),
                     port_fin(2, "clip.active", 3),
+                    port_cont(3, "selector.weight", 0, 1000),
                 ],
                 port_values,
             }
@@ -1035,8 +1303,24 @@ pub fn materialize_starter_world(id: &str) -> Result<WorldState, String> {
     w.port_values = asset.port_values.clone();
     w.assets = vec![asset.clone()];
 
-    // Acyclic WarpDAG when 2+ matters compose (e.g., Stage3D -> SphereRig or Skeleton -> PhysicsStep).
-    if w.matters.len() >= 2 {
+    // Acyclic WarpDAG when 2+ matters compose (e.g., SphereRig -> Dual FrameSelectors,
+    // Multiverse ActionTimeline -> FrameSelector, Stage3D -> SphereRig, or Skeleton -> PhysicsStep).
+    if id == "@std/avatar_sphere_head" {
+        w.warp_edges.push(WarpEdge { driver: 10, target: 13 });
+        w.warp_edges.push(WarpEdge { driver: 10, target: 14 });
+        w.warp_rank.insert(10, 1);
+        w.warp_rank.insert(13, 2);
+        w.warp_rank.insert(14, 2);
+        w.warp_rank.insert(11, 3);
+        w.warp_rank.insert(12, 3);
+    } else if id == "@std/timeline_clip_rig" {
+        w.warp_edges.push(WarpEdge { driver: 40, target: 41 });
+        w.warp_edges.push(WarpEdge { driver: 43, target: 41 });
+        w.warp_rank.insert(40, 1);
+        w.warp_rank.insert(43, 1);
+        w.warp_rank.insert(41, 2);
+        w.warp_rank.insert(42, 2);
+    } else if w.matters.len() >= 2 {
         let drv = w.matters[0].id();
         let tgt = w.matters[1].id();
         w.warp_edges.push(WarpEdge {

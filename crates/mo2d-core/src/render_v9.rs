@@ -380,7 +380,12 @@ pub fn evaluate_warp_dag(world: &WorldState, opts: &RenderOptsV9) -> Result<(Vec
                         ));
                     }
                 }
-                Matter::Timeline(_) | Matter::Particle(_) | Matter::Bitmap(_) | Matter::PhysicsStep(_) => {}
+                Matter::Timeline(_)
+                | Matter::ActionTimeline(_)
+                | Matter::FrameSelector(_)
+                | Matter::Particle(_)
+                | Matter::Bitmap(_)
+                | Matter::PhysicsStep(_) => {}
             }
         }
     }

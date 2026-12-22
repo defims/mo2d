@@ -18,15 +18,18 @@ import {
   getShowcaseMeta,
   isShowcaseId,
   isVertexHumanProtected,
+  sphereToDualSelectors,
   StageControllerV9,
   SHOWCASE_META,
   STD_STARTER_META,
   V9_WARP_TILE_COMPUTE_WGSL,
+  type ActionTimelineMatter,
   type AiProposalKind,
   type BlendMode,
   type CpuGpuParityProbeResult,
   type EvaluatedComplex,
   type EvaluatedShowcaseStageView,
+  type FrameSelectorMatter,
   type InteractiveLensHandle,
   type ShowcaseId,
   type StageAssetId,
@@ -355,8 +358,10 @@ function renderShowcasePanel(): void {
       </div>
       <p class="section-meta">RFC-003 标准原件 · 底层回归门禁资产</p>
       <p class="section-hint">${escapeHtml(stdMeta?.shortDesc ?? '')}</p>
+      <div id="std-multiverse-extra"></div>
       <div class="port-list" id="showcase-ports"></div>
     `;
+    appendMultiverseSelectorSummary(activeSec.querySelector('#std-multiverse-extra') as HTMLDivElement);
     appendPortControls(activeSec.querySelector('#showcase-ports') as HTMLDivElement);
     drawerBody.appendChild(activeSec);
   }
@@ -457,12 +462,22 @@ function wireShowcaseGuidedActions(
         updateChrome();
         renderDrawer();
       });
-      addBtn(showVisualGuides ? '纯享直播视角' : '显示 3D 参考球与物理线', 'btn-accent-outline', () => {
+      addBtn(showVisualGuides ? '纯享直播视角' : '显示 3D 球与双帧选择器', 'btn-accent-outline', () => {
         showVisualGuides = !showVisualGuides;
         needsRedraw = true;
         updateChrome();
         renderDrawer();
       });
+      const pv = controller.world.portValues;
+      const dual = sphereToDualSelectors(pv[1] ?? 260, pv[2] ?? -100, 1000, 1000);
+      const box = document.createElement('pre');
+      box.className = 'code-pre';
+      box.id = 'dual-selector-readout';
+      box.textContent =
+        `双帧选择器 180° 球面融合 (v9.1 · 零代理废骨)\n` +
+        `H(L↔R): f=${dual.frameH} · w=${dual.weightH}/1000 (cos φ 极点收敛)\n` +
+        `V(D↔U): f=${dual.frameV} · w=${dual.weightV}/1000 · 45°修正: wC=${dual.weightCorr}/1000`;
+      extraEl.appendChild(box);
       break;
     }
 
@@ -773,6 +788,7 @@ function renderPortsAndScenePanel(): void {
     <div class="port-list" id="port-list"></div>
   `;
   appendPortControls(portsSec.querySelector('#port-list') as HTMLDivElement);
+  appendMultiverseSelectorSummary(portsSec);
   drawerBody.appendChild(portsSec);
 
   const topoSec = document.createElement('div');
@@ -934,16 +950,34 @@ function renderDocsPanel(): void {
   }
 }
 
+let staticDocsMode = false;
+
 async function initDocs(): Promise<void> {
   docsLoaded = true;
   try {
     const res = await fetch('/api/docs');
+    const ct = res.headers.get('content-type') ?? '';
+    if (res.ok && ct.includes('application/json')) {
+      const data = (await res.json()) as { docs?: DocEntry[] };
+      docsIndex = data.docs ?? [];
+      staticDocsMode = false;
+      await loadDocContent(selectedDocPath);
+      return;
+    }
+  } catch {
+    // Fall back to static GitHub Pages docs index
+  }
+
+  try {
+    const res = await fetch('./docs-index.json');
     if (res.ok) {
       const data = (await res.json()) as { docs?: DocEntry[] };
       docsIndex = data.docs ?? [];
+      staticDocsMode = true;
     }
   } catch {
     docsIndex = [{ path: 'overview.zh-CN.md', title: '产品全景与核心亮点' }];
+    staticDocsMode = true;
   }
   await loadDocContent(selectedDocPath);
 }
@@ -952,10 +986,25 @@ async function loadDocContent(path: string): Promise<void> {
   selectedDocContent = '正在加载...';
   if (activeTab === 'docs') renderDrawer();
   try {
-    const res = await fetch(`/api/doc?path=${encodeURIComponent(path)}`);
-    if (res.ok) {
-      const data = (await res.json()) as { content?: string };
-      selectedDocContent = data.content ?? '';
+    if (!staticDocsMode) {
+      const res = await fetch(`/api/doc?path=${encodeURIComponent(path)}`);
+      const ct = res.headers.get('content-type') ?? '';
+      if (res.ok && ct.includes('application/json')) {
+        const data = (await res.json()) as { content?: string };
+        selectedDocContent = data.content ?? '';
+        if (activeTab === 'docs') renderDrawer();
+        return;
+      }
+      staticDocsMode = true;
+    }
+
+    const safeStaticPath = path
+      .split('/')
+      .map((seg) => encodeURIComponent(seg))
+      .join('/');
+    const staticRes = await fetch(`./docs/${safeStaticPath}`);
+    if (staticRes.ok) {
+      selectedDocContent = await staticRes.text();
     } else {
       selectedDocContent = `无法加载 ${path}。`;
     }
@@ -973,6 +1022,57 @@ async function copyToClipboard(text: string, okMsg: string): Promise<void> {
     controller.lastFeedback = { kind: 'info', message: '当前环境不支持剪贴板写入。' };
   }
   updateFeedback();
+}
+
+function appendMultiverseSelectorSummary(container: HTMLElement): void {
+  const world = controller.world;
+  const timelines = world.matters.filter(
+    (m): m is ActionTimelineMatter => m.kind === 'actionTimeline',
+  );
+  const selectors = world.matters.filter(
+    (m): m is FrameSelectorMatter => m.kind === 'frameSelector',
+  );
+  if (timelines.length === 0 && selectors.length === 0) return;
+
+  const pv = world.portValues;
+  const lines: string[] = [];
+  if (timelines.length > 0) {
+    lines.push('多元宇宙动作时间线 (ActionTimeline):');
+    for (const tl of timelines) {
+      const originTag = tl.isMainDefault
+        ? '主宇宙 (Main Default)'
+        : tl.parentOrigin
+          ? `分叉 ← #${tl.parentOrigin[0]}@t${tl.parentOrigin[1]}`
+          : '独立宇宙 (W0)';
+      lines.push(`  • #${tl.id} ${tl.name} · ${originTag}`);
+    }
+  }
+  if (selectors.length > 0) {
+    lines.push('一等帧选择器 (FrameSelector · LawfulLens):');
+    const isSphere = world.matters.some((m) => m.kind === 'sphereRig');
+    const dual = isSphere ? sphereToDualSelectors(pv[1] ?? 180, pv[2] ?? -80, 1000, 1000) : null;
+    for (const fs of selectors) {
+      let liveF = fs.frameTick;
+      let liveW = fs.weight;
+      if (dual && fs.targetTimeline === 11) {
+        liveF = dual.frameH;
+        liveW = dual.weightH;
+      } else if (dual && fs.targetTimeline === 12) {
+        liveF = dual.frameV;
+        liveW = dual.weightV;
+      } else if (pv[1] !== undefined) {
+        liveF = pv[1];
+        liveW = pv[3] ?? fs.weight;
+      }
+      lines.push(`  • #${fs.id} ${fs.name} → TL#${fs.targetTimeline} (f=${liveF}, w=${liveW}/1000)`);
+    }
+  }
+
+  const pre = document.createElement('pre');
+  pre.className = 'code-pre';
+  pre.style.marginTop = '8px';
+  pre.textContent = lines.join('\n');
+  container.appendChild(pre);
 }
 
 function escapeHtml(str: string): string {
@@ -1144,8 +1244,13 @@ function drawFrame(): void {
       if (g.pts.length < 2) continue;
       ctx.save();
       ctx.strokeStyle = g.colorHex;
-      ctx.lineWidth = g.tag.includes('playhead') || g.tag.includes('dag') ? 2 : 1.3;
-      ctx.globalAlpha = g.dashed ? 0.72 : 0.88;
+      ctx.lineWidth =
+        g.tag.includes('weight') || g.tag.includes('cursor')
+          ? 2.6
+          : g.tag.includes('playhead') || g.tag.includes('dag') || g.tag.includes('actionTimeline.main')
+            ? 2.1
+            : 1.3;
+      ctx.globalAlpha = g.dashed ? 0.72 : 0.9;
       if (g.dashed) ctx.setLineDash([5, 4]);
       ctx.beginPath();
       for (let i = 0; i < g.pts.length; i++) {
@@ -1289,6 +1394,8 @@ canvas.addEventListener('pointermove', (ev) => {
       let valX: number;
       if (activeLensHandle.id === 'timeline-playhead') {
         valX = Math.round(((wx + 840) / 1680) * 1000);
+      } else if (activeLensHandle.id === 'selector-h') {
+        valX = Math.round((wx / 760) * 1000);
       } else if (activeLensHandle.id === 'cam-pan') {
         valX = Math.round(-wx * 2);
       } else if (activeLensHandle.id === 'gi-key-light' || activeLensHandle.id === 'gi-rim-light') {
@@ -1322,6 +1429,15 @@ canvas.addEventListener('pointermove', (ev) => {
     }
     needsRedraw = true;
     syncPortControlsInPlace();
+    const dualEl = drawerBody.querySelector('#dual-selector-readout');
+    if (dualEl) {
+      const pv = controller.world.portValues;
+      const dual = sphereToDualSelectors(pv[1] ?? 0, pv[2] ?? 0, 1000, 1000);
+      dualEl.textContent =
+        `双帧选择器 180° 球面融合 (v9.1 · 零代理废骨)\n` +
+        `H(L↔R): f=${dual.frameH} · w=${dual.weightH}/1000 (cos φ 极点收敛)\n` +
+        `V(D↔U): f=${dual.frameV} · w=${dual.weightV}/1000 · 45°修正: wC=${dual.weightCorr}/1000`;
+    }
     return;
   }
 

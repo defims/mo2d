@@ -4,32 +4,33 @@ title: "mo2d v9.0 创作者白话指南与术语表（EN / 中文）"
 description: 融合零术语创作者白话指南（日常画室语言 + 新手六步循环）、五条正交公理权威中英术语表与旧代术语映射速查表。
 tags: [glossary, vernacular, creator-guide, ux, v9.0, terminology, reference, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T03:39:02Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
-    title: "本 bundle:技术白皮书 v9.0"
+    title: "本 bundle:技术白皮书 v9.1"
 ---
 
 [English](glossary.md) | **简体中文**
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# mo2d v9.0 创作者白话指南与术语表
+# mo2d v9.1 创作者白话指南与术语表
 
-本文以《[技术白皮书 v9.0](whitepaper-v9.zh-CN.md)》与 `formal/Mo2dV9/` 为唯一定义基准，前半部分提供零术语画室白话对照，后半部分给出权威规范术语与旧代概念映射[^whitepaper-v9]。
+本文以《[技术白皮书 v9.1](whitepaper-v9.zh-CN.md)》与 `formal/Mo2dV9/` 为唯一定义基准，前半部分提供零术语画室白话对照，后半部分给出权威规范术语与旧代概念映射[^whitepaper-v9]。
 
 ## 一、创作者白话指南（零术语层）
 
-mo2d 把复杂数学锁进了 Lean 4 证明里，为的就是让创作者**完全不必操心数学**。以下是每个 v9.0 能力在画室里的直觉手感：
+mo2d 把复杂数学锁进了 Lean 4 证明里，为的就是让创作者**完全不必操心数学**。以下是每个 v9.x 能力在画室里的直觉手感：
 
-| 你想做什么 | 画室白话 | 底层机制（v9.0） |
+| 你想做什么 | 画室白话 | 底层机制（v9.1） |
 |---|---|---|
 | 给相邻色块（皮肤与阴影）上色，动起来绝不裂开白缝 | **共线分色** | 相邻封闭面 `Face` 共享同一条 `CurveEdge`（正反 `HalfEdge`） |
 | 一笔画出柔边厚涂渐变，或利落赛璐璐明暗交界 | **双面色线** | `BilateralColor`（左色、右色、柔和度）扩散曲线 |
 | 把眼睛裁剪在脸框内，或叠正片叠底阴影 / 发光高光 | **分组与遮罩** | 无环 `SceneTree`、`clipFace` 遮罩、四态混合（正常/正片叠底/滤色/叠加发光） |
-| 让 2D 头像 360° 立体转动，或正面/侧面两套骨架无缝热切换 | **无形机芯与姿态盘** | `SphereRigMatter` / `SkeletonMatter` + `BlendSpace`（连续单形 / 离散独热） |
-| 直接在画布上拖拉 3D 参考球经纬线或骨尖调姿势 | **活的参考线** | `Visualizable` 二维控制线 + 双向 `LawfulLens` |
+| 只画左右、上下两条简单转头动作，零假骨骼融合出 180°/360° 自由转头 | **帧选择器线与 3D 球参考** | `ActionTimeline`（左转右 + 上转下）+ `FrameSelector` 线 + `SphereRigMatter`（`evalSphereDualSelector`） |
+| 复用动作、嵌套镜头，或把动画直接切到游戏实时控制 | **多元宇宙时间线** | 每条时间线（含主时间线作为默认全局动作）都是从 0 帧分叉的 `ActionTimeline` |
+| 直接在画布上拖拉 3D 参考球、时间线、帧选择器或骨骼调姿势 | **活的参考线** | `Visualizable` 二维控制线 + 双向 `LawfulLens`（`frameSelectorLens`、`sphereLens`） |
 | 手肘弯曲 180° 依然圆润饱满，不折瘪、不拧糖果纸 | **柔顺弯折** | 无环 `WarpDAG` 上的 16 步 RK4 $SE(2)$ SVF 流动变形 |
 | 让 AI 打草稿、你亲手修几笔，再让 AI 顺着你的手笔继续画 | **安全往复共绘** | `Coalesce → SemanticDiff`、MVCC 隔离预览、`human_protected_safety` 防覆盖 |
 | 把绑好的角色交给动画师或游戏程序，又不怕他们把绑定弄坏 | **造车 vs 开车** | `EncapsulatedAsset` + 公开仪表盘 `PublicInterface`（`Builder` vs `Driver`） |
@@ -39,13 +40,13 @@ mo2d 把复杂数学锁进了 Lean 4 证明里，为的就是让创作者**完�
 1. **勾线分面**：落笔画线，把端点接到已有线条上即可自然形成 T/Y 节点与零缝隙封闭色块。
 2. **一线上色**：调整分割线左右两侧颜色与柔和度，瞬间切换锐利赛璐璐或柔滑厚涂扩散渐变。
 3. **分组裁剪**：在层树中整理前后顺序、指定一个封闭面做裁剪框，并用“正片叠底”铺阴影、“叠加发光”点高光。
-4. **装上机芯**：拖入转头参考球、骨骼、2.5D 相机或时间轴，直接在画布上推拉控制线——你亲手画的每个锚点姿态永远 100% 锐利原样复现。
+4. **装上机芯与动作**：从 0 帧分叉出左右转、上下抬、眨眼、走路等动作时间线，直接挂到帧选择器线或 3D 参考球上——零 UI 假骨骼，你亲手画的每个锚点姿态永远 100% 锐利原样复现。
 5. **人机共创**：让 AI 在隔离预览分支中出方案，满意就合入；你亲手修过的线条自动上锁，AI 绝不会悄悄盖掉你的笔触。
 6. **封车交付**：把做好的角色封成标准资产只露出一排干净滑杆，动画师与游戏代码放心“开车”；以后美术重绘 v2 外观，旧动画照常零报错播放。
 
 ---
 
-## 二、v9.0 权威术语表
+## 二、v9.1 权威术语表
 
 ### 1. 公理一 —— `CurveComplex`（纯二维几何真值）
 
@@ -61,14 +62,16 @@ mo2d 把复杂数学锁进了 Lean 4 证明里，为的就是让创作者**完�
 - **`SceneTree` / `SceneNode`（归纳无环场景树）**：代数归纳树结构，在类型系统层面令父子环不可表达。
 - **`clipFace`（正交裁剪面）**：`Option FaceId`，严格引用封闭 `Face`，不与开放边或物理碰撞墙耦合。
 - **`BlendMode`（极简四态混合模式）**：`Normal | Multiply | Screen | Add`。
-- **`Visualizable`（视觉一元论投影）**：将几何、骨骼、参考球、3D 相机与时间轴统一投射为二维线条的类型类，同时保持底层本体严格正交。
+- **`Visualizable`（视觉一元论投影）**：将几何、骨骼、参考球、3D 相机、动作时间线与帧选择器统一投射为二维线条的类型类，同时保持底层本体严格正交。
 
-## 3. 公理三 —— `Matter`、`LawfulLens`、`BlendSpace` 与 `WarpDAG`
+## 3. 公理三 —— `Matter`、`LawfulLens`、多元宇宙 `ActionTimeline`、帧选择器线、`BlendSpace` 与 `WarpDAG`
 
-- **`Matter`（无形高维驱动体）**：`SphereRigMatter`、`SkeletonMatter`、`Stage3DMatter`、`TimelineMatter`、`ParticleMatter`、`BitmapMatter` 及诚实解耦的有状态 `PhysicsStep`。
+- **`Matter`（无形高维驱动体）**：`TimelineMatter`/`ActionTimeline` + `FrameSelector`、`SphereRigMatter`、`SkeletonMatter`、`Stage3DMatter`、`ParticleMatter`、`BitmapMatter` 及诚实解耦的有状态 `PhysicsStep`。
+- **`ActionTimeline`（多元宇宙动作时间线）**：以 0 帧（$\mathcal{W}_0$）或父时间线分叉点为原点生长的平行时间线分支。**主时间线**只是默认绑定在全局时钟上的全局动作（`isMainDefault = true`）；其余动作在求值期非破坏性实时加权叠加。
+- **`FrameSelector`（一级帧选择器线）**：一级二维控制线（`frameSelectorLens : LawfulLens FrameSelector (Nat × Nat)`），直接选取目标 `ActionTimeline` 的 `(frameTick, weight)`，零多余假骨骼；将水平/垂直双选择器线结合 `SphereRigMatter`（`evalSphereDualSelector`）即可融合 180° 自由转头（`sphereDualSelector_axis_exact`、`sphereDualSelector_commute`）。
 - **`LawfulLens M V`（可复合双向透镜）**：满足 `GetPut`/`PutGet`/`PutPut` 三大回写律的 `(get, put)` 对（取代不存在的场伪逆 $\Pi^\dagger$），支持 `LawfulLens.compose` 层级复合。
-- **`SimplexWeights k` / `BlendDomain k`（大一统单形混合空间）**：统一连续 `.isomorphic` 姿态混合与离散 `.heteromorphic` 拓扑切换（`oneHotSimplex`），确保 100% 比特精确锚点复现（`anchor_reproduction_exact`）。
-- **`WarpDAG` 与 RK4 $SE(2)$ SVF 流**：严格无环依赖图（`warpDag_no_cycle`），将连续空间变形统一降维为 16 步 RK4 $SE(2)$ 定常速度场 ODE 流（$\det(J) > 0$）。
+- **`SimplexWeights k` / `BlendDomain k`（大一统单形混合空间）**：统一连续 `.isomorphic` 姿态/加权差值混合与离散 `.heteromorphic` 拓扑切换（`oneHotSimplex`），确保 100% 比特精确锚点复现（`anchor_reproduction_exact`）。
+- **`WarpDAG` 与 RK4 $SE(2)$ SVF 流**：严格无环依赖图（`warpDag_no_cycle`，覆盖跨时间线选择器图），将连续空间变形统一降维为 16 步 RK4 $SE(2)$ 定常速度场 ODE 流（$\det(J) > 0$）。
 
 ## 4. 公理四 —— `Op`、人机共创与能力隔离
 

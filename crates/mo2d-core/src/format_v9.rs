@@ -47,8 +47,9 @@ use super::curve_complex::{
     VertexDelta,
 };
 use super::matter_lens::{
-    BitmapMatter, BlendDomain, Matter, ParticleMatter, PhysicsStepMatter, SimplexWeights,
-    SkeletonMatter, SphereRigMatter, Stage3DMatter, TimelineMatter, WarpEdge,
+    ActionTimelineMatter, BitmapMatter, BlendDomain, FrameSelectorMatter, Matter, ParticleMatter,
+    PhysicsStepMatter, SimplexWeights, SkeletonMatter, SphereRigMatter, Stage3DMatter,
+    TimelineMatter, WarpEdge,
 };
 use super::scene_tree::{BlendMode, DrawPayload, SceneNode};
 use super::world_machine::{WorldOp, WorldState};
@@ -646,6 +647,33 @@ fn matter_to_value(m: &Matter) -> Value {
             o.set("durationTicks", Value::Int(t.duration_ticks));
             o.set("looping", Value::Bool(t.looping));
         }
+        Matter::ActionTimeline(t) => {
+            o.set("kind", Value::Str("actionTimeline".into()));
+            o.set("id", Value::Int(t.id as i64));
+            o.set("name", Value::Str(t.name.clone()));
+            o.set(
+                "parentOrigin",
+                match t.parent_origin {
+                    None => Value::Null,
+                    Some((pid, tick)) => Value::Arr(vec![Value::Int(pid as i64), Value::Int(tick)]),
+                },
+            );
+            o.set("isMainDefault", Value::Bool(t.is_main_default));
+            o.set("cursorTick", Value::Int(t.cursor_tick));
+            o.set("durationTicks", Value::Int(t.duration_ticks));
+            o.set("looping", Value::Bool(t.looping));
+            o.set("topoEpoch", Value::Int(t.topo_epoch as i64));
+        }
+        Matter::FrameSelector(fs) => {
+            o.set("kind", Value::Str("frameSelector".into()));
+            o.set("id", Value::Int(fs.id as i64));
+            o.set("name", Value::Str(fs.name.clone()));
+            o.set("targetTimeline", Value::Int(fs.target_timeline as i64));
+            o.set("frameTick", Value::Int(fs.frame_tick));
+            o.set("weight", Value::Int(fs.weight as i64));
+            o.set("minTick", Value::Int(fs.min_tick));
+            o.set("maxTick", Value::Int(fs.max_tick));
+        }
         Matter::Particle(p) => {
             o.set("kind", Value::Str("particle".into()));
             o.set("id", Value::Int(p.id as i64));
@@ -743,6 +771,51 @@ fn matter_from_value(v: &Value, idx: usize) -> Result<Matter, String> {
             cursor_tick: parse_i64(v.get("cursorTick").ok_or_else(|| format!("{}: missing cursorTick", ctx))?, &ctx)?,
             duration_ticks: parse_i64(v.get("durationTicks").ok_or_else(|| format!("{}: missing durationTicks", ctx))?, &ctx)?,
             looping: v.get("looping").and_then(|b| b.as_bool()).unwrap_or(false),
+        }),
+        "actionTimeline" => {
+            let parent_origin = match v.get("parentOrigin") {
+                None | Some(Value::Null) => None,
+                Some(Value::Arr(arr)) if arr.len() == 2 => {
+                    let pid = parse_u32(&arr[0], &ctx)?;
+                    let tick = parse_i64(&arr[1], &ctx)?;
+                    Some((pid, tick))
+                }
+                _ => return Err(format!("{}: parentOrigin must be null or [parentId, forkTick]", ctx)),
+            };
+            Matter::ActionTimeline(ActionTimelineMatter {
+                id,
+                name: v
+                    .get("name")
+                    .and_then(|s| s.as_str())
+                    .unwrap_or("action")
+                    .to_string(),
+                parent_origin,
+                is_main_default: v.get("isMainDefault").and_then(|b| b.as_bool()).unwrap_or(false),
+                cursor_tick: parse_i64(v.get("cursorTick").ok_or_else(|| format!("{}: missing cursorTick", ctx))?, &ctx)?,
+                duration_ticks: parse_i64(v.get("durationTicks").ok_or_else(|| format!("{}: missing durationTicks", ctx))?, &ctx)?,
+                looping: v.get("looping").and_then(|b| b.as_bool()).unwrap_or(false),
+                topo_epoch: v
+                    .get("topoEpoch")
+                    .map(|e| parse_u64(e, &ctx))
+                    .transpose()?
+                    .unwrap_or(1),
+            })
+        }
+        "frameSelector" => Matter::FrameSelector(FrameSelectorMatter {
+            id,
+            name: v
+                .get("name")
+                .and_then(|s| s.as_str())
+                .unwrap_or("selector")
+                .to_string(),
+            target_timeline: parse_u32(
+                v.get("targetTimeline").ok_or_else(|| format!("{}: missing targetTimeline", ctx))?,
+                &ctx,
+            )?,
+            frame_tick: parse_i64(v.get("frameTick").ok_or_else(|| format!("{}: missing frameTick", ctx))?, &ctx)?,
+            weight: parse_u32(v.get("weight").ok_or_else(|| format!("{}: missing weight", ctx))?, &ctx)?,
+            min_tick: parse_i64(v.get("minTick").ok_or_else(|| format!("{}: missing minTick", ctx))?, &ctx)?,
+            max_tick: parse_i64(v.get("maxTick").ok_or_else(|| format!("{}: missing maxTick", ctx))?, &ctx)?,
         }),
         "particle" => Matter::Particle(ParticleMatter {
             id,

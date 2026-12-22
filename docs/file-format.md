@@ -1,29 +1,32 @@
 ---
 type: Design Document
-title: "mo2d v9.0 File Format (.mo2d)"
-description: Canonical byte-deterministic file format for mo2d v9.0 — dual directory-project and single-file package container serializing CurveComplex, inductive SceneTree, Matter library, EncapsulatedAsset (privateComplex + PublicInterface), Op logs, and immutable media blobs.
-tags: [file-format, mo2d, v9.0, serialization, determinism, curve-complex, scene-tree, encapsulated-asset]
+title: "mo2d v9.1 File Format (.mo2d)"
+description: Canonical byte-deterministic file format for mo2d v9.1 — dual directory-project and single-file package container serializing CurveComplex, inductive SceneTree, Matter library (including multiverse ActionTimeline and first-class FrameSelector), EncapsulatedAsset, Op logs, and immutable media blobs.
+tags: [file-format, mo2d, v9.1, serialization, determinism, curve-complex, scene-tree, encapsulated-asset, action-timeline, frame-selector]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T04:06:44Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
-    title: "This bundle: Technical Whitepaper v9.0"
+    title: "This bundle: Technical Whitepaper v9.1"
   - id: rfc-001
     resource: /specs/01-curve-complex-and-scene-layout.md
-    title: "This bundle: RFC-001 (v9.0)"
+    title: "This bundle: RFC-001 (v9.1)"
+  - id: rfc-003
+    resource: /specs/03-matter-library-and-blendspace.md
+    title: "This bundle: RFC-003 (v9.1)"
   - id: rfc-004
     resource: /specs/04-cocreate-diff-and-asset-protocol.md
-    title: "This bundle: RFC-004 (v9.0)"
+    title: "This bundle: RFC-004 (v9.1)"
 ---
 
 **English** | [简体中文](file-format.zh-CN.md)
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# mo2d v9.0 File Format (`.mo2d`)
+# mo2d v9.1 File Format (`.mo2d`)
 
-The `.mo2d` format persists a complete v9.0 `WorldState` with **byte-level determinism** (sorted keys, zero wall-clock timestamps, canonical numeric formatting, atomic temp+rename writes, unknown-key passthrough for forward compatibility)[^whitepaper-v9][^rfc-001].
+The `.mo2d` format persists a complete v9.1 `WorldState` with **byte-level determinism** (sorted keys, zero wall-clock timestamps, canonical numeric formatting, atomic temp+rename writes, unknown-key passthrough, and 100% backward compatibility with `"schema": "mo2d/v9.0"`)[^whitepaper-v9][^rfc-001].
 
 ---
 
@@ -38,7 +41,7 @@ The `.mo2d` format persists a complete v9.0 `WorldState` with **byte-level deter
 
 ---
 
-## 2. Canonical Document Envelope (`"schema": "mo2d/v9.0"`)
+## 2. Canonical Document Envelope (`"schema": "mo2d/v9.0"`, v9.1 Compatible)
 
 ```json
 {
@@ -77,7 +80,36 @@ The `.mo2d` format persists a complete v9.0 `WorldState` with **byte-level deter
     "payload": { "kind": "empty" },
     "children": []
   },
-  "matters": [],
+  "matters": [
+    {
+      "kind": "actionTimeline",
+      "id": 40,
+      "name": "main.global",
+      "parentOrigin": null,
+      "isMainDefault": true,
+      "cursorTick": 63504000000,
+      "durationTicks": 254016000000,
+      "looping": true
+    },
+    {
+      "kind": "actionTimeline",
+      "id": 41,
+      "name": "action.wave",
+      "parentOrigin": [40, 0],
+      "isMainDefault": false,
+      "cursorTick": 63504000000,
+      "durationTicks": 254016000000,
+      "looping": true
+    },
+    {
+      "kind": "frameSelector",
+      "id": 43,
+      "name": "selector.clip",
+      "targetTimeline": 41,
+      "frameTick": 250,
+      "weight": 1000
+    }
+  ],
   "warpDag": [],
   "assets": [],
   "humanProtected": [],
@@ -85,14 +117,20 @@ The `.mo2d` format persists a complete v9.0 `WorldState` with **byte-level deter
 }
 ```
 
+Legacy v9.0 `"kind": "timeline"` entries remain accepted identically on load and map cleanly onto single-universe timeline evaluation[^rfc-003].
+
 ---
 
 ## 3. Structural Validation Rules on Load
 
-Every loader enforces the v9.0 Lean 4 invariants before accepting a document:
+Every loader enforces the v9.1 Lean 4 invariants before accepting a document:
 1. **`PosWeight > 0`**: Every `CurveEdge.posWeight` is strictly positive; negative/zero/NaN weights fail validation immediately.
 2. **`StrictFaceClosed`**: Every `Face.halfEdges` list is non-empty and forms a closed head-to-tail vertex cycle.
 3. **Inductive `SceneTree`**: `scene` is parsed strictly as nested `children` JSON objects (no flat `parentId` pointers, making cycles impossible on load), and every `clipFace` references an existing `Face.id`.
-4. **`WarpDagAcyclic`**: `warpDag` directed edges undergo topological cycle check (`warpDag_no_cycle`); any cycle of length $k \ge 1$ is rejected.
-5. **`EncapsulatedAsset` Boundary**: Each item in `assets[]` separates `publicPorts` (`List PortSpec`) from sealed `privateComplex`/`privateMatters` so `Capability::Driver` hosts can load and animate assets without exposing internal rig edits[^rfc-004].
-6. **Canonical Time**: `TimelineMatter` keyframes use exact integer `Tick` (`254,016,000,000 ticks/sec`, divisible cleanly by 24, 25, 30, 48, 50, 60, 120, 240 fps and 44.1/48 kHz audio).
+4. **`WarpDagAcyclic` (Extended for Multiverse & Selectors)**: Directed edges from `warpDag` combined with implicit cross-timeline dependency edges (`ActionTimeline.parentOrigin -> ActionTimeline.id` and `FrameSelector.targetTimeline -> FrameSelector.id`) undergo a unified topological cycle check (`warpDag_no_cycle`); any cycle of length $k \ge 1$ (including mutual action recursion $A \to B \to A$) is rejected.
+5. **Multiverse `ActionTimeline` & `FrameSelector` Integrity**:
+   - At most one `ActionTimeline` in a world may set `"isMainDefault": true`.
+   - Every non-null `parentOrigin: [parentId, forkTick]` must reference an existing `ActionTimeline` or `Timeline` in `matters[]`.
+   - Every `FrameSelector.targetTimeline` must reference an existing `ActionTimeline` or `Timeline` in `matters[]`, with `weight` strictly bounded in `[0, 1000]`.
+6. **`EncapsulatedAsset` Boundary**: Each item in `assets[]` separates `publicPorts` (`List PortSpec`) from sealed `privateComplex`/`privateMatters` so `Capability::Driver` hosts can load and animate assets without exposing internal rig edits[^rfc-004].
+7. **Canonical Time**: `ActionTimeline` and legacy `TimelineMatter` keyframes use exact integer `Tick` (`254,016,000,000 ticks/sec`, divisible cleanly by 24, 25, 30, 48, 50, 60, 120, 240 fps and 44.1/48 kHz audio).

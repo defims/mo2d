@@ -1,29 +1,32 @@
 ---
 type: Design Document
-title: "mo2d v9.0 文件格式规范（.mo2d）"
-description: mo2d v9.0 的字节确定性文件格式规范——目录工程与单文件包双形态容器，完整序列化 CurveComplex、归纳 SceneTree、标准 Matter 库、EncapsulatedAsset（私有库 + PublicInterface）、Op 日志与不可变媒体块。
-tags: [file-format, mo2d, v9.0, serialization, determinism, curve-complex, scene-tree, encapsulated-asset, zh-CN]
+title: "mo2d v9.1 文件格式规范（.mo2d）"
+description: mo2d v9.1 的字节确定性文件格式规范——目录工程与单文件包双形态容器，完整序列化 CurveComplex、归纳 SceneTree、标准 Matter 库（含多元宇宙 ActionTimeline 与一等 FrameSelector）、EncapsulatedAsset、Op 日志与不可变媒体块。
+tags: [file-format, mo2d, v9.1, serialization, determinism, curve-complex, scene-tree, encapsulated-asset, action-timeline, frame-selector, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T04:06:44Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
-    title: "本 bundle:技术白皮书 v9.0"
+    title: "本 bundle:技术白皮书 v9.1"
   - id: rfc-001
     resource: /specs/01-curve-complex-and-scene-layout.zh-CN.md
-    title: "本 bundle:RFC-001 (v9.0)"
+    title: "本 bundle:RFC-001 (v9.1)"
+  - id: rfc-003
+    resource: /specs/03-matter-library-and-blendspace.zh-CN.md
+    title: "本 bundle:RFC-003 (v9.1)"
   - id: rfc-004
     resource: /specs/04-cocreate-diff-and-asset-protocol.zh-CN.md
-    title: "本 bundle:RFC-004 (v9.0)"
+    title: "本 bundle:RFC-004 (v9.1)"
 ---
 
 [English](file-format.md) | **简体中文**
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# mo2d v9.0 文件格式规范（`.mo2d`）
+# mo2d v9.1 文件格式规范（`.mo2d`）
 
-`.mo2d` 格式以**字节级确定性**持久化完整 v9.0 `WorldState`（键名排序、零墙钟时间戳、规范数值格式、临时文件+原子重命名写入、未知字段向前兼容透传）[^whitepaper-v9][^rfc-001]。
+`.mo2d` 格式以**字节级确定性**持久化完整 v9.1 `WorldState`（键名排序、零墙钟时间戳、规范数值格式、临时文件+原子重命名写入、未知字段向前兼容透传，并 100% 向前兼容 `"schema": "mo2d/v9.0"` 文档）[^whitepaper-v9][^rfc-001]。
 
 ---
 
@@ -38,7 +41,7 @@ sources:
 
 ---
 
-## 2. 规范文档信封（`"schema": "mo2d/v9.0"`）
+## 2. 规范文档信封（`"schema": "mo2d/v9.0"`，兼容 v9.1）
 
 ```json
 {
@@ -77,7 +80,36 @@ sources:
     "payload": { "kind": "empty" },
     "children": []
   },
-  "matters": [],
+  "matters": [
+    {
+      "kind": "actionTimeline",
+      "id": 40,
+      "name": "main.global",
+      "parentOrigin": null,
+      "isMainDefault": true,
+      "cursorTick": 63504000000,
+      "durationTicks": 254016000000,
+      "looping": true
+    },
+    {
+      "kind": "actionTimeline",
+      "id": 41,
+      "name": "action.wave",
+      "parentOrigin": [40, 0],
+      "isMainDefault": false,
+      "cursorTick": 63504000000,
+      "durationTicks": 254016000000,
+      "looping": true
+    },
+    {
+      "kind": "frameSelector",
+      "id": 43,
+      "name": "selector.clip",
+      "targetTimeline": 41,
+      "frameTick": 250,
+      "weight": 1000
+    }
+  ],
   "warpDag": [],
   "assets": [],
   "humanProtected": [],
@@ -85,14 +117,20 @@ sources:
 }
 ```
 
+旧版 v9.0 的 `"kind": "timeline"` 条目在加载期继续完全兼容，并无缝映射为单宇宙时间轴求值[^rfc-003]。
+
 ---
 
 ## 3. 加载期结构不变量校验
 
-所有解析器在接收文档前必须强制校验 v9.0 机证不变量：
+所有解析器在接收文档前必须强制校验 v9.1 机证不变量：
 1. **`PosWeight > 0`**：每条 `CurveEdge.posWeight` 严格为正；负数、零或 NaN 立即拒收。
 2. **`StrictFaceClosed`**：每个 `Face.halfEdges` 非空且首尾顶点严格闭环。
 3. **归纳 `SceneTree`**：`scene` 严格按嵌套 `children` 树结构解析（绝无平坦 `parentId` 指针，加载期即根除成环可能），且每个 `clipFace` 必须引用已存在的 `Face.id`。
-4. **`WarpDagAcyclic`**：对 `warpDag` 执行拓扑环检测（`warpDag_no_cycle`），任何长度 $k \ge 1$ 的有向环立即拒收。
-5. **`EncapsulatedAsset` 封装边界**：`assets[]` 中每个资产清晰分离 `publicPorts`（`List PortSpec`）与受封存的 `privateComplex`/`privateMatters`，确保 `Capability::Driver` 宿主无需暴露内部绑定即可安全驱动资产[^rfc-004]。
-6. **规范时间单位**：`TimelineMatter` 关键帧采用精确整数 `Tick`（`254,016,000,000 ticks/s`，精确整除 24/25/30/48/50/60/120/240 fps 及 44.1/48 kHz 音频采样率）。
+4. **`WarpDagAcyclic`（扩展覆盖多元时间线与选择器）**：将显式 `warpDag` 边与隐式跨时间线依赖边（`ActionTimeline.parentOrigin -> ActionTimeline.id` 以及 `FrameSelector.targetTimeline -> FrameSelector.id`）合并后统一执行拓扑环检测（`warpDag_no_cycle`），任何长度 $k \ge 1$ 的有向环（含动作互引用递归 $A \to B \to A$）立即拒收。
+5. **多元宇宙 `ActionTimeline` 与 `FrameSelector` 完整性**：
+   - 单个世界内至多允许一条 `ActionTimeline` 声明 `"isMainDefault": true`（唯一默认主宇宙）。
+   - 每个非空 `parentOrigin: [parentId, forkTick]` 必须引用 `matters[]` 中已存在的 `ActionTimeline` 或 `Timeline`。
+   - 每个 `FrameSelector.targetTimeline` 必须引用 `matters[]` 中已存在的 `ActionTimeline` 或 `Timeline`，且 `weight` 严格约束在 `[0, 1000]` 闭区间内。
+6. **`EncapsulatedAsset` 封装边界**：`assets[]` 中每个资产清晰分离 `publicPorts`（`List PortSpec`）与受封存的 `privateComplex`/`privateMatters`，确保 `Capability::Driver` 宿主无需暴露内部绑定即可安全驱动资产[^rfc-004]。
+7. **规范时间单位**：`ActionTimeline` 与兼容 `TimelineMatter` 关键帧采用精确整数 `Tick`（`254,016,000,000 ticks/s`，精确整除 24/25/30/48/50/60/120/240 fps 及 44.1/48 kHz 音频采样率）。
