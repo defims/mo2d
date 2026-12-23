@@ -8,51 +8,41 @@ okf_version: "0.2"
 
 The official documentation library of mo2d.
 
-**mo2d is a 2D engine built for both humans and AI as first-class users — a flecs-style
-bootstrapped ECS as the single truth layer, projected as 2D lines for humans (everything is an
-entity, every entity is visualizable, hence everything is lines).**
+**mo2d v9.0 is a 2D engine built for humans, code, and AI as co-equal citizens — governed by Whitepaper v9.0's Five Orthogonal Axioms (`CurveComplex`, intrinsically acyclic `SceneTree`, invisible `Matter`/`LawfulLens`/`WarpDAG`, tri-equal `Op`/`Capability`, and constructive Lean 4 verification in `formal/Mo2dV9/`): Visual Monism, Ontological Orthogonality.**
 
 Organized per
 [Open Knowledge Format v0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format);
 see [AGENTS.md](AGENTS.md) for maintenance rules (any session must read it before
-editing any .md here) and [log.md](log.md) for the change journal.
+editing any `.md` here) and [log.md](log.md) for the change journal.
 
-# Governance & tooling
+# Governance & Tooling
 
-* [AGENTS.md](AGENTS.md) - OKF maintenance rules (frontmatter/index/log/validation requirements)
-* [check-okf.py](check-okf.py) - compliance validator (`python3 docs/check-okf.py`, must run after every edit)
+* [AGENTS.md](AGENTS.md) - OKF v0.2 maintenance rules (frontmatter, bilingual parity, index, log, and validation requirements)
+* [check-okf.py](check-okf.py) - Compliance validator (`python3 docs/check-okf.py`, must report 0 errors after every edit)
+* [legal-risks.md](legal-risks.md) - Legal risk register (MIT/Apache-2.0 attribution, GPL isolation, trademark & Moho corpus redlines)
 
-# Normative Kernel & Design Specs (suggested reading order)
+# Normative v9.0 Constitution & Core Specs (Start Here)
 
-* [kernel-spec.md](kernel-spec.md) - **Start here (one-page Kernel Spec, D1–D34)**: minimal compilation target for AI and fast-start reference for humans — 3 orthogonal core components (typed 1D manifold `Manifold<Domain, T>` with unified `SegmentKernel<T>`, D22/D25/D26; single recursive `RenderNode` unifying Render Scope & Drawable Leaf + whole `DerivedPaths` consumption via `derived?`, D24/D26/D30/D33; orthogonal `Paint` via ordinary ECS composition, D27/D30), 4 operators (`Map` unified via capability-free `Pure Expr AST` absorbing all built-in Map templates under D34 / `Gen` variable-length non-addressable `DerivedPaths` / `Solve` / `Fold`, purified under D23/D24 and split along compile-time inlinability under D31/D33/D34), global `AssetRef` boundary (D27), static `EntityId` addressing closure + non-addressable `DerivedPaths` Geometry Stream (D18/D33), strict Truth-vs-Codec separation (D25), render-isomorphic Bidirectional Lenses with direct L4 `Command` dispatch and `lens_mask` (D29/D32), AOT multi-target lowering, and Effect-as-Data
-* [decisions.md](decisions.md) - Architecture decision register (D1–D34): the sole project-wide frozen-decision index, grouped by theme with each decision's landing status (incl. D14 1D manifold + Bidirectional Lens, D15 render tree + operators (4 after D31), D16 orthogonal ECS components, D17 explicit `lens_mask`, D18 `(LineId, u)` addressing retiring `Anchor` promotion, D19 static-schema virtual `Query ECS` view, D20 AOT multi-target compilation + Pure Expr AST, D21 Effect-as-Data, D22 typed 1D manifold `Manifold<Domain, T>`, D23 purified `Map`/`Solve` boundary, D24 Render Scope vs Drawable Leaf semantics & `Map` transform box, D25 Truth Model vs Wire Codec separation, D26 unified `SegmentKernel<T>` + decoupling render-only segment visibility & cross-domain `closed`, D27 global `AssetRef` boundary & pure-visual paint, D28 zero bare-line implicit shape + `Fold` `InputManifold`, D29 Lens isomorphism iron law, D30 unified recursive `RenderNode` + orthogonal `Paint` component, D31 compile-time-inlinable `Map` vs variable-length `Gen` split, D32 render-side lens isomorphism + L4 direct `Command` interaction retiring write-back `Map`, D33 non-addressable `DerivedPaths` Geometry Stream closing static `EntityId` addressing, D34 absorbing built-in `Map` variants into capability-free `Pure Expr AST` so the kernel truly converges to 4 operators)
-* [vision.md](vision.md) - Vision: A 2D engine for humans and AI as first-class users (bootstrapped ECS truth, 2D line visualization) — the first principle, the AI-era engine's six components, division of labor
-* [line-model.md](line-model.md) - **Everything is lines** (core): typed 1D manifolds (`LineCore` / `Manifold<Domain, T>` with unified `SegmentKernel<T>`, D22/D26), orthogonal ECS components retiring three-level fallback (D16), orthogonal `Paint` component / shared entities (D27/D30), the ten mappings, and the global read-only `AssetRef` boundary (D27)
-* [line-projection.md](line-projection.md) - 1D Manifolds & Bidirectional Lenses (D14/D17/D29/D32): unified 1D manifold truth, Bidirectional Lenses gated by explicit `lens_mask` (`Frame = Render(doc, tick, camera, lens_mask)`, single-pipeline render isomorphism + direct L4 `Command` dispatch retiring write-back `Map`, zero hidden session state), scoped GPU argument, one per-tick schedule
-* [relations.md](relations.md) - RenderNode, Paint & computational operators (D15/D30/D31/D33/D34): recursive `RenderNode` + orthogonal `Paint` + 4 pure computational operators (`Map` unified via `Pure Expr AST` / `Gen` / `Solve` / `Fold`), non-addressable `DerivedPaths` Geometry Stream closing static `EntityId` addressing, and custom `Map` operators
-* [ai-interaction.md](ai-interaction.md) - AI-native interaction: the stage is the interface; controls are lines; MCP apply/list/screenshot + first-class Query ECS read
-* [vernacular.md](vernacular.md) - The everyday-concept layer: zero-jargon authoring — dictionary, six-step novice loop, ten design rules, gates N1–N5
-* [architecture.md](architecture.md) - Architecture draft: layering, document model, global `AssetRef` boundary (`mo2d/boundary/AssetRef`, D27), GPU strategy
-* [file-format.md](file-format.md) - File format: `.mo2d` single-file deliverable, Tick time, strict Truth-vs-Codec separation (D25), `paintRef`/`style.set` & `--BLOBS--` `AssetRef` boundary (D27/D30), reference table
-* [roadmap.md](roadmap.md) - Roadmap (v4): phase A/B/C (Phase D dissolved by D11 — 3D converts into 2D support)
-* [glossary.md](glossary.md) - Glossary (EN/中文)
+* [whitepaper-v9.md](whitepaper-v9.md) - **Start here — Technical Whitepaper v9.1 (Five-Axiom Orthogonal Core, Multiverse Action Timelines & Constructively Verified Edition)**: Pure 2D `CurveComplex`, intrinsically acyclic `SceneTree`, invisible `Matter` with composable `LawfulLens`, Multiverse `ActionTimeline`s (Main Timeline = default global action), first-class `FrameSelector` lines & 3D sphere dual-selector 180° fusion over unified `SimplexWeights` `BlendSpace` and an acyclic 16-step RK4 $SE(2)$ SVF `WarpDAG`, tri-equal `Op` (`Deform`/`Edit`/`Branch`) with Human↔AI round-trip co-creation & Builder/Driver `Capability` encapsulation, constructively verified in Lean 4.14.0 (`formal/Mo2dV9/`)
+* [specs/index.md](specs/index.md) - **v9.x Engineering Specifications (`docs/specs/`)**:
+  * [RFC-001 (v9.0): `CurveComplex` SoA Layout, Inductive `SceneTree`, `WorldMachine` & Tri-Equal `Op`](specs/01-curve-complex-and-scene-layout.md)
+  * [RFC-002 (v9.0): Bilateral Diffusion Curve / SDF Rendering, 4-State `BlendMode`, `clipFace` & 16-Step RK4 $SE(2)$ SVF `WarpDAG` GPU Pipeline](specs/02-diffusion-render-and-warp-gpu.md)
+  * [RFC-003 (v9.1): Standard `Matter` Library, Composable `LawfulLens`, Multiverse `ActionTimeline`s, `FrameSelector` Lines, Unified `BlendSpace` & `@std/*` Starter Assets](specs/03-matter-library-and-blendspace.md)
+  * [RFC-004 (v9.0): Human↔AI Round-Trip Co-Creation, Stage Interaction, `SemanticDiff`, MVCC `Branch` & Builder/Driver Protocol](specs/04-cocreate-diff-and-asset-protocol.md)
+* [architecture.md](architecture.md) - **v9.0 System Architecture & Execution Roadmap**: Formal-to-runtime mapping (`formal/Mo2dV9/` → Rust/WebGPU engine), 5-module topology, deterministic CPU oracle + GPU parity, incremental damage rendering, explicit non-goals & M0–M4 milestones
+* [file-format.md](file-format.md) - **v9.0 File Format (`.mo2d`)**: Canonical serialization of `CurveComplex`, `SceneTree`, `Matter`, `EncapsulatedAsset` (`privateComplex` + `PublicInterface`) & `Op` logs in directory-project and single-file package forms
 
-# Surveys, Mappings & Archives (reference only)
+# Product Overview, Creator Guide & Glossary
 
-* [mvp.md](mvp.md) - *(Archive)* Phase A (MVP) completed milestone archive: A1–A6 deliverables and eight achieved completion criteria; the frozen decisions D1–D13 moved to [decisions.md](decisions.md)
-* [landscape.md](landscape.md) - *(Survey)* Landscape survey: traditional & AI animation software — concept inventories, essential vs incidental, learning-cost evidence, AI control verdict (F1–F13)
-* [ai-era.md](ai-era.md) - *(Audit)* The AI-era replacement audit: every animation concept & stage judged against the SVML pattern (word-anchored source, timeline as projection); replace/semi/keep verdicts + proposals P1-P5 (pending owner)
-* [vector-tools.md](vector-tools.md) - *(Survey)* Mainstream vector editors: tool inventory comparison and the minimal tool set (six tools + four panels + undo; in mo2d the four panels are four on-demand projection-line groups; mo2d mapping with landed/pending)
-* [moho-mapping.md](moho-mapping.md) - *(Mapping)* Moho concept mapping: complete attribute/relation value inventories
-* [3d-extension.md](3d-extension.md) - *(Reference)* 3D extension path + preemptive decisions (Vec3 from day one); D11: renderer stays 3D, no 3D authoring UI or Phase D, mo2d is 2D in name and in fact
-* [lines.md](lines.md) - *(Study)* A topical study of time/stream operators (fold & slice) under vision §0 — the two universal operators and their grounding in shipped gates; grounds a candidate generation-relation slice (numbering open)
-* [legal-risks.md](legal-risks.md) - *(Governance)* Legal risk register (GPL isolation, trademark, corpus redlines)
-* [h2o-decompose-survey.md](h2o-decompose-survey.md) - *(Survey)* Survey: h2o-video-decompose (measurement + dispatch + acceptance; the canvas2d+js contract)
-* [reference-derive.md](reference-derive.md) - *(Reference)* Reference objects & derivation chains (video layer, white-model pipeline, fill reconciliation)
-* [renderer-survey.md](renderer-survey.md) - *(Survey)* Renderer survey: Rive pipeline & GPv3 comparison (reference division of labor, borrow list)
+* [overview.md](overview.md) - **Product Overview, Vision & Flagship Highlights (v9.0)**: Visual Monism & Ontological Orthogonality, 14 flagship selling points & target scenarios traced to `formal/Mo2dV9/`, and honest architectural boundaries
+* [glossary.md](glossary.md) - **Creator Guide & Glossary (v9.0, EN/中文)**: Zero-jargon everyday creator guide (vernacular layer + six-step loop), canonical v9.0 definitions & legacy-to-v9.0 translation table
 
-# Related resources (outside the bundle)
+# Reference Research & Historical Archive (Non-Normative)
 
-* **Moho format facts** (field names / defaults / channel codes — facts are not copyrightable): summarized in this bundle in [moho-mapping.md](moho-mapping.md) and [file-format.md](file-format.md); the first-hand research lives in a private external knowledge base and is not distributed with this repository.
-* **Engineering patterns** (layering / command registry / versioned JSON / MCP): summarized in this bundle in [architecture.md](architecture.md) and [ai-interaction.md](ai-interaction.md).
-* **Moho official tutorial corpus** (Moho Pro 14.4 .moho projects): **never enters this repository** (copyright redline — see [legal-risks.md](legal-risks.md) R4 and the root `AGENTS.md`).
+* [research/index.md](research/index.md) - **External Research, Surveys & Industry Mappings (`docs/research/`)**: Consolidated animation software landscape & AI-era replacement audit, renderer survey, vector tools inventory, Moho format-fact mapping, and `h2o-video-decompose` survey
+* [archive/index.md](archive/index.md) - **Historical Architecture Archive (`docs/archive/`)**: Superseded whitepapers (`v3`–`v8.1`), Era 1 bootstrapped ECS (`D1–D46`, `kernel-spec`, `decisions`, `mvp`), and Era 2 legacy SF specs (retained in English primary only)
+
+# Related Resources (Outside the Bundle)
+
+* **Moho format facts** (field names / defaults / channel codes — facts are not copyrightable): summarized in [research/moho-mapping.md](research/moho-mapping.md); first-hand research is not distributed with this repository.
+* **Moho official tutorial corpus** (Moho Pro 14.4 `.moho` projects): **never enters this repository** (copyright redline — see [legal-risks.md](legal-risks.md) R4 and root `AGENTS.md`).

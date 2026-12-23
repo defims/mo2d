@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+[package]
+name = "mo2d-gpu"
+version = "0.9.0"
+edition = "2021"
+description = "mo2d v9.0 RFC-002 WGSL Compute+Fragment GPU accelerator over wgpu with CPU oracle parity."
+license = "MIT OR Apache-2.0"
+
+# wgpu (Apache-2.0 OR MIT) is the owner-approved GPU accelerator path
+# (2026-11-12); pollster (Apache-2.0 OR MIT) blocks on wgpu futures.
+[dependencies]
+mo2d-core = { path = "../mo2d-core" }
+pollster = "1.0.1"
+wgpu = "30.0.1"
+
+[lib]
+name = "mo2d_gpu"
+path = "src/lib.rs"

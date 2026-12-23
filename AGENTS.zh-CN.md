@@ -1,6 +1,6 @@
 # mo2d 工程规范(任何会话/贡献者必读)
 
-**mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。**
+**mo2d 是面向人、代码与 AI 三元平权用户的二维引擎——以《技术白皮书 v9.0》五条正交公理（纯 2D `CurveComplex`、内禀无环 `SceneTree`、无形 `Matter`/`LawfulLens`/`WarpDAG`、三元 `Op`/`Capability` 与 `formal/Mo2dV9/` Lean 4 构造性机证）为唯一架构宪法：视觉一元论，本体正交论。**
 **文档库在 [`docs/`](docs/index.md),按 Open Knowledge Format v0.2 组织**;改 docs/ 下任何 .md 前必读
 [docs/AGENTS.md](docs/AGENTS.md),改完必须跑 `python3 docs/check-okf.py`(0 errors 才算完成)。
 
@@ -40,6 +40,7 @@
 
 ## 质量门
 
-- `cd engine && cargo test` 必须 47+ 全绿;`python3 docs/check-okf.py` 必须 0 errors;
-- 任何破坏字节级确定性的变更(哈希/时间戳/迭代序)都会被冻结门抓住
-  ([demo/frozen.json](demo/frozen.json)),不要绕过它,修根因。
+- `lake -d formal build`（Lean 4.14.0 `formal/Mo2dV9/` 构造性证明：0 错误、0 `sorry`、0 `Classical.choice`、0 自定义 `axiom`）；
+- `npm run verify`（`verify/falsify_continuous.ts` 连续数值反例门禁 + `verify/check_spec_sync.ts` 跨规格治理门禁）；
+- `python3 docs/check-okf.py` 必须 0 errors（OKF v0.2 双语完整性）；
+- `cargo test --workspace` 保持全绿，同时守护 `crates/mo2d-core`、`crates/mo2d-gpu` 与归档 Era 1 `crates/mo2d-legacy` 冻结哈希门（[crates/mo2d-legacy/demo/frozen.json](crates/mo2d-legacy/demo/frozen.json)）——绝不绕过确定性门禁，直修根因。

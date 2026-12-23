@@ -1,0 +1,12 @@
+{
+  "name": "@mo2d/studio-web",
+  "version": "0.9.0",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "description": "mo2d v9.0 Interactive Co-Creation Stage & Builder/Driver Web Studio.",
+  "scripts": {
+    "dev": "node server.ts",
+    "start": "node server.ts"
+  }
+}

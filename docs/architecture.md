@@ -1,557 +1,116 @@
 ---
 type: Design Document
-title: "Architecture Draft: Layering, Document Model, GPU Strategy, and Format Principles"
-description: The truth layer's engineering — ECS as the single truth layer with 3 strictly orthogonal core components (`LineCore`, recursive `RenderNode`, orthogonal `Paint`) and static-schema virtual `mo2d/*` Query ECS metadata views (D13/D19/D30, zero runtime bootstrap script replay), L0–L4 layering, the AI Query ECS channel, a render-layer GPU strategy (CPU oracle + wgpu), and storage-format principles.
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34]
-status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-15T06:15:32Z" }
+title: "mo2d v9.1 System Architecture & Execution Roadmap"
+description: End-to-end runtime architecture mapping the Lean 4.14.0 formal kernel (formal/Mo2dV9/) to a deterministic CPU oracle + WebGPU/wgpu renderer, covering the 5-module runtime layout, multiverse ActionTimeline & first-class FrameSelector lines, incremental damage rendering, verification gates, explicit non-goals, and execution milestones M0–M5.
+tags: [architecture, roadmap, milestones, v9.1, formal-to-runtime, cpu-oracle, wgpu, damage-rendering, verification, action-timeline, frame-selector]
+status: stable
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T04:10:52Z" }
 sources:
-  - id: line-model-doc
-    resource: /line-model.md
-    title: "本 bundle:万物皆线"
-  - id: relations-doc
-    resource: /relations.md
-    title: "本 bundle:关系即函数"
-  - id: bui
-    resource: https://github.com/ppmpreetham/BUI
-    title: "BUI(Blender UI 解耦库)——损伤渲染/实例化 uber-shader/双渲染器奇偶校验的工程参照(GPL,净室借鉴)"
+  - id: whitepaper-v9
+    resource: /whitepaper-v9.md
+    title: "This bundle: Technical Whitepaper v9.1"
+  - id: rfc-001
+    resource: /specs/01-curve-complex-and-scene-layout.md
+    title: "This bundle: RFC-001 (v9.0)"
+  - id: rfc-002
+    resource: /specs/02-diffusion-render-and-warp-gpu.md
+    title: "This bundle: RFC-002 (v9.0)"
+  - id: rfc-003
+    resource: /specs/03-matter-library-and-blendspace.md
+    title: "This bundle: RFC-003 (v9.1)"
+  - id: legal-risks
+    resource: /legal-risks.md
+    title: "This bundle: Legal Risk Register"
 ---
 
 **English** | [简体中文](architecture.zh-CN.md)
 
-# Architecture Draft
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-> **Canonical position** — mo2d is a 2D engine built for both humans and AI as first-class
-> users — a flecs-style bootstrapped ECS as the single truth layer, projected as 2D lines for
-> humans (everything is an entity, every entity is visualizable, hence everything is lines).
-> Full statement: [vision.md](vision.md) §0.
+# mo2d v9.1 System Architecture & Execution Roadmap
 
-> **This document's scope**: the engineering of the truth layer — layering, ECS storage, the
-> bootstrap and its persistence boundary, the AI Query ECS channel, GPU strategy and format
-> principles. The human-facing line projections are specified in
-> [line-projection.md](line-projection.md).
+mo2d v9.0 adopts a **specification-first, two-tier verified architecture**[^whitepaper-v9]: every discrete algebraic, topological, collaborative, and encapsulation invariant is proven constructively in Lean 4.14.0 (`formal/Mo2dV9/`), while the runtime mirrors those exact 5 orthogonal modules with a deterministic CPU oracle and a parity-verified GPU accelerator.
 
-> Status: **draft**. This document fixes only layering and principles, not crate-level design.
+*(The archived Era 1 bootstrapped-ECS / L0–L4 architecture corresponding to the `crates/mo2d-legacy/` Rust v1 prototype lives in [`docs/archive/ecs-v1/`](archive/index.md).)*
 
-## 1. Document model
+---
 
-**A flat entity/component store (`LineCore`, unified recursive `RenderNode` collapsing `Group` + `RenderBind`, and orthogonal `Paint` component; D27/D30) + computational operator graph (`Map`/`Gen`/`Solve`/`Fold`; D31) + global read-only `AssetRef { uri, kind }` boundary (D27/D31).**
+## 1. Formal-to-Runtime 1:1 Module Topology
 
-- No vectorcraft-style rigid Node tree: layers/groups/shapes are unified into recursive
-  **`RenderNode`** components outside the DAG, and nesting is recursive `RenderNode.children`
-  composition ([relations.md](relations.md));
-- Document-level parameters (frame rate, color space, stage size) = component fields on the **root entity**;
-- For the data skeleton see [line-model.md](line-model.md) §5.
+| Layer / Module | Lean 4 Specification (`formal/Mo2dV9/`) | Engineering Spec | Runtime Responsibility |
+|---|---|---|---|
+| **M1 — Geometry Truth** | `CurveComplex.lean` | [RFC-001](specs/01-curve-complex-and-scene-layout.md) | Planar `(V, E, F)` arena, static `PosWeight > 0`, `BilateralColor`, shared-edge `HalfEdge` faces, atomic `splitEdge` |
+| **M2 — Compositing Tree** | `SceneTree.lean` | [RFC-001](specs/01-curve-complex-and-scene-layout.md) | Inductive acyclic `SceneNode`, orthogonal `clipFace`, 4-state `BlendMode`, `Visualizable` line projection |
+| **M3 — Drivers & Warp** | `MatterLens.lean` | [RFC-003](specs/03-matter-library-and-blendspace.md) | Standard `Matter` library (`SphereRig`, `Skeleton`, `Stage3D`, multiverse `ActionTimeline` + `FrameSelector` lines, `Particle`, `Bitmap`, decoupled `PhysicsStep`), composable `LawfulLens`, `BlendSpace`, acyclic `WarpDAG` |
+| **M4 — Co-Creation & Caps** | `CoCreateAndCaps.lean` | [RFC-004](specs/04-cocreate-diff-and-asset-protocol.md) | Tri-equal `Op`, `Coalesce → SemanticDiff`, disjoint auto-rebase, `human_protected_safety`, MVCC `Branch`, `EncapsulatedAsset` (`Builder`/`Driver`) |
+| **M5 — Unified World & Render** | `WorldMachine.lean` | [RFC-002](specs/02-diffusion-render-and-warp-gpu.md) | Single `worldStep`/`worldRun` state machine, CPU oracle, WebGPU/wgpu RK4 SVF + Diffusion Curve renderer |
 
-Key differences from the existing projects:
+---
 
-| | vectorcraft / AniCraft | mo2d |
-|---|---|---|
-| Organization | rigid Node tree (Layer/Group container types) | flat ECS + recursive Render Tree (`RenderNode`) + orthogonal `Paint` + operator graph |
-| Domain concepts | separate data types per concept (Path/Bone/Text/…) | 3 orthogonal ECS components (`LineCore`/`RenderNode`/`Paint`) + 2D Bidirectional Lenses |
-| Behavior | feature code written separately per feature | 4 pure computational operators (`Map`/`Gen`/`Solve`/`Fold`) |
+## 2. Deterministic CPU Oracle + GPU Parity Accelerator
 
-## 2. Layering (L0–L4)
+1. **CPU Oracle as Byte-Level Truth**:
+   - The core state machine (`WorldMachine`), `WarpDAG` topological sort, fixed-iteration de Casteljau / RK4 math, and canonical serialization remain **zero-external-dependency** and byte-deterministic across platforms.
+2. **GPU Acceleration (`wgpu` / WebGPU WGSL)**:
+   - Evaluates the 16-step RK4 $SE(2)$ SVF ODE flow, $16 \times 16$ tile-culled rational Bézier SDFs, bilateral Diffusion Curves, and `SceneTree` compositing on GPU ([RFC-002](specs/02-diffusion-render-and-warp-gpu.md)).
+   - Verified against the CPU oracle via automated pixel parity gates (carrying forward the proven parity methodology from `crates/mo2d-legacy/`).
+3. **Clean-Room Incremental Damage Rendering (§3.1 Design Ideas)**:
+   - Inspired purely by public design concepts (tile-based damage tracking and single-pipeline instanced GPU evaluation, strictly observing the GPL isolation redline in [`legal-risks.md`](legal-risks.md)[^legal-risks]—zero GPL code copying or derivation), mo2d tracks dirty $64 \times 32$ tiles from `Op` / `SemanticDiff` deltas so idle canvases perform 0% work and partial edits remain byte-identical to full renders.
 
-| Layer | Responsibility | Notes |
-|---|---|---|
-| L0 geometry | line/node evaluation, Bézier flattening, hit testing | pure functions, no document concepts |
-| L1 document | entity/component tables (`LineCore`, unified recursive `RenderNode`, orthogonal `Paint` via ordinary ECS composition, D16/D27/D30), operator graph (`Map`/`Gen`/`Solve`/`Fold`, D31), global read-only `AssetRef { uri, kind }` boundary (routed to `Paint`, `Gen`, `Fold`) | the document model proper |
-| L2 evaluation engine | topological-order evaluation of the computational operator DAG, time sampling, dynamics integration | deterministic core; layered parallelism |
-| L3 rendering and compute | CPU oracle reference renderer + GPU (wgpu/WebGPU), `Frame = Render(doc, tick, camera, lens_mask)` (D17) | variable-width-line triangle strips, closed-line fill tessellation, binding vertex blending, compute simulation / parallel evaluation |
-| L4 interaction | command registry, JSON command stream, MCP server, AI host | every operation is a command ([ai-interaction.md](ai-interaction.md)) |
+---
 
-### 2.1 The division of labor made concrete: AOT multi-target compilation + Pure Expr AST (D20 / D31 / D34)
+## 3. Two-Tier Verification & Governance Gates
 
-The boundary of "more capability to AI, engine focused on performance" lands in engineering as three items:
+Every architectural or runtime change passes four orthogonal gates:
+1. **Layer A — Lean 4.14.0 Constructive Proofs**: `lake -d formal build` (0 errors, 0 warnings, 0 `sorryAx`, 0 `Classical.choice`, 0 custom axioms across `formal/Mo2dV9/`).
+2. **Layer B — Continuous Numerical Falsification**: `verify/falsify_continuous.ts` (10,000-pose RK4 SVF Jacobian sweep $\min\det(J) > 0$, $|dr/ds| < 1$ canal-surface check, MVC harmonic smoothness, bounded-error RBF folding disclosure).
+3. **Cross-Spec Governance Gate**: `verify/check_spec_sync.ts` ensuring active specs stay free of superseded normative symbols.
+4. **Documentation Compliance**: `python3 docs/check-okf.py` (0 errors, bilingual OKF v0.2 parity).
 
-1. **A minimal 4-operator kernel**: the engine keeps built-in execution kernels only for the
-   **4 operators + rendering** — iterative constraints (`Solve`), causal stepping (`Fold`), variable-length
-   `DerivedPaths` kernels (`Gen`), and **one `Pure Expr AST` evaluator/inliner (`Map`)**; former built-in
-   `Map` variants (`bind`, `transformBox`, `track`, `oscillate`, `propagate`, `gradient`, `share`, 1D paint
-   profiles) are named standard-library `Pure Expr AST` templates rather than distinct kernel primitives,
-   and domain "features" live in **AI-generated operator graphs** (auto-rigging / lip sync / follow etc. =
-   operator networks compiled at creation time, stored as data);
-2. **Pure Expr AST (capability-free, zero secondary sandbox, D20 / D31 / D34)**: instead of a three-layer stack
-   (`JSON → Relation IR → Wasm sandbox cache`), **all** `Map` operator bodies (standard-library templates
-   and C1 custom `Map` operators alike) share one compact, capability-free **`Pure Expr AST`** in `.mo2d`
-   (scalar/vector/color math, trig, interpolation, bounded 1D manifold/ramp sampling, total `select`; zero
-   pointers, zero IO, zero unbounded loops, zero dynamic allocation). The AST *is* the IR: read/write sets are
-   statically extracted in $O(1)$ for DAG scheduling, syntax itself guarantees safety (no secondary
-   Wasm sandbox needed), and AI/humans can diff it directly; **AI generates → passes the determinism
-   gate (byte-equal command replay) → only then stored**;
-3. **The runtime never calls AI** (a veto, see [vision.md](vision.md) §6); offline playback and
-   exported artifacts run with zero AI dependency.
+---
 
-### 2.1.1 AOT multi-target lowering & Effect-as-Data (D20 / D21 / D31 / D33 / D34)
+## 4. Explicit Architectural Non-Goals
 
-Because a `.mo2d` document is a **static typed dataflow graph** (`LineCore` + `RenderNode`/`Paint` +
-`Map`/`Gen`/`Solve`/`Fold`) with statically known `EntityId`s, DAG dependencies, capability-free `Map` Pure Expr ASTs, and explicit `Gen` non-addressable `DerivedPaths` allocation boundaries (D31/D33/D34), complexity
-moves to **compile time (AOT)** rather than shipping a generic runtime + sandbox:
+- **No Arbitrary Side-Effect Host Scripting**: Untrusted imperative plugins with hidden mutable globals are excluded; automation uses pure typed `Matter` modules or `Capability::Driver` `AssetOp` port scripts.
+- **No Unbounded Filter Bloat Inside Core Truth**: Heavy post-process shaders (bloom, Gaussian blur, chromatic aberration) remain optional downstream render-pass extensions outside `CurveComplex` and `SceneTree`.
+- **No Hidden Editor-Only Object Graphs or Dummy Proxy Bones**: All control handles, reference spheres, skeletons, cameras, multiverse timeline rails, and first-class `FrameSelector` lines render through the same `Visualizable` 2D line projection shared by humans and AI—eliminating redundant UI proxy bones used to drive action timelines.
 
-1. **Truth layer = `.mo2d` JSON** (1D manifolds + bindings + operators + Pure Expr AST bodies) —
-   AI-readable, diffable, schema-validatable, byte-deterministic. Never replaced by binary Wasm
-   (storing binary Wasm as the source format would destroy AI readability, canonical diff/hashing,
-   DAG visibility, and field-level editing);
-2. **AOT multi-target lowering (zero generic runtime in deliverables, D20 / D31 / D33 / D34)**: the AOT compiler
-   statically validates, unrolls the DAG, inlines topology-preserving `Map` Pure Expr ASTs over closed static `EntityId` / SoA layouts, isolates variable-length `Gen` geometry kernels emitting non-addressable `DerivedPaths`, and lowers directly to target
-   artifacts:
-   - **`--target svg`**: evaluates at a given `tick` (or lowers pure tracks to declarative SVG/CSS
-     animation) and bakes the `RenderNode` tree + `Paint` + `Gen` `DerivedPaths` + 1D profiles into standard `.svg` (zero JS,
-     zero runtime);
-   - **`--target wgsl`**: translates and inlines topology-preserving `Map` Expr ASTs directly into WGSL compute/vertex
-     shaders and packs `LineCore` into static SoA storage buffers (pure GPU execution with zero dynamic allocation and zero runtime entity minting; variable-length `Gen` kernels emit `DerivedPaths` on CPU Oracle, `--target wasm`, or a dedicated GPU pre-pass);
-   - **`--target wasm`**: specializes the document's `Fold` state machine, `Solve` iterations, `Gen` `DerivedPaths` kernels, and
-     `Map` expressions into a standalone `.wasm` module exporting minimal `step(dt, event)` /
-     `render()` — pure compiled math with **no embedded mo2d parser or secondary sandbox**;
-3. **Authoring preview = zero-dependency CPU Oracle**: during live editing/dragging, the native
-   Rust CPU Oracle evaluates `Pure Expr AST`, `Gen` `DerivedPaths` kernels, and `Solve`/`Fold` directly with zero compile latency
-   and serves as the byte-determinism golden reference (`demo/frozen.json`) for all AOT backends;
-4. **Real-world side effects = Effect-as-Data (`Functional Core, Imperative Shell`, D21)**:
-   executing IO is impure, but **describing a side-effect intent as pure data is 100% pure**.
-   `Fold` upgrades to:
+---
 
-   ```text
-   Fold: (Σ_t, dt, InputManifold(u)) → (Σ_{t+1}, Effects[])
-   ```
+## 5. Execution Roadmap (M0–M4)
 
-   Operators never perform IO directly; they only emit structured pure-data intents (e.g.,
-   `Effect { kind: "http.post" | "audio.play" | "gpio.write", ... }`). External **Host Effect
-   Handlers** (browser JS, native host, or a Mock/Log Handler during authoring & frozen-gate tests)
-   execute whitelisted real-world effects and feed async responses back as knots on the document's `Manifold<Time, Event>` input manifold. Both rendered pixels and the emitted `Effects[]` sequence remain 100%
-   byte-deterministic, undoable, and sandbox-free.
+*(The completed Era 1 Rust v1 MVP/Phase B milestones are preserved in [`docs/archive/ecs-v1/mvp.md`](archive/ecs-v1/mvp.md) and [`crates/mo2d-legacy/README.md`](../crates/mo2d-legacy/README.md).)*
 
-The optional s-expr writing sugar (KiCad-style tagged nodes, version+generator header, per-key
-tolerant parsing, comments live in the sugar only) compiles to the same `.mo2d` JSON truth.
+### Milestone M0 — Constitutional Spec & Constructive Formal Kernel (**Completed**)
 
-### 2.2 Component storage and declarative scheduling (ECS as the single truth layer)
+- [x] Audit v8.1 SF in Lean 4.14.0 (historical `WhitepaperAudit.lean` in git history, 9 structural counterexamples).
+- [x] Publish [Whitepaper v9.0](whitepaper-v9.md) establishing the Five Orthogonal Axioms.
+- [x] Prove all 5 modules in `formal/Mo2dV9/` (`CurveComplex`, `SceneTree`, `MatterLens`, `CoCreateAndCaps`, `WorldMachine`) with **0 `sorryAx`, 0 `Classical.choice`, 0 custom axioms**.
+- [x] Land Layer B continuous numerical falsification gate (`verify/falsify_continuous.ts`) and cross-spec governance gate (`verify/check_spec_sync.ts`).
+- [x] Reconcile and consolidate the OKF v0.2 bilingual knowledge base (`docs/specs/` RFC-001..004, `architecture`, `file-format`, `overview`, `glossary`, `research/`, `archive/`).
 
-**Target architecture**: the bootstrapped ECS is the **single truth layer** — entities + components
-+ relations — with a component projector producing the human 2D line view ([vision.md](vision.md)
-§0, [line-projection.md](line-projection.md) §2). The current engine v1 is a historical MVP: a flat
-`lines + relations` document with relation-specific fields. It is not a competing model: convergence
-is an explicit format migration v1 → v2/ECS ([file-format.md](file-format.md) §2), after which the
-command protocol, relation graph and document all address the same entity/component truth; old v1
-documents stay readable forever through the MIGRATIONS chain.
+### Milestone M1 — v9.0 Deterministic Core Runtime (`WorldMachine` + `.mo2d/v9.0`) (**Completed**)
 
-- **Component columns (SoA)**: width/color/zOrder/transform/velocity become per-type column tables — retiring the
-  fat-AoS `Node` (~96 B/evaluated node) debt flagged in the WASM assessment, and making GPU uploads naturally SoA;
-- **Relation = declared access set + pure function**: `relation bind { read: Bone.WorldXform, write: Node.Position }`
-  — the scheduler derives topological order, intra-layer parallelism, and invalidation from declarations
-  (Bevy-style scheduling; relations.md §2.1's "declared effects" is this);
-- **Change detection replaces reverse-dependency bookkeeping**: per-column version counters; relations subscribe to
-  columns (`inval.rs` keeps its behavior, gains a simpler model);
-- **Dynamic-relation state becomes explicit components** (velocity/phase as columns; checkpoints = column snapshots);
-- **Zero dependencies, hand-rolled**: no bevy/flecs — at 10–100k rows, sorted SoA tables + version counters suffice
-  (AGENTS CPU-oracle rule); deterministic iteration (sorted entity ids), deterministic merge order — all
-  frozen-gate-tested;
-- **Unknown-key passthrough decoupled from SoA truth columns (D25)**: in v2/ECS, foreign
-  unknown keys live in a sparse wire-codec side-table keyed by `(EntityId, Component, u?)` rather
-  than bloating hot SoA truth components; similarly, compact wire omissions (`"u"` omission, empty
-  optional arrays, default values) live strictly inside `format.rs` (zero `Option` sentinels or lazy
-  normalization passes in `LineCore` / ECS components);
-- **Rollout (each step passes 47+ tests and the frozen gate)**: ①scalar columns first (zOrder/width/opacity);
-  ②bind/track rewritten as query+function templates; ③inval.rs re-implemented as change detection; ④fat Node retired.
+- [x] Implement the 5-module v9.0 `WorldState` & `worldStep` CPU oracle in Rust (zero-dependency core under `crates/mo2d-core/`) and isomorphic TypeScript (`packages/mo2d-ts/`) mirroring `formal/Mo2dV9/` 1:1.
+- [x] Implement atomic `splitEdge` shared-edge half-edge rewriting, descending multi-split confluence, `Coalesce → SemanticDiff`, `human_protected_safety`, MVCC `Branch`, and `Capability (Builder | Driver)` enforcement (`crates/mo2d-core/tests/gate_v9_world_machine.rs`, `verify/test_v9_runtime.ts`).
+- [x] Implement `.mo2d/v9.0` directory-project & single-file `--BLOBS--` serializer/validator with strict load-time invariant gates ([`file-format.md`](file-format.md)).
 
-**`LineCore` (`Manifold<Domain, T>`) is the single unified typed 1D manifold component (D14 / D22 / D25 / D26)** (owner 2026-11-23 + 2026-12-04 GPU
-scope + 2026-12-14 D14/D22/D25/D26): there is no ontological split between "geometry lines" and "control lines",
-and no conflation of independent coordinate `u: i64` with dependent knot payload, nor any wire byte-saving
-leak into the truth model. Every ordered knot
-sequence (outlines/bones/transform boxes as `Manifold<Space(Open|Loop), Vec3>`, tracks as `Manifold<Time, T>`,
-gradient bars as `Manifold<Space(Open), Color>`, 1D paint profiles as `Manifold<Space(Open), Scalar|Color>`,
-input event streams as `Manifold<Time, Event>`) is an entity carrying the same typed `LineCore` /
-`Manifold<Domain, T>` component `{domain ∈ {Space(Open), Space(Loop), Time}, knots(concrete u: i64 ↦ payload: T), kernels(Step | Linear | CubicBezier)}` (retiring
-`NodePos::Tick`, `Node.value`, per-knot handles, render-only `segs.visible`, and `closed` on `Time` under D22/D26; `u: i64` is always concrete in memory under D25); whether it renders
-as painted geometry (`RenderNode` oriented intervals + `Paint`, absorbing per-segment stroke visibility & compound contour closure) or acts as a relation input (`Map`/`Gen`/`Solve`/`Fold`) is determined
-purely by attached components and relations, never by entity subclasses. Consequences:
+### Milestone M2 — Diffusion Curve & RK4 $SE(2)$ SVF GPU Renderer (**Completed**)
 
-- **Universal manifold functions apply to all `LineCore` entities**: hit test, bounds, spatial
-  index, tessellation, export, upload — systems querying `LineCore` only, no per-type dispatch;
-- **Domain tags are mandatory precision** (stage / time / UV): track manifolds live in the time
-  domain, mesh manifolds in UV; functions apply per matching domain (hit-testing is a stage-domain
-  function);
-- **Set geometry is derived**: a scope `RenderNode`'s bounds = a read-only **Bidirectional Lens** over members
-  (lazy/cached, not stored, outside the canonical hash) — it is not the transform box,
-  which is a stored 1D manifold feeding a transform `Map` operator (D24/D30; v1: `group` relation;
-  dragging the box drives members, whereas deriving the box from member bounds would be a cycle;
-  `RenderNode` itself stays strictly outside the DAG) — [line-projection.md](line-projection.md) §1;
-- **Every other entity reaches the stage through Bidirectional Lenses**: render nodes (`RenderNode`, D12/D24/D27/D30/D33
-  recursive Render Tree node unifying scope & drawable: `{ children, intervals, derived?, fillRule, paint?: EntityId, order, clip?, visible, opacity, blend }`,
-  v1 alias `zOrder` + `paintRef`, no non-visual assets; `derived?: EntityId` consumes a whole non-addressable `DerivedPaths` stream emitted by `Gen`/`Fold(particles)`), events (timestamped facts), orthogonal `Paint`
-  components/shared entities (D30: dedicated `(self, Paint)` or live `RenderNode.paint: EntityId`;
-  replacing copy-on-apply style templates in v2/ECS) and bootstrapped registry entries (metadata, incl. virtual `mo2d/boundary/AssetRef`, `mo2d/stream/DerivedPaths`, `mo2d/validator/static-addressing`
-  & `query_doc(kind="assets"|"derivedStreams")` for out-of-document payloads and derived geometry streams) have their own shapes; the
-  **Bidirectional Lens** protocol maps any component shape to a 2D mo2d primitive
-  ([line-projection.md](line-projection.md) §2–3). The stage therefore never "reads LineCore only":
-  it reads the component world through lenses. The unified-geometry dividend belongs to the
-  **render layer** (§3), where 1D manifolds and visible Bidirectional Lenses flatten into one
-  segment/curve/shape buffer; `LineCore` must not be forced onto non-manifold entities.
+- [x] Implement WGSL / `wgpu` Compute+Fragment pipeline per [RFC-002](specs/02-diffusion-render-and-warp-gpu.md): 16-step RK4 $SE(2)$ SVF `WarpDAG` evaluator (plus disclosed $32 \times 32$ bounded-error cache for $>16$ handles), $16 \times 16$ tile-culled rational Bézier SDF with canal-surface $|dr/ds| \ge 1$ clamp, shared-edge zero-gap `Face` fills, single-pass gradient strokes, bilateral MVC Diffusion Curves, and inverse-warped `MatterTexture` (`crates/mo2d-core/src/render_v9.rs`, `crates/mo2d-gpu/src/gpu_v9.rs`, `packages/mo2d-ts/src/{render_v9,wgsl_v9}.ts`).
+- [x] Implement `SceneTree` orthogonal `clipFace`, 4-state linear premultiplied `BlendMode`, and clean-room $64 \times 32$ incremental damage rendering (0% idle work, byte-identical to full render) with CPU/GPU pixel parity gates (`crates/mo2d-gpu/tests/gate_v9_render_m2.rs`, `verify/test_v9_render_m2.ts`).
 
-Owner-validated via an independent ComfyUI re-derivation (2026-11-28 — entities = lines/groups/payloads,
-components = parameters, systems = relation evaluation; see [log.md](log.md)).
+### Milestone M3 — Standard `Matter` Library & Starter `EncapsulatedAsset` Pack (**Completed**)
 
+- [x] Implement all 7 standard `Matter` modules (`SphereRig`, `Skeleton`, `Stage3D`, `Timeline`, `Particle`, `Bitmap`, and decoupled stateful `PhysicsStep` with checkpoint replay) plus `Visualizable` 2D control-line projections and all 8 canonical `@std/*` starter `EncapsulatedAsset` presets ([RFC-003](specs/03-matter-library-and-blendspace.md)) with automated `worldUpgrade_preserves_driver_script` v1 → v2 compatibility gates (`crates/mo2d-core/src/std_library.rs`, `packages/mo2d-ts/src/std_library.ts`, `crates/mo2d-core/tests/gate_v9_std_library_m3.rs`, `verify/test_v9_std_library_m3.ts`).
 
-### 2.2.1 Static-Schema Virtual Query View (D13 / D19; design only, not implemented)
+### Milestone M4 — Human↔AI Co-Creation Stage & Builder/Driver Studio (**Completed**)
 
-**Status: design only — not implemented.** The engine today has no `LineCore` ECS bundle or
-full `Query ECS` metadata channel yet (verified: no such identifiers in `engine/src` or
-`engine/tests`). Originally drafted as an imperative startup command-script replay under D13
-(2026-12-01), **D19 (2026-12-14)** simplifies the mechanism to a **static-schema virtual `Query ECS`
-view** while preserving 100% of the flecs "internals are queryable" payoff. The read channel lands
-before C1 in two steps (§2.3) — a C1 prerequisite.
+- [x] Upgrade the live web stage (`packages/studio-web/public/index.html`, `packages/studio-web/src/app.ts`, `packages/mo2d-ts/src/stage_controller.ts`) to native v9.0 `CurveComplex` + `SceneTree` + `Matter` (`Visualizable` 2D lines) + MVCC `Branch` candidate preview overlays rendered via interactive GPU Canvas2D + M2 `DamageRenderer64x32` parity.
+- [x] Expose the [RFC-004](specs/04-cocreate-diff-and-asset-protocol.md) compact topology digest, lossless `SemanticDiff` stream, `human_protected_safety` & `topoEpoch` merge guards, live v1 → v2 asset upgrade, `.mo2d/v9.0` export, and `Builder` / `Driver` workspace toggle with end-to-end verification (`verify/test_v9_stage_m4.ts`).
 
-**Why static-schema virtual projection beats imperative bootstrap replay**: flecs needs a C
-runtime `bootstrap.c` because C lacks compile-time self-describing schemas. In Rust, mo2d's core
-components (`LineCore`/`RenderNode`/`Paint`), computational operators (`Map`/`Gen`/`Solve`/`Fold`),
-built-in fill kinds, and validator rules are already completely fixed at compile time — and D13
-already requires that built-in `mo2d/*` metadata be read-only, never persisted to `.mo2d`, and
-never drift from native Rust execution. Materializing them via a startup command script would add
-four layers of accidental defense code (bootstrap script maintenance, read-only write guards,
-persistence filters, and default stage-hide filters) to simulate static reflection.
+### Milestone M5 — v9.1 Multiverse Action Timelines & Dual FrameSelector 180° Sphere Fusion (**Completed**)
 
-Instead, **the `Query ECS` interface projects Rust's compile-time static registry directly as a
-virtual read-only `mo2d/*` view**:
-
-| Layer | What it covers | Lifecycle & mutability |
-|---|---|---|
-| **Engine built-in static schema (`mo2d/*` virtual view)** | component schemas (`LineCore`, `RenderNode`, `Paint`), asset boundary (`mo2d/boundary/AssetRef`), non-addressable stream (`mo2d/stream/DerivedPaths`), `Pure Expr AST` grammar (`mo2d/ast/PureExpr`), validator rule (`mo2d/validator/static-addressing`), operator signatures (`Map`/`Gen`/`Solve`/`Fold`), core validator rules, built-in fill kinds, core namespaces | **compile-time static Rust registry exposed on demand as a virtual read-only `mo2d/*` view via `Query ECS` (D19/D27/D30/D31/D33/D34)** — zero startup script replay, zero runtime ECS memory, impossible to mutate or leak into `.mo2d` or the default stage, and 100% immune to metadata-vs-execution drift |
-| **User/AI extension entities** | custom `Map` operators (C1), shared `Paint` entities (v1 `styles` + `style.set`, D27), scene content, parametric intent controllers, user-defined fill kinds | **mutable & persisted with the document** as ordinary ECS entities; composite multi-step edits group under a generic atomic transaction envelope `tx { intent, cmds }` (single undo boundary, retiring ad-hoc `@undo` hacks) |
-| **Native seed (never self-hosts)** | Tick clock, SoA storage, DAG scheduler, command dispatch, JSON parse, tessellation/rasterizer, skinning math, GPU backend | pure native Rust; external media, fonts, and audio stay outside ECS behind the global read-only `AssetRef { uri, kind }` boundary (`query_doc(kind="assets")`) |
-
-**The structural guarantee behind 查改一体**: the stage view is a **Bidirectional Lens projection,
-not shadow state** — every frame projects document entities through lenses gated by `lens_mask`
-(D17); edits dispatch commands (component writes); view = data read, edit = data write, so no
-sync divergence can exist.
-
-**The anti-抽卡 chain** (why the AI never re-rolls): AI edits are component writes via commands
-(small, structured, reviewable) → deterministic → gates verify → humans fine-tune through the
-stage view. Only the AI's *initial proposal* is generative; render, replay, and edits are
-deterministic.
-
-**Payoff (the C1 prerequisite)**: the static-schema virtual view is **self-describing** — every
-built-in component, operator signature (declared read/write sets + parameter schema), fill kind,
-and validator rule is readable under `mo2d/*` through **one `Query ECS` call**, alongside mutable
-user/AI extensions in the same query namespace. This delivers the exact flecs payoff ("internals
-are queryable") as the safety precondition for C1 with zero runtime bootstrap overhead.
-
-### 2.3 Query ECS — the AI's first-class read channel
-
-`apply` / `list` / `screenshot` make the AI a writer and a renderer; a first-class reader needs
-**direct queries over the live ECS world** — by entity, by component, by operator — seamlessly
-unifying document entities with the **virtual static-schema `mo2d/*` metadata view** (component
-schemas, operator registry, validator rules, fill kinds; D19). The AI's stage view is exactly the
-human's 2D stage view: both read the same world through their native interface (2D lenses for the
-human, structured queries for the AI). Nothing extra is stored: queries read the same truth the
-render pipeline reads plus compile-time Rust schemas.
-
-**Sequencing — the read channel lands before C1, in two steps** (§2.2.1's payoff is C1's safety
-precondition, so a channel that only exists *after* C1 would be circular):
-
-1. **Near term, on the v1 model**: add read-only MCP document-query tools — entities / lines /
-   relations / node states — so the AI closes the read–edit–view loop without waiting for ECS;
-2. **With ECS and the static-schema virtual registry**: the same channel upgrades naturally to full
-   **Query ECS** (including the virtual `mo2d/*` metadata view), the complete form of C1's
-   prerequisite.
-
-C1 therefore depends on step ①, never on a read channel that only appears after C1
-([roadmap.md](roadmap.md) Phase C).
-
-```text
-query  { entities: by-component / by-relation / by-id / by-namespace }
-       → component values, declared read/write sets, relation wiring, registry entries
-```
-
-**Unified attribute addressing (target architecture, D18 / D33)**: `Map`, `Gen`, `Solve`, `Fold`,
-the command protocol and Query ECS all address a value with the pure tuple
-**`(EntityId, Component, FieldPath?, u?)`** — e.g. `(shape_a, RenderNode, opacity)`,
-`(shape_a, Paint, fillColor.h)`, `(arm_line, LineCore, pos, 4294967296)`. Knots stay dense in
-`LineCore` SoA arrays indexed by their 1D monotone integer coordinate `u: i64` (zero per-knot
-entity overhead, zero dual-state `Anchor` promotion), so array slots never leak into protocol or
-operator addresses. Under **D33**, `EntityId`s are strictly static (created and deleted exclusively by L4 `Command`s); variable-length `Gen` and `Fold(particles)` outputs are non-addressable **`DerivedPaths`** Geometry Streams whose interiors cannot be targeted by `(EntityId, Component, FieldPath?, u?)` (`validate.rs` enforces this static closure via `mo2d/validator/static-addressing`). Every operator declares its read/write addresses in one syntax, so any
-component field or manifold knot — including non-spatial attributes — can be a linkage endpoint,
-keyframed on a track line, or read by a query ([relations.md](relations.md) §0.1,
-[line-projection.md](line-projection.md) §2). The v1 command vocabulary accepts legacy `anchor`
-names and integer slots during the v1 → v2/ECS transition (§2.2).
-
-## 3. GPU strategy (dedicated section)
-
-owner: "线和线关系其实就可以最大化地利用 GPU,概念契合,提高性能。"
-
-*("Lines and line relations can in fact maximize GPU utilization — the concepts fit, and performance improves.")*
-
-**Core argument: conceptual unification ⇒ isomorphic data ⇒ maximized GPU throughput.**
-
-**Scope (2026-12-04, owner: "GPU 论证缩范围")**: this argument holds for the **render layer** —
-geometry lines, control lines, and the projection lines currently displayed on the stage flatten
-into one segment/curve buffer and go through one instanced pipeline. It does **not** apply to
-storage or evaluation: under "everything is an entity" the document splits into component tables
-(archetype/SoA), and shapes/events/styles/registry entries have their own component shapes;
-nothing forces them into a single `LineCore` struct. See [line-projection.md](line-projection.md) §5.
-
-1. **Unified data layout**: node-level attributes = SoA arrays (one array each for positions/widths/colors/values),
-   directly mapped to vertex attributes/storage buffers, uploading the whole scene at once;
-2. **Rendering**: variable-width lines → unified triangle-strip expansion; closed lines → fill tessellation;
-   isomorphic data = very few draw calls, zero pipeline-state switching (versus traditional software toggling
-   back and forth among heterogeneous bitmap/vector/text objects);
-3. **Evaluation**: the relation DAG is evaluated in parallel by layers — independent relations within the same
-   layer run in parallel; node-level parameter sampling is a parallel map;
-4. **Simulation**: particles = directed segments = instanced rendering + compute integration;
-   springs/constraints = PBD-style parallel solving;
-5. **Skinning/mesh deformation**: binding = vertex blending, which the GPU vertex stage is naturally good at.
-
-**Dual-track discipline** (CPU oracle as deterministic truth + wgpu accelerator):
-the CPU oracle renderer/evaluator is the **deterministic source of truth**, and the GPU implementation =
-an accelerator; the two outputs must be identical (a per-pixel/per-value gate). In the MVP phase we start on
-CPU while the SoA layout keeps the GPU path open (see [mvp.md](mvp.md) §3, key boundaries and trade-offs).
-
-### 3.1 External reference: BUI's performance design (assessed 2026-11-11 after the owner asked)
-
-The high-performance design of [BUI](https://github.com/ppmpretham/BUI) (a C library decoupled from Blender's
-UI, GPL-3.0) is highly isomorphic to mo2d's; five points of **clean-room borrowing**[^bui]:
-
-1. **Damage rendering**: a change marks only its own rectangle dirty (merge cap of 24);
-   sleeps when nothing is dirty (0% CPU when idle); the CPU rasterizer compares 64×32 tiles against the
-   previous frame, and only damaged tiles go to screen — mo2d's editing-viewport presentation layer follows
-   this; **the evaluation-side analogue = reverse-dependency invalidation of the relation DAG**:
-   a parameter change recomputes only the dependent subgraph (BUI's single-node signal update is the same idea,
-   "parameter = signal");
-2. **Instanced uber-shader**: each primitive = one 128-byte instance of a single shader, and a whole frame
-   needs only a few instanced draw calls — the **concrete implementation shape** of "everything is lines ⇒
-   isomorphic data ⇒ few draw calls": segment/node patches = instances, fitting the SoA layout exactly;
-3. **Same pixels from two renderers**: the CPU rasterizer and the GPU shader evaluate the **same formula**;
-   parity gate (out of 172,800 pixels only 10 differ by >3/255) — proof of feasibility for the dual-track
-   discipline and the acceptance-gate form (a pixel-threshold parity gate);
-4. **Zero rendering when idle + animations run only while something moves (paced by the display) + a headless
-   virtual clock stepping animation precisely** — the primitive for mo2d's deterministic playback / regression
-   testing (headless, reproducible frame by frame);
-5. **Images decoded at drawn size, decoded off-thread, cached under a memory budget (default 256 MiB), decoding
-   cancelled when off-screen** — a management reference for mo2d's media payloads (bitmap mesh textures).
-
-**Limitations**: GPL-3.0 (Blender-derived code) — borrow the design ideas only, **do not reference the
-implementation** (avoiding license contagion, keeping the MIT/Apache lean); GPU backends are only D3D11/GL3.3
-(no Metal/WebGPU) — the instancing pattern can be carried over to wgpu/WebGPU but the code cannot; BUI is a
-widget-level UI toolkit, and mo2d's "stage as interface" has no use for its widget tree/layout/CSS bulk.
-
-### 3.2 Streaming rendering
-
-Streaming rendering is not a new feature — it **monetizes a property the engine already has**:
-evaluation is a pure function `tick → frame`, i.e. a sequence that can be exposed as a **lazy
-frame stream** (pull-based iterator). Benefits:
-
-1. **Experience**: first frame without waiting (open huge projects progressively); **AI iteration
-   loop gets cheaper verification** (stream back a coarse frame of the affected region first —
-   generation-expensive / verification-cheap, exactly the division-of-labor iron law); export as a
-   background stream (progress = frames emitted; pausable/resumable — determinism guarantees the
-   resume point);
-2. **Architecture fit**: complements damage rendering orthogonally — damage = **spatial** increment
-   (dirty regions only), streaming = **temporal** increment (next frame only) ⇒ space-time
-   incremental rendering; playback / scrub / export share **one frame stream**, consumed at
-   different rates — the same stream replayed is the same output (determinism reinforced);
-3. **Remote clients of "display = edit" (§1.5)**: a frame stream over WebSocket lets the stage run
-   in a browser while the engine stays local (or vice versa) — the natural precursor of C6 (wasm
-   stage); MCP `screenshot` generalizes into "pull a frame from the stream";
-4. **Engineering**: O(1) memory for export (14,400-frame 4K jobs don't accumulate); pure-function
-   frames allow partitioned parallel rendering across tick ranges **without locks — except dynamic
-   relations (simulation) whose integrated state makes their segment order-dependent (sequential,
-   or checkpointed)**; two stream kinds, each in its place — **pixel streams** for export/recording,
-   **display-list streams** (vector draw commands — lines again! an order of magnitude lighter,
-   client-side scalable) for remote stages.
-
-**Format impact: zero — three existing choices have already
-paid for it**: integer Ticks (any frame re-evaluates independently; scrub/seek without drift),
-byte-level determinism (resuming a stream = replaying it), and the JSON-head + tail-BLOB
-offset/length layout (a static server + HTTP Range requests fetch the head first and BLOBs on
-demand — progressive open); the project-directory form (B7) adds file-granularity lazy loading.
-The runtime keeps an **incremental evaluation cursor `EvalCursor { tick, Σ, docHash }` + periodic
-causal-state checkpoints `(tick, Σ)`** as a standard mechanism: forward playback folds
-incrementally in O(Δt), while seeking backward or undoing an event at `t_e` invalidates only
-checkpoints at `tick ≥ t_e` and resumes from the nearest prior snapshot (byte-identical to
-`Fold(0 → t)`). Any optional serialized checkpoint cache section stays derived, regenerable,
-ignorable by readers, and **excluded from the canonical hash** (same class as preview).
-
-**Principle & flow**: on open, parse only the
-JSON head (BLOBs fetched lazily) → **the frame stream = a lazy iterator (pull-based)**:
-(1) causal fold `Σ(t) = Fold(0 → t)` over the sparse hybrid clock (0 steps on pure static/keyframe
-docs; discrete event/`timePoint` ticks unioned with canonical 240 Hz substeps when `sim`, alive
-`particles`, or continuously moving `overlap` pairs are active, slicing only minimal upstream
-dependency cones `Cone(Q)`) → (2) full-frame slice `Slice(doc, Σ(t), t, All)` in topological order
-(invalidation check: diff against the last frame, emit the cached frame when unchanged) →
-(3) this frame's geometry → (4) render encoding (SoA instance stream; double buffering:
-encode frame n+1 while the GPU draws frame n) → (5) output adaptation (pixel stream →
-export/recording/AI frame checks; display-list stream → remote stage over WebSocket,
-downstream). **Five principles**: pull model (nothing pulled, nothing evaluated — idle at
-0% CPU); one stream of truth (playback/scrub/export/AI verification/remote stage all drink
-the same stream); space-time increment (temporal × spatial — `inval.rs` + the stage render
-cache are exactly the stream's cache layer); double-buffered pipeline; two seek paths
-(pure static/keyframe docs slice any tick in O(1), stateful docs fold `Σ` from tick 0 or a
-`(tick, Σ)` checkpoint).
-The remote variant is bidirectional: commands upstream, frames downstream.
-
-Placement: Phase A untouched; it lands at the B2 × C6 junction (B2 supplies spatial increment,
-C6 the transport; streaming is the third, temporal piece).
-
-### 3.3 Event-driven & dynamic causal evaluation (`Slice ∘ Fold`)
-
-The landscape survey's minimal interactive model (`pose = f(params)`,
-`params = g(inputs, time, physics)`; landscape F11) plus the owner's novice vision make
-in-file interactivity essential. The engine unifies event folding and dynamic simulation under a
-single pull-based composition `Frame(t) = Slice(doc, Fold(0 → t), t, All)`:
-
-- **Evaluation decomposes cleanly into `Fold` + `Slice`** — `Fold(0 → tick)` steps the unified
-  causal state `Σ = {channels, overlapping, simStates, aliveParticles}` across the sparse hybrid
-  clock `M ⊆ [0, tick]`, and `Slice(doc, Σ(tick), tick, All)` projects `Σ(tick)` through the
-  stateless topological DAG ([relations.md](relations.md) §4, §1.2). Partial queries during substeps
-  or hit tests slice only the minimal upstream dependency cone `Cone(Q)`, so arbitrary chains
-  (`track`/`oscillate`/`respond` → `constraint` → `bind`/`group` → `sim` → `bind` → `sim` →
-  `particles`) and moving colliders compose at every substep without touching unrelated meshes. The
-  empty event prefix reduces identically to pure time-driven `f(doc, tick)` — **every existing gate
-  and frozen hash is untouched**;
-- **One evaluation schedule (respecified 2026-12-05)**: every engine-internal relation is a
-  pure function inside `f(doc, tick, eventPrefix)` — deterministic, no AI, no neighbouring-frame
-  reads (the one-vote veto). AI analysis such as reference-video → white-model is an
-  **authoring-time toolchain / command producer**: it emits commands into the document; it is
-  not a relation ([reference-derive.md](reference-derive.md) §3);
-- **Events are reversible commands on an input control line**: `event.fire` enters the registry
-  and the command history (target ECS/v2: a `Tick` node on an input/event control-line entity) —
-  replay includes behavior, and because `f(doc, tick, eventPrefix)` is pure, `event.fire` carries
-  an exact inverse command (a mis-tap undoes cleanly; `event.delete` / `event.clear` edit or clear
-  the input line to reset interaction history with no modal reset button);
-- **State machines & causal surface hit-testing**: a state machine is a discrete parameter (step
-  interpolation, im=3 — the Moho `INTERP_STEP` code) + guarded respond relations; a listener is a
-  respond relation on a target line. At each event `e` (in `(tick, seq)` order), surface hit tests
-  (closed filled polygons `closed && fillOn` via 2D even-odd interior containment; flattened Bézier
-  and straight strokes within `max(radius, halfStrokeWidth)`) and guards (reading `gesture/*`,
-  arbitrary track lines, or evaluated geometric widths) evaluate against the **strictly prior
-  causal state `Σ(e⁻)`** before transitioning to `Σ(e⁺)` — cycle-free with zero one-frame lag.
-  `overlap(A, B)` tests 2D surface intersection on evaluated geometry, automatically joining the
-  240 Hz causal clock whenever `Cone({A, B})` contains a continuous position driver
-  (`track`/`oscillate`/`sim`);
-- **Single-writer discipline holds**: a respond relation is a *conditional* writer; its action
-  target (line+attr) must not be claimed by any unconditional writer (validator-enforced);
-  the composition pattern is "respond writes a dedicated control channel, time-driven
-  relations consume it";
-- **Incremental cursor, checkpoints & local state clock (design decided 2026-12-13; *engine
-  implementation pending*)**: the runtime maintains a derived incremental cursor
-  `EvalCursor { tick, Σ, docHash }` + periodic `(tick, Σ)` checkpoints (excluded from the canonical
-  hash), turning forward playback into `O(Δt)` incremental folding and bounding rewind/undo at `t_e`
-  to invalidating only `tick ≥ t_e` snapshots (byte-identical to `Fold(0 → tick)`). `Σ` also
-  records each state channel's last transition tick `entered_at`, so `track` / `oscillate` can
-  select `clock: global | state(channel)` and sample at `t_local = tick - Σ.entered_at(channel)`
-  inside pure `Slice ∘ Fold`;
-- **Stage & player host**: the tap gesture joins draw/drag/connect/scrub as the **fifth operation**
-  (MVP D8 — still zero buttons, zero panels, every gesture a command), disambiguated by playhead
-  motion: paused tap selects for inspection (zero document write), playing tap fires
-  `event.fire` at the current tick. Authoring/debugging (default save) retains the full reversible
-  input event line; a long-running viewer-only player (`--no-save`) runs the identical single truth
-  and `Slice ∘ Fold` evaluator in memory with optional **rolling horizon compaction** (folding
-  settled events `t < t_horizon` into a base snapshot `Σ_base` and trimming old event records while
-  keeping unpaired `press` entries for hold detection) for `O(1)` memory, never splitting a shadow
-  `session.event` state → the N3 gate ("tap it and it jumps" with no AI, no code) replays through
-  the same command stream;
-- **Gesture timelines are projections of the input event stream (C8 — line-model §0 statement,
-  relations §1.2, [decisions.md](decisions.md) D10; respecified 2026-12-05)**: the input event
-  control line (v1: `Document.events`) is the single event truth; the phase lane `gesture/<target>`
-  (broadcast → `gesture/pointer`, step im=3) is **derived from it at view time**, never stored —
-  no atomic dual-write, no reserved-namespace patch (both superseded, [log.md](log.md) 2026-12-05).
-  Containment uses the same causal surface hit test against `Cone({target})` at `(tick, prefix)`,
-  and the fold's hold lookback pairs `release` with the latest unpaired `press` on the same target.
-  Rendering: the stage draws the derived lane as a **read-only reference lane on the time axis**
-  (projection lane, tags `track` + `gesture`); the offline renderer skips it like `track` lines
-  (the same convention that keeps Tick nodes "never rendered") → **frozen PNG hashes untouched**.
-  *Engine status*: reversible `event.fire`, `event.delete`/`event.clear`, causal surface containment
-  rebuilds, stage pause-vs-play disambiguation and `--no-save` are landed; v1 still serializes
-  `Document.events` + C8 `gesture/*`, pending the v1 → v2/ECS & D10 refactor
-  ([line-projection.md](line-projection.md) §3).
-
-Placement: roadmap C7; the `oscillate` periodic driver and step interpolation land first
-(pure `f(tick)`), respond + the event stream second. C8 (gesture timelines) materializes at
-the command layer on top of both — the fold gains only the hold lookback.
-
-### 3.4 External references: ComfyUI & Bevy — ECS and dataflow
-
-**ComfyUI wires carry typed intermediate objects** (MODEL / CLIP / VAE / CONDITIONING / LATENT /
-IMAGE buffers) between typed sockets; execution = lazy topological order with object sharing and
-partial recompute; node parameters stay local widgets. **Widget ↔ input conversion** gives every
-parameter slot two forms — locally set, or upstream-driven (the value's ownership moves). One-shot
-batch semantics: the workflow is a program, run once per Queue.
-
-**The fourth dimension**: entity-to-entity edges are **absent from classic E/C/S** (components
-attach to single entities; systems iterate) — ComfyUI wires, Bevy 0.16 relationships, and mo2d
-relations are three communities adding the same missing piece. Three implementations converge:
-flecs pairs / Bevy mirrored components on both endpoints (`ChildOf` forward pointer + `Children`
-reverse adjacency, hooks keep them consistent) / mo2d first-class relation entities.
-
-**Two kinds of dependency**:
-
-- **emergent** — systems reading/writing the same components: ordering, invalidation and
-  parallelism form automatically, no declaration;
-- **declared** — concrete pairing ("this feeds that"): stated via relationship components or
-  wires. Declaring the pairing once makes the mechanical dependencies (order/invalidation/cascade)
-  emerge from it.
-
-**Bevy's toolbox for suppressing emergent dependencies**:
-
-1. `ambiguous_with` / `ambiguous_with_all` — suppress the emergent order, buy parallelism;
-   execution order becomes nondeterministic — conflicts with byte determinism unless the merge
-   is provably order-independent or uses a deterministic tie-break (the frozen gate treats
-   undeclared nondeterministic parallelism as FAIL);
-2. component granularity design — split columns so accesses do not overlap (the primary,
-   deterministic lever; Bevy lacks per-field access, so granularity is the knob);
-3. narrow declared access (`Local<T>` private state, `Commands` deferred writes, events instead
-   of shared columns);
-4. schedule separation;
-5. reverse: `.chain()` / `.before()` / `.after()` — force order that does not emerge
-   (deferred spawns etc.).
-
-**Bevy first-class concepts beyond E/C/S** (inventory): relationships (0.16, mirrored components,
-hooks), observers (`OnAdd/OnInsert/OnRemove` — immediate reactive), required components
-(spawn-time composition sugar), states (first-class FSM **in the engine**), resources, events
-(two-frame lifetime), reflection/scenes, plugins, exclusive systems, run_if, SystemSets.
-
-**Adopt shortlist**: socket type contracts (misconnection physically impossible in the stage/
-relation editor); observer-style per-entity subscription granularity (inval refinement);
-required-components syntax (spawn sugar for LineCore + paint). **Not adopted**: immediate
-observers and transient events (conflict with byte determinism / capability-as-data — mo2d folds
-events into the command stream and derives gesture lanes as read-only projections).
-
-## 4. Storage-format principles
-
-**For the details and envelope draft see [file-format.md](file-format.md)** (established 2026-11-11; this
-section keeps a summary of the principles):
-
-- JSON envelope + optional trailing BLOB area (large payloads not base64); **a single .mo2d file is itself the
-  deliverable package** (delivery equals project); an optional project-directory (unpacked) form
-  (document.mo2d.json + assets/) is equivalent to the package;
-- **Time = bare Tick integers** (254,016,000,000 per second, empirically verified by maop); fps is only a
-  display parameter;
-- **Byte-level determinism & Truth-vs-Codec separation (D25)**: stable field order, no timestamps in
-  the body, atomic writes; all wire byte-saving omissions (uniform `"u"`, empty optional arrays, default
-  fields) and sparse foreign unknown-key side-tables stay isolated inside `format.rs` rather than
-  leaking into in-memory truth components;
-- **Unknown-key passthrough + extension namespaces** (glTF-style; a promise not to strip foreign keys — the
-  Moho lesson);
-- **Command history embedded but separate**: document is the truth, history is only for audit/replay;
-- **Assets as external references**: file:// + a relative base; preview optional and excluded from the
-  canonical hash;
-- JSON Schema + validator; FORMAT_VERSION with per-version reader migration (vectorcraft/AniCraft practice);
-- Extension: `.mo2d` (to be decided).
-
-## 5. Tech stack (landed)
-
-**Rust; the CPU deterministic reference path is dependency-free, the GPU accelerator path is
-wgpu + pollster (owner-approved 2026-11-12)**, because:
-- engineering experience from the existing ecosystem (vectorcraft/maohou) is directly reusable: layering
-  discipline, command registry, MCP protocol, deterministic-evaluation
-  culture (an in-bundle design summary, explained here rather than cited in `sources` — a document
-  cannot cite itself);
-- the wasm target = runs directly in the browser; cheapest for distribution and AI-host integration;
-- `unsafe` discipline and clean-room processes can continue.
-
-The concept documents ([line-model.md](line-model.md)/[relations.md](relations.md)) stay stack-agnostic;
-if the stack changes, only §2-§4 of this document need rewriting.
-
-## 6. Open Questions
-
-- [ ] Crate division (to be decided when MVP work starts; the first version may begin as a single crate);
-- [ ] The evaluation order of track lines (timelines) and where they converge with geometric evaluation;
-- [ ] A deterministic integration scheme for dynamic relations (simulation) on the GPU (compute floating-point consistency).
+- [x] Extend `formal/Mo2dV9/MatterLens.lean` with constructive `ActionTimeline`, `FrameSelector`, `frameSelectorLens`, `evalWeightedDelta`, and `evalSphereDualSelector` (`evalWeightedDelta_zero_weight`, `evalWeightedDelta_full_weight`, `sphereDualSelector_axis_exact`, `sphereDualSelector_commute`).
+- [x] Mirror `ActionTimelineMatter`, `FrameSelectorMatter`, `sphereToDualSelectors` ($\cos\phi$ polar contraction + 45° corner corrective weight), cross-timeline acyclicity validation, and canonical `.mo2d` serialization across Rust (`crates/mo2d-core/`) and TypeScript (`packages/mo2d-ts/`) while maintaining 100% v9.0 backward compatibility.
+- [x] Refactor `@std/avatar_sphere_head` (zero dummy proxy bones, Horizontal + Vertical `FrameSelector` coupled with `SphereRigMatter`), `@std/timeline_clip_rig` (Main global universe + forked child actions + `FrameSelector`), flagship `showcase/live2d_avatar`, and Studio Web interactive selector lines & multiverse readouts, verified by Rust & TS v9.1 acceptance gates.

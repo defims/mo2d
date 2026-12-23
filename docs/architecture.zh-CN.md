@@ -1,375 +1,116 @@
 ---
 type: Design Document
-title: "架构草案:分层、文档模型、GPU 策略与格式原则"
-description: 真值层的工程化——ECS 单一真值层与 3 种严格正交核心组件(`LineCore`、递归 `RenderNode`、正交 `Paint`)和静态 Schema 虚拟 `mo2d/*` Query ECS 元数据视图(D13/D19/D30,废除启动命令脚本回放)、L0–L4 分层、AI 的 Query ECS 通道、渲染层 GPU 策略(CPU oracle + wgpu)、存储格式原则。
-tags: [architecture, gpu, damage-rendering, storage-format, layering, events, d25, d26, d27, d30, d31, d33, d34]
-status: draft
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-15T06:15:32Z" }
+title: "mo2d v9.1 系统架构与演进路线图"
+description: 从 Lean 4.14.0 形式化内核（formal/Mo2dV9/）到确定性 CPU 预言机 + WebGPU/wgpu 渲染器的端到端运行时架构，涵盖五模块拓扑、多元宇宙 ActionTimeline 与一等 FrameSelector 线、增量脏区渲染、双层验证门禁、显式非目标与 M0–M5 工程里程碑。
+tags: [architecture, roadmap, milestones, v9.1, formal-to-runtime, cpu-oracle, wgpu, damage-rendering, verification, action-timeline, frame-selector, zh-CN]
+status: stable
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T04:10:52Z" }
 sources:
-  - id: line-model-doc
-    resource: /line-model.md
-    title: "本 bundle:万物皆线"
-  - id: relations-doc
-    resource: /relations.md
-    title: "本 bundle:关系即函数"
-  - id: bui
-    resource: https://github.com/ppmpreetham/BUI
-    title: "BUI(Blender UI 解耦库)——损伤渲染/实例化 uber-shader/双渲染器奇偶校验的工程参照(GPL,净室借鉴)"
+  - id: whitepaper-v9
+    resource: /whitepaper-v9.zh-CN.md
+    title: "本 bundle:技术白皮书 v9.1"
+  - id: rfc-001
+    resource: /specs/01-curve-complex-and-scene-layout.zh-CN.md
+    title: "本 bundle:RFC-001 (v9.0)"
+  - id: rfc-002
+    resource: /specs/02-diffusion-render-and-warp-gpu.zh-CN.md
+    title: "本 bundle:RFC-002 (v9.0)"
+  - id: rfc-003
+    resource: /specs/03-matter-library-and-blendspace.zh-CN.md
+    title: "本 bundle:RFC-003 (v9.1)"
+  - id: legal-risks
+    resource: /legal-risks.zh-CN.md
+    title: "本 bundle:法律风险登记表"
 ---
 
 [English](architecture.md) | **简体中文**
 
-# 架构草案
-
-> **统一定位**——mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。
-> 完整陈述见 [vision.md](vision.zh-CN.md) §0。
-
-> **本文职责**:真值层的工程化——分层、ECS 存储、自举及其持久化边界、AI 的 Query ECS
-> 通道、GPU 策略、格式原则。人这一侧的线投影规格见
-> [line-projection.md](line-projection.zh-CN.md)。
-
-> 状态:**草案**。本文只定分层与原则,不做 crate 级设计。
-
-## 1. 文档模型
-
-**扁平实体/组件存储(`LineCore`、合并 `Group` + `RenderBind` 的统一递归 `RenderNode` 与正交 `Paint` 组件;D27/D30) + 计算算子图(`Map`/`Gen`/`Solve`/`Fold`;D31) + 全局只读 `AssetRef { uri, kind }` 边界(D27/D31)。**
-
-- 没有 vectorcraft 式的刚性 Node 树:层/群组/图形统一为 DAG 之外的递归 **`RenderNode`**
-  组件,嵌套即 `RenderNode.children` 的递归组合([relations.md](relations.zh-CN.md));
-- 文档级参数(帧率、色彩空间、舞台尺寸)= **根实体**的组件字段;
-- 数据骨架见 [line-model.md](line-model.zh-CN.md) §5。
-
-与既有工程的关键差异:
-
-| | vectorcraft / AniCraft | mo2d |
-|---|---|---|
-| 组织 | 刚性 Node 树(Layer/Group 容器类型) | 扁平 ECS + 递归渲染树(`RenderNode`) + 正交 `Paint` + 算子图 |
-| 领域概念 | 各自数据类型(Path/Bone/Text/…) | 3 种正交 ECS 组件(`LineCore`/`RenderNode`/`Paint`) + 2D 双向透镜 |
-| 行为 | 特性代码各写各的 | 4 种纯计算算子(`Map`/`Gen`/`Solve`/`Fold`) |
-
-## 2. 分层(L0–L4)
-
-| 层 | 职责 | 说明 |
-|---|---|---|
-| L0 几何 | 线/节点求值、贝塞尔展平、命中测试 | 纯函数,无文档概念 |
-| L1 文档 | 实体/组件表(`LineCore`、统一递归 `RenderNode` 与走普通 ECS 组合的正交 `Paint` 组件,D16/D27/D30)、计算算子图(`Map`/`Gen`/`Solve`/`Fold`,D31)、全局只读 `AssetRef { uri, kind }` 边界(分流至 `Paint`、`Gen`、`Fold`) | 文档模型本体 |
-| L2 求值引擎 | 计算算子 DAG 拓扑序求值、时间采样、动态积分 | 确定性核心;分层并行 |
-| L3 渲染与计算 | CPU oracle 参考渲染器 + GPU(wgpu/WebGPU),`Frame = Render(doc, tick, camera, lens_mask)`(D17) | 变宽线三角带、闭合线填充细分、绑定顶点混合、compute 模拟/并行求值 |
-| L4 交互 | 命令注册表、JSON 命令流、MCP server、AI 宿主 | 一切操作皆命令([ai-interaction.md](ai-interaction.zh-CN.md)) |
-
-### 2.1 分工落地:AOT 多目标编译 + 无沙箱 Pure Expr AST(D20 / D31 / D34)
-
-"更多能力交给 AI、引擎专注性能"的边界在工程上落地为三条:
-
-1. **收缩为 4 算子极简内核**:引擎只保留 **4 种算子与渲染**的内置执行核——迭代约束求解(`Solve`)、
-   因果步进(`Fold`)、变长 `DerivedPaths` 几何派生核(`Gen`)与**单一 `Pure Expr AST` 求值/内联器(`Map`)**;原内置
-   `Map` 变体(`bind`、`transformBox`、`track`、`oscillate`、`propagate`、`gradient`、`share`、1D 画笔剖面)均只是命名标准库 `Pure Expr AST` 模板,不再是独立内核原语;其余"特性"不再写入引擎,
-   改由 **AI 生成的算子图**承载(自动绑骨/口型同步/跟随等 = AI 在创作时编译出的算子网络,固化为数据);
-2. **`Pure Expr AST`(语法即安全、零二级沙箱,D20 / D31 / D34)**:不再叠床维护 `JSON → 关系 IR → Wasm 沙箱缓存` 三层栈,
-   **所有** `Map` 算子函数体(无论标准库模板或 C1 自定义 `Map`)在 `.mo2d` 中均共用同一紧凑、无权限的 **`Pure Expr AST`**(标量/向量/颜色算术、三角、插值、有界 1D 流形/色带采样、全定义 `select`,
-   零指针、零 IO、零无界循环、零动态内存分配)。AST 即 IR:$O(1)$ 静态提取读写集进入 DAG 调度、语法本身即安全(无需二级 Wasm 沙箱)、
-   人机直接 diff;**AI 生成 → 过确定性门(命令重放字节相等)→ 才入库**;
-3. **运行时永不调 AI**(一票否决,见 [vision.md](vision.zh-CN.md) §6);离线播放与导出产物完全脱离 AI。
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-### 2.1.1 AOT 多目标降维编译与现实副作用 `Effect-as-Data`(D20 / D21 / D31 / D33 / D34)
+# mo2d v9.1 系统架构与演进路线图
 
-因为 `.mo2d` 文档本质是一张**静态类型数据流图**(`LineCore` + `RenderNode`/`Paint` + `Map`/`Gen`/`Solve`/`Fold`),
-静态 `EntityId` 集合、DAG 依赖、无权限 `Map` `Pure Expr AST` 与显式 `Gen` 非寻址 `DerivedPaths` 动态分配边界在编译期 100% 已知(D31/D33/D34),因此将复杂度全部前移至**编译期(AOT)**,交付端零通用运行时、零二级沙箱:
+mo2d v9.0 采用**“规范先行、双层机证”的运行时架构**[^whitepaper-v9]：所有离散代数、拓扑、协同与封装不变量先在 Lean 4.14.0（`formal/Mo2dV9/`）中完成 100% 构造性机证，运行时再以 1:1 五模块正交拓扑落地为“确定性 CPU 预言机 + 像素一致性验证 GPU 加速器”。
 
-1. **真值层 = `.mo2d` JSON**(1D 流形 + 绑定 + 算子 + Pure Expr AST)——AI 可读、可 diff、可 schema 校验、
-   字节确定,永不替换为二进制 Wasm(以二进制 Wasm 作源文件会摧毁 AI 可读性、规范哈希、DAG 可见性与字段级编辑);
-2. **AOT 多目标降维编译(交付物零通用运行时,D20 / D31 / D33 / D34)**:AOT 编译器在编译期完成静态校验、DAG 展开、闭合静态 `EntityId`/固定 SoA 缓冲上的保拓扑 `Map` `Pure Expr AST` 内联特化与发射非寻址 `DerivedPaths` 的变长 `Gen` 几何核隔离,直接输出各平台原生/标准产物:
-   - **`--target svg`**:编译期求值指定 `tick`(或将纯轨道降维为声明式 SVG/CSS 动画),将 `RenderNode` 树、`Paint`、`Gen` 派生的 `DerivedPaths` 路径与 1D
-     画笔剖面烘焙为标准 `.svg`(0 JS、0 运行时);
-   - **`--target wgsl`**:将保拓扑 `Map` 表达式 AST 直接翻译并内联进 WGSL Compute/Vertex Shader,`LineCore` 打包为静态
-     SoA Storage Buffer(纯 GPU 硬件执行、零动态分配且零运行期派生实体;发射 `DerivedPaths` 的变长 `Gen` 核留在 CPU Oracle、`--target wasm` 或专用 GPU pre-pass);
-   - **`--target wasm`**:将文档的 `Fold` 状态机、`Solve` 迭代、`Gen` `DerivedPaths` 几何核与 `Map` 表达式特化编译为单个自包含 `.wasm`
-     (导出极简 `step(dt, event)` / `render()`),纯编译机器码,**不含 mo2d 通用解析器或二级沙箱**;
-3. **创作期预览 = 零依赖 CPU Oracle**:人类拖拽与 AI 实时编辑阶段,由纯 Rust 零依赖 CPU Oracle 直接对
-   `Pure Expr AST`、`Gen` `DerivedPaths` 几何核与 `Solve`/`Fold` 零延迟求值,并作为所有 AOT 后端的字节确定性黄金基准(`demo/frozen.json`);
-4. **现实副作用 = `Effect-as-Data`(函数式纯核 + 命令式宿主外壳,D21)**:执行副作用是不纯的,但**把副作用意图描述为
-   纯数据是 100% 纯的**。`Fold` 签名升级为:
+*（对应 `crates/mo2d-legacy/` Rust v1 原型的第一代自举 ECS / L0–L4 架构文档已归档至 [`docs/archive/ecs-v1/`](archive/index.zh-CN.md)。）*
 
-   ```text
-   Fold: (Σ_t, dt, InputManifold(u)) → (Σ_{t+1}, Effects[])
-   ```
+---
 
-   算子内部永不直接碰 IO,仅发射结构化纯数据意图(如 `Effect { kind: "http.post" | "audio.play" | "gpio.write", ... }`)。
-   外部 **Host Effect Handler**(浏览器 JS、原生宿主,或创作期/冻结门回放时挂载的 Mock/Log Handler)按白名单执行真实副作用,
-   并将异步返回封装为下一帧 knot 写回文档 `Manifold<Time, Event>` 输入流形。画面像素与发射的 `Effects[]` 序列双双保持 100% 字节级确定、安全可撤销且无需沙箱。
+## 1. 形式化到运行时的 1:1 模块拓扑
 
-可选的 s-expr 书写糖(KiCad 式带名节点、version+generator 头、逐 key 容忍解析;注释只进糖层不进真值)编译到同一份 `.mo2d` JSON 真值。
+| 分层 / 模块 | Lean 4 规格（`formal/Mo2dV9/`） | 工程规范 | 运行时职责 |
+|---|---|---|---|
+| **M1 —— 几何真值** | `CurveComplex.lean` | [RFC-001](specs/01-curve-complex-and-scene-layout.zh-CN.md) | 纯 2D `(V, E, F)` 内存池、静态 `PosWeight > 0`、`BilateralColor`、共边 `HalfEdge` 面、原子 `splitEdge` |
+| **M2 —— 合成场景树** | `SceneTree.lean` | [RFC-001](specs/01-curve-complex-and-scene-layout.zh-CN.md) | 归纳无环 `SceneNode`、正交 `clipFace`、四态 `BlendMode`、`Visualizable` 线条投影 |
+| **M3 —— 驱动体与变形** | `MatterLens.lean` | [RFC-003](specs/03-matter-library-and-blendspace.zh-CN.md) | 标准 `Matter` 库（`SphereRig`/`Skeleton`/`Stage3D`/多元宇宙 `ActionTimeline` + 一等 `FrameSelector` 线/`Particle`/`Bitmap` 及解耦的 `PhysicsStep`）、可复合 `LawfulLens`、`BlendSpace`、无环 `WarpDAG` |
+| **M4 —— 共创与能力隔离** | `CoCreateAndCaps.lean` | [RFC-004](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md) | 三元 `Op`、`Coalesce → SemanticDiff`、不相交自动 Rebase、`human_protected_safety`、MVCC `Branch`、`EncapsulatedAsset`（`Builder`/`Driver`） |
+| **M5 —— 统一世界与渲染** | `WorldMachine.lean` | [RFC-002](specs/02-diffusion-render-and-warp-gpu.zh-CN.md) | 统一 `worldStep`/`worldRun` 状态机、CPU 预言机、WebGPU/wgpu RK4 SVF + 扩散曲线渲染器 |
 
-### 2.2 组件化存储与声明式调度(ECS 为单一真值层)
+---
 
-**目标架构**:自举 ECS 是**单一真值层**——实体 + 组件 + 关系——组件投影器产出面向人的 2D 线视图
-([vision.md](vision.zh-CN.md) §0、[line-projection.md](line-projection.zh-CN.md) §2)。现有引擎 v1 是
-历史 MVP:扁平 `lines + relations` 文档 + 关系专有字段。它不是并存的第二套模型:收束靠**显式的
-v1 → v2/ECS 格式迁移**([file-format.md](file-format.zh-CN.md) §2),迁移后命令协议、关系图与文档
-统一寻址同一份实体/组件真值;旧 v1 文档经 MIGRATIONS 链永久可读。
+## 2. 确定性 CPU 预言机 + GPU 一致性加速
 
-- **组件列(SoA)**:宽度/颜色/zOrder/变换/速度各成列——还清 WASM 评估点名的胖 AoS `Node`(~96B/求值节点)
-  旧账,GPU 上传天然 SoA;
-- **关系 = 声明访问集 + 纯函数**:`relation bind { read: Bone.WorldXform, write: Node.Position }`——调度器
-  从声明派生拓扑序、层内并行与失效(Bevy 式调度;relations.md §2.1 的"声明效应"即此);
-- **变更检测替换反向依赖簿记**:每列版本计数,关系订阅列(`inval.rs` 行为不变、模型更简);
-- **动态关系状态显式组件化**(速度/相位成列;检查点=列快照);
-- **零依赖手写**:不引 bevy/flecs——10–100k 行级,排序 SoA 表+版本计数足够(AGENTS CPU-oracle 红线);
-  确定性遍历(按实体 id 排序)、确定性合并序——全部过冻结门;
-- **未知键透传与热 SoA 真值列解耦(D25)**:目标 v2/ECS 下,外来未知键存入按 `(EntityId, Component, u?)` 索引的稀疏编解码旁表,
-  绝不污染热 SoA 真值列;同理,省字节省略规则(`"u"` 省略、空可选数组省略、默认值省略)严格留在 `format.rs` 线编解码层,
-  真值层零 `Option` 哨兵与惰性规范化遍;
-- **落地四步(每步过 47+ 测试与冻结门)**:①标量列先行(zOrder/width/opacity);②bind/track 改写为
-  查询+函数模板;③inval.rs 重实现为变更检测;④胖 Node 退役。
+1. **CPU 预言机为字节级真值源**：
+   - `WorldMachine` 状态机、`WarpDAG` 拓扑求值、定步长 de Casteljau / RK4 数学及规范序列化保持**零外部依赖**与跨平台字节确定性。
+2. **GPU 加速路径（`wgpu` / WebGPU WGSL）**：
+   - 在 GPU 执行 16 步 RK4 $SE(2)$ SVF 速度场 ODE 流、$16 \times 16$ 瓦片裁剪有理贝塞尔 SDF、双边扩散曲线与 `SceneTree` 合成（见 [RFC-002](specs/02-diffusion-render-and-warp-gpu.zh-CN.md)）。
+   - 通过自动化 CPU/GPU 像素一致性门禁持续校准（延续 `crates/mo2d-legacy/` 验证成熟的校验范式）。
+3. **净室增量脏区渲染（§3.1 设计思想）**：
+   - 仅借鉴公开文档描述的设计思想（瓦片级损伤追踪与单管线实例化 GPU 求值，严守 [`legal-risks.zh-CN.md`](legal-risks.zh-CN.md) GPL 隔离红线[^legal-risks]，零代码复制/衍生），通过 $64 \times 32$ 脏区瓦片追踪 `Op` / `SemanticDiff` 增量，实现空闲帧 0% 算力占用且局部重绘与全量渲染字节一致。
 
-**`LineCore` (`Manifold<Domain, T>`) 是统一的单一类型化 1D 流形组件(D14 / D22 / D25 / D26)**(owner 2026-11-23 + 2026-12-04 GPU 论证缩范围 +
-2026-12-14 D14/D22/D25/D26):真值层既不再划分"几何线 / 控制线"两种实体类别,也不再把自变量坐标 `u: i64` 与因变量载荷混为一谈,更不让序列化省字节逻辑泄漏进内存真值。所有有序节点序列(轮廓/骨骼/变换框为 `Manifold<Space(Open|Loop), Vec3>`、轨道为 `Manifold<Time, T>`、渐变棒为 `Manifold<Space(Open), Color>`、1D 画笔剖面为 `Manifold<Space(Open), Scalar|Color>`、输入事件流为 `Manifold<Time, Event>`)都是携带同一类型化 `LineCore` / `Manifold<Domain, T>` 组件 `{domain ∈ {Space(Open), Space(Loop), Time}, knots(实参 u: i64 ↦ payload: T), kernels(Step | Linear | CubicBezier)}` 的实体(按 D22/D26 废除 `NodePos::Tick`、`Node.value`、逐节点手柄、仅渲染 `segs.visible` 与时间域 `closed`;按 D25 在内存中 `u: i64` 恒实参物化);它作为带漆面几何渲染(`RenderNode` 有向流形区间 + `Paint`,吸收逐段描边可见性与复合轮廓闭合)还是作为关系输入(`Map`/`Gen`/`Solve`/`Fold`),完全由挂载的组件与关系决定,而非实体子类。推论:
+---
 
-- **流形函数对所有 `LineCore` 实体普适**:命中测试、包围盒、空间索引、细分、导出、上传——只查
-  `LineCore` 的系统、零类型分派;
-- **域标签是必需的精度**(舞台/时间/UV):轨道流形在时间域、网格流形在 UV 域;函数按域匹配生效
-  (命中测试是舞台域函数);
-- **集合几何是派生的**:作用域 `RenderNode` 包围 = 成员之上的只读**双向透镜**(惰性/缓存、不落存储、
-  不计规范哈希)——它不是变换方框;方框是作为变换 `Map` 算子输入的落盘 1D 流形(D24/D30;
-  v1:`group` 关系;拖方框驱动成员,由成员包围反推方框会成环;`RenderNode` 自身严格留在 DAG 之外)——[line-projection.zh-CN.md](line-projection.zh-CN.md) §1;
-- **其余实体一律经双向透镜上舞台**:渲染节点(`RenderNode`,D12/D24/D27/D30/D33 统一作用域与图元的递归渲染树节点:`{ children, intervals, derived?, fillRule, paint?: EntityId, order, clip?, visible, opacity, blend }`,v1 别名 `zOrder` 与 `paintRef`,不含非视觉资产;`derived?: EntityId` 整块消费 `Gen`/`Fold(particles)` 产出的非寻址 `DerivedPaths` 流)、事件(时间戳事实)、
-  正交 `Paint` 组件/共享实体(D30:独享画笔挂载 `(self, Paint)`,共享画笔挂载独立实体并由 `RenderNode.paint: EntityId` 引用,替代写时拷贝样式模板,v1 `styles` + `style.set`)与自举注册表实体(元数据,含暴露外部资产边界与非寻址流的 `mo2d/boundary/AssetRef`、`mo2d/stream/DerivedPaths`、`mo2d/validator/static-addressing` 与 `query_doc(kind="assets"|"derivedStreams")`)各有自己的组件形状;**双向透镜(Lens)**协议把任意
-  组件形状映射为 mo2d 原生 2D 图元([line-projection.zh-CN.md](line-projection.zh-CN.md) §2–3)。因此舞台
-  从不"只读 LineCore":它经透镜读整个组件世界。统一几何红利属于**渲染层**(§3):1D 流形与
-  舞台上可见的双向透镜在那里拍平成同一种段/曲线/图形缓冲;`LineCore` 绝不强加到非流形实体上。
+## 3. 双层验证与治理门禁
 
-经 owner 独立 ComfyUI 复推验证(2026-11-28——实体=线/群组/负载、组件=参数、系统=关系求值;
-见 [log.md](log.md))。
+所有架构或运行时变更须通过四道正交门禁：
+1. **Layer A —— Lean 4.14.0 构造性证明**：`lake -d formal build`（0 错误、0 警告、0 `sorryAx`、0 `Classical.choice`、0 自定义 `axiom`）。
+2. **Layer B —— 连续数值反例门禁**：`verify/falsify_continuous.ts`（10,000 组弯折 RK4 SVF $\min\det(J) > 0$、$|dr/ds| < 1$ 管状包络校验、MVC 调和光滑性、有界误差 RBF 场折叠披露）。
+3. **跨规格同步治理门禁**：`verify/check_spec_sync.ts`，拦截已废弃旧原语回流。
+4. **文档合规校验**：`python3 docs/check-okf.py`（0 errors、OKF v0.2 双语成对）。
 
+---
 
-### 2.2.1 静态 Schema 虚拟查询视图(D13 / D19;仅为设计,未实现)
+## 4. 显式架构非目标
 
-**状态:仅为设计——未实现。** 引擎当前尚未落地 `LineCore` ECS 组件束与完整 `Query ECS` 元数据通道(已核实:`engine/src` 与 `engine/tests` 中无这些标识符)。早期 D13(2026-12-01)曾起草启动时回放规范命令脚本来物化内置实体;**D19(2026-12-14)** 将该机制降维为**静态 Schema 虚拟 `Query ECS` 视图**,完整保留 flecs"内部元数据统一可查"的回报。只读通道排在 C1 之前、两步落地(§2.3),是 C1 前置件。
+- **不包含通用有状态宿主脚本语言**：拒绝带隐藏全局副作用的命令式脚本插件；一切自动化走纯类型 `Matter` 模块或 `Capability::Driver` 的 `AssetOp` 端口脚本。
+- **核心真值不吸纳重型后期滤镜**：辉光、高斯模糊、色散等滤镜严格作为核心几何与场景树之外的可选下游渲染扩展。
+- **不存在隐藏的编辑器专用对象图与冗余 UI 代理骨骼**：所有控制柄、参考球、骨骼、相机视锥、多元宇宙时间轴轨道与一等 `FrameSelector` 帧选择器均经由人机共享的 `Visualizable` 二维线条统一投影，彻底废除用多余骨骼映射动作时间线的冗余设计。
 
-**为什么静态 Schema 虚拟投影优于命令式运行时自举**:flecs 需要 C 语言运行时 `bootstrap.c`,是因为 C 缺少编译期自描述 Schema。而在 Rust 中,mo2d 的核心组件(`LineCore`/`RenderNode`/`Paint`)、计算算子(`Map`/`Gen`/`Solve`/`Fold`)、内置填充类型与校验规则在编译期已完全确定——且 D13 本身就规定内置 `mo2d/*` 元数据只读不可写、不持久化进 `.mo2d`、且绝不能与原生 Rust 执行分裂。如果仍靠启动时回放命令脚本把它们物化进 ECS 世界,等于白白维护四层偶发防御代码(引导脚本维护、只读写入拦截、`.mo2d` 持久化过滤、舞台默认隐藏过滤)去模拟静态反射。
+---
 
-因此,**`Query ECS` 接口层直接把 Rust 编译期静态注册表映射为虚拟只读的 `mo2d/*` 查询视图**:
+## 5. 演进路线图（M0–M4）
 
-| 层 | 覆盖什么 | 生命周期与可变性 |
-|---|---|---|
-| **引擎内置静态 Schema(`mo2d/*` 虚拟视图)** | 组件 Schema（含 `LineCore` / `RenderNode` / `Paint`）、资产边界（`mo2d/boundary/AssetRef`）、非寻址派生流（`mo2d/stream/DerivedPaths`）、`Pure Expr AST` 语法（`mo2d/ast/PureExpr`）、静态寻址校验规则（`mo2d/validator/static-addressing`）、算子签名(`Map`/`Gen`/`Solve`/`Fold`)、核心校验规则、内置填充类型、核心命名空间 | **编译期静态 Rust 注册表经 `Query ECS` 按需投影为虚拟只读 `mo2d/*` 视图(D19/D27/D30/D31/D33/D34)**——零启动脚本回放、零运行期 ECS 内存开销、天然不可能被误写或泄漏进 `.mo2d` 与默认舞台,且元数据与 Rust 执行逻辑 100% 永不漂移 |
-| **用户/AI 扩展实体** | 自定义 `Map` 算子(C1)、共享 `Paint` 实体(v1 `styles` + `style.set`,D27/D30)、场景内容、参数化意图控制实体、用户自定义填充类型 | **可写且随文档持久化**,即普通 ECS 实体;多步复合构建统一走通用原子事务信封 `tx { intent, cmds }`(单一撤销边界,淘汰逐命令手写 `@undo` 特例) |
-| **原生种子(永不自举)** | Tick 时钟、SoA 存储、DAG 调度、命令分发、JSON 解析、细分/光栅化、蒙皮数学、GPU 后端 | 纯原生 Rust;文档外媒体与字体/音频经全局只读 `AssetRef { uri, kind }` 边界(`query_doc(kind="assets")`)留在 ECS 外部并按种类分流 |
-
-**查改一体的结构保证**:舞台视图是**双向透镜投影,不是影子状态**——每帧经 `lens_mask`(D17)按需把文档实体投影为 2D 图元;编辑走命令(组件写);视图 = 读数据,编辑 = 写数据,因此不存在同步分歧的可能。
-
-**反抽卡链**(AI 为什么不抽卡):AI 编辑 = 经命令的组件写(小、结构化、可审)→ 确定性 → 门验证 → 人经舞台视图微调。mo2d 里只有 AI 的**初始提案**是生成式的;渲染、重放、编辑全部确定性。
-
-**回报(C1 的前置件)**:静态 Schema 虚拟视图是**自描述的**——所有内置组件、算子签名(声明读写集 + 参数 Schema)、内置填充类型与校验规则都在 `mo2d/*` 命名空间下通过**一次 `Query ECS` 调用**可读,并与可写的用户/AI 扩展同处一套查询接口。这以零运行时自举开销拿到了 flecs 的全部回报("内部可查询"),构成 C1 的安全前提。
-
-### 2.3 Query ECS——AI 的一等只读通道
-
-`apply`/`list`/`screenshot` 是写侧与渲染侧;一等读者还需要**直接查询活的 ECS 世界**——按实体、按组件、按算子——并无缝聚合文档实体与**静态 Schema 虚拟 `mo2d/*` 元数据视图**(组件 Schema、算子注册表、校验规则、填充类型;D19)。AI 的舞台视图与人类的 2D 舞台视图完全对等:各自经自己的原生接口(人的 2D 透镜、AI 的结构化查询)读同一个世界。不新增任何运行时存储:查询读的正是渲染管线读的真值加上编译期静态 Rust Schema。
-
-**排期——只读通道排在 C1 之前,分两步落地**(§2.2.1 的回报已把该能力定为 C1 的安全前提,若通道只在 C1 之后才存在即成循环依赖):
-
-1. **近期,在现有 v1 模型上**:给 MCP 补齐只读文档查询工具——实体/线/关系/节点状态——打通 AI 的读-改-看闭环,无需等 ECS;
-2. **随 ECS 与静态 Schema 虚拟注册表落地**:同一通道自然升级为完整 **Query ECS**(含虚拟 `mo2d/*` 元数据视图),即 C1 前置件的完整形态。
-
-因此 C1 依赖的是第①步,绝不是一个"要等 C1 之后才出现"的只读通道([roadmap.md](roadmap.zh-CN.md) Phase C)。
-
-```text
-query  { entities: 按组件 / 按关系 / 按 id / 按命名空间 }
-       → 组件值、声明的读写集、关系接线、注册表条目
-```
-
-**统一属性寻址(目标架构,D18 / D33)**:`Map`、`Gen`、`Solve`、`Fold`、命令协议与 `Query ECS` 一律用纯元组寻址:
-**`(EntityId, Component, FieldPath?, u?)`**——例如 `(shape_a, RenderNode, opacity)`、
-`(shape_a, Paint, fillColor.h)`、`(arm_line, LineCore, pos, 4294967296)`。曲线节点保持密集存储在 `LineCore` 的 SoA 数组中,按 1D 单调整数坐标 `u: i64` 定位(零逐点实体开销、零 `Anchor` 双态提升),数组槽位绝不泄漏进协议与算子地址。在 **D33** 下，`EntityId` 集合严格静态闭合（仅经 L4 `Command` 创建或删除）；`Gen` 与 `Fold(particles)` 的变长输出属于非寻址 **`DerivedPaths`** 几何流，其内部路径不可被 `(EntityId, Component, FieldPath?, u?)` 寻址（`validate.rs` 通过 `mo2d/validator/static-addressing` 强制该寻址闭包）。每条算子用同一套语法声明读写地址,于是**任一组件字段或流形节点(含非空间属性)**都能作联动端点、在轨道线上打关键帧、或被查询读取([relations.md](relations.zh-CN.md) §0.1、[line-projection.md](line-projection.zh-CN.md) §2)。v1 命令词表在 v1 → v2/ECS 过渡期兼容遗留 `anchor` 名与整数槽位(§2.2)。
-
-## 3. GPU 策略(专节)
-
-owner:"线和线关系其实就可以最大化地利用 GPU,概念契合,提高性能。"
-
-**核心论证:概念统一 ⇒ 数据同构 ⇒ GPU 吞吐最大化。**
-
-**范围(2026-12-04,owner:"GPU 论证缩范围")**:该论证只在**渲染层**成立——几何线、控制线、
-舞台当前展开的投影线拍平成同一种段/曲线缓冲,走同一条 instanced 管线。它**不适用于**
-存储层与求值层:在"一切皆实体"之下文档按组件分表(archetype/SoA),图形/事件/样式/注册表项
-各有自己的组件形状;没有任何东西要求把它们强塞进同一个 `LineCore` 结构体。见
-[line-projection.zh-CN.md](line-projection.zh-CN.md) §5。
-
-1. **统一数据布局**:节点级属性 = SoA 数组(位置/宽度/颜色/值各一数组),
-   直接映射顶点属性/存储缓冲,一次上传全场景;
-2. **渲染**:变宽线 → 统一三角带展开;闭合线 → 填充细分;同构数据 =
-   极少 draw call、零管线状态切换(对比传统软件位图/矢量/文本异构对象来回切换);
-3. **求值**:关系 DAG 分层并行——同层独立关系并行,节点级参数采样是并行 map;
-4. **模拟**:粒子 = 有向线段 = 实例化渲染 + compute 积分;弹簧/约束 = PBD 式并行求解;
-5. **蒙皮/网格变形**:绑定 = 顶点混合,GPU 顶点阶段天然擅长。
-
-**双轨纪律**(CPU oracle 作确定性真值 + wgpu 加速路径):
-CPU oracle 渲染器/求值器为**确定性真值源**,GPU 实现 = 加速器;两者输出必须一致
-(逐像素/逐数值门)。MVP 期 CPU 起步、SoA 布局保 GPU 路(见 [mvp.md](mvp.zh-CN.md) §3,关键边界与当时取舍)。
-
-### 3.1 外部参照:BUI 的性能设计(2026-11-11 owner 询问后评估)
-
-[BUI](https://github.com/ppmpreetham/BUI)(Blender UI 解耦出的 C 库,GPL-3.0)的
-高性能设计与 mo2d 高度同构,五个**净室借鉴**点[^bui]:
-
-1. **损伤渲染(damage rendering)**:变更只标脏自己的矩形(合并上限 24 个);
-   无脏即睡(空闲 0% CPU);CPU 光栅按 64×32 tile 与上帧比较,只有损伤 tile 上屏——
-   mo2d 编辑视口的呈现层照此;**求值侧的同构物 = 关系 DAG 的反向依赖失效**:
-   参数变更只重算依赖子图(BUI 的 signal 单节点更新同理,"参数=信号");
-2. **实例化 uber-shader**:每图元 = 单一 shader 的一个 128 字节 instance,
-   整帧只有几个 instanced draw call——"万物皆线 ⇒ 数据同构 ⇒ 少 draw call"的
-   **具体实现形态**:段/节点补丁 = instance,与 SoA 布局严丝合缝;
-3. **双渲染器同像素**:CPU 光栅与 GPU shader 求值**同一公式**,奇偶校验门
-   (172,800 像素仅 10 个差 >3/255)——双轨纪律的可行性证明与验收门形式(像素阈值奇偶校验);
-4. **空闲零渲染 + 动画只在动时运行(按显示节拍)+ headless 虚拟时钟精确步进动画**——
-   mo2d 确定性播放/回退测试的原语(headless 逐帧可复现);
-5. **图像按绘制尺寸解码、线程外解码、内存预算缓存(默认 256 MiB)、离屏取消**——
-   mo2d 媒体载荷(位图网格纹理)的管理参照。
-
-**限制**:GPL-3.0(Blender 衍生代码)——只借鉴设计思想,**不引用实现**(避免许可证传染,
-维持 MIT/Apache 倾向);GPU 后端仅 D3D11/GL3.3(无 Metal/WebGPU),实例化模式可平移到
-wgpu/WebGPU 但代码不可;BUI 是控件级 UI 工具包,mo2d"舞台即界面"用不上其控件树/布局/CSS 主体。
-
-### 3.2 流式渲染
-
-流式渲染不是新特性,而是**把引擎已有的性质变现**:求值是纯函数 `tick → frame`,
-即可暴露为**惰性帧流**(pull 式迭代器)。好处:
-
-1. **体验**:首帧不必等(大工程渐进打开);**AI 迭代回路验证更便宜**(先流回受影响区的
-   粗帧即可视觉确认——生成贵/验证便宜,正中分工铁律);导出变后台流(进度=已流出帧数,
-   可暂停续跑——确定性保证续点一致);
-2. **架构咬合**:与损伤渲染正交互补——损伤=**空间**增量(只重画脏区),流式=**时间**
-   增量(只算下一帧)⇒ 时空增量渲染;播放/scrub/导出共用**同一条帧流**,只是消费速率
-   不同;同一条流重放即同输出(确定性叙事强化);
-3. **展示编辑一体的远端化**(§1.5):WebSocket 帧流让舞台跑浏览器、引擎留本地(或反
-   之)——C6(wasm 舞台)的天然前置;MCP `screenshot` 推广为"从流中取一帧";
-4. **工程**:导出内存 O(1)(4K×10 分钟=14,400 帧不积攒);纯函数帧使不同 tick 段可
-   **零锁分区并行——唯动态关系(模拟积分)有状态依赖,该段只能顺序流或做检查点**;
-   两种流各归其位:导出/录制走**像素流**,远端舞台走**显示列表流**(矢量绘制命令——
-   还是线!带宽小一个量级,客户端可缩放)。
-
-**格式影响:零改造——三个既有选型恰好已预付**:
-Tick 整数(任意帧独立重求值,scrub/seek 无漂移)、字节级确定性(断点续流=重放即一致)、
-头部 JSON+尾部 BLOB 的 offset/length 布局(静态服务器 + HTTP Range 即可先取头、按需懒取
-BLOB——渐进打开);工程目录形态(B7)再给文件粒度懒加载。运行时标配**增量求值游标
-`EvalCursor { tick, Σ, docHash }` + 周期因果状态检查点 `(tick, Σ)`**:连续播放沿游标以
-O(Δt) 增量折叠,向后 seek 或撤销 `t_e` 处事件时仅作废 `tick ≥ t_e` 的快照并从最近检查点续算
-(与从 tick 0 重放 `Fold(0 → t)` 逐字节一致);若另行持久化可选 cache 节,它同样属于派生数据、
-可重生成、读端可忽略、**不计入规范哈希**(与 preview 同类)。
-
-**原理流程**:打开只解析 JSON 头(BLOB 惰性取)→
-**帧流=惰性迭代器(pull 式)**:①因果折叠 `Σ(t) = Fold(0 → t)` 跑稀疏混合时钟(纯静态/关键帧文档 0 步;含 `sim`、存活 `particles` 或连续运动 `overlap` 对时将离散事件/`timePoint` tick 与规范 240Hz 子步并集,子步与命中测试仅对最小上游依赖锥 `Cone(Q)` 切片)→ ②整帧拓扑切片 `Slice(doc, Σ(t), t, All)`(失效检查:与上帧 diff,没变直接吐缓存帧)→ ③本帧几何 → ④渲染编码(实例流 SoA 打包,
-双缓冲:编码帧 n+1 时 GPU 画帧 n)→ ⑤输出适配(像素流→导出/录制/AI 截帧;显示
-列表流→远端舞台 WebSocket 下行)。**五原理**:拉取模型(不拉不算,空闲 0% CPU);
-单一真值流(播放/scrub/导出/AI 验证/远端舞台喝同一条流);时空增量(时间×空间,
-`inval.rs`+舞台渲染缓存即流式缓存层);双缓冲流水线;seek 两路(纯静态/关键帧 O(1) 单次切片,
-含状态文档从 tick 0 或 `(tick, Σ)` 检查点折叠)。远端变体=双向通道:命令流上行、帧流下行。
-
-落位:Phase A 不动;归 **B2 × C6 交界**(B2 出空间增量,C6 出传输通道,流式是"时间
-增量"这第三块拼图)。
-
-### 3.3 事件驱动与动态因果求值(`Slice ∘ Fold`)
-
-全景调研的交互最小模型(`姿势 = f(参数)`,`参数 = g(输入, 时间, 物理)`;landscape F11)
-加 owner 的小白愿景,使文件内交互成为本质能力。引擎以统一的拉取式复合 `Frame(t) = Slice(doc, Fold(0 → t), t, All)` 合流事件折叠与动态模拟:
-
-- **求值正交分解为 `Fold` + `Slice`**——`Fold(0 → tick)` 沿稀疏混合时钟 `M ⊆ [0, tick]` 推进统一因果状态 `Σ = {channels, overlapping, simStates, aliveParticles}`,`Slice(doc, Σ(tick), tick, All)` 再把 `Σ(tick)` 投影过无状态拓扑 DAG([relations.zh-CN.md](relations.zh-CN.md) §4、§1.2)。子步积分与命中测试中的局部查询仅对最小上游依赖锥 `Cone(Q)` 切片,使任意多级链路(`track`/`oscillate`/`respond` → `constraint` → `bind`/`group` → `sim` → `bind` → `sim` → `particles`)与运动碰撞体逐子步精确组合,同时完全隔离无关重型网格。空事件前缀恒等退化为纯时间驱动 `f(doc, tick)`——**一切既有门与冻结哈希原样不动**;
-- **单一求值调度(2026-12-05 重申)**:引擎内部一切关系都是此签名内的纯
-  函数——确定性、不调 AI、不读前后帧(一票否决)。AI 分析(如参考视频→白模)是
-  **创作期 AI 工具链/命令生产者**:它把命令写进文档;它不是关系
-  ([reference-derive.zh-CN.md](reference-derive.zh-CN.md) §3);
-- **事件是输入控制线上的可逆命令**:`event.fire` 进注册表与命令历史(目标 ECS/v2:输入/事件控制线实体上的
-  `Tick` 节点)——重放包含行为,且因求值 `f(doc, tick, 事件前缀)` 为纯函数,`event.fire` 具备精确逆命令
-  (误点直接 `Undo`;`event.delete` / `event.clear` 可删改或清空整条输入线以重置交互历史,零模态重置按钮);
-- **状态机与因果表面命中测试**:状态机即离散参数(step 插值,im=3——Moho `INTERP_STEP` 码)+
-  带守卫的 respond 关系;监听器=目标线上的 respond 关系。在每条事件 `e`(按 `(tick, seq)` 全序)到达时,表面命中测试(闭合填充多边形 `closed && fillOn` 走 2D 奇偶内部包含;拍平贝塞尔与直线描边在 `max(radius, halfStrokeWidth)` 内命中)与守卫(可读取 `gesture/*`、任意轨道线或几何线的当前求值线宽)均对**严格先前的因果状态 `Σ(e⁻)`** 求值后再跃迁到 `Σ(e⁺)`——严格无环且零帧延迟。`overlap(A, B)` 在求值后几何上测 2D 表面相交,只要 `Cone({A, B})` 含连续位置驱动(`track`/`oscillate`/`sim`)便自动接入 240Hz 因果时钟检测上升沿;
-- **单写者纪律照旧**:respond 关系是*条件写者*;其动作目标(线+属性)不得被任何
-  无条件写者认领(校验器强制);合成模式="respond 写专用控制参数,时间驱动的关系消费它";
-- **增量求值游标、检查点与状态机局部相对时钟(2026-12-13 设计定案;*引擎实现待做*)**:运行时标配派生增量游标
-  `EvalCursor { tick, Σ, docHash }` + 周期 `(tick, Σ)` 检查点(不计入规范哈希),将连续播放降为
-  `O(Δt)` 增量折叠,回退或撤销 `t_e` 处事件仅作废 `tick ≥ t_e` 快照(与 `Fold(0 → tick)` 逐字节一致);
-  `Σ` 同步记录各状态通道最近一次跃迁时刻 `entered_at`,供 `track` / `oscillate` 选配
-  `clock: global | state(channel)` 在纯 `Slice ∘ Fold` 内按 `t_local = tick - Σ.entered_at(channel)` 采样;
-- **舞台与播放器宿主**:tap 手势加入 draw/drag/connect/scrub 成为**第五操作**(MVP D8——
-  仍零按钮、零面板,每个手势都是命令),由时间走停自然分流:停表点按为选中检视(零文档写入),
-  走表点按在当前 tick 记录 `event.fire`。创作/调试态(默认保存)保留完整可逆输入事件线;长时运行的
-  纯观众播放器(`--no-save`)在内存跑同一份真值与 `Slice ∘ Fold` 求值器,并支持**滚动地平线结算**
-  (定期把已完成旧事件 `t < t_horizon` 折叠进基准快照 `Σ_base` 后裁剪旧记录,仅保留未配对 `press` 以供
-  时长检测)以维持 `O(1)` 内存,绝不拆出 `session.event` 影子状态 ⇒ N3 门("点它就跳",无 AI 无代码)经同一命令流回放;
-- **手势时间线是输入事件流的投影(C8——line-model §0 规范表述、relations §1.2、
-  [decisions.md](decisions.zh-CN.md) D10;2026-12-05 重申)**:输入事件控制线(v1:`Document.events`)是唯一事件真值;
-  相位泳道 `gesture/<target>`(广播事件落 `gesture/pointer`,步进 im=3)**在视图时刻由它
-  派生**,绝不落文档——无原子双写、无保留命名空间补丁(两者一并废止,
-  [log.md](log.md) 2026-12-05)。包含判定复用 `(tick, 前缀)` 下对 `Cone({target})` 的因果表面命中测试;fold 的 hold 回看在前缀中为 `release` 配对同 target 最近未配对的 `press`。渲染:舞台把派生泳道画成**时间轴上的只读
-  参考泳道**(投影泳道,tags `track` + `gesture`);离线渲染按 `track` 线跳过
-  (Tick 节点"永不渲染"的同款约定)⇒ **冻结 PNG 哈希原样不动**。*引擎现状*:可逆 `event.fire`、
-  `event.delete`/`event.clear`、因果表面包含重建、舞台走停分流与 `--no-save` 已落地;v1 仍序列化 `Document.events` +
-  C8 `gesture/*`,待 v1 → v2/ECS 及 D10 重构收口([line-projection.md](line-projection.zh-CN.md) §3)。
-
-落位:路线图 C7;`oscillate` 周期驱动器与 step 插值先落(纯 `f(tick)`),respond+事件流其次。
-C8(手势时间线)在二者之上的命令层物化——fold 仅增 hold 回看。
-
-### 3.4 外部参照:ComfyUI 与 Bevy——ECS 与数据流
-
-**ComfyUI 的连线携带类型化中间对象**(MODEL/CLIP/VAE/CONDITIONING/LATENT/IMAGE 缓冲),在类型化
-socket 之间流动;执行=惰性拓扑序+对象共享+部分重算;节点参数留在本地控件。**控件↔输入双向
-转换**给每个参数槽两种形态——本地设值,或上行驱动(值的归属随之转移)。一次性批处理语义:
-workflow 是程序,每次 Queue 跑一遍。
-
-**第四维**:实体间边**不在经典 E/C/S 里**(组件挂单实体;系统做遍历)——ComfyUI 的线、Bevy 0.16
-relationships、mo2d 的关系,是三个社区给同一个缺口的补法。三种实现收敛:flecs pair / Bevy 双端
-镜像组件(`ChildOf` 前向指针+`Children` 反向邻接表,钩子保一致)/ mo2d 一等关系实体。
-
-**两种依赖**:
-
-- **涌现依赖**——系统读写相同组件:排序、失效、并行自动成立,无需声明;
-- **声明依赖**——具体配对("这个喂那个"):必须经关系组件或线声明。声明配对一次,机械依赖
-  (顺序/失效/级联)从声明中自动涌现。
-
-**Bevy 抑制涌现依赖的工具箱**:
-
-1. `ambiguous_with` / `ambiguous_with_all`——压制涌现顺序,换并行;执行序不确定——与字节确定性
-   冲突,除非合并可证顺序无关或有确定性 tie-break(冻结门把未声明的非确定并行判 FAIL);
-2. 组件粒度设计——拆列使访问不重叠(主要的确定性手段;Bevy 无字段级访问,粒度是唯一旋钮);
-3. 收窄声明访问(`Local<T>` 私有状态、`Commands` 延迟写、事件替代共享列);
-4. Schedule 拆分;
-5. 反向:`.chain()` / `.before()` / `.after()`——强加本不涌现的顺序(延迟 spawn 等)。
-
-**Bevy 超出 E/C/S 的一等概念**(清单):relationships(0.16,双端镜像组件+钩子)、observers
-(`OnAdd/OnInsert/OnRemove`——即时反应式)、required components(spawn 期组合糖)、states
-(**引擎内**的一等 FSM)、resources、events(双帧生命周期)、reflection/scenes、plugins、
-独占系统、run_if、SystemSets。
-
-**采纳短名单**:socket 类型契约(舞台/关系编辑器里错连物理不可能);observer 式"盯具体实体"
-订阅粒度(inval 细化);required components 语法(LineCore+画笔的 spawn 糖)。**不采纳**:即时
-observers 与瞬态事件(与字节确定性/能力即数据冲突——mo2d 把事件折进命令流,把手势泳道派生为只读投影)。
-
-## 4. 存储格式原则
-
-**细则与信封草案见 [file-format.md](file-format.zh-CN.md)**(2026-11-11 立;本节保留原则摘要):
-
-- JSON 信封 + 可选尾部 BLOB 区(大载荷不 base64);**.mo2d 单文件即交付包**(交付即工程);
-  可选工程目录形态(解包:document.mo2d.json + assets/)与包等价;
-- **时间 = Tick 裸整数**(每秒 254,016,000,000,maop 实证),fps 只是显示参数;
-- **字节级确定性与真值/编解码分离(D25)**:稳定字段序、正文无时间戳、原子写;一切省字节省略策略(等距 `"u"`、空可选数组、默认值)与外来未知键稀疏旁表严格隔离在 `format.rs`,绝不泄漏进内存真值组件;
-- **未知键透传 + 扩展命名空间**(glTF 式;承诺不剥外来键——Moho 教训);
-- **命令历史内嵌但分离**:document 为真值,history 仅审计/回放;
-- **资产外置引用**:file:// + 相对基准;preview 可选、不计入规范哈希;
-- JSON Schema + 校验器;FORMAT_VERSION 逐版读端迁移(vectorcraft/AniCraft 实践);
-- 扩展名:`.mo2d`(待定)。
-
-## 5. 技术栈(已落地)
-
-**Rust;CPU 确定性参考路径零外部依赖,GPU 加速路径为 wgpu + pollster(owner 2026-11-12 批准)**,理由:
-- 与既有生态(vectorcraft/maohou)的工程经验直接复用:分层纪律、命令注册表、
-  MCP 协议、确定性求值文化(bundle 内设计汇总,在正文说明、不列入 `sources`——文档不能自引);
-- wasm 目标 = 浏览器直跑,分发与 AI 宿主接入最省;
-- `unsafe` 纪律与净室流程可延续。
-
-概念文档([line-model.md](line-model.zh-CN.md)/[relations.md](relations.zh-CN.md))保持栈无关;
-若换栈,只有本文 §2-§4 需要重写。
-
-## 6. 待确认事项
-
-- [ ] crate 划分(待 MVP 动工时定,首版可能单 crate 起步);
-- [ ] 轨道线(时间轴)的求值顺序与几何求值的合流点;
-- [ ] 动态关系(模拟)在 GPU 上的确定性积分方案(compute 浮点一致性)。
+*（已完成的 Era 1 Rust v1 MVP / Phase B 历史里程碑已归档至 [`docs/archive/ecs-v1/mvp.md`](archive/ecs-v1/mvp.md) 与 [`crates/mo2d-legacy/README.md`](../crates/mo2d-legacy/README.md)。）*
+
+### 里程碑 M0 —— 顶层宪法与构造性形式化内核（**已完成**）
+
+- [x] 在 Lean 4.14.0 中完成 v8.1 SF 实机审计（历史 `WhitepaperAudit.lean` 留存于 Git 历史，检出 9 个结构性反例）。
+- [x] 发布《[技术白皮书 v9.0](whitepaper-v9.zh-CN.md)》，确立五条正交公理。
+- [x] 完成 `formal/Mo2dV9/` 五模块（`CurveComplex`、`SceneTree`、`MatterLens`、`CoCreateAndCaps`、`WorldMachine`）机证，实证 **0 `sorryAx`、0 `Classical.choice`、0 自定义 `axiom`**。
+- [x] 落地 Layer B 连续数值反例门禁（`verify/falsify_continuous.ts`）与跨规格治理门禁（`verify/check_spec_sync.ts`）。
+- [x] 完成全库 OKF v0.2 双语知识库收敛与精简（`docs/specs/` RFC-001..004、`architecture`、`file-format`、`overview`、`glossary`、`research/` 与 `archive/`）。
+
+### 里程碑 M1 —— v9.0 确定性核心运行时（`WorldMachine` + `.mo2d/v9.0`）（**已完成**）
+
+- [x] 在 Rust 零第三方依赖内核（`crates/mo2d-core/`）与同构 TypeScript（`packages/mo2d-ts/`）中 1:1 镜像 `formal/Mo2dV9/` 落地五模块 `WorldState` 与 `worldStep` CPU 预言机。
+- [x] 落地共享边原子切分（`splitEdge`）、降序多切合流、`Coalesce → SemanticDiff`、`human_protected_safety`、MVCC `Branch` 与 `Capability (Builder | Driver)` 权限守门（`crates/mo2d-core/tests/gate_v9_world_machine.rs`、`verify/test_v9_runtime.ts`）。
+- [x] 落地 `.mo2d/v9.0` 目录工程与单文件 `--BLOBS--` 序列化器及加载期不变量校验门（[`file-format.zh-CN.md`](file-format.zh-CN.md)）。
+
+### 里程碑 M2 —— 扩散曲线与 RK4 $SE(2)$ SVF GPU 渲染器（**已完成**）
+
+- [x] 按 [RFC-002](specs/02-diffusion-render-and-warp-gpu.zh-CN.md) 实装 WGSL / `wgpu` 计算与片元管线：16 步 RK4 $SE(2)$ SVF `WarpDAG` 求值（及 $>16$ 控制柄时的 $32 \times 32$ 有界误差位移网格缓存）、$16 \times 16$ 瓦片裁剪有理贝塞尔 SDF（含 $|dr/ds| \ge 1$ 管状包络钳位）、共边零缝隙 `Face` 填色、单遍渐变笔刷、双边 MVC 扩散曲线与逆流 `MatterTexture`（`crates/mo2d-core/src/render_v9.rs`、`crates/mo2d-gpu/src/gpu_v9.rs`、`packages/mo2d-ts/src/{render_v9,wgsl_v9}.ts`）。
+- [x] 实装 `SceneTree` 正交 `clipFace`、线性预乘四态 `BlendMode` 与净室 $64 \times 32$ 增量脏区渲染（空闲帧 0% 算力、局部重绘字节全等），通过 CPU/GPU 像素一致性门禁（`crates/mo2d-gpu/tests/gate_v9_render_m2.rs`、`verify/test_v9_render_m2.ts`）。
+
+### 里程碑 M3 —— 标准 `Matter` 库与开箱 `EncapsulatedAsset` 预置包（**已完成**）
+
+- [x] 实装全部 7 个标准 `Matter` 模块（`SphereRig`/`Skeleton`/`Stage3D`/`Timeline`/`Particle`/`Bitmap` 及显式解耦的有状态 `PhysicsStep` 检查点重放）、`Visualizable` 二维控制线投影与 8 套 `@std/*` 开箱 `EncapsulatedAsset` 预置资产（[RFC-003](specs/03-matter-library-and-blendspace.zh-CN.md)），并配套全 8 套资产的 `worldUpgrade_preserves_driver_script` v1 → v2 自动化回归门禁（`crates/mo2d-core/src/std_library.rs`、`packages/mo2d-ts/src/std_library.ts`、`crates/mo2d-core/tests/gate_v9_std_library_m3.rs`、`verify/test_v9_std_library_m3.ts`）。
+
+### 里程碑 M4 —— 人机往复共创舞台与造车/开车工作台（**已完成**）
+
+- [x] 将实时 Web 舞台（`packages/studio-web/public/index.html`、`packages/studio-web/src/app.ts`、`packages/mo2d-ts/src/stage_controller.ts`）升级至原生 v9.0 `CurveComplex` + `SceneTree` + `Matter`（`Visualizable` 2D 引导线）+ MVCC `Branch` 候选预览叠层，支持交互式 GPU 加速 Canvas2D 渲染与 M2 `DamageRenderer64x32` 确定性一致性验证。
+- [x] 开放 [RFC-004](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md) 紧凑拓扑摘要、无损 `SemanticDiff` 折叠流、`human_protected_safety` 与 `topoEpoch` 受检合并沙箱、实时 v1 → v2 美术升级、`.mo2d/v9.0` 规范导出与 `Builder` / `Driver` 双模式切换，并配套端到端验收门禁（`verify/test_v9_stage_m4.ts`）。
+
+### 里程碑 M5 —— v9.1 多元宇宙动作时间线与双帧选择器 180° 球面融合（**已完成**）
+
+- [x] 扩展 `formal/Mo2dV9/MatterLens.lean` 构造性定义 `ActionTimeline`、`FrameSelector`、`frameSelectorLens`、`evalWeightedDelta` 与 `evalSphereDualSelector`（新增 4 条纯构造性定理：`evalWeightedDelta_zero_weight`、`evalWeightedDelta_full_weight`、`sphereDualSelector_axis_exact`、`sphereDualSelector_commute`）。
+- [x] 在 Rust（`crates/mo2d-core/`）与 TypeScript（`packages/mo2d-ts/`）双端 1:1 落地 `ActionTimelineMatter`、`FrameSelectorMatter`、`sphereToDualSelectors`（含 $\cos\phi$ 极点防过冲与 45° 斜角修正权重）、跨时间线无环校验与 `.mo2d` 规范序列化，同时保持对 v9.0 的 100% 向后兼容。
+- [x] 重构 `@std/avatar_sphere_head`（零代理废骨、水平/垂直双 `FrameSelector` 结合 `SphereRigMatter`）、`@std/timeline_clip_rig`（默认主宇宙 + 分叉子动作 + `FrameSelector`）、旗舰 `showcase/live2d_avatar` 与 Web 舞台交互式帧选择器线与多元宇宙面板，并补齐 Rust 与 TS v9.1 验收门禁。

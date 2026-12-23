@@ -1,0 +1,24 @@
+{
+  "name": "mo2d-stage",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node packages/studio-web/server.ts",
+    "start": "node packages/studio-web/server.ts",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.web.json",
+    "build:pages": "npm run build && node scripts/build_pages.mjs",
+    "lint": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "verify:lean": "lake -d formal build",
+    "verify:v9": "node verify/test_v9_runtime.ts",
+    "verify:m2": "node verify/test_v9_render_m2.ts",
+    "verify:m3": "node verify/test_v9_std_library_m3.ts",
+    "verify:m4": "node verify/test_v9_stage_m4.ts",
+    "verify": "lake -d formal build && node verify/check_spec_sync.ts && node verify/falsify_continuous.ts && node verify/test_v9_runtime.ts && node verify/test_v9_render_m2.ts && node verify/test_v9_std_library_m3.ts && node verify/test_v9_stage_m4.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}

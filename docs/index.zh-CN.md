@@ -1,60 +1,50 @@
 ---
 type: Reference
-title: "mo2d 知识库(中文目录)"
-description: mo2d 文档库中文版目录——英语为主语言,本页为 docs/index.md 的中文孪生。
-tags: [index, zh-CN]
+title: "mo2d 知识库目录（docs/index.zh-CN.md）"
+description: mo2d v9.0 官方双语知识库总索引——以《技术白皮书 v9.0》五公理正交底座为唯一宪法入口，统领精简后的 v9.0 工程规格、架构与路线图、文件格式、产品全景与白话术语表、独立调研目录与历史档案。
+tags: [index, v9.0, knowledge-base, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-15T06:15:32Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T03:39:02Z" }
 ---
 
 [English](index.md) | **简体中文**
 
 # mo2d 知识库
 
-mo2d 的正式文档库。
+mo2d 官方文档库。
 
-**mo2d 是人和 AI 同为一等用户的 2D 引擎——底层为 flecs 式自举 ECS 真值层，面向人为 2D 线可视化层（一切皆实体，实体皆可可视化，故一切皆线）。**
+**mo2d v9.1 是面向人、代码与 AI 三元平权用户的二维引擎——以《技术白皮书 v9.1》五条正交公理（纯 2D `CurveComplex`、内禀无环 `SceneTree`、无形 `Matter`/`LawfulLens`/多元宇宙 `ActionTimeline` + 一级 `FrameSelector` 线/`WarpDAG`、三元 `Op`/`Capability` 与 `formal/Mo2dV9/` Lean 4 构造性机证）为唯一架构宪法：视觉一元论，本体正交论。**
 
-按 [Open Knowledge Format v0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format) 组织;
-维护规程见 [AGENTS.md](AGENTS.zh-CN.md)(任何会话改本目录下的 .md 前必读),变更历史见 [log.md](log.md)。
+本目录按 [Open Knowledge Format v0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format) 组织；修改任何 `.md` 前必读 [AGENTS.zh-CN.md](AGENTS.zh-CN.md)，变更历史见 [log.md](log.md)。
 
-# 规程与工具
+# 治理与合规工具
 
-* [AGENTS.md](AGENTS.zh-CN.md) - OKF 维护规程(frontmatter/index/log/校验的强制要求)
-* [check-okf.py](check-okf.py) - 符合性校验器(`python3 docs/check-okf.py`,改完必须跑)
+* [AGENTS.zh-CN.md](AGENTS.zh-CN.md) - OKF v0.2 维护规程（frontmatter、双语成对、目录索引、日志与校验要求）
+* [check-okf.py](check-okf.py) - 合规校验器（每次修改后必跑 `python3 docs/check-okf.py`，要求 0 errors）
+* [legal-risks.zh-CN.md](legal-risks.zh-CN.md) - 法律风险登记表（MIT/Apache-2.0 署名、GPL 隔离、商标与 Moho 语料红线）
 
-# 内核规范与设计文档(建议阅读顺序)
+# v9.x 顶层宪法与核心工程规格（推荐入口）
 
-* [kernel-spec.md](kernel-spec.zh-CN.md) - **推荐入口(一页纸内核规范,D1–D34)**:AI 编译器的最小目标与人类贡献者速查——3 种正交核心组件(类型化 1D 流形 `Manifold<Domain, T>` 与统一 `SegmentKernel<T>`,D22/D25/D26;单一递归渲染树 `RenderNode` 统一作用域与图元并经 `derived?` 整块消费 `DerivedPaths`,D24/D26/D30/D33;独立 `Paint` 组件走普通 ECS 组合,D27/D30)、4 种算子(`Map` 在 D34 下由无权限 `Pure Expr AST` 统一并吞并全部原内置变体模板 / `Gen` 变长非寻址 `DerivedPaths` / `Solve` / `Fold`,D23/D24 纯化边界与 D31/D33/D34 编译期可内联性拆分)、全局只读 `AssetRef` 边界(D27)、静态 `EntityId` 寻址闭合与非寻址 `DerivedPaths` 几何流(D18/D33)、真值模型与线编解码严格分离(D25)、渲染单管线同构与 L4 交互直出命令(D29/D32)+ `lens_mask`、AOT 多目标降维与 Effect-as-Data
-* [vision.md](vision.zh-CN.md) - 愿景:人和 AI 同为一等用户的 2D 引擎（自举 ECS 真值，2D 线可视化）——第一性原理、AI 时代引擎六部件、分工原则
-* [landscape.md](landscape.zh-CN.md) - 全景调研:传统与 AI 动画软件——概念清单、本质 vs 偶然、学习成本证据、AI 工具可控性判定(F1–F13)
-* [ai-era.md](ai-era.zh-CN.md) - AI 时代替代审计:动画软件全部概念与环节按 SVML 模式逐项判定(词锚定源、时间轴投影化);替换/半替/保持判定+提案 P1-P5(待 owner)
-* [vector-tools.md](vector-tools.zh-CN.md) - 主流矢量编辑器工具清单对比与最小工具集(六工具+四面板+撤销;mo2d 中四面板即四组按需展开投影线;mo2d 映射含落地状态)
-* [line-model.md](line-model.zh-CN.md) - **万物皆线**(核心):类型化 1D 流形(`LineCore` / `Manifold<Domain, T>` 与统一 `SegmentKernel<T>`,D22/D26)、正交 ECS 组件取代三级属性回退(D16)、正交 `Paint` 组件/共享实体(D27/D30)、十大映射与唯一非线边界(全局只读 `AssetRef` 边界,D27)
-* [line-projection.md](line-projection.zh-CN.md) - 1D 流形与双向透镜(D14/D17/D29/D32):真值层统一为单一 1D 流形,视图层统一为由显式 `lens_mask` 控制的双向透镜(`Frame = Render(doc, tick, camera, lens_mask)`,渲染走单一图元管线、交互在 L4 直出 `Command` 并废除写回 `Map`,零隐藏会话态)、GPU 论证缩范围、单一 per-tick 调度
-* [moho-mapping.md](moho-mapping.zh-CN.md) - Moho 概念逐项映射:点线属性关系全表(完整属性值/关系参数词表)
-* [relations.md](relations.zh-CN.md) - RenderNode、Paint 与计算算子(D15/D30/D31/D33/D34):单一递归 `RenderNode` + 正交 `Paint` + 4 种纯计算算子(`Map` 统一为 `Pure Expr AST` / `Gen` / `Solve` / `Fold`)、非寻址 `DerivedPaths` 几何流闭合静态 `EntityId` 寻址与自定义 `Map` 算子
-* [ai-interaction.md](ai-interaction.zh-CN.md) - AI 原生交互:舞台即界面,控件即线,一切操作皆命令;MCP apply/list/screenshot + 一等 Query ECS 只读
-* [vernacular.md](vernacular.zh-CN.md) - 生活概念层:小白零术语创作——生活词字典、六步交互循环、十条设计规则、验收门 N1–N5
-* [architecture.md](architecture.zh-CN.md) - 架构草案:分层、文档模型、全局 `AssetRef` 边界(`mo2d/boundary/AssetRef`,D27)、GPU 策略、格式原则(status: draft)
-* [decisions.md](decisions.zh-CN.md) - 架构决策注册表(D1–D34):全项目唯一冻结决策索引,按语义分组并逐项标注落地状态(含 D14 1D 流形+双向透镜、D15 渲染树+算子(D31 后 4 种)、D16 正交 ECS 组件、D17 显式 `lens_mask`、D18 `(LineId, u)` 寻址废除 `Anchor` 提升、D19 静态 Schema 虚拟 `Query ECS` 视图、D20 AOT 多目标编译与 Pure Expr AST、D21 现实副作用 Effect-as-Data、D22 类型化 1D 流形 `Manifold<Domain, T>`、D23 纯化 `Map`/`Solve` 边界、D24 渲染作用域与叶子图元语义及变换框归属 `Map`、D25 内存真值模型与线编解码严格分离、D26 统一 `SegmentKernel<T>` 与剥离仅渲染段可见性与跨区 `closed`、D27 全局 `AssetRef` 边界与纯视觉画笔、D28 裸线零隐式形与 `Fold` `InputManifold`、D29 透镜自举同构约束、D30 单一递归 `RenderNode` 与独立 `Paint` 正交组件、D31 编译期可内联 `Map` 与变长拓扑派生 `Gen` 拆分、D32 透镜渲染单管线同构与 L4 交互直出命令并废除写回 `Map`、D33 区分非寻址派生几何流 `DerivedPaths` 并闭合静态 `EntityId` 寻址模型、D34 用无权限 `Pure Expr AST` 吞并内置 `Map` 变体使内核算子真正收敛为 4 个)
-* [file-format.md](file-format.zh-CN.md) - 文件格式:设计建议与参照(信封草案/Tick 时间/真值与线编解码分离 D25/`paintRef`·`style.set` 与 `--BLOBS--` `AssetRef` 边界 D27/D30/双形态/glTF·vectorcraft·maop 参照表)
-* [mvp.md](mvp.zh-CN.md) - Phase A(MVP)已完成里程碑归档:A1–A6 交付物与八条已达成完成定义;冻结决策 D1–D13 已迁至 [decisions.md](decisions.zh-CN.md)
-* [roadmap.md](roadmap.zh-CN.md) - 路线图 v4:六部件→阶段映射;A MVP(含舞台)/B 性能与词表/C AI 生态
-* [3d-extension.md](3d-extension.zh-CN.md) - 3D 扩展路径:四条语义规则+六项预防决策(Vec3 从第一天);D11:渲染器保留 3D,永不做 3D 创作交互界面与 Phase D,mo2d 名实俱为 2D
-* [lines.md](lines.zh-CN.md) - vision §0 之下的时间与流算子专题(fold 与 slice)——两个普适算子及其在已交付门上的落点;为编号未定的候选生成关系切片铺垫
-* [legal-risks.md](legal-risks.zh-CN.md) - 法务风险登记册:GPL 隔离/商标/净室/语料红线/许可证待办(八项行动清单)
-* [h2o-decompose-survey.zh-CN.md](h2o-decompose-survey.zh-CN.md) - 调研:h2o-video-decompose(测量+派工+验收;canvas2d+js 合同)
-* [reference-derive.zh-CN.md](reference-derive.zh-CN.md) - 可参考对象与派生链(视频层、白模管线、填充对账)
-* [renderer-survey.zh-CN.md](renderer-survey.zh-CN.md) - 渲染器调研:Rive 管线与 GPv3 对照(参照系分工、借鉴清单)
-* [glossary.md](glossary.zh-CN.md) - 术语表(中英对照)
+* [whitepaper-v9.zh-CN.md](whitepaper-v9.zh-CN.md) - **从这里开始 —— 《mo2d 技术白皮书 v9.1（五公理正交内核、多元宇宙动作时间线与 Lean 4 构造性机证版）》**：纯 2D `CurveComplex`、内禀无环 `SceneTree`、可复合 `LawfulLens`、多元宇宙 `ActionTimeline`（主时间线即默认全局动作）、一级 `FrameSelector` 线与 3D 球形双选择器 180° 转头融合、统一 `SimplexWeights` `BlendSpace` 驱动的无形 `Matter` + 无环 16 步 RK4 $SE(2)$ SVF `WarpDAG`、三元平权 `Op`（`Deform`/`Edit`/`Branch`）与人机往复共创 / 造车开车 `Capability` 封装，由 Lean 4.14.0（`formal/Mo2dV9/`）构造性机证
+* [specs/index.zh-CN.md](specs/index.zh-CN.md) - **v9.x 核心工程规格（`docs/specs/`）**：
+  * [RFC-001 (v9.0)：`CurveComplex` 内存布局、归纳 `SceneTree`、`WorldMachine` 与三元 `Op`](specs/01-curve-complex-and-scene-layout.zh-CN.md)
+  * [RFC-002 (v9.0)：双边扩散曲线 / SDF 渲染、四态 `BlendMode`、`clipFace` 与 16 步 RK4 $SE(2)$ SVF `WarpDAG` GPU 管线](specs/02-diffusion-render-and-warp-gpu.zh-CN.md)
+  * [RFC-003 (v9.1)：标准 `Matter` 库、可复合 `LawfulLens`、多元宇宙 `ActionTimeline`、帧选择器线、大一统 `BlendSpace` 与 `@std/*` 开箱预置资产](specs/03-matter-library-and-blendspace.zh-CN.md)
+  * [RFC-004 (v9.0)：人机往复共创、舞台交互、`SemanticDiff`、MVCC `Branch` 与造车/开车端口协议](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md)
+* [architecture.zh-CN.md](architecture.zh-CN.md) - **v9.0 系统架构与演进路线图**：从 `formal/Mo2dV9/` 形式化内核到 Rust/WebGPU 运行时的模块映射、CPU 确定性预言机 + GPU 一致性加速、增量脏区渲染、显式非目标与 M0–M4 里程碑
+* [file-format.zh-CN.md](file-format.zh-CN.md) - **v9.0 文件格式（`.mo2d`）**：`CurveComplex`、`SceneTree`、`Matter`、`EncapsulatedAsset`（私有库 + `PublicInterface`）与 `Op` 日志的目录工程 / 单文件包双形态规范
 
-# 相关资源(bundle 之外)
+# 产品全景、创作者指南与术语表
 
-* **Moho 格式事实**(字段名/默认值/通道码——事实不受版权保护):本 bundle 内的汇总见
-  [moho-mapping.md](moho-mapping.zh-CN.md) 与 [file-format.md](file-format.zh-CN.md);
-  一手研究存于外部私有知识库,不随本仓库分发。
-* **工程范式**(分层/命令注册表/版本化 JSON/MCP):本 bundle 内的汇总见
-  [architecture.md](architecture.zh-CN.md) 与 [ai-interaction.md](ai-interaction.zh-CN.md)。
-* **Moho 官方教程语料**(Moho Pro 14.4 的 .moho 工程):**永不进入本仓库**
-  (版权红线——见 [legal-risks.md](legal-risks.zh-CN.md) R4 与根目录 `AGENTS.md`)。
+* [overview.zh-CN.md](overview.zh-CN.md) - **产品全景、愿景与核心亮点（v9.0）**：视觉一元论与本体正交论原则、14 项旗舰卖点与目标场景（逐项溯源至 `formal/Mo2dV9/`）及诚实技术边界
+* [glossary.zh-CN.md](glossary.zh-CN.md) - **创作者白话指南与术语表（v9.0，EN/中文）**：零术语日常画室对照 + 新手六步创作循环、五公理权威术语定义与旧代术语映射速查表
+
+# 背景调研与历史归档（非生效规范）
+
+* [research/index.zh-CN.md](research/index.zh-CN.md) - **外部调研、行业对照与参考资料（`docs/research/`）**：合并后的动画软件全景与 AI 时代替代审视、渲染器调研、矢量编辑工具集对比、Moho 格式事实映射及 `h2o-video-decompose` 调研
+* [archive/index.zh-CN.md](archive/index.zh-CN.md) - **历史架构归档目录（`docs/archive/`）**：已废弃白皮书（`v3`–`v8.1`）、Era 1 自举 ECS（`D1–D46`、`kernel-spec`、`decisions`、`mvp`）与 Era 2 旧 SF 规格（仅保留权威英文原稿）
+
+# 外部关联资源（本目录外）
+
+* **Moho 格式事实**（字段名/默认值/通道码——事实不受版权）：摘要见 [research/moho-mapping.zh-CN.md](research/moho-mapping.zh-CN.md)；一手研究不在本仓库分发。
+* **Moho 官方教程语料**（Moho Pro 14.4 `.moho` 工程）：**永不进入本仓库**（版权红线见 [legal-risks.zh-CN.md](legal-risks.zh-CN.md) R4 及根目录 `AGENTS.zh-CN.md`）。

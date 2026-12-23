@@ -4,14 +4,14 @@ title: "法务风险登记册(2026-11-12 审计)"
 description: mo2d 项目法务风险十项——GPL 隔离(BUI/Blender)、Moho 商标与"mo"命名、EULA/净室纪律、教程语料红线、格式事实表版权、参照许可证(已盘面验证 MIT/Apache)、专利未检索声明、自身 MIT OR Apache-2.0 双许可 + NOTICE 已落地、AI 隐私远期;各附等级/缓解/红线与待办清单。
 tags: [legal, risk-register, license, gpl, trademark, clean-room]
 status: draft
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
 sources:
   - id: bui-repo
     resource: https://github.com/ppmpreetham/BUI
     title: "BUI(GPL-3.0,含 Blender GPL-2+ 衍生代码——仅设计参照)"
   - id: arch-doc
-    resource: /architecture.md
-    title: "本 bundle:架构草案(§3.1 BUI 借鉴红线)"
+    resource: /architecture.zh-CN.md
+    title: "本 bundle:v9.0 系统架构（§2 净室损伤渲染红线）"
 ---
 
 [English](legal-risks.md) | **简体中文**
@@ -48,8 +48,8 @@ owner 要求仔细检查本项目法务风险。方法:逐项识别→盘面取�
 ### R1 GPL 污染(BUI / Blender)——最高优先
 
 - **事实**:BUI 为 GPL-3.0,且自述含 Blender GPL-2+ 衍生代码[^bui-repo];
-  本项目曾参照其性能设计(损伤渲染/实例化 uber-shader/奇偶校验门,
-  [architecture.md](architecture.zh-CN.md) §3.1)。
+  本项目仅参照其公开文档的性能设计思想(损伤渲染/实例化 GPU 管线/奇偶校验门,
+  [architecture.zh-CN.md](architecture.zh-CN.md) §2)。
 - **现状**:文档仅以自己的语言描述其设计思想并引用来源——思想/事实不受版权保护,
   风险低;**红线已在 §3.1 写明"只借设计,不引实现"**。
 - **残余风险**:未来写代码时"顺手"参考 BUI 源码或逐段翻译其实现——GPL 传染,
