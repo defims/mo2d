@@ -239,3 +239,50 @@ fn gate_m3_v9_1_dual_selector_head_and_multiverse_timeline() {
     );
     assert!(tl.matters.iter().any(|m| matches!(m, Matter::FrameSelector(_))));
 }
+
+#[test]
+fn gate_m3_rfc003_carrier_covariant_residual_fusion() {
+    use mo2d_core::matter_lens::{
+        est_z_ortho, eval_sphere_carrier_fusion, eval_sphere_carrier_fusion_f64,
+        eval_sphere_dual_selector, rot_xy_ortho,
+    };
+
+    // 1. Exact depth recovery & 100% exact 3D reconstruction on rigid inputs
+    let (x0, y0, z0) = (120.0, -45.0, 210.0);
+    let h_samples = [
+        (0.4, rot_xy_ortho(x0, y0, z0, 0.4, 0.0).0, rot_xy_ortho(x0, y0, z0, 0.4, 0.0).1),
+        (-0.6, rot_xy_ortho(x0, y0, z0, -0.6, 0.0).0, rot_xy_ortho(x0, y0, z0, -0.6, 0.0).1),
+    ];
+    let v_samples = [
+        (0.35, rot_xy_ortho(x0, y0, z0, 0.0, 0.35).0, rot_xy_ortho(x0, y0, z0, 0.0, 0.35).1),
+    ];
+    let z_hat = est_z_ortho(x0, y0, 999.0, &h_samples, &v_samples);
+    assert!((z_hat - z0).abs() < 1e-10);
+    // Degenerate denominator falls back deterministically to z_ref
+    assert_eq!(est_z_ortho(x0, y0, 77.0, &[], &[]), 77.0);
+
+    let (yaw, pitch) = (0.7, -0.5);
+    let (fx, fy, _fz) = rot_xy_ortho(x0, y0, z_hat, yaw, pitch);
+    let fused_rigid = eval_sphere_carrier_fusion_f64((fx, fy), (0.0, 0.0), (0.0, 0.0), yaw, pitch, (0.0, 0.0), 0);
+    let (tx, ty, _tz) = rot_xy_ortho(x0, y0, z0, yaw, pitch);
+    assert!((fused_rigid.0 - tx).abs() < 1e-10);
+    assert!((fused_rigid.1 - ty).abs() < 1e-10);
+
+    // 2. Arbitrary artistic residuals: exact on axes, strictly bounded at diagonals
+    let dh = (18.0, -9.0);
+    let dv = (-12.0, 24.0);
+    let (hx, hy, _) = rot_xy_ortho(x0, y0, z_hat, yaw, 0.0);
+    let axis_h = eval_sphere_carrier_fusion_f64((hx, hy), dh, (0.0, 0.0), yaw, 0.0, (0.0, 0.0), 0);
+    assert!((axis_h.0 - (hx + dh.0)).abs() < 1e-12);
+    assert!((axis_h.1 - (hy + dh.1)).abs() < 1e-12);
+
+    let diag = eval_sphere_carrier_fusion_f64((fx, fy), dh, dv, yaw, pitch, (0.0, 0.0), 0);
+    let err_sq = (diag.0 - fx).powi(2) + (diag.1 - fy).powi(2);
+    let bound_sq = 2.0 * (dh.0 * dh.0 + dh.1 * dh.1 + dv.0 * dv.0 + dv.1 * dv.1);
+    assert!(err_sq <= bound_sq + 1e-12);
+
+    // 3. Flat zero-angle degeneration matches eval_sphere_dual_selector bit-for-bit
+    let flat = eval_sphere_carrier_fusion((10, 20), (30, -40), (-15, 25), 0.0, 0.0, (7, -3), 400);
+    assert_eq!(flat.0, eval_sphere_dual_selector(10, 30, 1000, -15, 1000, 7, 400));
+    assert_eq!(flat.1, eval_sphere_dual_selector(20, -40, 1000, 25, 1000, -3, 400));
+}

@@ -133,6 +133,33 @@ pub fn eval_sphere_dual_head_pose(
     SphereDualHeadPoseEval { x, y, selectors }
 }
 
+/// Evaluate a 3D head pose using a rigid 3D carrier `(carrier_x, carrier_y)` plus covariantly
+/// transported artistic residuals `delta_h`/`delta_v` and an unencumbered artist `delta_corr`
+/// slot (RFC-003 §2.3.1, zero `1 / weight_corr` singularity).
+#[allow(clippy::too_many_arguments)]
+pub fn eval_sphere_carrier_head_pose(
+    yaw: Scalar,
+    pitch: Scalar,
+    carrier_xy: (Scalar, Scalar),
+    delta_h: (Scalar, Scalar),
+    delta_v: (Scalar, Scalar),
+    delta_corr: (Scalar, Scalar),
+) -> SphereDualHeadPoseEval {
+    let selectors = sphere_to_dual_selectors(yaw, pitch, 1000, 1000);
+    let yaw_rad = (yaw.clamp(-1000, 1000) as f64 / 1000.0) * std::f64::consts::FRAC_PI_2;
+    let pitch_rad = (pitch.clamp(-1000, 1000) as f64 / 1000.0) * std::f64::consts::FRAC_PI_2;
+    let (x, y) = crate::matter_lens::eval_sphere_carrier_fusion(
+        carrier_xy,
+        delta_h,
+        delta_v,
+        yaw_rad,
+        pitch_rad,
+        delta_corr,
+        selectors.weight_corr,
+    );
+    SphereDualHeadPoseEval { x, y, selectors }
+}
+
 /// Analytic 2-bone IK + FK skeleton evaluation (RFC-003 §4.2).
 #[derive(Debug, Clone, PartialEq)]
 pub struct SkeletonPoseEval {

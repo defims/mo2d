@@ -21,9 +21,14 @@ import {
   createStarterAsset,
   evalParticlesSeeded,
   evalSkeletonPose,
+  evalSphereCarrierFusion,
+  evalSphereCarrierFusionF64,
   evalSphereDualHeadPose,
+  evalSphereDualSelector,
   evalSphereRigAnchors,
   evalStage3DProjection,
+  estZOrtho,
+  rotXYOrtho,
   evalTimelineO1,
   evaluateWorldWithPorts,
   generateProceduralBitmap,
@@ -275,6 +280,48 @@ test('M3.8 v9.1 Dual-Selector 180° Head Turn (@std/avatar_sphere_head) & Multiv
   );
   // Zero selector.weight reproduces exact Frame 0 vertices
   assert.deepEqual(tlViewZero.renderWorld.complex.vertices, tlWorld.complex.vertices);
+});
+
+test('M3.9 RFC-003 §2.3.1 Rigid SO(3) Carrier + Covariant Artistic Residual Fusion', () => {
+  const [x0, y0, z0] = [120, -45, 210];
+  const hSamples: ReadonlyArray<readonly [number, number, number]> = [
+    [0.4, rotXYOrtho(x0, y0, z0, 0.4, 0)[0], rotXYOrtho(x0, y0, z0, 0.4, 0)[1]],
+    [-0.6, rotXYOrtho(x0, y0, z0, -0.6, 0)[0], rotXYOrtho(x0, y0, z0, -0.6, 0)[1]],
+  ];
+  const vSamples: ReadonlyArray<readonly [number, number, number]> = [
+    [0.35, rotXYOrtho(x0, y0, z0, 0, 0.35)[0], rotXYOrtho(x0, y0, z0, 0, 0.35)[1]],
+  ];
+
+  // 1. Exact depth lifting + fallback on zero denominator
+  const zHat = estZOrtho(x0, y0, 999, hSamples, vSamples);
+  assert.ok(Math.abs(zHat - z0) < 1e-10);
+  assert.equal(estZOrtho(x0, y0, 77, [], []), 77);
+
+  // 2. Exact 3D reconstruction on rigid inputs across arbitrary diagonal angles
+  const [yaw, pitch] = [0.7, -0.5];
+  const [fx, fy] = rotXYOrtho(x0, y0, zHat, yaw, pitch);
+  const rigid = evalSphereCarrierFusionF64([fx, fy], [0, 0], [0, 0], yaw, pitch);
+  const [tx, ty] = rotXYOrtho(x0, y0, z0, yaw, pitch);
+  assert.ok(Math.abs(rigid[0] - tx) < 1e-10);
+  assert.ok(Math.abs(rigid[1] - ty) < 1e-10);
+
+  // 3. Exact axis fidelity + strict diagonal residual bound
+  const dH: readonly [number, number] = [18, -9];
+  const dV: readonly [number, number] = [-12, 24];
+  const [hx, hy] = rotXYOrtho(x0, y0, zHat, yaw, 0);
+  const axisH = evalSphereCarrierFusionF64([hx, hy], dH, [0, 0], yaw, 0);
+  assert.ok(Math.abs(axisH[0] - (hx + dH[0])) < 1e-12);
+  assert.ok(Math.abs(axisH[1] - (hy + dH[1])) < 1e-12);
+
+  const diag = evalSphereCarrierFusionF64([fx, fy], dH, dV, yaw, pitch);
+  const errSq = (diag[0] - fx) ** 2 + (diag[1] - fy) ** 2;
+  const boundSq = 2 * (dH[0] ** 2 + dH[1] ** 2 + dV[0] ** 2 + dV[1] ** 2);
+  assert.ok(errSq <= boundSq + 1e-12);
+
+  // 4. Flat zero-angle degeneration matches evalSphereDualSelector bit-for-bit
+  const flat = evalSphereCarrierFusion([10, 20], [30, -40], [-15, 25], 0, 0, [7, -3], 400);
+  assert.equal(flat[0], evalSphereDualSelector(10, 30, 1000, -15, 1000, 7, 400));
+  assert.equal(flat[1], evalSphereDualSelector(20, -40, 1000, 25, 1000, -3, 400));
 });
 
 console.log(`=== M3 Gate Complete: ${passed}/${passed} checks PASSED ===`);

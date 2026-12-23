@@ -471,4 +471,439 @@ theorem warpDag_no_2cycle (edges : List WarpEdge) (rank : MatterId → Nat)
   intro ⟨hab, hba⟩
   exact Nat.lt_asymm (hDag _ hab) (hDag _ hba)
 
+/-! ### 5. Rigid `SO(3)` Carrier + Covariant Artistic Residual Fusion (RFC-003 §2.3.1)
+
+Constructive, zero-`Classical.choice`, zero-Mathlib proof over any decidable ordered
+field with `sin`/`cos` satisfying the Pythagorean identity and values at `0`.
+Right-handed y-up convention matches `crates/mo2d-core/src/matter_lens.rs` (`rot_xy_ortho`). -/
+
+class TrigOrderedField (F : Type) where
+  zero : F
+  one : F
+  add : F → F → F
+  neg : F → F
+  mul : F → F → F
+  inv : F → F
+  le : F → F → Prop
+  sin : F → F
+  cos : F → F
+  decEq : DecidableEq F
+  add_assoc : ∀ a b c, add (add a b) c = add a (add b c)
+  add_comm : ∀ a b, add a b = add b a
+  zero_add : ∀ a, add zero a = a
+  add_neg_cancel : ∀ a, add a (neg a) = zero
+  mul_assoc : ∀ a b c, mul (mul a b) c = mul a (mul b c)
+  mul_comm : ∀ a b, mul a b = mul b a
+  one_mul : ∀ a, mul one a = a
+  left_distrib : ∀ a b c, mul a (add b c) = add (mul a b) (mul a c)
+  mul_inv_cancel : ∀ a, a ≠ zero → mul a (inv a) = one
+  le_refl : ∀ a, le a a
+  le_trans : ∀ a b c, le a b → le b c → le a c
+  le_total : ∀ a b, le a b ∨ le b a
+  add_le_add_right : ∀ a b c, le a b → le (add a c) (add b c)
+  mul_nonneg : ∀ a b, le zero a → le zero b → le zero (mul a b)
+  sin_zero : sin zero = zero
+  cos_zero : cos zero = one
+  sin_sq_add_cos_sq : ∀ θ, add (mul (sin θ) (sin θ)) (mul (cos θ) (cos θ)) = one
+
+section CarrierFusion
+
+variable {F : Type} [TrigOrderedField F]
+
+local notation "𝟘" => TrigOrderedField.zero (F := F)
+local notation "𝟙" => TrigOrderedField.one (F := F)
+local infixl:65 " ⊞ " => TrigOrderedField.add
+local prefix:75 "⊖" => TrigOrderedField.neg
+local infixl:70 " ⊠ " => TrigOrderedField.mul
+abbrev fsub (a b : F) : F := TrigOrderedField.add a (TrigOrderedField.neg b)
+abbrev fdiv (a b : F) : F := TrigOrderedField.mul a (TrigOrderedField.inv b)
+local infixl:65 " ⊟ " => fsub
+local infixl:70 " ⊘ " => fdiv
+local infix:50 " ≼ " => TrigOrderedField.le
+local notation "fsin(" θ ")" => TrigOrderedField.sin θ
+local notation "fcos(" θ ")" => TrigOrderedField.cos θ
+
+private abbrev f_add_assoc := @TrigOrderedField.add_assoc F _
+private abbrev f_add_comm := @TrigOrderedField.add_comm F _
+private abbrev f_zero_add := @TrigOrderedField.zero_add F _
+private abbrev f_add_neg_cancel := @TrigOrderedField.add_neg_cancel F _
+private abbrev f_mul_assoc := @TrigOrderedField.mul_assoc F _
+private abbrev f_mul_comm := @TrigOrderedField.mul_comm F _
+private abbrev f_one_mul := @TrigOrderedField.one_mul F _
+private abbrev f_left_distrib := @TrigOrderedField.left_distrib F _
+private abbrev f_mul_inv_cancel := @TrigOrderedField.mul_inv_cancel F _
+private abbrev f_le_refl := @TrigOrderedField.le_refl F _
+private abbrev f_le_trans := @TrigOrderedField.le_trans F _
+private abbrev f_le_total := @TrigOrderedField.le_total F _
+private abbrev f_add_le_add_right := @TrigOrderedField.add_le_add_right F _
+private abbrev f_mul_nonneg := @TrigOrderedField.mul_nonneg F _
+private abbrev f_sin_zero := @TrigOrderedField.sin_zero F _
+private abbrev f_cos_zero := @TrigOrderedField.cos_zero F _
+private abbrev f_pyth := @TrigOrderedField.sin_sq_add_cos_sq F _
+
+private theorem f_add_zero (a : F) : a ⊞ 𝟘 = a := by rw [f_add_comm, f_zero_add]
+private theorem f_neg_add_cancel (a : F) : (⊖a) ⊞ a = 𝟘 := by rw [f_add_comm, f_add_neg_cancel]
+private theorem f_mul_one (a : F) : a ⊠ 𝟙 = a := by rw [f_mul_comm, f_one_mul]
+private theorem f_right_distrib (a b c : F) : (a ⊞ b) ⊠ c = (a ⊠ c) ⊞ (b ⊠ c) := by
+  rw [f_mul_comm, f_left_distrib, f_mul_comm c a, f_mul_comm c b]
+private theorem f_add_left_cancel {a b c : F} (h : a ⊞ b = a ⊞ c) : b = c := by
+  have h' := congrArg (fun x => (⊖a) ⊞ x) h
+  simpa [← f_add_assoc, f_neg_add_cancel, f_zero_add] using h'
+private theorem f_mul_zero (a : F) : a ⊠ 𝟘 = 𝟘 := by
+  apply f_add_left_cancel (a := a ⊠ 𝟘)
+  rw [← f_left_distrib, f_add_zero, f_add_zero]
+private theorem f_zero_mul (a : F) : 𝟘 ⊠ a = 𝟘 := by rw [f_mul_comm, f_mul_zero]
+private theorem f_neg_zero : (⊖𝟘) = 𝟘 := by
+  have h := f_neg_add_cancel (F := F) 𝟘; rwa [f_add_zero] at h
+private theorem f_mul_neg (a b : F) : a ⊠ (⊖b) = ⊖(a ⊠ b) := by
+  apply f_add_left_cancel (a := a ⊠ b)
+  rw [← f_left_distrib, f_add_neg_cancel, f_mul_zero, f_add_neg_cancel]
+private theorem f_neg_mul (a b : F) : (⊖a) ⊠ b = ⊖(a ⊠ b) := by
+  rw [f_mul_comm, f_mul_neg, f_mul_comm]
+private theorem f_neg_neg (a : F) : ⊖(⊖a) = a := by
+  apply f_add_left_cancel (a := ⊖a)
+  rw [f_add_neg_cancel, f_neg_add_cancel]
+private theorem f_neg_add (a b : F) : ⊖(a ⊞ b) = (⊖a) ⊞ (⊖b) := by
+  symm; apply f_add_left_cancel (a := a ⊞ b); rw [f_add_neg_cancel]
+  calc (a ⊞ b) ⊞ ((⊖a) ⊞ (⊖b))
+      = (a ⊞ (⊖a)) ⊞ (b ⊞ (⊖b)) := by
+          rw [f_add_assoc, ← f_add_assoc b (⊖a) (⊖b), f_add_comm b (⊖a),
+              f_add_assoc (⊖a) b (⊖b), ← f_add_assoc]
+    _ = 𝟘 := by rw [f_add_neg_cancel, f_add_neg_cancel, f_add_zero]
+private theorem f_sub_self (a : F) : a ⊟ a = 𝟘 := f_add_neg_cancel a
+private theorem f_add_sub_cancel (a b : F) : (a ⊞ b) ⊟ b = a := by
+  change (a ⊞ b) ⊞ (⊖b) = a; rw [f_add_assoc, f_add_neg_cancel, f_add_zero]
+private theorem f_sub_add_cancel (a b : F) : (a ⊟ b) ⊞ b = a := by
+  change (a ⊞ (⊖b)) ⊞ b = a; rw [f_add_assoc, f_neg_add_cancel, f_add_zero]
+private theorem f_mul_sub (a b c : F) : a ⊠ (b ⊟ c) = (a ⊠ b) ⊟ (a ⊠ c) := by
+  change a ⊠ (b ⊞ (⊖c)) = (a ⊠ b) ⊞ (⊖(a ⊠ c)); rw [f_left_distrib, f_mul_neg]
+private theorem f_sub_mul (a b c : F) : (a ⊟ b) ⊠ c = (a ⊠ c) ⊟ (b ⊠ c) := by
+  change (a ⊞ (⊖b)) ⊠ c = (a ⊠ c) ⊞ (⊖(b ⊠ c)); rw [f_right_distrib, f_neg_mul]
+private theorem f_neg_mul_neg (a b : F) : (⊖a) ⊠ (⊖b) = a ⊠ b := by
+  rw [f_neg_mul, f_mul_neg, f_neg_neg]
+private theorem f_add_left_comm (a b c : F) : a ⊞ (b ⊞ c) = b ⊞ (a ⊞ c) := by
+  rw [← f_add_assoc, f_add_comm a b, f_add_assoc]
+private theorem f_add_right_comm (a b c : F) : (a ⊞ b) ⊞ c = (a ⊞ c) ⊞ b := by
+  rw [f_add_assoc, f_add_comm b c, ← f_add_assoc]
+private theorem f_add4_comm (a b c d : F) : (a ⊞ b) ⊞ (c ⊞ d) = (a ⊞ c) ⊞ (b ⊞ d) := by
+  rw [f_add_assoc, f_add_left_comm b c d, ← f_add_assoc]
+private theorem f_mul_div_cancel (a b : F) (hb : b ≠ 𝟘) : (a ⊠ b) ⊘ b = a := by
+  change (a ⊠ b) ⊠ TrigOrderedField.inv b = a
+  rw [f_mul_assoc, f_mul_inv_cancel b hb, f_mul_one]
+private theorem f_mul_sq_comm (a b : F) : (a ⊠ b) ⊠ (a ⊠ b) = (a ⊠ a) ⊠ (b ⊠ b) := by
+  rw [f_mul_assoc, ← f_mul_assoc b a b, f_mul_comm b a, f_mul_assoc a b b, ← f_mul_assoc]
+private theorem f_mul_cross_comm (a b c d : F) : (a ⊠ b) ⊠ (c ⊠ d) = (a ⊠ c) ⊠ (b ⊠ d) := by
+  rw [f_mul_assoc, ← f_mul_assoc b c d, f_mul_comm b c, f_mul_assoc c b d, ← f_mul_assoc]
+private theorem f_add_le_add_left (a b c : F) (h : a ≼ b) : (c ⊞ a) ≼ (c ⊞ b) := by
+  rw [f_add_comm c a, f_add_comm c b]; exact f_add_le_add_right a b c h
+private theorem f_add_le_add {a b c d : F} (h1 : a ≼ b) (h2 : c ≼ d) : (a ⊞ c) ≼ (b ⊞ d) :=
+  f_le_trans _ _ _ (f_add_le_add_right a b c h1) (f_add_le_add_left c d b h2)
+private theorem f_sq_nonneg (a : F) : 𝟘 ≼ (a ⊠ a) := by
+  rcases f_le_total 𝟘 a with h | h
+  · exact f_mul_nonneg a a h h
+  · have hn : 𝟘 ≼ (⊖a) := by
+      have h' := f_add_le_add_right a 𝟘 (⊖a) h
+      rwa [f_add_neg_cancel, f_zero_add] at h'
+    have h' := f_mul_nonneg (⊖a) (⊖a) hn hn
+    rwa [f_neg_mul_neg] at h'
+private theorem f_one_nonneg : 𝟘 ≼ 𝟙 := by
+  have h := f_sq_nonneg (F := F) 𝟙; rwa [f_one_mul] at h
+private theorem f_two_nonneg : 𝟘 ≼ (𝟙 ⊞ 𝟙) := by
+  have h := f_add_le_add (f_one_nonneg (F := F)) (f_one_nonneg (F := F)); rwa [f_add_zero] at h
+private theorem f_mul_le_mul_left_nonneg {k a b : F} (hk : 𝟘 ≼ k) (hab : a ≼ b) :
+    (k ⊠ a) ≼ (k ⊠ b) := by
+  have hdiff : 𝟘 ≼ (b ⊟ a) := by
+    have h := f_add_le_add_right a b (⊖a) hab; rwa [f_add_neg_cancel] at h
+  have hstep := f_add_le_add_right 𝟘 (k ⊠ (b ⊟ a)) (k ⊠ a) (f_mul_nonneg k (b ⊟ a) hk hdiff)
+  rwa [f_zero_add, f_mul_sub, f_sub_add_cancel] at hstep
+private theorem f_cos_sq_le_one (θ : F) : (fcos(θ) ⊠ fcos(θ)) ≼ 𝟙 := by
+  have h := f_add_le_add_right 𝟘 (fsin(θ) ⊠ fsin(θ)) (fcos(θ) ⊠ fcos(θ)) (f_sq_nonneg fsin(θ))
+  rw [f_zero_add, f_add_comm (fsin(θ) ⊠ fsin(θ)) (fcos(θ) ⊠ fcos(θ))] at h
+  rwa [f_add_comm (fcos(θ) ⊠ fcos(θ)) (fsin(θ) ⊠ fsin(θ)), f_pyth] at h
+private theorem f_mul_le_self_of_le_one {a w : F} (ha : 𝟘 ≼ a) (hw : w ≼ 𝟙) : (w ⊠ a) ≼ a := by
+  have hdiff : 𝟘 ≼ (𝟙 ⊟ w) := by
+    have h := f_add_le_add_right w 𝟙 (⊖w) hw; rwa [f_add_neg_cancel] at h
+  have hstep := f_add_le_add_right 𝟘 ((𝟙 ⊟ w) ⊠ a) (w ⊠ a) (f_mul_nonneg (𝟙 ⊟ w) a hdiff ha)
+  rwa [f_zero_add, f_sub_mul, f_one_mul, f_sub_add_cancel] at hstep
+private theorem f_add_sq_le_two_sq_add (a b : F) :
+    (a ⊞ b) ⊠ (a ⊞ b) ≼ (𝟙 ⊞ 𝟙) ⊠ ((a ⊠ a) ⊞ (b ⊠ b)) := by
+  have hstep := f_add_le_add_left 𝟘 ((a ⊟ b) ⊠ (a ⊟ b)) ((a ⊞ b) ⊠ (a ⊞ b)) (f_sq_nonneg (a ⊟ b))
+  rw [f_add_zero] at hstep
+  have hid : ((a ⊞ b) ⊠ (a ⊞ b)) ⊞ ((a ⊟ b) ⊠ (a ⊟ b)) = (𝟙 ⊞ 𝟙) ⊠ ((a ⊠ a) ⊞ (b ⊠ b)) := by
+    have h1 : (a ⊞ b) ⊠ (a ⊞ b) = ((a ⊠ a) ⊞ (b ⊠ b)) ⊞ ((a ⊠ b) ⊞ (a ⊠ b)) := by
+      rw [f_left_distrib, f_right_distrib, f_right_distrib, f_mul_comm b a,
+          f_add4_comm, f_add_comm (a ⊠ b) (b ⊠ b), f_add4_comm]
+    have h2 : (a ⊟ b) ⊠ (a ⊟ b) = ((a ⊠ a) ⊞ (b ⊠ b)) ⊞ (⊖((a ⊠ b) ⊞ (a ⊠ b))) := by
+      rw [f_mul_sub, f_sub_mul, f_sub_mul, f_mul_comm b a, f_neg_add]
+      change ((a ⊠ a) ⊞ ⊖(a ⊠ b)) ⊞ (⊖((a ⊠ b) ⊞ ⊖(b ⊠ b))) =
+        ((a ⊠ a) ⊞ (b ⊠ b)) ⊞ (⊖(a ⊠ b) ⊞ ⊖(a ⊠ b))
+      rw [f_neg_add, f_neg_neg, f_add4_comm, f_add_comm (⊖(a ⊠ b)) (b ⊠ b), f_add4_comm]
+    rw [h1, h2, f_add4_comm, f_add_neg_cancel, f_add_zero, f_right_distrib, f_one_mul]
+  rwa [hid] at hstep
+
+structure FVec2 (F : Type) where
+  x : F
+  y : F
+
+structure FVec3 (F : Type) where
+  x : F
+  y : F
+  z : F
+
+def fadd2 (u v : FVec2 F) : FVec2 F := ⟨u.x ⊞ v.x, u.y ⊞ v.y⟩
+def fsub2 (u v : FVec2 F) : FVec2 F := ⟨u.x ⊟ v.x, u.y ⊟ v.y⟩
+def fzero2 : FVec2 F := ⟨𝟘, 𝟘⟩
+def fnormSq2 (v : FVec2 F) : F := (v.x ⊠ v.x) ⊞ (v.y ⊠ v.y)
+def fdistSq2 (u v : FVec2 F) : F := fnormSq2 (fsub2 u v)
+def fnormSq3 (p : FVec3 F) : F := ((p.x ⊠ p.x) ⊞ (p.y ⊠ p.y)) ⊞ (p.z ⊠ p.z)
+def projOrthoF (p : FVec3 F) : FVec2 F := ⟨p.x, p.y⟩
+
+def rotYF (α : F) (p : FVec3 F) : FVec3 F :=
+  ⟨(fcos(α) ⊠ p.x) ⊞ (fsin(α) ⊠ p.z), p.y, (⊖(fsin(α) ⊠ p.x)) ⊞ (fcos(α) ⊠ p.z)⟩
+
+def rotXF (β : F) (p : FVec3 F) : FVec3 F :=
+  ⟨p.x, (fcos(β) ⊠ p.y) ⊟ (fsin(β) ⊠ p.z), (fsin(β) ⊠ p.y) ⊞ (fcos(β) ⊠ p.z)⟩
+
+def rotXYF (α β : F) (p : FVec3 F) : FVec3 F := rotXF β (rotYF α p)
+
+theorem rotYF_zero (p : FVec3 F) : rotYF 𝟘 p = p := by
+  cases p; simp [rotYF, f_sin_zero, f_cos_zero, f_one_mul, f_zero_mul, f_add_zero, f_zero_add, f_neg_zero]
+
+theorem rotXF_zero (p : FVec3 F) : rotXF 𝟘 p = p := by
+  cases p; simp [rotXF, fsub, f_sin_zero, f_cos_zero, f_one_mul, f_zero_mul, f_add_zero, f_zero_add, f_neg_zero]
+
+theorem rotXYF_zero_beta (α : F) (p : FVec3 F) : rotXYF α 𝟘 p = rotYF α p := rotXF_zero _
+theorem rotXYF_zero_alpha (β : F) (p : FVec3 F) : rotXYF 𝟘 β p = rotXF β p := by
+  simp [rotXYF, rotYF_zero]
+
+private theorem rot2F_norm_sq (θ a b : F) :
+    (((fcos(θ) ⊠ a) ⊞ (fsin(θ) ⊠ b)) ⊠ ((fcos(θ) ⊠ a) ⊞ (fsin(θ) ⊠ b))) ⊞
+    (((⊖(fsin(θ) ⊠ a)) ⊞ (fcos(θ) ⊠ b)) ⊠ ((⊖(fsin(θ) ⊠ a)) ⊞ (fcos(θ) ⊠ b)))
+    = (a ⊠ a) ⊞ (b ⊠ b) := by
+  have h1 :
+      ((fcos(θ) ⊠ a) ⊞ (fsin(θ) ⊠ b)) ⊠ ((fcos(θ) ⊠ a) ⊞ (fsin(θ) ⊠ b)) =
+      (((fcos(θ) ⊠ fcos(θ)) ⊠ (a ⊠ a)) ⊞ ((fsin(θ) ⊠ fsin(θ)) ⊠ (b ⊠ b))) ⊞
+      (((fcos(θ) ⊠ fsin(θ)) ⊠ (a ⊠ b)) ⊞ ((fcos(θ) ⊠ fsin(θ)) ⊠ (a ⊠ b))) := by
+    rw [f_left_distrib, f_right_distrib, f_right_distrib,
+        f_mul_sq_comm fcos(θ) a, f_mul_sq_comm fsin(θ) b,
+        f_mul_cross_comm fcos(θ) a fsin(θ) b,
+        f_mul_comm (fsin(θ) ⊠ b) (fcos(θ) ⊠ a),
+        f_mul_cross_comm fcos(θ) a fsin(θ) b,
+        f_add4_comm,
+        f_add_comm ((fcos(θ) ⊠ fsin(θ)) ⊠ (a ⊠ b)) ((fsin(θ) ⊠ fsin(θ)) ⊠ (b ⊠ b)),
+        f_add4_comm]
+  have h2 :
+      ((⊖(fsin(θ) ⊠ a)) ⊞ (fcos(θ) ⊠ b)) ⊠ ((⊖(fsin(θ) ⊠ a)) ⊞ (fcos(θ) ⊠ b)) =
+      (((fsin(θ) ⊠ fsin(θ)) ⊠ (a ⊠ a)) ⊞ ((fcos(θ) ⊠ fcos(θ)) ⊠ (b ⊠ b))) ⊞
+      (⊖(((fcos(θ) ⊠ fsin(θ)) ⊠ (a ⊠ b)) ⊞ ((fcos(θ) ⊠ fsin(θ)) ⊠ (a ⊠ b)))) := by
+    rw [f_left_distrib, f_right_distrib, f_right_distrib, f_neg_mul_neg, f_neg_mul, f_mul_neg,
+        f_neg_add, f_mul_sq_comm fsin(θ) a, f_mul_sq_comm fcos(θ) b]
+    have t3 : (fsin(θ) ⊠ a) ⊠ (fcos(θ) ⊠ b) = (fcos(θ) ⊠ fsin(θ)) ⊠ (a ⊠ b) := by
+      rw [f_mul_cross_comm fsin(θ) a fcos(θ) b, f_mul_comm fsin(θ) fcos(θ)]
+    have t4 : (fcos(θ) ⊠ b) ⊠ (fsin(θ) ⊠ a) = (fcos(θ) ⊠ fsin(θ)) ⊠ (a ⊠ b) := by
+      rw [f_mul_comm (fcos(θ) ⊠ b) (fsin(θ) ⊠ a), t3]
+    rw [t3, t4, f_add4_comm,
+        f_add_comm (⊖((fcos(θ) ⊠ fsin(θ)) ⊠ (a ⊠ b))) ((fcos(θ) ⊠ fcos(θ)) ⊠ (b ⊠ b)),
+        f_add4_comm]
+  rw [h1, h2, f_add4_comm, f_add_neg_cancel, f_add_zero, f_add4_comm,
+      ← f_right_distrib, ← f_right_distrib,
+      f_add_comm (fcos(θ) ⊠ fcos(θ)) (fsin(θ) ⊠ fsin(θ)), f_pyth, f_one_mul, f_one_mul]
+
+/-- Theorem 5.1: Composite turntable rotation `rotXYF` is an exact 3D Euclidean isometry. -/
+theorem rotXYF_isometry (α β : F) (p : FVec3 F) : fnormSq3 (rotXYF α β p) = fnormSq3 p := by
+  have hy : fnormSq3 (rotYF α p) = fnormSq3 p := by
+    simp only [fnormSq3, rotYF]
+    rw [f_add_right_comm, rot2F_norm_sq α p.x p.z, f_add_right_comm]
+  have hx : ∀ q : FVec3 F, fnormSq3 (rotXF β q) = fnormSq3 q := by
+    intro q
+    simp only [fnormSq3, rotXF]
+    rw [f_add_assoc]
+    have hflip : ((fcos(β) ⊠ q.y) ⊟ (fsin(β) ⊠ q.z)) ⊠ ((fcos(β) ⊠ q.y) ⊟ (fsin(β) ⊠ q.z)) =
+        ((fcos(β) ⊠ q.y) ⊞ (fsin(β) ⊠ (⊖q.z))) ⊠ ((fcos(β) ⊠ q.y) ⊞ (fsin(β) ⊠ (⊖q.z))) := by
+      rw [f_mul_neg]
+    have hswap : ((fsin(β) ⊠ q.y) ⊞ (fcos(β) ⊠ q.z)) ⊠ ((fsin(β) ⊠ q.y) ⊞ (fcos(β) ⊠ q.z)) =
+        ((⊖(fsin(β) ⊠ q.y)) ⊞ (fcos(β) ⊠ (⊖q.z))) ⊠ ((⊖(fsin(β) ⊠ q.y)) ⊞ (fcos(β) ⊠ (⊖q.z))) := by
+      have hneg : (⊖(fsin(β) ⊠ q.y)) ⊞ (fcos(β) ⊠ (⊖q.z)) = ⊖((fsin(β) ⊠ q.y) ⊞ (fcos(β) ⊠ q.z)) := by
+        rw [f_mul_neg, f_neg_add]
+      rw [hneg, f_neg_mul_neg]
+    rw [hflip, hswap, rot2F_norm_sq β q.y (⊖q.z), f_neg_mul_neg, ← f_add_assoc]
+  rw [rotXYF, hx, hy]
+
+/-- Theorem 5.2: Closed-form 2-view orthographic depth recovery (`sin α ≠ 0`). -/
+theorem dual_angle_lift_exact (p0 : FVec3 F) (α : F) (hsin : fsin(α) ≠ 𝟘) :
+    ((projOrthoF (rotYF α p0)).x ⊟ (p0.x ⊠ fcos(α))) ⊘ fsin(α) = p0.z := by
+  simp only [projOrthoF, rotYF]
+  rw [f_mul_comm p0.x fcos(α), f_add_comm (fcos(α) ⊠ p0.x) (fsin(α) ⊠ p0.z),
+      f_add_sub_cancel, f_mul_comm fsin(α) p0.z, f_mul_div_cancel p0.z fsin(α) hsin]
+
+def lsNumH (x0 : F) : List (F × FVec2 F) → F
+  | [] => 𝟘
+  | (α, p) :: rest => (fsin(α) ⊠ (p.x ⊟ (x0 ⊠ fcos(α)))) ⊞ lsNumH x0 rest
+
+def lsNumV (y0 : F) : List (F × FVec2 F) → F
+  | [] => 𝟘
+  | (β, p) :: rest => (⊖(fsin(β) ⊠ (p.y ⊟ (y0 ⊠ fcos(β))))) ⊞ lsNumV y0 rest
+
+def lsDenH : List (F × FVec2 F) → F
+  | [] => 𝟘
+  | (α, _) :: rest => (fsin(α) ⊠ fsin(α)) ⊞ lsDenH rest
+
+def lsDenV : List (F × FVec2 F) → F
+  | [] => 𝟘
+  | (β, _) :: rest => (fsin(β) ⊠ fsin(β)) ⊞ lsDenV rest
+
+def lsNum (x0 y0 : F) (hS vS : List (F × FVec2 F)) : F := lsNumH x0 hS ⊞ lsNumV y0 vS
+def lsDen (hS vS : List (F × FVec2 F)) : F := lsDenH hS ⊞ lsDenV vS
+
+/-- Constructive closed-form depth estimator (uses `TrigOrderedField.decEq`, zero `Classical.choice`). -/
+def estZ (x0 y0 zRef : F) (hS vS : List (F × FVec2 F)) : F :=
+  letI := TrigOrderedField.decEq (F := F)
+  if lsDen hS vS = 𝟘 then zRef else lsNum x0 y0 hS vS ⊘ lsDen hS vS
+
+private theorem lsNumH_rigid (p0 : FVec3 F) (αs : List F) :
+    lsNumH p0.x (αs.map (fun α => (α, projOrthoF (rotYF α p0)))) =
+    p0.z ⊠ lsDenH (αs.map (fun α => (α, projOrthoF (rotYF α p0)))) := by
+  induction αs with
+  | nil => simp [lsNumH, lsDenH, f_mul_zero]
+  | cons α rest ih =>
+    rw [List.map_cons, lsNumH, lsDenH, ih, f_left_distrib p0.z]
+    congr 1; simp only [projOrthoF, rotYF]
+    rw [f_mul_comm p0.x fcos(α), f_add_comm (fcos(α) ⊠ p0.x) (fsin(α) ⊠ p0.z), f_add_sub_cancel,
+        ← f_mul_assoc, f_mul_comm (fsin(α) ⊠ fsin(α)) p0.z]
+
+private theorem lsNumV_rigid (p0 : FVec3 F) (βs : List F) :
+    lsNumV p0.y (βs.map (fun β => (β, projOrthoF (rotXF β p0)))) =
+    p0.z ⊠ lsDenV (βs.map (fun β => (β, projOrthoF (rotXF β p0)))) := by
+  induction βs with
+  | nil => simp [lsNumV, lsDenV, f_mul_zero]
+  | cons β rest ih =>
+    rw [List.map_cons, lsNumV, lsDenV, ih, f_left_distrib p0.z]
+    congr 1; simp only [projOrthoF, rotXF]
+    rw [f_mul_comm p0.y fcos(β)]
+    have hsub : ((fcos(β) ⊠ p0.y) ⊟ (fsin(β) ⊠ p0.z)) ⊟ (fcos(β) ⊠ p0.y) = ⊖(fsin(β) ⊠ p0.z) := by
+      change ((fcos(β) ⊠ p0.y) ⊞ ⊖(fsin(β) ⊠ p0.z)) ⊞ ⊖(fcos(β) ⊠ p0.y) = ⊖(fsin(β) ⊠ p0.z)
+      rw [f_add_right_comm, f_add_neg_cancel, f_zero_add]
+    rw [hsub, f_mul_neg, f_neg_neg, ← f_mul_assoc, f_mul_comm (fsin(β) ⊠ fsin(β)) p0.z]
+
+/-- Theorem 5.3: Constructive exact least-squares depth recovery on rigid 3D projections. -/
+theorem least_squares_depth_exact (p0 : FVec3 F) (zRef : F) (αs βs : List F)
+    (hden : lsDen (αs.map (fun α => (α, projOrthoF (rotYF α p0))))
+                  (βs.map (fun β => (β, projOrthoF (rotXF β p0)))) ≠ 𝟘) :
+    estZ p0.x p0.y zRef
+         (αs.map (fun α => (α, projOrthoF (rotYF α p0))))
+         (βs.map (fun β => (β, projOrthoF (rotXF β p0)))) = p0.z := by
+  letI := TrigOrderedField.decEq (F := F)
+  unfold estZ
+  rw [if_neg hden, lsNum, lsNumH_rigid, lsNumV_rigid, ← f_left_distrib, ← lsDen,
+      f_mul_div_cancel p0.z _ hden]
+
+def carrierF (x0 y0 zHat α β : F) : FVec2 F := projOrthoF (rotXYF α β ⟨x0, y0, zHat⟩)
+def deltaHF (pH : F → FVec2 F) (x0 y0 zHat α : F) : FVec2 F := fsub2 (pH α) (carrierF x0 y0 zHat α 𝟘)
+def deltaVF (pV : F → FVec2 F) (x0 y0 zHat β : F) : FVec2 F := fsub2 (pV β) (carrierF x0 y0 zHat 𝟘 β)
+def transportHF (β : F) (v : FVec2 F) : FVec2 F := ⟨v.x, fcos(β) ⊠ v.y⟩
+def transportVF (α : F) (v : FVec2 F) : FVec2 F := ⟨fcos(α) ⊠ v.x, v.y⟩
+
+def fuseCarrierF (pH pV : F → FVec2 F) (x0 y0 zHat α β : F) : FVec2 F :=
+  fadd2 (carrierF x0 y0 zHat α β)
+        (fadd2 (transportHF β (deltaHF pH x0 y0 zHat α))
+               (transportVF α (deltaVF pV x0 y0 zHat β)))
+
+private theorem fadd2_zero_r (u : FVec2 F) : fadd2 u fzero2 = u := by
+  cases u; simp only [fadd2, fzero2, f_add_zero]
+private theorem fadd2_zero_l (u : FVec2 F) : fadd2 fzero2 u = u := by
+  cases u; simp only [fadd2, fzero2, f_zero_add]
+private theorem fadd2_sub2_cancel (u v : FVec2 F) : fadd2 u (fsub2 v u) = v := by
+  cases u; cases v; simp only [fadd2, fsub2]; congr 1 <;> (rw [f_add_comm, f_sub_add_cancel])
+
+/-- Theorem 5.4: Exact 3D reconstruction for ALL `(α, β)` when inputs are rigid 3D projections. -/
+theorem carrier_exact_on_rigid_projections (p0 : FVec3 F) (zRef : F) (αs βs : List F)
+    (hden : lsDen (αs.map (fun α => (α, projOrthoF (rotYF α p0))))
+                  (βs.map (fun β => (β, projOrthoF (rotXF β p0)))) ≠ 𝟘)
+    (α β : F) :
+    let zHat := estZ p0.x p0.y zRef
+                     (αs.map (fun α => (α, projOrthoF (rotYF α p0))))
+                     (βs.map (fun β => (β, projOrthoF (rotXF β p0))))
+    fuseCarrierF (fun a => projOrthoF (rotYF a p0))
+                 (fun b => projOrthoF (rotXF b p0))
+                 p0.x p0.y zHat α β
+      = projOrthoF (rotXYF α β p0) := by
+  intro zHat
+  have hz : zHat = p0.z := least_squares_depth_exact p0 zRef αs βs hden
+  rw [hz]
+  have hdh : deltaHF (fun a => projOrthoF (rotYF a p0)) p0.x p0.y p0.z α = fzero2 := by
+    simp [deltaHF, carrierF, rotXYF_zero_beta, fsub2, fzero2, f_sub_self]
+  have hdv : deltaVF (fun b => projOrthoF (rotXF b p0)) p0.x p0.y p0.z β = fzero2 := by
+    simp [deltaVF, carrierF, rotXYF_zero_alpha, fsub2, fzero2, f_sub_self]
+  rw [fuseCarrierF, hdh, hdv]
+  have hth : transportHF β (fzero2 : FVec2 F) = fzero2 := by simp [transportHF, fzero2, f_mul_zero]
+  have htv : transportVF α (fzero2 : FVec2 F) = fzero2 := by simp [transportVF, fzero2, f_mul_zero]
+  rw [hth, htv, fadd2_zero_r, fadd2_zero_r, carrierF]
+
+/-- Theorem 5.5: Arbitrary artistic timelines are preserved 100% faithfully on both principal axes. -/
+theorem carrier_interpolates_artistic_axes (pH pV : F → FVec2 F) (x0 y0 zHat α β : F)
+    (hH0 : pH 𝟘 = ⟨x0, y0⟩) (hV0 : pV 𝟘 = ⟨x0, y0⟩) :
+    fuseCarrierF pH pV x0 y0 zHat α 𝟘 = pH α ∧
+    fuseCarrierF pH pV x0 y0 zHat 𝟘 β = pV β := by
+  have hth0 : ∀ v : FVec2 F, transportHF 𝟘 v = v := by
+    intro v; cases v; simp [transportHF, f_cos_zero, f_one_mul]
+  have htv0 : ∀ v : FVec2 F, transportVF 𝟘 v = v := by
+    intro v; cases v; simp [transportVF, f_cos_zero, f_one_mul]
+  have hthz : transportHF β (fzero2 : FVec2 F) = fzero2 := by simp [transportHF, fzero2, f_mul_zero]
+  have htvz : transportVF α (fzero2 : FVec2 F) = fzero2 := by simp [transportVF, fzero2, f_mul_zero]
+  constructor
+  · have hdv : deltaVF pV x0 y0 zHat 𝟘 = fzero2 := by
+      simp [deltaVF, carrierF, hV0, rotXYF_zero_alpha, rotXF_zero, projOrthoF, fsub2, fzero2, f_sub_self]
+    rw [fuseCarrierF, hdv, htvz, fadd2_zero_r, hth0, deltaHF, fadd2_sub2_cancel]
+  · have hdh : deltaHF pH x0 y0 zHat 𝟘 = fzero2 := by
+      simp [deltaHF, carrierF, hH0, rotXYF_zero_beta, rotYF_zero, projOrthoF, fsub2, fzero2, f_sub_self]
+    rw [fuseCarrierF, hdh, hthz, fadd2_zero_l, htv0, deltaVF, fadd2_sub2_cancel]
+
+/-- Theorem 5.6: Bounded diagonal deviation independent of object radius `‖P₀‖`. -/
+theorem carrier_diagonal_residual_bound_sq (pH pV : F → FVec2 F) (x0 y0 zHat α β : F) :
+    fdistSq2 (fuseCarrierF pH pV x0 y0 zHat α β) (carrierF x0 y0 zHat α β)
+      ≼ (𝟙 ⊞ 𝟙) ⊠ (fnormSq2 (deltaHF pH x0 y0 zHat α) ⊞ fnormSq2 (deltaVF pV x0 y0 zHat β)) := by
+  have hth_ne : ∀ v : FVec2 F, fnormSq2 (transportHF β v) ≼ fnormSq2 v := by
+    intro v; simp only [fnormSq2, transportHF]; rw [f_mul_sq_comm fcos(β) v.y]
+    exact f_add_le_add_left _ _ _ (f_mul_le_self_of_le_one (f_sq_nonneg v.y) (f_cos_sq_le_one β))
+  have htv_ne : ∀ v : FVec2 F, fnormSq2 (transportVF α v) ≼ fnormSq2 v := by
+    intro v; simp only [fnormSq2, transportVF]; rw [f_mul_sq_comm fcos(α) v.x]
+    exact f_add_le_add_right _ _ _ (f_mul_le_self_of_le_one (f_sq_nonneg v.x) (f_cos_sq_le_one α))
+  have hadd_le : ∀ u v : FVec2 F, fnormSq2 (fadd2 u v) ≼ (𝟙 ⊞ 𝟙) ⊠ (fnormSq2 u ⊞ fnormSq2 v) := by
+    intro u v; simp only [fnormSq2, fadd2]
+    have h := f_add_le_add (f_add_sq_le_two_sq_add u.x v.x) (f_add_sq_le_two_sq_add u.y v.y)
+    rwa [← f_left_distrib, f_add4_comm] at h
+  have hsub : fsub2 (fuseCarrierF pH pV x0 y0 zHat α β) (carrierF x0 y0 zHat α β) =
+      fadd2 (transportHF β (deltaHF pH x0 y0 zHat α)) (transportVF α (deltaVF pV x0 y0 zHat β)) := by
+    simp only [fuseCarrierF, fsub2, fadd2]; congr 1
+    · rw [f_add_comm (carrierF x0 y0 zHat α β).x, f_add_sub_cancel]
+    · rw [f_add_comm (carrierF x0 y0 zHat α β).y, f_add_sub_cancel]
+  rw [fdistSq2, hsub]
+  exact f_le_trans _ _ _ (hadd_le _ _)
+    (f_mul_le_mul_left_nonneg f_two_nonneg (f_add_le_add (hth_ne _) (htv_ne _)))
+
+/-- Theorem 5.7: Exact algebraic discrepancy of naive 2D additive blending even on exact rigid 3D inputs. -/
+theorem naive_additive_exact_error (p0 : FVec3 F) (α β : F) :
+    let p02 := projOrthoF p0
+    let pH := fun a => projOrthoF (rotYF a p0)
+    let pV := fun b => projOrthoF (rotXF b p0)
+    let naive := fadd2 p02 (fadd2 (fsub2 (pH α) p02) (fsub2 (pV β) p02))
+    fsub2 (projOrthoF (rotXYF α β p0)) naive
+      = ⟨𝟘, fsin(β) ⊠ ((fsin(α) ⊠ p0.x) ⊞ ((𝟙 ⊟ fcos(α)) ⊠ p0.z))⟩ := by
+  simp only [fsub2, fadd2, projOrthoF, rotXYF, rotXF, rotYF]; congr 1
+  · have hx : p0.x ⊞ ((((fcos(α) ⊠ p0.x) ⊞ (fsin(α) ⊠ p0.z)) ⊟ p0.x) ⊞ (p0.x ⊟ p0.x))
+              = (fcos(α) ⊠ p0.x) ⊞ (fsin(α) ⊠ p0.z) := by
+      rw [f_sub_self, f_add_zero, f_add_comm, f_sub_add_cancel]
+    rw [hx, f_sub_self]
+  · have hy : p0.y ⊞ ((p0.y ⊟ p0.y) ⊞ (((fcos(β) ⊠ p0.y) ⊟ (fsin(β) ⊠ p0.z)) ⊟ p0.y))
+              = (fcos(β) ⊠ p0.y) ⊟ (fsin(β) ⊠ p0.z) := by
+      rw [f_sub_self, f_zero_add, f_add_comm, f_sub_add_cancel]
+    rw [hy, f_left_distrib, f_mul_neg, f_sub_mul, f_one_mul, f_left_distrib, f_mul_sub]
+    change ((fcos(β) ⊠ p0.y) ⊞ ⊖(⊖(fsin(β) ⊠ (fsin(α) ⊠ p0.x)) ⊞ (fsin(β) ⊠ (fcos(α) ⊠ p0.z)))) ⊞
+           ⊖((fcos(β) ⊠ p0.y) ⊞ ⊖(fsin(β) ⊠ p0.z))
+         = (fsin(β) ⊠ (fsin(α) ⊠ p0.x)) ⊞ ((fsin(β) ⊠ p0.z) ⊞ ⊖(fsin(β) ⊠ (fcos(α) ⊠ p0.z)))
+    rw [f_neg_add, f_neg_neg, f_neg_add, f_neg_neg, f_add4_comm, f_add_neg_cancel, f_zero_add,
+        f_add_assoc, f_add_comm (⊖(fsin(β) ⊠ (fcos(α) ⊠ p0.z))) (fsin(β) ⊠ p0.z)]
+
+end CarrierFusion
+
 end Mo2dV9
