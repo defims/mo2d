@@ -4,7 +4,7 @@ title: "RFC-003 (v9.1)：标准 Matter 库、可复合 LawfulLens、多元宇宙
 description: mo2d v9.1 公理三的底层规范——无形高维 Matter 标准库（多元宇宙 ActionTimeline 与一级 FrameSelector 线、SphereRig 双选择器 180° 转头融合、Skeleton、Stage3D、Particle、Bitmap 与诚实解耦的 PhysicsStep）、可复合双向 LawfulLens、统一 SimplexWeights BlendSpace、无环 WarpDAG 及 8 套 @std/* 标准 EncapsulatedAsset 预置资产。
 tags: [rfc-003, v9.1, v9.0, matter, lawful-lens, blend-space, simplex-weights, sphere-rig, sphere-fusion, skeleton, stage3d, timeline, multiverse-timeline, frame-selector, physics-step, standard-library, encapsulated-asset, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T16:39:07Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T06:06:04Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -63,6 +63,28 @@ sources:
   其中 3D 球面纬圈收缩（$w_H \propto \cos\phi$）自然抑制极点过冲，相对差值加权避免 45° 斜角向正面缩水，画师在斜角直接手修的细节自动沉淀为局部修正锚点 $\Delta_k^{\text{corr}}$（主轴恒为 0）。
 - **机证不变量**：`sphereDualSelector_axis_exact`（0 帧、水平赤道与垂直子午线 100% 比特精确复现原稿）与 `sphereDualSelector_commute`（水平/垂直融合严格满足交换律）。
 - **全 360° 扩展**：将 $A_H$ 设为 `looping = true` 的闭合循环圆（$S^1$：`-180° ≡ +180°`），在 `±90°` 侧面线通过 `.heteromorphic` 接力前后半球几何，并按 `Stage3DMatter` 的 3D 相机深度 $z_{\text{cam}}$ 重排 `SceneTree` 遮挡顺序，即可零新增原语实现完整 360° 绕转。
+
+### 2.4 时间线规划经验：同线合并与拆线正交准则
+由于每个 `FrameSelector` 在单条 `ActionTimeline` 上每次只能采样一个连续游标 `(frameTick, weight)`，而多条时间线之间通过阿贝尔加权相对差值求和（`evalWeightedDelta`）叠加，规划“哪些放一条线、哪些必须拆线”可浓缩为一句话：**对立归一线，并发拆多线；连续走流形，异构切独热；复合靠驱动，惯性归物理。**
+
+1. **两条黄金判据（合 vs. 拆）**：
+   - **并发测试（Co-occurrence Test）**：*两个状态有没有可能同时出现（哪怕各占 50%）？* 若可能（如转头与抬头、微笑与眨眼、呼吸与说话），**必须**拆成平行时间线叠加。
+   - **滑动测试（Scrub-Path Test）**：*游标从姿态 A 匀速滑到姿态 B，中间经过的每一帧是不是物理/解剖上的必经路径？* 若是（如左转 90° → 正面 0° → 右转 90°），应归于同一条线；若不是（如闭唇 `M` → 圆唇 `O` 中间横穿展唇 `I`），说明它本质是更高维流形或离散集合，不能拍扁塞进同一条 1D 轨道。
+2. **应该放在同一条时间线（3 类场景）**：
+   - **同一自由度的正反双极或闭合圆周（区间 `[-1, 1]` 或圆 $S^1$）**：如 `左转 ↔ 正面(0帧) ↔ 右转`（或闭合 `HeadTurn_360`）、`低头 ↔ 平视 ↔ 抬头`、`嘴角下撇 ↔ 自然 ↔ 上扬`、`撮圆唇(U) ↔ 自然 ↔ 展唇(I)`。把对立两极拆成两条线会导致同时激活时自相抵消或撕裂，并破坏过零点切线连续性。
+   - **强因果时序相位链**：前后顺序不可颠倒的运动周期（如 `蓄力下蹲 → 起跳 → 滞空 → 落地缓冲`、`Walk_Cycle` 或分镜叙事）。
+   - **共享同一连续参数的同轴异构接力**：如 360° 转头在 `±90°` 侧面线经 `.heteromorphic` 切换正脸五官与后脑勺/后领，二者共享同一个方位角参数 $\theta \in S^1$，属于同一条循环时间线上的分段接力。
+3. **绝对不能放在同一条时间线（4 条红线）**：
+   - **禁止把可并发的独立器官/情绪绑死在同一轨**：将 `微笑 / 惊讶 / 傲娇 / 眨眼` 塞进同一条 `Expression_Set` 会造成互斥锁死（无法同时微笑和眨眼），且组合需求会膨胀为 $N \times M$ 个姿态，而拆开后仅需 $N + M$ 条正交线。
+   - **禁止把 2D/多维连续空间拍扁成“1D 精灵图拼盘”**：将 `M / A / I / U / E / O` 按刻度 `0..1000` 排在单条轨上，不相邻音素切换（如 `A → O`）会鬼畜横穿无关音素。连续元音空间应拆为 **2 条正交单线**（`Jaw_Open` 颌张合 + `Lip_Shape` 唇圆展）；无中间态的离散集合（手势、多套骨架）则直接走 `.heteromorphic`（`oneHotSimplex`）。
+   - **禁止把斜角交叉修正混写进单轴主线或 0 帧**：在 45° 斜看时直接改写 0 帧或水平转头线会破坏 `sphereDualSelector_axis_exact`；斜角残差必须单独沉淀为局部修正锚点 $\Delta_k^{\text{corr}}$（主轴上恒为 0）。
+   - **禁止把依赖速度/历史动量的次级物理画死在姿态线里**：姿态时间线只知位置 $\theta$、不知速度 $\dot{\theta}$，反向回转时会穿帮；发丝/衣摆惯性与回弹一律交给 `PhysicsStepMatter`。
+4. **五步标准资产规划清单**：
+   1. **锚定 0 帧（$\mathcal{W}_0$）**：选定绝对中性对称态作为唯一基准 `CurveComplex`。
+   2. **拆底层原子基底线**：按解剖/物理正交自由度建 1D 连续 `ActionTimeline`（`parentOrigin: [Main, 0]`）。
+   3. **标异构切点与斜角修正**：明确 `topoEpoch`/显隐跳变的 `.heteromorphic` 边界，并隔离 45° 局部残差 $\Delta_k^{\text{corr}}$。
+   4. **建上层复合线与 `Main` 根线**：上层演出线与唯一默认根 `Main`（`isMainDefault = true`）不重复 K 顶点，而是经无环 `WarpDAG` 驱动下层 `FrameSelector`。
+   5. **剥物理并封公开端口**：惯性尾迹交由 `PhysicsStepMatter`，对外通过 `EncapsulatedAsset` 的 `PublicInterface` 封装便捷语义端口（如音素/情绪预设），内部映射至正交基底选择器。
 
 ---
 

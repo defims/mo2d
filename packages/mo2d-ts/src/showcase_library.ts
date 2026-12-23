@@ -1417,6 +1417,9 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
     portCont(6, 'stage3d.cam_z', 720, 1280),
     portFin(7, 'mouth.viseme', 6),
     portCont(8, 'mouth.open_weight', 0, 1000),
+    portCont(9, 'face.blink', 0, 1000),
+    portCont(10, 'face.smile', -1000, 1000),
+    portCont(11, 'face.brow_mood', -1000, 1000),
   ];
 
   const defaultPorts: Record<PortId, Scalar> = {
@@ -1428,49 +1431,97 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
     6: 960,
     7: 0,
     8: 860,
+    9: 0,
+    10: 0,
+    11: 0,
   };
 
-  // Real v9.1 Axiom 3 Matters: 3 Orthogonal ActionTimeline Sets (3D Turn + Expression + Lip-Sync) + 4 FrameSelectors!
+  // Real v9.1 Axiom 3 Matters (RFC-003 §2.4 orthogonal decomposition):
+  // 1 root Main_Idle timeline + 7 orthogonal 1D continuous manifolds (TurnH S^1, TurnV, JawOpen, LipShape, Blink, BrowMood, MouthSmile)
+  // + 7 first-class FrameSelectors + SphereRig (heteromorphic Front/Back seam) + Stage3D camera + PhysicsStepMatter.
   const matters: Matter[] = [
+    {
+      kind: 'actionTimeline',
+      id: 20,
+      name: 'Main_Idle',
+      isMainDefault: true,
+      parentOrigin: null,
+      cursorTick: 0,
+      durationTicks: 1000,
+      looping: true,
+      topoEpoch: 0,
+    },
     {
       kind: 'sphereRig',
       id: 10,
       yaw: 240,
       pitch: -90,
       roll: 0,
-      anchorCount: 5,
-      blendMode: { kind: 'isomorphic', weights: oneHotSimplex(5, 0) },
+      anchorCount: 2,
+      blendMode: { kind: 'heteromorphic', count: 2, active: 0 },
     },
-    { kind: 'actionTimeline', id: 11, name: 'HeadTurn_360', isMainDefault: false, parentOrigin: null, cursorTick: 620, durationTicks: 1000, looping: true, topoEpoch: 0 },
-    { kind: 'actionTimeline', id: 12, name: 'HeadPitch_DU', isMainDefault: false, parentOrigin: null, cursorTick: 455, durationTicks: 1000, looping: false, topoEpoch: 0 },
+    { kind: 'actionTimeline', id: 11, name: 'HeadTurn_360', isMainDefault: false, parentOrigin: [20, 0], cursorTick: 620, durationTicks: 1000, looping: true, topoEpoch: 0 },
+    { kind: 'actionTimeline', id: 12, name: 'HeadPitch_DU', isMainDefault: false, parentOrigin: [20, 0], cursorTick: 455, durationTicks: 1000, looping: false, topoEpoch: 0 },
     { kind: 'frameSelector', id: 13, name: 'Selector_H', targetTimeline: 11, frameTick: 620, minTick: 0, maxTick: 1000, weight: 980 },
     { kind: 'frameSelector', id: 14, name: 'Selector_V', targetTimeline: 12, frameTick: 455, minTick: 0, maxTick: 1000, weight: 1000 },
     { kind: 'stage3D', id: 15, camX: 0, camY: 0, camZ: 960, camYaw: 0, camPitch: 0, focusDist: 960, zNear: 120 },
-    { kind: 'actionTimeline', id: 16, name: 'Expression_Set', isMainDefault: false, parentOrigin: null, cursorTick: 0, durationTicks: 1000, looping: false, topoEpoch: 0 },
-    { kind: 'frameSelector', id: 17, name: 'Selector_Expr', targetTimeline: 16, frameTick: 0, minTick: 0, maxTick: 1000, weight: 1000 },
-    { kind: 'actionTimeline', id: 18, name: 'LipSync_Visemes', isMainDefault: false, parentOrigin: null, cursorTick: 200, durationTicks: 1000, looping: true, topoEpoch: 0 },
-    { kind: 'frameSelector', id: 19, name: 'Selector_LipSync', targetTimeline: 18, frameTick: 200, minTick: 0, maxTick: 1000, weight: 860 },
+    // Orthogonal facial expression manifolds (concurrently composable via evalWeightedDelta)
+    { kind: 'actionTimeline', id: 16, name: 'Brow_Mood', isMainDefault: false, parentOrigin: [20, 0], cursorTick: 500, durationTicks: 1000, looping: false, topoEpoch: 0 },
+    { kind: 'frameSelector', id: 17, name: 'Selector_Brow', targetTimeline: 16, frameTick: 500, minTick: 0, maxTick: 1000, weight: 1000 },
+    { kind: 'actionTimeline', id: 23, name: 'Blink', isMainDefault: false, parentOrigin: [20, 0], cursorTick: 0, durationTicks: 1000, looping: false, topoEpoch: 0 },
+    { kind: 'frameSelector', id: 24, name: 'Selector_Blink', targetTimeline: 23, frameTick: 0, minTick: 0, maxTick: 1000, weight: 1000 },
+    { kind: 'actionTimeline', id: 25, name: 'Mouth_Smile', isMainDefault: false, parentOrigin: [20, 0], cursorTick: 750, durationTicks: 1000, looping: false, topoEpoch: 0 },
+    { kind: 'frameSelector', id: 26, name: 'Selector_Smile', targetTimeline: 25, frameTick: 750, minTick: 0, maxTick: 1000, weight: 1000 },
+    // 2D orthogonal vowel basis (zero 1D sprite-sheet cross-through artifacts)
+    { kind: 'actionTimeline', id: 18, name: 'Jaw_Open', isMainDefault: false, parentOrigin: [20, 0], cursorTick: 0, durationTicks: 1000, looping: false, topoEpoch: 0 },
+    { kind: 'frameSelector', id: 19, name: 'Selector_Jaw', targetTimeline: 18, frameTick: 0, minTick: 0, maxTick: 1000, weight: 860 },
+    { kind: 'actionTimeline', id: 21, name: 'Lip_Shape', isMainDefault: false, parentOrigin: [20, 0], cursorTick: 500, durationTicks: 1000, looping: false, topoEpoch: 0 },
+    { kind: 'frameSelector', id: 22, name: 'Selector_LipShape', targetTimeline: 21, frameTick: 500, minTick: 0, maxTick: 1000, weight: 860 },
+    // Explicit secondary twin-tail spring physics decoupled from O(1) timeline scrub
+    { kind: 'physicsStep', id: 27, damping: 0.84, checkpointTick: 0 },
   ];
+  // Strictly causal acyclic WarpDAG:
+  // Main_Idle drives idle selectors -> SphereRig drives H/V selectors -> selectors sample timelines -> Stage3D projects downstream.
   const warpEdges: WarpEdge[] = [
-    { driver: 15, target: 10 },
+    { driver: 20, target: 10 },
+    { driver: 20, target: 17 },
+    { driver: 20, target: 19 },
+    { driver: 20, target: 22 },
+    { driver: 20, target: 24 },
+    { driver: 20, target: 26 },
     { driver: 10, target: 13 },
     { driver: 10, target: 14 },
     { driver: 13, target: 11 },
     { driver: 14, target: 12 },
     { driver: 17, target: 16 },
     { driver: 19, target: 18 },
+    { driver: 22, target: 21 },
+    { driver: 24, target: 23 },
+    { driver: 26, target: 25 },
+    { driver: 11, target: 15 },
+    { driver: 12, target: 15 },
+    { driver: 11, target: 27 },
+    { driver: 12, target: 27 },
   ];
   const warpRank: Record<number, number> = {
-    15: 0,
+    20: 0,
     10: 1,
     13: 2,
     14: 2,
     17: 2,
     19: 2,
+    22: 2,
+    24: 2,
+    26: 2,
     11: 3,
     12: 3,
     16: 3,
     18: 3,
+    21: 3,
+    23: 3,
+    25: 3,
+    15: 4,
+    27: 4,
   };
 
   const world = finalizeFlagshipWorld(
@@ -1495,6 +1546,9 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
       camZPort: 6,
       lipSyncPort: 7,
       mouthWeightPort: 8,
+      blinkPort: 9,
+      smilePort: 10,
+      browMoodPort: 11,
       tailGroups: ['doll.tailL', 'doll.tailR'],
       hairBackGroup: 'doll.hairBack',
       backHeadGroup: 'doll.backHead',
@@ -2369,8 +2423,8 @@ export const FLAGSHIP_ASSETS: readonly UnifiedAssetDescriptor[] = [
     index: '02',
     title: '穹顶人偶：Stage3D 360° 全景转头 + 上下俯仰融合',
     shortTitle: '穹顶人偶 · 360°全景转头',
-    subtitle: 'Stage3D 真 3D 透视 + 360° 循环转头动画 (H) 与 上↔下俯仰 (V) 融合 + 前后半球异构接力与深度重排',
-    axiomProof: '公理 2 + 公理 3 · Stage3D 360° 透视 + 双轴 ActionTimeline (H+V) 融合 + BlendDomain 前后半球切换',
+    subtitle: 'Main_Idle 根线分叉 7 条正交 1D 连续流形 + Stage3D 360° 透视 + 2D 正交元音基底 + 并发眨眼/眉/微笑',
+    axiomProof: '公理 2 + 公理 3 · Stage3D 360° 透视 + 正交 ActionTimeline 线束 + BlendDomain 前后半球切换',
     guideHint:
       '拖动下方青色 360° H 轨道（-180°背 ← -90°左 ← 0°正 → +90°右 → +180°背）绕头旋转一整圈，拖动右侧绿色 V 轨道抬头/低头，或拖动琥珀色 3D 融合球自由合成任意球面视角。',
     defaultCapability: 'driver',
@@ -2381,11 +2435,14 @@ export const FLAGSHIP_ASSETS: readonly UnifiedAssetDescriptor[] = [
       1: '360° 绕头动画 H (-180°~+180°)',
       2: '上↔下抬头动画 V (Pitch)',
       3: '视线追踪强度',
-      4: '表情切换 (Expression_Set)',
-      5: '双马尾物理阻尼',
+      4: '表情预设 (映射至眉/笑/眨眼正交线)',
+      5: '双马尾物理阻尼 (PhysicsStep)',
       6: 'Stage3D 3D 透视景距',
-      7: '口型音素 (LipSync_Visemes)',
+      7: '口型音素预设 (映射至 2D 颌/唇正交线)',
       8: '口型融合权重 (w)',
+      9: '眨眼叠加 (Blink)',
+      10: '嘴角扬抑叠加 (Mouth_Smile)',
+      11: '眉弓情绪叠加 (Brow_Mood)',
     },
     discreteLabels: {
       4: ['微笑', '惊讶', '傲娇', '眨眼'],

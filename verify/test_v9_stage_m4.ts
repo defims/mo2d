@@ -203,18 +203,34 @@ test('M4.7 All 5 unified high-density flagship showcases pass well-formedness, s
   assert.ok((f1.view.lighting2D?.occluderFaceIds.length ?? 0) >= 3, 'occluder faces resolved semantically');
   assert.ok((f1.view.lighting2D?.characterFaceIds.length ?? 0) >= 6, '2.5D receiver faces resolved semantically');
 
-  // Verify 3 concurrent orthogonal ActionTimeline sets (3D Turn + Expression + LipSync) on Showcase 02
+  // Verify RFC-003 §2.4 orthogonal ActionTimeline architecture on Showcase 02:
+  // 1 root Main_Idle + 7 orthogonal 1D continuous manifolds (TurnH S^1, TurnV, BrowMood, Blink, MouthSmile, JawOpen, LipShape)
+  // + 7 FrameSelectors + SphereRig (heteromorphic Front/Back seam) + PhysicsStepMatter + live LawfulLens sync.
   ctrl.selectAsset('showcase/sphere_doll');
   const sphereTimelines = ctrl.world.matters.filter((m) => m.kind === 'actionTimeline');
   const sphereSelectors = ctrl.world.matters.filter((m) => m.kind === 'frameSelector');
-  assert.equal(sphereTimelines.length, 4, 'sphere_doll must carry 4 parallel ActionTimelines (TurnH/TurnV/Expr/LipSync)');
-  assert.equal(sphereSelectors.length, 4, 'sphere_doll must carry 4 first-class FrameSelectors');
-  ctrl.drivePort(1, 880); // 3D Yaw (extreme right -> heteromorphic far-ear occlusion)
-  ctrl.drivePort(4, 1);   // Expression_Set -> 惊讶
-  ctrl.drivePort(7, 1);   // LipSync_Visemes -> A(啊)
-  ctrl.drivePort(8, 950); // Selector_LipSync weight
+  const mainTls = sphereTimelines.filter((m) => m.kind === 'actionTimeline' && m.isMainDefault);
+  const physMatters = ctrl.world.matters.filter((m) => m.kind === 'physicsStep');
+  assert.equal(sphereTimelines.length, 8, 'sphere_doll must carry 8 ActionTimelines (Main_Idle + 7 orthogonal 1D manifolds)');
+  assert.equal(mainTls.length, 1, 'sphere_doll must have exactly 1 isMainDefault root timeline');
+  assert.equal(sphereSelectors.length, 7, 'sphere_doll must carry 7 first-class FrameSelectors');
+  assert.equal(physMatters.length, 1, 'sphere_doll must explicitly declare PhysicsStepMatter');
+  ctrl.drivePort(1, 880); // 3D Yaw (back hemisphere -> heteromorphic active=1)
+  ctrl.drivePort(4, 1);   // Expression preset -> 惊讶
+  ctrl.drivePort(7, 1);   // Viseme preset -> A(啊)
+  ctrl.drivePort(8, 950); // Mouth blend weight
+  ctrl.drivePort(9, 1000); // Independent Blink overlay on top of any expression
+  const sphereRig = ctrl.world.matters.find((m) => m.kind === 'sphereRig');
+  assert.ok(sphereRig && sphereRig.kind === 'sphereRig', 'sphereRig must exist');
+  assert.equal(sphereRig.yaw, 880, 'LawfulLens sync must write yaw port to sphereRig matter');
+  assert.equal(sphereRig.blendMode.kind, 'heteromorphic', 'sphereRig must use heteromorphic BlendDomain');
+  if (sphereRig.blendMode.kind === 'heteromorphic') {
+    assert.equal(sphereRig.blendMode.active, 1, 'yaw > 500 must switch heteromorphic domain to back hemisphere (active=1)');
+  }
+  const blinkSel = ctrl.world.matters.find((m) => m.kind === 'frameSelector' && m.targetTimeline === 23);
+  assert.ok(blinkSel && blinkSel.kind === 'frameSelector' && blinkSel.frameTick === 1000, 'independent blink port must sync Selector_Blink');
   const f2 = ctrl.evaluateInteractiveFrame(320, 240, 80, 18);
-  assert.ok(f2.view.lensHandles.length >= 3, 'sphere_doll exposes 180° sphere + H-selector + LipSync handles');
+  assert.ok(f2.view.lensHandles.length >= 3, 'sphere_doll exposes 360° sphere + H-selector + LipSync handles');
 
   // Verify Co-Creation human_protected_safety + Builder/Driver v1 -> v2 live upgrade on Showcase 04
   ctrl.selectAsset('showcase/aegis_cocreate');

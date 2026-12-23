@@ -3,6 +3,10 @@
 > 本文件是变更日志:条目按 OKF 规程以其书写语言保留,**不提供翻译**(与主流仓库惯例一致)。
 > This file is a change journal; entries stay in the language they were written in and are NOT translated.
 
+## 2026-12-23
+
+* **补充 RFC-003 §2.4 时间线规划经验（同线合并与拆线正交准则、四条反模式红线与五步建模清单）**(`2026-12-23T06:06:04Z`):围绕 `ActionTimeline` + `FrameSelector` + `evalWeightedDelta` 的代数约束（单线单游标连续采样、多线阿贝尔加权差值叠加），在双语 [`specs/03-matter-library-and-blendspace.md`](specs/03-matter-library-and-blendspace.md) / `.zh-CN.md` 中新增 §2.4，沉淀「并发测试 + 滑动测试」双黄金判据、3 类同线合并场景（对立双极/闭合圆周 $S^1$、强因果时序相位链、同轴异构接力）、4 条拆线红线（禁止并发器官绑死、禁止 2D/多维空间拍扁成 1D 精灵图拼盘、禁止斜角修正混写单轴主线、禁止次级物理惯性画死在姿态线）及五步标准资产规划流程（锚定 0 帧 → 拆原子基底线 → 标异构切点与 $\Delta^{\text{corr}}_k$ → 建 `Main` 与上层 `WarpDAG` 驱动线 → 剥离 `PhysicsStepMatter` 并封装公开端口）；OKF 校验通过。
+
 ## 2026-12-22
 
 * **将 Stage3D 立体转头融合从 180° 升级至完整 360° 全景绕转（闭合 $S^1$ 动作时间线 + 前后半球 `.heteromorphic` 接力 + 3D 深度动态层序）**(`2026-12-22T16:39:07Z`):①**完整 360° 背面造型与场景树拆分 (`packages/mo2d-ts/src/showcase_library.ts`)**:为 `02. 穹顶人偶` 补齐背面水手服方形后领与白边（`doll.backCollar`）、多层后脑发簇/发缝/天使光环（`doll.backHead`）并拆分左右双马尾与正面蝴蝶结节点，将 `ActionTimeline #11` 升级为 `looping = true` 的闭合 360° 时间线 `HeadTurn_360`；②**全 360° 求值与 3D 深度动态遮挡 (`packages/mo2d-ts/src/unified_stage.ts`)**:将水平角拓展至 `[-180°, +180°]`，在 `±90°` 侧面线执行前后半球异构切换（正面隐藏避免翻面、背面后发/后领显现并继续与垂直俯仰 `HeadPitch_DU` 融合），双耳与双马尾沿 360° 真实绕转并在背面自然互换左右与翻至后发之前，同时按 3D 相机深度 $z_{\text{cam}}$ 动态重排 `SceneTree` 层序、在 360° H 轨道标注 `±90°` 接力刻度并保持 3D 融合球手柄全 360° 单调平滑拖拽；③**双语白皮书与规范同步**:更新 [`whitepaper-v9.md`](whitepaper-v9.md) / `.zh-CN.md` §4.3 与 [`specs/03-matter-library-and-blendspace.md`](specs/03-matter-library-and-blendspace.md) / `.zh-CN.md` §2.3，正式收录零新增公理实现全 360° 绕转的架构规约。

@@ -26,10 +26,13 @@ import {
   type SemanticTagIndex,
 } from './illustration_kit.ts';
 import {
+  actionTimelineScrubLens,
   evalSphereDualSelector,
   evalWeightedDelta,
-  oneHotSimplex,
+  frameSelectorLens,
+  sphereLens,
   sphereToDualSelectors,
+  stage3DCamPosLens,
   type ActionTimelineMatter,
   type FrameSelectorMatter,
   type Matter,
@@ -157,6 +160,9 @@ export interface Stage3DHeadTurnRigSpec {
   readonly camZPort?: PortId;
   readonly lipSyncPort?: PortId;
   readonly mouthWeightPort?: PortId;
+  readonly blinkPort?: PortId;
+  readonly smilePort?: PortId;
+  readonly browMoodPort?: PortId;
   readonly tailGroups: readonly string[];
   readonly hairBackGroup?: string;
   readonly backHeadGroup?: string;
@@ -305,6 +311,144 @@ function applyGrade(c: RgbaF64, kind: 'neutral' | 'warmSunset' | 'coolInk'): Rgb
     ];
   }
   return c;
+}
+
+// ---------------------------------------------------------------------------
+// 3b. Orthogonal Vowel & Expression Manifold Resolvers + LawfulLens Sync
+// ---------------------------------------------------------------------------
+
+/** 2D continuous vowel basis mapping (`Jaw_Open ∈ [0,1000]` × `Lip_Shape ∈ [0,1000]`, 500 = neutral). */
+const ORTHOGONAL_VISEME_COORDS: readonly {
+  readonly name: string;
+  readonly jawTick: number;
+  readonly lipTick: number;
+  readonly tongueLift: number;
+}[] = [
+  { name: 'M(闭)', jawTick: 0, lipTick: 500, tongueLift: 0 },
+  { name: 'A(啊)', jawTick: 1000, lipTick: 550, tongueLift: -8 },
+  { name: 'I(衣)', jawTick: 360, lipTick: 960, tongueLift: -2 },
+  { name: 'U(乌)', jawTick: 640, lipTick: 60, tongueLift: 4 },
+  { name: 'E(鹅)', jawTick: 630, lipTick: 810, tongueLift: -4 },
+  { name: 'O(哦)', jawTick: 900, lipTick: 210, tongueLift: 2 },
+];
+
+const AUTO_SPEAK_SEQ = [1, 4, 2, 0, 5, 1, 3, 4, 1, 0, 2, 5] as const;
+
+export function resolveOrthogonalVowelCoords(
+  lipMode: number,
+  tSec: number,
+): { name: string; jawTick: number; lipTick: number; tongueLift: number } {
+  if (lipMode === 0) {
+    const rate = 4.6;
+    const fIdx = Math.max(0, tSec * rate);
+    const i0 = Math.floor(fIdx) % AUTO_SPEAK_SEQ.length;
+    const i1 = (i0 + 1) % AUTO_SPEAK_SEQ.length;
+    const frac = fIdx - Math.floor(fIdx);
+    const smooth = 0.5 - 0.5 * Math.cos(frac * Math.PI);
+    const p0 = ORTHOGONAL_VISEME_COORDS[AUTO_SPEAK_SEQ[i0]];
+    const p1 = ORTHOGONAL_VISEME_COORDS[AUTO_SPEAK_SEQ[i1]];
+    return {
+      name: smooth < 0.5 ? p0.name : p1.name,
+      jawTick: Math.round(p0.jawTick + (p1.jawTick - p0.jawTick) * smooth),
+      lipTick: Math.round(p0.lipTick + (p1.lipTick - p0.lipTick) * smooth),
+      tongueLift: p0.tongueLift + (p1.tongueLift - p0.tongueLift) * smooth,
+    };
+  }
+  const p = ORTHOGONAL_VISEME_COORDS[Math.max(1, Math.min(5, lipMode))];
+  return { name: p.name, jawTick: p.jawTick, lipTick: p.lipTick, tongueLift: p.tongueLift };
+}
+
+/** Map ergonomic discrete expression preset + additive continuous orthogonal ports to `(browTick, smileTick, blinkTick)`. */
+export function resolveOrthogonalExprCoords(
+  exprPreset: number,
+  blinkOverrideMilli = 0,
+  smileOffsetMilli = 0,
+  browOffsetMilli = 0,
+  autoBlinkFrac = 0,
+): { browTick: number; smileTick: number; blinkTick: number; winkRightOnly: boolean } {
+  // Preset baseline offsets on orthogonal axes (500 = neutral for opposing-pole lines)
+  const baseBrow = exprPreset === 1 ? 100 : exprPreset === 2 ? 900 : 500;
+  const baseSmile = exprPreset === 0 ? 820 : exprPreset === 1 ? 360 : exprPreset === 2 ? 220 : 620;
+  const winkRightOnly = exprPreset === 3 && blinkOverrideMilli < 200;
+  const clamp1000 = (n: number): number => Math.max(0, Math.min(1000, Math.round(n)));
+
+  const browTick = clamp1000(baseBrow + browOffsetMilli * 0.5);
+  const smileTick = clamp1000(baseSmile + smileOffsetMilli * 0.5);
+  const baseBlink = exprPreset === 3 ? 920 : Math.round(autoBlinkFrac * 860);
+  const blinkTick = clamp1000(Math.max(baseBlink, blinkOverrideMilli));
+  return { browTick, smileTick, blinkTick, winkRightOnly };
+}
+
+/** Sync `world.matters` state from `world.portValues` via `LawfulLens` so truth & exports never drift. */
+export function syncMattersFromPorts(
+  world: WorldStateV9,
+  rig: DeclarativeRigSpec | undefined,
+  animTick = 0,
+): WorldStateV9 {
+  const sp = rig?.stage3DHeadTurn;
+  if (!sp || world.matters.length === 0) return world;
+
+  const pv = world.portValues;
+  const yawMilli = pv[sp.yawPort] ?? 0;
+  const pitchMilli = pv[sp.pitchPort] ?? 0;
+  const dualSel = sphereToDualSelectors(yawMilli, pitchMilli, 1000, 1000);
+  const isBackView = Math.abs(yawMilli) > 500;
+  const camZ = sp.camZPort !== undefined ? (pv[sp.camZPort] ?? 960) : 960;
+  const damp = Math.max(0, Math.min(1, (pv[sp.dampPort] ?? 840) / 1000));
+  const expr = pv[sp.exprPort] ?? 0;
+  const lipMode = sp.lipSyncPort !== undefined ? (pv[sp.lipSyncPort] ?? 0) : 0;
+  const mouthWeight =
+    sp.mouthWeightPort !== undefined ? Math.max(0, Math.min(1000, pv[sp.mouthWeightPort] ?? 860)) : 860;
+  const blinkPortVal = sp.blinkPort !== undefined ? (pv[sp.blinkPort] ?? 0) : 0;
+  const smilePortVal = sp.smilePort !== undefined ? (pv[sp.smilePort] ?? 0) : 0;
+  const browPortVal = sp.browMoodPort !== undefined ? (pv[sp.browMoodPort] ?? 0) : 0;
+
+  const vowel = resolveOrthogonalVowelCoords(lipMode, animTick / 60);
+  const exprCoords = resolveOrthogonalExprCoords(expr, blinkPortVal, smilePortVal, browPortVal, 0);
+
+  const tlTickById = new Map<number, { tick: number; weight: number }>([
+    [11, { tick: dualSel.frameH, weight: dualSel.weightH }],
+    [12, { tick: dualSel.frameV, weight: dualSel.weightV }],
+    [16, { tick: exprCoords.browTick, weight: 1000 }],
+    [18, { tick: vowel.jawTick, weight: mouthWeight }],
+    [21, { tick: vowel.lipTick, weight: mouthWeight }],
+    [23, { tick: exprCoords.blinkTick, weight: 1000 }],
+    [25, { tick: exprCoords.smileTick, weight: 1000 }],
+  ]);
+
+  const matters = world.matters.map((m): Matter => {
+    if (m.kind === 'sphereRig') {
+      const updated = sphereLens.put(m, [yawMilli, pitchMilli]);
+      return {
+        ...updated,
+        blendMode: { kind: 'heteromorphic', count: 2, active: isBackView ? 1 : 0 },
+      };
+    }
+    if (m.kind === 'stage3D') {
+      return stage3DCamPosLens.put(m, [m.camX, m.camY, camZ]);
+    }
+    if (m.kind === 'physicsStep') {
+      return { ...m, damping: damp };
+    }
+    if (m.kind === 'frameSelector') {
+      const target = tlTickById.get(m.targetTimeline);
+      if (target) {
+        return frameSelectorLens.put(m, [target.tick, target.weight]);
+      }
+    }
+    if (m.kind === 'actionTimeline') {
+      if (m.isMainDefault) {
+        return actionTimelineScrubLens.put(m, ((animTick * 8) % Math.max(1, m.durationTicks)));
+      }
+      const target = tlTickById.get(m.id);
+      if (target) {
+        return actionTimelineScrubLens.put(m, target.tick);
+      }
+    }
+    return m;
+  });
+
+  return { ...world, matters };
 }
 
 // ---------------------------------------------------------------------------
@@ -477,81 +621,52 @@ export function evaluateDeclarativeStage(
     const damp = (pv[sp.dampPort] ?? 840) / 1000;
     const camZ = sp.camZPort !== undefined ? (pv[sp.camZPort] ?? 960) : 960;
 
-    const exprW = oneHotSimplex(4, expr);
     const idleBreath = Math.sin(tSec * 2.1) * 10;
-    const autoBlink = expr === 3 ? 1 : Math.sin(tSec * 0.85) > 0.965 ? 0.88 : 0;
+    const autoBlinkFrac = Math.sin(tSec * 0.85) > 0.965 ? 1 : 0;
 
-    // Action Set 3: LipSync_Visemes (`ActionTimeline #18` + `FrameSelector #19`)
+    // Orthogonal Expression Manifolds: `Brow_Mood (#16)`, `Blink (#23)`, `Mouth_Smile (#25)`
+    const blinkPortVal = sp.blinkPort !== undefined ? (pv[sp.blinkPort] ?? 0) : 0;
+    const smilePortVal = sp.smilePort !== undefined ? (pv[sp.smilePort] ?? 0) : 0;
+    const browPortVal = sp.browMoodPort !== undefined ? (pv[sp.browMoodPort] ?? 0) : 0;
+    const exprCoords = resolveOrthogonalExprCoords(
+      expr,
+      blinkPortVal,
+      smilePortVal,
+      browPortVal,
+      autoBlinkFrac,
+    );
+    const blinkAmt = exprCoords.blinkTick / 1000;
+    const browNorm = (exprCoords.browTick - 500) / 500; // -1 (surprised raised) .. 0 .. +1 (tsundere angled)
+    const smileNorm = (exprCoords.smileTick - 500) / 500; // -1 (pout/frown) .. 0 .. +1 (smile)
+
+    // 2D Orthogonal Vowel Basis: `Jaw_Open (#18)` × `Lip_Shape (#21)`
     const lipMode = sp.lipSyncPort !== undefined ? (pv[sp.lipSyncPort] ?? 0) : 0;
     const mouthWeight =
       sp.mouthWeightPort !== undefined
         ? Math.max(0, Math.min(1000, pv[sp.mouthWeightPort] ?? 860))
         : 860;
 
-    const visemePresets: readonly {
-      readonly name: string;
-      readonly tick: number;
-      readonly sx: number;
-      readonly sy: number;
-      readonly drop: number;
-      readonly tongueLift: number;
-    }[] = [
-      { name: 'M(闭)', tick: 0, sx: 0.88, sy: 0.06, drop: -6, tongueLift: 0 },
-      { name: 'A(啊)', tick: 200, sx: 1.08, sy: 1.72, drop: 26, tongueLift: -8 },
-      { name: 'I(衣)', tick: 400, sx: 1.38, sy: 0.68, drop: 8, tongueLift: -2 },
-      { name: 'U(乌)', tick: 600, sx: 0.56, sy: 1.18, drop: 18, tongueLift: 4 },
-      { name: 'E(鹅)', tick: 800, sx: 1.24, sy: 1.14, drop: 16, tongueLift: -4 },
-      { name: 'O(哦)', tick: 1000, sx: 0.74, sy: 1.56, drop: 24, tongueLift: 2 },
-    ];
+    const vowel = resolveOrthogonalVowelCoords(lipMode, tSec);
+    const liveJawTick = vowel.jawTick;
+    const liveLipTick = vowel.lipTick;
+    const liveLipName = vowel.name;
+    const targetTongueLift = vowel.tongueLift;
 
-    let liveLipTick = 0;
-    let liveLipName = 'M(闭)';
-    let targetSx = 1.0;
-    let targetSy = 0.08;
-    let targetDrop = 0;
-    let targetTongueLift = 0;
+    const jawNorm = liveJawTick / 1000; // 0 (closed M) .. 1 (open A)
+    const lipShapeNorm = (liveLipTick - 500) / 500; // -1 (rounded U/O) .. 0 .. +1 (spread I/E)
 
-    if (sp.lipSyncPort !== undefined) {
-      if (lipMode === 0) {
-        const seq = [1, 4, 2, 0, 5, 1, 3, 4, 1, 0, 2, 5] as const;
-        const rate = 4.6;
-        const fIdx = tSec * rate;
-        const i0 = Math.floor(fIdx) % seq.length;
-        const i1 = (i0 + 1) % seq.length;
-        const frac = fIdx - Math.floor(fIdx);
-        const smooth = 0.5 - 0.5 * Math.cos(frac * Math.PI);
-        const p0 = visemePresets[seq[i0]];
-        const p1 = visemePresets[seq[i1]];
-        liveLipTick = Math.round(p0.tick + (p1.tick - p0.tick) * smooth);
-        liveLipName = smooth < 0.5 ? p0.name : p1.name;
-        targetSx = p0.sx + (p1.sx - p0.sx) * smooth;
-        targetSy = p0.sy + (p1.sy - p0.sy) * smooth;
-        targetDrop = p0.drop + (p1.drop - p0.drop) * smooth;
-        targetTongueLift = p0.tongueLift + (p1.tongueLift - p0.tongueLift) * smooth;
-      } else {
-        const preset = visemePresets[Math.max(1, Math.min(5, lipMode))];
-        liveLipTick = preset.tick;
-        liveLipName = preset.name;
-        targetSx = preset.sx;
-        targetSy = preset.sy;
-        targetDrop = preset.drop;
-        targetTongueLift = preset.tongueLift;
-      }
-    } else {
-      targetSx =
-        (exprW.weights[0] * 1.0 + exprW.weights[1] * 0.65 + exprW.weights[2] * 0.82 + exprW.weights[3] * 1.15) /
-        1000;
-      targetSy =
-        (exprW.weights[0] * 1.0 + exprW.weights[1] * 2.15 + exprW.weights[2] * 0.44 + exprW.weights[3] * 1.28) /
-        1000;
-    }
+    // Pure weighted-delta superposition over rest neutral mouth (zero cross-through sprite-sheet hacks!)
+    const baseSxDelta = Math.round(lipShapeNorm * 420 + (jawNorm - 0.5) * 60);
+    const baseSyDelta = Math.round(jawNorm * 1650 - Math.abs(lipShapeNorm) * 280);
+    const baseDropDelta = Math.round(jawNorm * 30 - 6);
+    const lipSx = evalWeightedDelta(940, baseSxDelta, mouthWeight) / 1000;
+    const lipSy = Math.max(0.06, evalWeightedDelta(70, baseSyDelta, mouthWeight) / 1000);
+    const lipDrop = evalWeightedDelta(0, baseDropDelta, mouthWeight);
 
-    const lipSx = evalWeightedDelta(920, Math.round((targetSx - 0.92) * 1000), mouthWeight) / 1000;
-    const lipSy = evalWeightedDelta(70, Math.round((targetSy - 0.07) * 1000), mouthWeight) / 1000;
-    const lipDrop = evalWeightedDelta(0, Math.round(targetDrop), mouthWeight);
-    const exprCornerLift = expr === 0 ? -10 : expr === 1 ? 6 : expr === 2 ? 12 : -14;
-    const exprMouthScaleX = expr === 0 ? 1.04 : expr === 1 ? 0.84 : expr === 2 ? 0.86 : 1.08;
-    const exprMouthScaleY = expr === 1 ? 1.24 : expr === 2 ? 0.72 : 1.0;
+    // Additive mouth-corner lift from independent `Mouth_Smile (#25)` line
+    const exprCornerLift = Math.round(-smileNorm * 22);
+    const exprMouthScaleX = 1 + smileNorm * 0.08;
+    const exprMouthScaleY = 1;
 
     // Stage3DMatter pinhole perspective camera + `projectPositiveWeight_exact` near-plane guard
     const stageMatter = world.matters.find((m) => m.kind === 'stage3D');
@@ -805,10 +920,10 @@ export function evaluateDeclarativeStage(
         return [Math.round(nx * zoomNorm), Math.round((ny + idleBreath * 0.35) * zoomNorm)];
       }
 
-      // 7. Eyes (iris & sclera) lying flush on curved 3D orbital surface + eyeball gaze follow
+      // 7. Eyes (iris & sclera) lying flush on curved 3D orbital surface + eyeball gaze follow + independent `Blink` line
       if (vid !== null && (mem.inGroup(vid, sp.eyeLeftIrisGroup) || mem.inGroup(vid, sp.eyeRightIrisGroup))) {
         const isRight = mem.inGroup(vid, sp.eyeRightIrisGroup);
-        const blinkScale = isRight && expr === 3 ? 0.08 : 1 - autoBlink * 0.86;
+        const blinkScale = exprCoords.winkRightOnly ? (isRight ? 0.08 : 1) : 1 - blinkAmt * 0.9;
         const localX = x + Math.sin(thetaFront) * gazeFollow * 42;
         const localY = sp.eyeCenterY + (y - sp.eyeCenterY) * blinkScale + sinP * gazeFollow * 28;
         const [nx, ny] = fuseHead3D(localX, localY, cranialDepthFront(localX, localY, 22), thetaFront);
@@ -817,7 +932,12 @@ export function evaluateDeclarativeStage(
 
       if (vid !== null && (mem.inGroup(vid, sp.eyeLeftScleraGroup) || mem.inGroup(vid, sp.eyeRightScleraGroup))) {
         const isRight = mem.inGroup(vid, sp.eyeRightScleraGroup);
-        const openY = isRight && expr === 3 ? 0.1 : expr === 1 ? 1.18 : 1 - autoBlink * 0.86;
+        const surpriseOpen = Math.max(0, -browNorm) * 0.2;
+        const openY = exprCoords.winkRightOnly
+          ? isRight
+            ? 0.1
+            : 1 + surpriseOpen
+          : Math.max(0.08, (1 + surpriseOpen) * (1 - blinkAmt * 0.9));
         const localY = sp.eyeCenterY + (y - sp.eyeCenterY) * openY;
         const [nx, ny] = fuseHead3D(x, localY, cranialDepthFront(x, localY, 18), thetaFront);
         return [Math.round(nx * zoomNorm), Math.round((ny + idleBreath * 0.35) * zoomNorm)];
@@ -850,14 +970,11 @@ export function evaluateDeclarativeStage(
         return [Math.round(nx * zoomNorm), Math.round((ny + idleBreath * 0.35) * zoomNorm)];
       }
 
-      // 9. Eyebrows on 3D brow ridge
+      // 9. Eyebrows on 3D brow ridge (continuous opposing-pole `Brow_Mood` line: -1 raised ↔ 0 ↔ +1 angled)
       if (vid !== null && mem.inAnyGroup(vid, sp.browGroups)) {
-        let localY = y;
-        if (expr === 1) {
-          localY -= 18;
-        } else if (expr === 2) {
-          localY += Math.abs(x) < 155 ? 24 : -14;
-        }
+        const raiseOffset = Math.min(0, browNorm) * 24; // negative raises both brows
+        const angerTilt = Math.max(0, browNorm) * (Math.abs(x) < 155 ? 28 : -16);
+        const localY = y + raiseOffset + angerTilt;
         const [nx, ny] = fuseHead3D(x, localY, cranialDepthFront(x, localY, 26), thetaFront);
         return [Math.round(nx * zoomNorm), Math.round((ny + idleBreath * 0.35) * zoomNorm)];
       }
@@ -1148,7 +1265,7 @@ export function evaluateDeclarativeStage(
       );
       lensHandles.push({
         id: 'selector-lipsync',
-        label: `口型 ${liveLipName} f=${liveLipTick} w=${mouthWeight}`,
+        label: `口型 ${liveLipName} jaw=${liveJawTick} lip=${liveLipTick} w=${mouthWeight}`,
         worldX: lipCursorX,
         worldY: 955,
         portX: sp.mouthWeightPort,
@@ -1525,27 +1642,16 @@ export function formatMultiverseSummary(
     } else if (dual && fs.targetTimeline === 12) {
       liveF = dual.frameV;
       liveW = dual.weightV;
-    } else if (fs.targetTimeline === 16) {
-      const exprIdx = Math.max(0, Math.min(3, pv[4] ?? 0));
-      const exprNames = ['微笑', '惊讶', '傲娇', '眨眼'];
-      liveF = Math.round((exprIdx / 3) * 1000);
-      liveW = 1000;
-      extraTag = ` [${exprNames[exprIdx]}]`;
-    } else if (fs.targetTimeline === 18) {
-      const lipMode = pv[7] ?? 0;
-      const visemeNames = ['M', 'A', 'I', 'U', 'E', 'O'];
-      if (lipMode === 0) {
-        const seq = [1, 4, 2, 0, 5, 1, 3, 4, 1, 0, 2, 5] as const;
-        const idx = seq[Math.floor((animTick / 60) * 4.6) % seq.length];
-        liveF = idx * 200;
-        extraTag = ` [自动:${visemeNames[idx]}]`;
-      } else {
-        const idx = Math.max(1, Math.min(5, lipMode));
-        liveF = idx * 200;
-        extraTag = ` [${visemeNames[idx]}]`;
-      }
+    } else if (isSphere && (fs.targetTimeline === 18 || fs.targetTimeline === 21)) {
+      const vowel = resolveOrthogonalVowelCoords(pv[7] ?? 0, animTick / 60);
+      liveF = fs.targetTimeline === 18 ? vowel.jawTick : vowel.lipTick;
       liveW = pv[8] ?? fs.weight;
-    } else if (pv[1] !== undefined) {
+      extraTag = pv[7] === 0 ? ` [自动:${vowel.name}]` : ` [${vowel.name}]`;
+    } else if (isSphere && (fs.targetTimeline === 16 || fs.targetTimeline === 23 || fs.targetTimeline === 25)) {
+      const ec = resolveOrthogonalExprCoords(pv[4] ?? 0, pv[9] ?? 0, pv[10] ?? 0, pv[11] ?? 0, 0);
+      liveF = fs.targetTimeline === 16 ? ec.browTick : fs.targetTimeline === 23 ? ec.blinkTick : ec.smileTick;
+      liveW = fs.weight;
+    } else if (!isSphere && pv[1] !== undefined) {
       liveF = pv[1];
       liveW = pv[4] ?? pv[3] ?? fs.weight;
     }
@@ -1554,7 +1660,11 @@ export function formatMultiverseSummary(
       .map((did) => {
         const dm = matterById.get(did);
         if (!dm) return '';
-        return dm.kind === 'sphereRig' ? `SphereRig #${did}` : `${dm.kind} #${did}`;
+        return dm.kind === 'sphereRig'
+          ? `SphereRig #${did}`
+          : dm.kind === 'actionTimeline'
+            ? `${dm.name} #${did}`
+            : `${dm.kind} #${did}`;
       })
       .filter(Boolean)
       .join('+');

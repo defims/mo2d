@@ -4,7 +4,7 @@ title: "RFC-003 (v9.1): Standard Matter Library, Composable LawfulLens, Multiver
 description: Normative specification for mo2d v9.1 Axiom 3 — invisible high-dimensional Matter modules (Multiverse ActionTimeline & FrameSelector lines, SphereRig dual-selector 180° fusion, Skeleton, Stage3D, Particle, Bitmap, decoupled PhysicsStep), bidirectional LawfulLens composition, unified SimplexWeights BlendSpace, acyclic WarpDAG, and the 8 canonical @std/* EncapsulatedAsset starter presets.
 tags: [rfc-003, v9.1, v9.0, matter, lawful-lens, blend-space, simplex-weights, sphere-rig, sphere-fusion, skeleton, stage3d, timeline, multiverse-timeline, frame-selector, physics-step, standard-library, encapsulated-asset]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T16:39:07Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T06:06:04Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -63,6 +63,28 @@ Because an invisible high-dimensional `Matter` state $M$ has strictly more degre
   where spherical latitude contraction ($w_H \propto \cos\phi$) prevents high-pitch polar overshoot, relative-delta summation prevents 45° frontal shrinkage, and artist-sculpted diagonal adjustments record automatically as local corrective deltas $\Delta_k^{\text{corr}}$ (zero on the principal axes).
 - **Proven Invariants**: `sphereDualSelector_axis_exact` (100% bit-exact rest Frame 0, horizontal equator, and vertical meridian reproduction) and `sphereDualSelector_commute` (order-independent Horizontal/Vertical fusion).
 - **Full 360° Extension**: Setting $A_H$ to `looping = true` ($S^1$: `-180° ≡ +180°`), switching Front/Back complexes across the `±90°` profile seam via `.heteromorphic`, and sorting `SceneTree` layers by `Stage3DMatter` 3D depth $z_{\text{cam}}$ yields seamless 360° turnarounds with zero new primitives.
+
+### 2.4 Timeline Planning Guidelines: Single Timeline vs. Parallel Timelines
+Because each `FrameSelector` samples exactly one continuous cursor `(frameTick, weight)` per `ActionTimeline`, while multiple timelines combine through abelian weighted-delta superposition (`evalWeightedDelta`), deciding what belongs on one timeline versus separate parallel timelines follows one rule of thumb: **opposites share one line, concurrent degrees of freedom split into parallel lines, continuous spaces stay manifolds, heteromorphic swaps use one-hot switches, composite acts drive selectors, and inertia belongs in physics.**
+
+1. **Two Litmus Tests (Merge vs. Split)**:
+   - **Co-occurrence Test**: *Can these two states happen simultaneously (even at 50% each)?* If yes (e.g., head turn + pitch, smile + blink, breathing + speaking), they **must** live on separate parallel timelines.
+   - **Scrub-Path Test**: *When scrubbing linearly from pose A to pose B, is every intermediate frame a valid physical/anatomical path?* If yes (e.g., left 90° → front 0° → right 90°), they belong on the same timeline. If not (e.g., closed mouth `M` → rounded `O` passing through spread `I`), the states are either a higher-dimensional manifold or a discrete set—do not pack them onto one 1D track.
+2. **Belongs on ONE Timeline (3 Patterns)**:
+   - **Opposing poles or closed circle of one degree of freedom (`[-1, 1]` or `S^1`)**: e.g., `Left ↔ Front(0) ↔ Right` (or looping `HeadTurn_360`), `Down ↔ Neutral ↔ Up`, `Frown ↔ Neutral ↔ Smile`, `Round(U) ↔ Neutral ↔ Spread(I)`. Splitting opposing poles into separate timelines risks simultaneous activation cancelling or tearing geometry and breaks tangent continuity across neutral.
+   - **Causal phase chains**: ordered time cycles whose sequence cannot be reversed (e.g., `anticipation → jump → apex → landing`, `Walk_Cycle`, or a storyboard shot).
+   - **Co-axial heteromorphic handoffs**: front and back hemispheres during a 360° head turn share one continuous azimuth parameter $\theta \in S^1$, switching visibility/topology via `.heteromorphic` at `±90°` along that same looping timeline.
+3. **MUST NOT Share One Timeline (4 Anti-Patterns)**:
+   - **Bundling concurrent organs/moods**: packing `Smile / Surprise / Tsundere / Blink` into one `Expression_Set` forces mutual exclusion (cannot smile while blinking) and triggers $N \times M$ pose blowup instead of $N + M$ orthogonal bases.
+   - **Flattening 2D/multi-D spaces into a 1D sprite-sheet**: placing `M / A / I / U / E / O` sequentially at ticks `0..1000` causes non-adjacent transitions (`A → O`) to sweep through unrelated visemes. Decompose continuous vowel spaces into **2 orthogonal lines** (`Jaw_Open` + `Lip_Shape`), or use `.heteromorphic` (`oneHotSimplex`) for genuinely discrete topology swaps (hand gestures, multi-skeleton rigs).
+   - **Mixing diagonal cross-coupling fixes into principal-axis lines**: sculpting a 45° oblique fix into Frame 0 or a horizontal-turn line violates `sphereDualSelector_axis_exact`; store diagonal residuals strictly in local corrective anchors $\Delta_k^{\text{corr}}$ (zero on principal axes).
+   - **Baking velocity-dependent secondary motion into pose lines**: a pose timeline only knows position $\theta$, never velocity $\dot{\theta}$. Hair/cloth drag drawn into a head-turn timeline bends the wrong way when reversing direction; delegate inertia and rebound to `PhysicsStepMatter`.
+4. **Five-Step Asset Planning Checklist**:
+   1. **Anchor Frame 0 ($\mathcal{W}_0$)**: choose a strictly neutral, symmetric rest pose as the shared `CurveComplex` origin.
+   2. **Decompose atomic base lines**: create 1D continuous `ActionTimeline`s per orthogonal anatomical/physical DOF (`parentOrigin: [Main, 0]`).
+   3. **Mark heteromorphic seams & oblique fixes**: declare `.heteromorphic` switches across `topoEpoch`/visibility boundaries and isolate 45° residuals in $\Delta_k^{\text{corr}}$.
+   4. **Layer composite & `Main` timelines**: build higher-level clips and the single root `Main` (`isMainDefault = true`) that keyframe lower `FrameSelector`s over acyclic `WarpDAG` edges without duplicating vertex edits.
+   5. **Decouple physics & seal `PublicInterface`**: route inertia through `PhysicsStepMatter`, and expose ergonomic preset ports (e.g., viseme or mood selectors) on `EncapsulatedAsset` mapped internally to the orthogonal base selectors.
 
 ---
 

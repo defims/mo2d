@@ -46,6 +46,7 @@ import {
 } from './showcase_library.ts';
 import {
   evaluateDeclarativeStage,
+  syncMattersFromPorts,
   type DeclarativeRigSpec,
   type EvaluatedShowcaseStageView,
   type UnifiedAssetDescriptor,
@@ -270,6 +271,7 @@ export class StageControllerV9 {
       };
     }
 
+    next = syncMattersFromPorts(next, this.activeRigSpec);
     this.mvcc.committed = next;
     return { kind: 'ok', world: next };
   }
