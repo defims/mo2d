@@ -1006,11 +1006,12 @@ impl RelationKind {
         }
     }
 
-    /// D15/D23/D30/D31 first-principles classification: structural Render Tree node
+    /// D15/D23/D30/D31/D34 first-principles classification: structural Render Tree node
     /// (`RenderNode`) vs. the 4 pure computational operators (`Map` / `Gen` / `Solve` / `Fold`).
-    /// Under D23/D31, topology-preserving closed-form functions (`Bind`, `Track`, `Gradient`,
-    /// `Oscillate`, `Share`) belong to compile-time inlinable `Map`; stateless variable-length
-    /// topology derivation belongs to `Gen`; `Solve` is iterative fixed-point projection.
+    /// Under D23/D31/D34, topology-preserving closed-form functions (`Bind`, `Track`, `Gradient`,
+    /// `Oscillate`, `Share`) are standard-library `Pure Expr AST` templates of the single
+    /// compile-time inlinable `Map` operator; stateless variable-length topology derivation
+    /// belongs to `Gen`; `Solve` is iterative fixed-point projection.
     pub fn d15_role(&self) -> D15Role {
         match self {
             RelationKind::Group => D15Role::StructuralRenderNode,
@@ -1024,6 +1025,31 @@ impl RelationKind {
         }
     }
 
+    /// D34: named standard-library `Pure Expr AST` template for v1 `OperatorMap`
+    /// relation spellings. Returns `None` for non-`Map` relations (`Group` scope,
+    /// `Solve`, `Fold`), though `Group`'s D24 transform-box math also lowers via
+    /// `expr::lower_map_relation`.
+    pub fn map_template(&self) -> Option<&'static str> {
+        match self {
+            RelationKind::Bind => Some("bind"),
+            RelationKind::Share => Some("share"),
+            RelationKind::Track => Some("track"),
+            RelationKind::Gradient => Some("gradient"),
+            RelationKind::Oscillate => Some("oscillate"),
+            RelationKind::Group
+            | RelationKind::Constraint
+            | RelationKind::Sim
+            | RelationKind::Particles
+            | RelationKind::Respond => None,
+        }
+    }
+
+    /// D34: true when this relation's computational body lowers strictly to a
+    /// capability-free `Pure Expr AST` (`D15Role::OperatorMap`).
+    pub fn lowers_to_pure_expr(&self) -> bool {
+        self.map_template().is_some()
+    }
+
     /// D33: true when this relation emits a non-addressable `DerivedPaths` geometry
     /// stream (`Particles` spawner in v1; plus `Gen` in v2/ECS) rather than writing
     /// static `LineCore` knots.
@@ -1032,7 +1058,7 @@ impl RelationKind {
     }
 }
 
-/// D15/D30/D31/D33 orthogonal role separating structural Render Tree bindings (`RenderNode`)
+/// D15/D30/D31/D33/D34 orthogonal role separating structural Render Tree bindings (`RenderNode`)
 /// from the 4 pure computational operators (`Map` / `Gen` / `Solve` / `Fold`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum D15Role {
@@ -1094,6 +1120,19 @@ impl D15Role {
             D15Role::OperatorMap | D15Role::OperatorSolve => "addressable",
             D15Role::OperatorGen => "derivedPaths",
             D15Role::OperatorFold => "causalState|derivedPaths",
+        }
+    }
+
+    /// D34: canonical execution-body kind for each role, proving the kernel
+    /// converges to 4 distinct computational operator representations
+    /// (`PureExpr` / `GeometryKernel` / `IterativeProjection` / `CausalStep`).
+    pub fn body_kind(&self) -> &'static str {
+        match self {
+            D15Role::StructuralRenderNode => "RenderTree",
+            D15Role::OperatorMap => "PureExpr",
+            D15Role::OperatorGen => "GeometryKernel",
+            D15Role::OperatorSolve => "IterativeProjection",
+            D15Role::OperatorFold => "CausalStep",
         }
     }
 }

@@ -255,6 +255,96 @@ export function evalSphereDualSelector(
   );
 }
 
+/** Right-handed composite turntable rotation `R_x(pitch) ∘ R_y(yaw)` (y-up). */
+export function rotXYOrtho(
+  x0: number,
+  y0: number,
+  z0: number,
+  yawRad: number,
+  pitchRad: number,
+): readonly [number, number, number] {
+  const sy = Math.sin(yawRad);
+  const cy = Math.cos(yawRad);
+  const sp = Math.sin(pitchRad);
+  const cp = Math.cos(pitchRad);
+  const x1 = cy * x0 + sy * z0;
+  const y1 = y0;
+  const z1 = -sy * x0 + cy * z0;
+  return [x1, cp * y1 - sp * z1, sp * y1 + cp * z1];
+}
+
+/**
+ * Closed-form least-squares orthographic depth lifting (`RFC-003 §2.3.1`).
+ * Recovers the unique rigid depth `zHat` from H samples `[alphaRad, hx, hy]` and
+ * V samples `[betaRad, vx, vy]` relative to rest `(x0, y0)`, falling back to `zRef`
+ * when `sum(sin² α) + sum(sin² β) <= 1e-12`.
+ */
+export function estZOrtho(
+  x0: number,
+  y0: number,
+  zRef: number,
+  hSamples: ReadonlyArray<readonly [number, number, number]>,
+  vSamples: ReadonlyArray<readonly [number, number, number]>,
+): number {
+  let num = 0;
+  let den = 0;
+  for (const [alpha, hx] of hSamples) {
+    const sa = Math.sin(alpha);
+    const ca = Math.cos(alpha);
+    num += sa * (hx - x0 * ca);
+    den += sa * sa;
+  }
+  for (const [beta, , vy] of vSamples) {
+    const sb = Math.sin(beta);
+    const cb = Math.cos(beta);
+    num -= sb * (vy - y0 * cb);
+    den += sb * sb;
+  }
+  return Math.abs(den) <= 1e-12 ? zRef : num / den;
+}
+
+/**
+ * Singularity-free Rigid 3D Carrier + Covariant Artistic Residual Fusion (`RFC-003 §2.3.1`):
+ * `p = carrierXY + diag(1, cos pitch) * deltaH + diag(cos yaw, 1) * deltaV + (wCorr / 1000) * deltaCorr`.
+ * Eliminates the `1 / weightCorr` division singularity and frees `deltaCorr` for artist 45° fixes.
+ */
+export function evalSphereCarrierFusionF64(
+  carrierXY: readonly [number, number],
+  deltaH: readonly [number, number],
+  deltaV: readonly [number, number],
+  yawRad: number,
+  pitchRad: number,
+  deltaCorr: readonly [number, number] = [0, 0],
+  weightCorr = 0,
+): readonly [number, number] {
+  const cy = Math.cos(yawRad);
+  const cp = Math.cos(pitchRad);
+  const wc = Math.max(0, Math.min(SIMPLEX_SCALE, weightCorr)) / SIMPLEX_SCALE;
+  return [
+    carrierXY[0] + deltaH[0] + cy * deltaV[0] + wc * deltaCorr[0],
+    carrierXY[1] + cp * deltaH[1] + deltaV[1] + wc * deltaCorr[1],
+  ];
+}
+
+/** Fixed-point integer version of `evalSphereCarrierFusionF64` matching `Scalar` coordinates. */
+export function evalSphereCarrierFusion(
+  carrierXY: readonly [Scalar, Scalar],
+  deltaH: readonly [Scalar, Scalar],
+  deltaV: readonly [Scalar, Scalar],
+  yawRad: number,
+  pitchRad: number,
+  deltaCorr: readonly [Scalar, Scalar] = [0, 0],
+  weightCorr = 0,
+): readonly [Scalar, Scalar] {
+  const wy = Math.round(Math.cos(yawRad) * SIMPLEX_SCALE);
+  const wp = Math.round(Math.cos(pitchRad) * SIMPLEX_SCALE);
+  const wc = Math.max(0, Math.min(SIMPLEX_SCALE, Math.trunc(weightCorr)));
+  return [
+    carrierXY[0] + deltaH[0] + Math.trunc((wy * deltaV[0]) / SIMPLEX_SCALE) + Math.trunc((wc * deltaCorr[0]) / SIMPLEX_SCALE),
+    carrierXY[1] + Math.trunc((wp * deltaH[1]) / SIMPLEX_SCALE) + deltaV[1] + Math.trunc((wc * deltaCorr[1]) / SIMPLEX_SCALE),
+  ];
+}
+
 export interface SphereDualSelectorOutput {
   readonly frameH: number;
   readonly weightH: number;

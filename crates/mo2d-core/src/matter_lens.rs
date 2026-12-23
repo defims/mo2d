@@ -437,6 +437,92 @@ pub fn sphere_to_dual_selectors(
     }
 }
 
+/// Right-handed composite turntable rotation `R_x(pitch) ∘ R_y(yaw)` (y-up).
+#[inline]
+pub fn rot_xy_ortho(x0: f64, y0: f64, z0: f64, yaw_rad: f64, pitch_rad: f64) -> (f64, f64, f64) {
+    let (sy, cy) = yaw_rad.sin_cos();
+    let (sp, cp) = pitch_rad.sin_cos();
+    let x1 = cy * x0 + sy * z0;
+    let y1 = y0;
+    let z1 = -sy * x0 + cy * z0;
+    (x1, cp * y1 - sp * z1, sp * y1 + cp * z1)
+}
+
+/// Closed-form least-squares orthographic depth lifting (`RFC-003 §2.3.1`).
+///
+/// Recovers the unique rigid depth `z_hat` from horizontal samples `(alpha_rad, hx, hy)`
+/// and vertical samples `(beta_rad, vx, vy)` relative to rest position `(x0, y0)`.
+/// Falls back deterministically to `z_ref` when `sum(sin² α) + sum(sin² β) <= 1e-12`.
+pub fn est_z_ortho(
+    x0: f64,
+    y0: f64,
+    z_ref: f64,
+    h_samples: &[(f64, f64, f64)],
+    v_samples: &[(f64, f64, f64)],
+) -> f64 {
+    let mut num = 0.0_f64;
+    let mut den = 0.0_f64;
+    for &(alpha, hx, _hy) in h_samples {
+        let (sa, ca) = alpha.sin_cos();
+        num += sa * (hx - x0 * ca);
+        den += sa * sa;
+    }
+    for &(beta, _vx, vy) in v_samples {
+        let (sb, cb) = beta.sin_cos();
+        num -= sb * (vy - y0 * cb);
+        den += sb * sb;
+    }
+    if den.abs() <= 1e-12 {
+        z_ref
+    } else {
+        num / den
+    }
+}
+
+/// Singularity-free Rigid 3D Carrier + Covariant Artistic Residual Fusion (`RFC-003 §2.3.1`).
+///
+/// `p = carrier_xy + diag(1, cos pitch) * delta_h + diag(cos yaw, 1) * delta_v + (w_corr / 1000) * delta_corr`.
+/// Eliminates the `1 / weight_corr` division singularity and frees `delta_corr` for artist 45° fixes.
+#[allow(clippy::too_many_arguments)]
+pub fn eval_sphere_carrier_fusion_f64(
+    carrier_xy: (f64, f64),
+    delta_h: (f64, f64),
+    delta_v: (f64, f64),
+    yaw_rad: f64,
+    pitch_rad: f64,
+    delta_corr: (f64, f64),
+    weight_corr: u32,
+) -> (f64, f64) {
+    let cy = yaw_rad.cos();
+    let cp = pitch_rad.cos();
+    let wc = (weight_corr.min(SIMPLEX_SCALE) as f64) / (SIMPLEX_SCALE as f64);
+    let x = carrier_xy.0 + delta_h.0 + cy * delta_v.0 + wc * delta_corr.0;
+    let y = carrier_xy.1 + cp * delta_h.1 + delta_v.1 + wc * delta_corr.1;
+    (x, y)
+}
+
+/// Fixed-point integer version of [`eval_sphere_carrier_fusion_f64`] matching `Scalar` coordinates.
+/// When `yaw_rad == 0`, `pitch_rad == 0`, and `carrier_xy == rest_pos`, this reduces identically
+/// to `eval_sphere_dual_selector` with `weight_h = weight_v = SIMPLEX_SCALE`.
+#[allow(clippy::too_many_arguments)]
+pub fn eval_sphere_carrier_fusion(
+    carrier_xy: (Scalar, Scalar),
+    delta_h: (Scalar, Scalar),
+    delta_v: (Scalar, Scalar),
+    yaw_rad: f64,
+    pitch_rad: f64,
+    delta_corr: (Scalar, Scalar),
+    weight_corr: u32,
+) -> (Scalar, Scalar) {
+    let s = SIMPLEX_SCALE as i64;
+    let wy = (yaw_rad.cos() * (SIMPLEX_SCALE as f64)).round() as i64;
+    let wp = (pitch_rad.cos() * (SIMPLEX_SCALE as f64)).round() as i64;
+    let wc = weight_corr.min(SIMPLEX_SCALE) as i64;
+    let x = carrier_xy.0 + delta_h.0 + (wy * delta_v.0) / s + (wc * delta_corr.0) / s;
+    let y = carrier_xy.1 + (wp * delta_h.1) / s + delta_v.1 + (wc * delta_corr.1) / s;
+    (x, y)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ParticleMatter {
     pub id: MatterId,

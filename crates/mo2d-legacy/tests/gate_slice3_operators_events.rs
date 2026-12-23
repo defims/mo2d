@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Slice 3 acceptance gate (D10 + D15 + D18 + D21 + D30 + D31 + D33):
+//! Slice 3 acceptance gate (D10 + D15 + D18 + D21 + D30 + D31 + D33 + D34):
 //! 1. D15/D30/D31: `RelationKind::d15_role()` partitions every relation into
 //!    `StructuralRenderNode` vs. `OperatorMap` / `OperatorGen` / `OperatorSolve` / `OperatorFold`.
 //! 2. D18: direct `(LineId, u)` addressing (`{"u": i64}`) works in `node.move`,
@@ -13,11 +13,20 @@
 //! 5. D33: variable-length `Gen` / `Fold(particles)` emit non-addressable
 //!    `DerivedPaths` geometry streams consumed whole by `RenderNode.derived`,
 //!    closing static `(EntityId, Component, FieldPath?, u?)` addressing.
+//! 6. D34: former built-in `Map` variants (`bind`, `share`, `track`, `gradient`,
+//!    `oscillate`, D24 `transformBox`) lower deterministically to capability-free
+//!    `Pure Expr AST` (`expr::MapProgram`), converging the kernel operator set to
+//!    exact 4 operators (`Map`/`Gen`/`Solve`/`Fold`).
 
 use mo2d::command;
 use mo2d::eval;
+use mo2d::expr::{
+    apply_map_program, evaluate_map_dag_via_expr, ExprBinding, ExprRead, ExprTarget, MapProgram,
+    MapTemplate, PureExpr, TrackSampleKind,
+};
 use mo2d::format;
 use mo2d::json;
+use mo2d::math::Vec3;
 use mo2d::model::{D15Role, Document, RelationKind, RenderBind, SegmentKernel, KNOT_U_STEP, TICKS_PER_SECOND};
 use mo2d::query;
 use mo2d::validate;
@@ -462,4 +471,376 @@ fn slice3_d33_derived_paths_non_addressable_geometry_stream_closes_addressing() 
         probs_s2
     );
 }
+
+#[test]
+fn slice3_d34_map_variants_absorbed_into_pure_expr_ast_and_four_operators() {
+    // 1. RelationKind & D15Role classifications align with D34
+    assert_eq!(RelationKind::Bind.map_template(), Some("bind"));
+    assert_eq!(RelationKind::Share.map_template(), Some("share"));
+    assert_eq!(RelationKind::Track.map_template(), Some("track"));
+    assert_eq!(RelationKind::Gradient.map_template(), Some("gradient"));
+    assert_eq!(RelationKind::Oscillate.map_template(), Some("oscillate"));
+    assert_eq!(RelationKind::Group.map_template(), None);
+    assert_eq!(RelationKind::Constraint.map_template(), None);
+    assert_eq!(RelationKind::Sim.map_template(), None);
+    assert_eq!(RelationKind::Particles.map_template(), None);
+    assert_eq!(RelationKind::Respond.map_template(), None);
+
+    for kind in [
+        RelationKind::Bind,
+        RelationKind::Share,
+        RelationKind::Track,
+        RelationKind::Gradient,
+        RelationKind::Oscillate,
+    ] {
+        assert!(kind.lowers_to_pure_expr());
+        assert_eq!(kind.d15_role(), D15Role::OperatorMap);
+    }
+    for kind in [
+        RelationKind::Group,
+        RelationKind::Constraint,
+        RelationKind::Sim,
+        RelationKind::Particles,
+        RelationKind::Respond,
+    ] {
+        assert!(!kind.lowers_to_pure_expr());
+    }
+
+    assert_eq!(D15Role::StructuralRenderNode.body_kind(), "RenderTree");
+    assert_eq!(D15Role::OperatorMap.body_kind(), "PureExpr");
+    assert_eq!(D15Role::OperatorGen.body_kind(), "GeometryKernel");
+    assert_eq!(D15Role::OperatorSolve.body_kind(), "IterativeProjection");
+    assert_eq!(D15Role::OperatorFold.body_kind(), "CausalStep");
+
+    // 2. Build a single valid DAG exercising ALL 6 lowered Map templates:
+    //    track (im=9 Vec3, im=0 Scalar, im=3 Color3, im=0 Color4), share, bind
+    //    (falloff + stretch + 3D + rigid zero-length + 180-deg anti-parallel),
+    //    oscillate (sine pos, triangle pos, saw line width, saw node width),
+    //    gradient (fill & stroke over animated/folded 3-stop bar), group/transformBox
+    //    (visible scale+rotate+z and hidden visible=false).
+    let t1 = TICKS_PER_SECOND;
+    let t_mid = TICKS_PER_SECOND / 2;
+    let u1 = KNOT_U_STEP;
+    let stream = format!(
+        r#"{{
+            "v": 1,
+            "cmds": [
+                {{"op": "line.create", "id": "skel", "nodes": [{{"p": [0, 0, 5]}}, {{"p": [50, 0, 5]}}]}},
+                {{"op": "line.create", "id": "body", "nodes": [{{"p": [10, 12, 7]}}, {{"p": [40, -8, 12]}}]}},
+                {{"op": "line.create", "id": "share_dst", "nodes": [{{"p": [0, 0, 0]}}, {{"p": [20, 0, 0]}}]}},
+                {{"op": "line.create", "id": "trk_skel", "tags": ["track"],
+                  "nodes": [{{"p": [0], "v": [50, 0, 5]}}, {{"p": [{t1}], "v": [30, 40, 11]}}],
+                  "segs": [{{"interp": {{"im": 9, "b": [{{"ao": 0.25, "ai": 0.35, "po": 0.4, "pi": 0.4}}, {{"ao": 0.1, "ai": 0.2, "po": 0.3, "pi": 0.3}}, {{"ao": 0.0, "ai": 0.15, "po": 0.25, "pi": 0.25}}]}}}}]}},
+                {{"op": "relation.create", "id": "r_trk_skel", "type": "track",
+                  "trackLine": "trk_skel", "target": {{"line": "skel", "node": 1, "attr": "position"}}}},
+                {{"op": "relation.create", "id": "r_share", "type": "share",
+                  "driver": {{"line": "skel", "node": {{"u": {u1}}}}},
+                  "driven": {{"line": "share_dst", "node": {{"u": 0}}}}}},
+                {{"op": "relation.create", "id": "r_bind", "type": "bind",
+                  "target": "body", "skeleton": "skel", "falloff": 40.0, "stretch": true}},
+
+                {{"op": "line.create", "id": "skel_flip", "nodes": [{{"p": [0, 0, 5]}}, {{"p": [50, 0, 5]}}]}},
+                {{"op": "line.create", "id": "body_rigid", "nodes": [{{"p": [20, 5, -3]}}, {{"p": [35, 10, 2]}}]}},
+                {{"op": "line.create", "id": "trk_flip", "tags": ["track"],
+                  "nodes": [{{"p": [0], "v": [50, 0, 5]}}, {{"p": [{t_mid}], "v": [0, 0, 5]}}, {{"p": [{t1}], "v": [-50, 0, 5]}}]}},
+                {{"op": "relation.create", "id": "r_trk_flip", "type": "track",
+                  "trackLine": "trk_flip", "target": {{"line": "skel_flip", "node": 1, "attr": "position"}}}},
+                {{"op": "relation.create", "id": "r_bind_rigid", "type": "bind",
+                  "target": "body_rigid", "skeleton": "skel_flip", "falloff": 0.0, "stretch": false}},
+
+                {{"op": "line.create", "id": "osc_pos", "width": 5.0,
+                  "nodes": [{{"p": [0, 0, 0]}}, {{"p": [60, 0, 0]}}]}},
+                {{"op": "relation.create", "id": "r_osc_pos", "type": "oscillate",
+                  "target": "osc_pos", "node": 1, "attr": "position",
+                  "axis": [0, 1, 0], "wave": 0, "period": {t1}, "phase": 1000, "amplitude": 25.0}},
+                {{"op": "relation.create", "id": "r_osc_lw", "type": "oscillate",
+                  "target": "osc_pos", "attr": "width",
+                  "wave": 2, "period": {t1}, "phase": 0, "amplitude": 2.0}},
+
+                {{"op": "line.create", "id": "osc_tri", "width": 4.0,
+                  "nodes": [{{"p": [10, 10, 0]}}, {{"p": [40, 10, 0]}}]}},
+                {{"op": "relation.create", "id": "r_osc_tri", "type": "oscillate",
+                  "target": "osc_tri", "node": 0, "attr": "position",
+                  "axis": [1, 0, 0], "wave": 1, "period": {t1}, "phase": 0, "amplitude": 15.0}},
+                {{"op": "relation.create", "id": "r_osc_nw", "type": "oscillate",
+                  "target": "osc_tri", "node": 1, "attr": "width",
+                  "wave": 2, "period": {t1}, "phase": 0, "amplitude": 3.0}},
+
+                {{"op": "line.create", "id": "bar", "nodes": [
+                    {{"p": [0, 0, 0], "c": [255, 0, 0, 255]}},
+                    {{"p": [50, 15, 0], "c": [255, 255, 0, 255]}},
+                    {{"p": [100, 0, 0], "c": [0, 0, 255, 255]}}
+                ]}},
+                {{"op": "line.create", "id": "trk_bar_pos", "tags": ["track"],
+                  "nodes": [{{"p": [0], "v": [50, 15, 0]}}, {{"p": [{t1}], "v": [-10, 15, 0]}}]}},
+                {{"op": "line.create", "id": "trk_bar_col", "tags": ["track"],
+                  "nodes": [{{"p": [0], "v": [255, 255, 0, 255]}}, {{"p": [{t1}], "v": [0, 220, 120, 200]}}]}},
+                {{"op": "relation.create", "id": "r_trk_bar_pos", "type": "track",
+                  "trackLine": "trk_bar_pos", "target": {{"line": "bar", "node": 1, "attr": "position"}}}},
+                {{"op": "relation.create", "id": "r_trk_bar_col", "type": "track",
+                  "trackLine": "trk_bar_col", "target": {{"line": "bar", "node": 1, "attr": "color"}}}},
+                {{"op": "line.create", "id": "grad_target", "closed": true, "fillOn": true, "strokeOn": true, "width": 3.0,
+                  "nodes": [{{"p": [20, 5, 0]}}, {{"p": [70, 5, 0]}}, {{"p": [70, 40, 0]}}, {{"p": [20, 40, 0]}}]}},
+                {{"op": "relation.create", "id": "r_grad_fill", "type": "gradient",
+                  "bar": "bar", "target": "grad_target", "role": "fill"}},
+                {{"op": "relation.create", "id": "r_grad_stroke", "type": "gradient",
+                  "bar": "bar", "target": "grad_target", "role": "stroke"}},
+                {{"op": "line.create", "id": "trk_lw", "tags": ["track"],
+                  "nodes": [{{"p": [0], "v": 2.0}}, {{"p": [{t1}], "v": 8.0}}]}},
+                {{"op": "relation.create", "id": "r_trk_lw", "type": "track",
+                  "trackLine": "trk_lw", "target": {{"line": "grad_target", "attr": "width"}}}},
+
+                {{"op": "line.create", "id": "trk_col3_target",
+                  "nodes": [{{"p": [0, 0, 0], "c": [10, 20, 30, 180]}}, {{"p": [10, 0, 0]}}]}},
+                {{"op": "line.create", "id": "trk_col3", "tags": ["track"],
+                  "nodes": [{{"p": [0], "v": [10, 20, 30]}}, {{"p": [{t1}], "v": [200, 100, 50]}}],
+                  "segs": [{{"interp": {{"im": 3}}}}]}},
+                {{"op": "relation.create", "id": "r_trk_col3", "type": "track",
+                  "trackLine": "trk_col3", "target": {{"line": "trk_col3_target", "node": 0, "attr": "color"}}}},
+
+                {{"op": "line.create", "id": "box", "closed": true,
+                  "nodes": [{{"p": [0, 0, 2]}}, {{"p": [100, 0, 2]}}, {{"p": [100, 100, 2]}}, {{"p": [0, 100, 2]}}]}},
+                {{"op": "line.create", "id": "trk_box", "tags": ["track"],
+                  "nodes": [{{"p": [0], "v": [0, 100, 2]}}, {{"p": [{t1}], "v": [60, 140, 2]}}]}},
+                {{"op": "relation.create", "id": "r_trk_box", "type": "track",
+                  "trackLine": "trk_box", "target": {{"line": "box", "node": 3, "attr": "position"}}}},
+                {{"op": "line.create", "id": "grp_member", "width": 4.0,
+                  "nodes": [{{"p": [25, 30, 10]}}, {{"p": [55, 45, 14]}}]}},
+                {{"op": "relation.create", "id": "r_group", "type": "group",
+                  "box": "box", "members": ["grp_member"], "visible": true}},
+
+                {{"op": "line.create", "id": "box_hid", "closed": true,
+                  "nodes": [{{"p": [0, 0, 0]}}, {{"p": [10, 0, 0]}}, {{"p": [10, 10, 0]}}, {{"p": [0, 10, 0]}}]}},
+                {{"op": "line.create", "id": "grp_hid", "nodes": [{{"p": [1, 1, 0]}}, {{"p": [5, 5, 0]}}]}},
+                {{"op": "relation.create", "id": "r_group_hid", "type": "group",
+                  "box": "box_hid", "members": ["grp_hid"], "visible": false}},
+
+                {{"op": "line.create", "id": "w_blend", "tags": ["track"],
+                  "nodes": [{{"p": [0], "v": 0.25}}, {{"p": [{t1}], "v": 0.75}}]}},
+                {{"op": "line.create", "id": "blend_out", "nodes": [{{"p": [0, 0, 0]}}, {{"p": [1, 0, 0]}}]}}
+            ]
+        }}"#,
+        t1 = t1,
+        t_mid = t_mid,
+        u1 = u1,
+    );
+    let mut doc = Document::default();
+    command::apply_stream(&mut doc, &command::parse_stream(&stream).unwrap()).unwrap();
+    let probs = validate::validate(&doc);
+    assert!(probs.is_empty(), "valid D34 DAG must pass validation: {:?}", probs);
+
+    let before_bytes = format::doc_to_bytes(&doc).unwrap();
+
+    // Parity gate across 5 sample ticks (including t=0, t=T/2 zero-length bone, t=T anti-parallel flip)
+    let sample_ticks = [0, t1 / 4, t1 / 2, t1 * 3 / 4, t1];
+    for tick in sample_ticks {
+        let eval_ref = eval::evaluate(&doc, tick).unwrap();
+        let expr_out = evaluate_map_dag_via_expr(&doc, tick).unwrap();
+        assert_eq!(eval_ref.len(), expr_out.len());
+        for (er, ex) in eval_ref.iter().zip(expr_out.iter()) {
+            assert_eq!(er.id, ex.id);
+            assert_eq!(er.visible, ex.visible, "visibility mismatch on {} at tick {}", er.id, tick);
+            assert!(
+                (er.width - ex.width).abs() < 1e-12,
+                "line width mismatch on {} at tick {}: {} vs {}",
+                er.id,
+                tick,
+                er.width,
+                ex.width
+            );
+            assert_eq!(er.nodes.len(), ex.nodes.len());
+            for (k, (nr, nx)) in er.nodes.iter().zip(ex.nodes.iter()).enumerate() {
+                assert!(
+                    nr.p.sub(nx.p).len() < 1e-12,
+                    "pos mismatch on {}[{}] at tick {}: {:?} vs {:?}",
+                    er.id,
+                    k,
+                    tick,
+                    nr.p,
+                    nx.p
+                );
+                assert!(
+                    (nr.width - nx.width).abs() < 1e-12,
+                    "node width mismatch on {}[{}] at tick {}: {} vs {}",
+                    er.id,
+                    k,
+                    tick,
+                    nr.width,
+                    nx.width
+                );
+                assert_eq!(nr.color, nx.color, "color mismatch on {}[{}] at tick {}", er.id, k, tick);
+                assert_eq!(nr.fill, nx.fill, "fill mismatch on {}[{}] at tick {}", er.id, k, tick);
+            }
+        }
+    }
+
+    // 3. C1 custom MapProgram (D23 multi-source blend unified with built-in templates)
+    let custom_prog = MapProgram {
+        relation_id: "r_custom_blend".into(),
+        template: MapTemplate::Custom,
+        bindings: vec![ExprBinding {
+            target: ExprTarget::Pos {
+                line: "blend_out".into(),
+                node: 0,
+            },
+            expr: PureExpr::VecAdd(
+                Box::new(PureExpr::VecLerp {
+                    a: Box::new(PureExpr::Read(ExprRead::Pos {
+                        line: "share_dst".into(),
+                        node: 0,
+                    })),
+                    b: Box::new(PureExpr::Read(ExprRead::Pos {
+                        line: "osc_pos".into(),
+                        node: 1,
+                    })),
+                    t: Box::new(PureExpr::SampleTrack {
+                        line: "w_blend".into(),
+                        u: Box::new(PureExpr::Tick),
+                        kind: TrackSampleKind::Scalar,
+                        fallback_alpha: None,
+                    }),
+                }),
+                Box::new(PureExpr::Vec3(Vec3::new(1.0, 2.0, 3.0))),
+            ),
+        }],
+    };
+    assert!(custom_prog.is_capability_free());
+    assert_eq!(
+        custom_prog.read_lines(),
+        vec!["osc_pos".to_string(), "share_dst".to_string(), "w_blend".to_string()]
+    );
+    assert_eq!(custom_prog.write_lines(), vec!["blend_out".to_string()]);
+
+    let mid_tick = t1 / 2;
+    let mut lines_a = evaluate_map_dag_via_expr(&doc, mid_tick).unwrap();
+    let mut lines_b = evaluate_map_dag_via_expr(&doc, mid_tick).unwrap();
+    let p_share = lines_a.iter().find(|l| l.id == "share_dst").unwrap().nodes[0].p;
+    let p_osc = lines_a.iter().find(|l| l.id == "osc_pos").unwrap().nodes[1].p;
+    let expected_blend = Vec3::lerp(p_share, p_osc, 0.5).add(Vec3::new(1.0, 2.0, 3.0));
+    apply_map_program(&custom_prog, &doc, &mut lines_a, mid_tick).unwrap();
+    apply_map_program(&custom_prog, &doc, &mut lines_b, mid_tick).unwrap();
+    assert_eq!(lines_a, lines_b, "custom MapProgram must evaluate deterministically");
+    let got_blend = lines_a.iter().find(|l| l.id == "blend_out").unwrap().nodes[0].p;
+    assert!(got_blend.sub(expected_blend).len() < 1e-12);
+
+    // 4. Query ECS assertions: relations (bodyKind/exprLowerable/mapTemplate), mapPrograms, and schema
+    let mut cmp_doc = doc.clone();
+    command::apply_stream(
+        &mut cmp_doc,
+        &command::parse_stream(
+            r#"{
+                "v": 1,
+                "cmds": [
+                    {"op": "line.create", "id": "con_line", "nodes": [{"p": [0, 0, 0]}, {"p": [50, 0, 0]}]},
+                    {"op": "relation.create", "id": "r_solve", "type": "constraint", "line": "con_line", "pins": [{"u": 0}]},
+                    {"op": "relation.create", "id": "r_fold", "type": "respond", "trigger": "con_line", "event": "tap",
+                      "actions": [{"emit": {"kind": "audio.play", "payload": {"clip": "ok.wav"}}}]}
+                ]
+            }"#,
+        )
+        .unwrap(),
+    )
+    .unwrap();
+
+    let q_rels = query::query_doc(&cmp_doc, &json::parse(r#"{"kind":"relations"}"#).unwrap()).unwrap();
+    let rels = q_rels.get("relations").and_then(|v| v.as_arr()).unwrap();
+    let find_rel = |id: &str| {
+        rels.iter()
+            .find(|r| r.get("id").and_then(|v| v.as_str()) == Some(id))
+            .unwrap()
+    };
+    assert_eq!(find_rel("r_bind").get("bodyKind").and_then(|v| v.as_str()), Some("PureExpr"));
+    assert_eq!(find_rel("r_bind").get("exprLowerable").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(find_rel("r_bind").get("mapTemplate").and_then(|v| v.as_str()), Some("bind"));
+    assert_eq!(find_rel("r_share").get("mapTemplate").and_then(|v| v.as_str()), Some("share"));
+    assert_eq!(find_rel("r_trk_skel").get("mapTemplate").and_then(|v| v.as_str()), Some("track"));
+    assert_eq!(find_rel("r_grad_fill").get("mapTemplate").and_then(|v| v.as_str()), Some("gradient"));
+    assert_eq!(find_rel("r_osc_pos").get("mapTemplate").and_then(|v| v.as_str()), Some("oscillate"));
+
+    assert_eq!(find_rel("r_group").get("bodyKind").and_then(|v| v.as_str()), Some("RenderTree"));
+    assert_eq!(find_rel("r_group").get("exprLowerable").and_then(|v| v.as_bool()), Some(false));
+    assert!(find_rel("r_group").get("mapTemplate").is_none());
+
+    assert_eq!(find_rel("r_solve").get("bodyKind").and_then(|v| v.as_str()), Some("IterativeProjection"));
+    assert_eq!(find_rel("r_solve").get("exprLowerable").and_then(|v| v.as_bool()), Some(false));
+    assert!(find_rel("r_solve").get("mapTemplate").is_none());
+
+    assert_eq!(find_rel("r_fold").get("bodyKind").and_then(|v| v.as_str()), Some("CausalStep"));
+    assert_eq!(find_rel("r_fold").get("exprLowerable").and_then(|v| v.as_bool()), Some(false));
+    assert!(find_rel("r_fold").get("mapTemplate").is_none());
+
+    let q_progs = query::query_doc(&doc, &json::parse(r#"{"kind":"mapPrograms"}"#).unwrap()).unwrap();
+    let progs = q_progs.get("mapPrograms").and_then(|v| v.as_arr()).unwrap();
+    let seen_templates: std::collections::BTreeSet<&str> = progs
+        .iter()
+        .filter_map(|p| p.get("template").and_then(|v| v.as_str()))
+        .collect();
+    for expected_tmpl in ["bind", "share", "track", "gradient", "oscillate", "transformBox"] {
+        assert!(
+            seen_templates.contains(expected_tmpl),
+            "query(kind='mapPrograms') missing lowered template '{}', got {:?}",
+            expected_tmpl,
+            seen_templates
+        );
+    }
+    for p in progs {
+        assert_eq!(p.get("capabilityFree").and_then(|v| v.as_bool()), Some(true));
+        assert!(p.get("nodeCount").and_then(|v| v.as_i64()).unwrap_or(0) > 0);
+        assert!(!p.get("bindings").and_then(|v| v.as_arr()).unwrap().is_empty());
+        assert!(p.get("readLines").and_then(|v| v.as_arr()).is_some());
+        assert!(!p.get("writeLines").and_then(|v| v.as_arr()).unwrap().is_empty());
+    }
+
+    let q_schema = query::query_doc(&doc, &json::parse(r#"{"namespace":"mo2d","kind":"schema"}"#).unwrap()).unwrap();
+    let schema = q_schema.get("schema").and_then(|v| v.as_arr()).unwrap();
+    let comp_ids: Vec<&str> = schema
+        .iter()
+        .filter(|e| e.get("role").and_then(|v| v.as_str()) == Some("component"))
+        .filter_map(|e| e.get("id").and_then(|v| v.as_str()))
+        .collect();
+    assert_eq!(
+        comp_ids,
+        vec![
+            "mo2d/component/LineCore",
+            "mo2d/component/RenderNode",
+            "mo2d/component/Paint",
+        ]
+    );
+    let op_ids: Vec<&str> = schema
+        .iter()
+        .filter(|e| e.get("role").and_then(|v| v.as_str()) == Some("operator"))
+        .filter_map(|e| e.get("id").and_then(|v| v.as_str()))
+        .collect();
+    assert_eq!(
+        op_ids,
+        vec![
+            "mo2d/operator/Map",
+            "mo2d/operator/Gen",
+            "mo2d/operator/Solve",
+            "mo2d/operator/Fold",
+        ]
+    );
+    let ast_entry = schema
+        .iter()
+        .find(|e| e.get("id").and_then(|v| v.as_str()) == Some("mo2d/ast/PureExpr"))
+        .expect("D34 virtual schema must expose mo2d/ast/PureExpr");
+    assert_eq!(ast_entry.get("role").and_then(|v| v.as_str()), Some("ast"));
+    assert_eq!(ast_entry.get("readOnly").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(ast_entry.get("virtual").and_then(|v| v.as_bool()), Some(true));
+
+    let map_entry = schema
+        .iter()
+        .find(|e| e.get("id").and_then(|v| v.as_str()) == Some("mo2d/operator/Map"))
+        .unwrap();
+    assert_eq!(map_entry.get("bodyKind").and_then(|v| v.as_str()), Some("PureExpr"));
+    let map_doc = map_entry.get("doc").and_then(|v| v.as_str()).unwrap();
+    assert!(map_doc.contains("Pure Expr AST") && map_doc.contains("template") && !map_doc.contains("derive"));
+
+    // 5. Wire invariance check
+    let after_bytes = format::doc_to_bytes(&doc).unwrap();
+    assert_eq!(before_bytes, after_bytes);
+    let after_text = String::from_utf8(after_bytes).unwrap();
+    assert!(!after_text.contains("PureExpr") && !after_text.contains("MapProgram"));
+}
+
 

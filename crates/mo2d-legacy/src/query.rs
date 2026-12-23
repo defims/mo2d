@@ -17,7 +17,7 @@ use crate::model::{
 ///
 /// Supported query args (all optional):
 /// - `namespace`: `"doc"` (default) | `"mo2d"` | `"all"`
-/// - `kind`: `"all"` (default) | `"lines"` | `"relations"` | `"shapes"` | `"renderNodes"` | `"derivedStreams"` | `"events"` | `"input"` | `"styles"` | `"assets"` | `"schema"`
+/// - `kind`: `"all"` (default) | `"lines"` | `"relations"` | `"shapes"` | `"renderNodes"` | `"derivedStreams"` | `"mapPrograms"` | `"events"` | `"input"` | `"styles"` | `"assets"` | `"schema"`
 /// - `id`: exact entity/line/relation/shape/renderNode/style/asset/schema ID filter
 /// - `tag`: semantic tag filter on lines (e.g. `"bone"`, `"track"`, `"gesture"`)
 /// - `tick`: integer tick; when provided, evaluates the document at `tick` and
@@ -34,17 +34,17 @@ pub fn query_doc(doc: &Document, args: &Value) -> Result<Value, String> {
         other => return Err(format!("query: unknown namespace '{}' (expected doc|mo2d|all)", other)),
     }
     match kind {
-        "all" | "lines" | "relations" | "shapes" | "renderNodes" | "derivedStreams" | "events" | "input" | "styles" | "assets" | "schema" => {}
+        "all" | "lines" | "relations" | "shapes" | "renderNodes" | "derivedStreams" | "mapPrograms" | "events" | "input" | "styles" | "assets" | "schema" => {}
         other => {
             return Err(format!(
-                "query: unknown kind '{}' (expected all|lines|relations|shapes|renderNodes|derivedStreams|events|input|styles|assets|schema)",
+                "query: unknown kind '{}' (expected all|lines|relations|shapes|renderNodes|derivedStreams|mapPrograms|events|input|styles|assets|schema)",
                 other
             ))
         }
     }
 
     let evaluated: Option<Vec<EvalLine>> = match tick {
-        Some(t) if namespace != "mo2d" && kind != "schema" && kind != "derivedStreams" => {
+        Some(t) if namespace != "mo2d" && kind != "schema" && kind != "derivedStreams" && kind != "mapPrograms" => {
             Some(eval::evaluate(doc, t)?)
         }
         _ => None,
@@ -211,6 +211,21 @@ pub fn query_doc(doc: &Document, args: &Value) -> Result<Value, String> {
             }
             out.set("derivedStreams", Value::Arr(streams_arr));
         }
+
+        if kind == "mapPrograms" {
+            let mut progs_arr = Vec::new();
+            for rel in &doc.relations {
+                if let Some(fid) = id_filter {
+                    if rel.id != fid {
+                        continue;
+                    }
+                }
+                if let Some(prog) = crate::expr::lower_map_relation(doc, rel)? {
+                    progs_arr.push(prog.to_value());
+                }
+            }
+            out.set("mapPrograms", Value::Arr(progs_arr));
+        }
     }
 
     if include_schema {
@@ -316,6 +331,11 @@ fn serialize_relation_view(rel: &Relation) -> Value {
     o.set("topologyPreserving", Value::Bool(role.preserves_topology()));
     o.set("emitsDerivedPaths", Value::Bool(rel.kind.outputs_derived_paths()));
     o.set("outputKind", Value::Str(role.output_kind().into()));
+    o.set("bodyKind", Value::Str(role.body_kind().into()));
+    o.set("exprLowerable", Value::Bool(rel.kind.lowers_to_pure_expr()));
+    if let Some(tmpl) = rel.kind.map_template() {
+        o.set("mapTemplate", Value::Str(tmpl.into()));
+    }
 
     let mut refs = Vec::new();
     match rel.kind {
@@ -445,7 +465,8 @@ pub fn static_schema_view() -> Vec<Value> {
         ("mo2d/component/Paint", "component", "Orthogonal pure-visual appearance component (D27/D30): { stroke?: StrokeSpec(width, color, widthProfile, colorProfile), fill?: FillSource::Solid | Media(AssetRef) } — attached directly to a drawable entity via ordinary ECS composition (RenderNode + Paint) or placed on a standalone entity referenced by RenderNode.paint (`paintRef` in v1); zero non-visual assets"),
         ("mo2d/boundary/AssetRef", "boundary", "Global read-only external / --BLOBS-- asset boundary { uri, kind: bitmap|video|audio|font } (D27 Cut 1 / D31): decoupled from RenderNode and routed strictly by mathematical kind — bitmap/video -> FillSource::Media(AssetRef) inside Paint; font -> Gen variable-length glyph contour derivation (D31); audio -> Fold Effect-as-Data (`audio.play`) or Map (never enters Render Tree)"),
         ("mo2d/stream/DerivedPaths", "stream", "Ephemeral per-frame non-addressable Geometry Stream { producer: EntityId, paths: [DerivedPath { closed, points, kernels }] } emitted by variable-length Gen / Fold(particles) (D33): NOT a persisted 4th ECS component; sub-paths and vertices carry zero EntityId and zero u: i64 knot keys; consumed whole by RenderNode.derived or downstream Gen, and baked into editable LineCore entities only via explicit L4 Command"),
-        ("mo2d/operator/Map", "operator", "Topology-preserving stateless closed-form pure function f(inputs) -> target (fixed knot/buffer shape, branch-free & compile-time inlinable into Pure Expr AST and AOT --target wgsl shaders with zero dynamic allocation: bind skinning, transform-box, track, oscillate, propagate, gradient, 1D paint profiles, multi-source blending, C1 custom Pure Expr AST; D20/D23/D24/D31)"),
+        ("mo2d/ast/PureExpr", "ast", "Capability-free, allocation-free, loop-free Pure Expr AST shared by all Map operators (D20/D34): scalar/Vec3/RGBA math, trig, dot/cross/lerp, total select, lexical let bindings, bounded 1D manifold sampling (Step|Linear|CubicBezier), and fixed-size color-ramp sampling; zero pointers, zero IO, zero unbounded loops; static read/write extraction and direct AOT inlining into --target wgsl / --target wasm / --target svg"),
+        ("mo2d/operator/Map", "operator", "Single unified topology-preserving stateless closed-form pure function f(inputs) -> target whose body is a capability-free Pure Expr AST (fixed knot/buffer shape, branch-free & compile-time inlinable into AOT --target wgsl shaders with zero dynamic allocation; D20/D23/D24/D31/D34) — former built-in Map variants (bind skinning, transformBox, track, oscillate, propagate, gradient, share, 1D paint profiles, multi-source blending) are standard-library Pure Expr AST templates/sugar rather than separate kernel operator primitives, unified on one path with C1 custom Map operators"),
         ("mo2d/operator/Gen", "operator", "Stateless deterministic variable-length topology derivation Gen(inputs) -> DerivedPaths (output path/vertex count depends on runtime inputs — explicit DAG allocation & geometry-kernel boundary executed on CPU Oracle, AOT --target wasm / --target svg, or GPU pre-pass rather than branch-free shader inlining; emits non-addressable Geometry Stream DerivedPaths with zero runtime EntityId/u, consumed whole by RenderNode.derived or downstream Gen, and baked to LineCore via L4 Command: 2D booleans, Font AssetRef text-to-glyph contours, parametric shapes, stroke expand, loft, visual-hull silhouette derivation; D20/D27/D31/D33)"),
         ("mo2d/operator/Solve", "operator", "Topology-preserving iterative intra-step geometric fixed-point projection x_{k+1} = Proj(x_k) (Cartesian constraint, bidirectional coincident sharing; D23)"),
         ("mo2d/operator/Fold", "operator", "Inter-step causal state stepping (Σ_{t+1}, Effects[]) = Fold(Σ_t, dt, InputManifold(u)) — consumes discrete knots exclusively from the document's Manifold<Time, Event> along the sparse hybrid clock; spawner mode (`particles`) emits non-addressable DerivedPaths Geometry Streams alongside causal state (simulate, particles, respond + Effect-as-Data outbox; D21/D22/D28/D33)"),
@@ -476,6 +497,7 @@ pub fn static_schema_view() -> Vec<Value> {
                     o.set("topologyPreserving", Value::Bool(d15_role.preserves_topology()));
                     o.set("canEmitDerivedPaths", Value::Bool(d15_role.can_emit_derived_paths()));
                     o.set("outputKind", Value::Str(d15_role.output_kind().into()));
+                    o.set("bodyKind", Value::Str(d15_role.body_kind().into()));
                 }
             }
             o.set("doc", Value::Str((*doc).into()));

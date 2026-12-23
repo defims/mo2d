@@ -14,6 +14,7 @@ pub mod assets;
 pub mod command;
 pub mod eval;
 pub mod export;
+pub mod expr;
 pub mod format;
 pub mod gif;
 pub mod hull;

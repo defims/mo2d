@@ -4,7 +4,7 @@ title: "mo2d 技术白皮书 v9.1：五公理正交内核、多元宇宙动作�
 description: mo2d v9.1 独立架构宪法——围绕五条正交公理构建：支持共边零缝隙填色与双边扩散曲线的纯 2D 曲线复形、内禀无环 SceneTree 与正交 Clip/四态 BlendMode、以可复合 LawfulLens、多元宇宙动作时间线（主时间线即默认全局动作）、一级帧选择器线与 3D 球形参考双选择器 180° 转头融合、统一 SimplexWeights BlendSpace 驱动的无形 Matter 与无环 SVF RK4 WarpDAG、支持人机往复共创与造车/开车能力封装的三元平权 Op，以及 100% 构造性零 sorry Lean 4.14.0 形式化内核（formal/Mo2dV9/）与连续数值反例门禁。
 tags: [whitepaper, v9.1, v9.0, orthogonal-core, five-axioms, lean4, formal-verification, curve-complex, shared-edge, diffusion-curves, scene-tree, blend-mode, lawful-lens, blend-space, simplex-weights, warp-dag, se2-ode-flow, stage3d, timeline-matter, multiverse-timeline, frame-selector, sphere-fusion, human-ai-cocreation, capabilities, builder-driver]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T16:39:07Z" }
+generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-23T09:36:17Z" }
 sources:
   - id: vision-doc
     resource: /overview.zh-CN.md
@@ -145,6 +145,7 @@ $$P(\theta, \phi) = P_0 + \frac{w_H(\theta, \phi)}{1000}\,\Delta_H\big(t_H(\thet
 2. **抑制极点发散 + 零负担斜角手修**：3D 球面高纬度纬圈按 $\cos\phi$ 收缩，抬头/低头趋近极点时水平权重 $w_H \propto \cos\phi$ 自然衰减，彻底消除纯线性相加的过冲炸裂；画师在任意 45° 斜角直接拽线精修的透视细节，自动沉淀为局部球面修正锚点 $\Delta^{\text{corr}}_k$（主轴上恒为 0、仅在精修斜角附近隆起），彻底告别繁琐的手动修正骨骼。
 3. **Lean 4 机证保障**：`MatterLens.lean` 构造性机证 **`sphereDualSelector_axis_exact`**（0 帧原点、纯水平赤道线与纯垂直子午线上 100% 比特精确复现画师原稿）与 **`sphereDualSelector_commute`**（水平/垂直双选择器叠加严格满足交换律、与求值顺序无关）。
 4. **零新增公理扩展至全 360°**：从 180° 迈向完整 360° 绕转无需引入任何新原语——仅需将水平 `ActionTimeline` 设为首尾闭合的循环圆 $S^1$（`-180° ≡ +180°`），在 `±90°` 侧面轮廓线经 `.heteromorphic` 完成前半球（正脸五官）与后半球（后脑发旋/后颈/后领）的异构接力，并依据 `Stage3DMatter` 的 3D 相机深度（$z_{\text{cam}}$）动态切换 `SceneTree` 前后遮挡序态即可。
+5. **精确性边界与刚体载波 $\oplus$ 协变残差演进（RFC-003 §2.3.1）**：当 $\Delta^{\text{corr}} = 0$ 时，纯加法 `evalSphereDualSelector` 仅在主轴精确，斜角会缺失非交换 $SO(3)$ 交叉项；当前 `unified_stage.ts` 原型依赖硬编码 `surfaceZ` 并除以 `weightCorr` 反填 `dCorr`。将其升级为显式刚体 3D 载波 $\Phi(\theta,\phi)$（配闭式深度反解 `estZ` 与 `zRef` 回退）加上协变残差传输 $W_H(\phi)\delta_H + W_V(\theta)\delta_V$，可彻底消除 `1 / weightCorr` 奇点、释放 $\Delta_k^{\text{corr}}$ 槽位给画师精修，并同时实现精确投影零误差还原 3D、非精确手绘轴向忠实且斜角有界（构造性 Lean 4.14.0 移植待并入 `formal/Mo2dV9/MatterLens.lean`）。
 
 #### 4.4 统一 `BlendSpace`：连续单纯形与离散独热权重的大一统（`BlendDomain` + `topoEpoch`）
 3D 球头自由转向、翻面自叠、互斥多骨架热切换与离散表情/遮挡切换统一收口为 **`SimplexWeights k`**（$\sum w_i = 1000$，$w_i \ge 0$），并由 **`BlendDomain k`** 与逐实体 **`topoEpoch`** 联合守卫：

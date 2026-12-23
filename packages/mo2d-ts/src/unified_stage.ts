@@ -27,7 +27,7 @@ import {
 } from './illustration_kit.ts';
 import {
   actionTimelineScrubLens,
-  evalSphereDualSelector,
+  evalSphereCarrierFusionF64,
   evalWeightedDelta,
   frameSelectorLens,
   sphereLens,
@@ -723,7 +723,9 @@ export function evaluateDeclarativeStage(
       return [x2 * persp, headCy + y2 * persp, z2];
     };
 
-    // Fuse ActionTimeline H (360° Yaw) + ActionTimeline V (Down↔Up Pitch) via Lean-verified `evalSphereDualSelector`
+    // Fuse ActionTimeline H (360° Yaw) + ActionTimeline V (Down↔Up Pitch) via RFC-003 §2.3.1
+    // singularity-free Rigid 3D Carrier + Covariant Artistic Residual fusion (eliminates
+    // `1 / weightCorr` division noise and keeps `deltaCorr` free for artist 45° fixes).
     const fuseHead3D = (
       restX: number,
       restY: number,
@@ -738,42 +740,25 @@ export function evaluateDeclarativeStage(
       const cT = Math.cos(yawRad);
       const sT = Math.sin(yawRad);
 
-      // Animation 1: Pure Horizontal Turn (`ActionTimeline #11 HeadTurn_360`)
-      const [hx, hy] = project3D(X0, Y0, Z0, cT, sT, 1, 0);
-      const dHx = Math.round(hx - restX);
-      const dHy = Math.round(hy - restY);
+      // Pure 3D rigid carrier projection at (yawRad, phi)
+      const [fx, fyRaw, fz] = project3D(X0, Y0, Z0, cT, sT, cosP, sinP);
 
-      // Cervical-spine settling when tilting head up (`sinP < 0`): real head pitch pivots
-      // near the skull base rather than levitating the chin into an elongated neck.
+      // Artistic non-rigid residual on the vertical axis: cervical-spine settling when
+      // tilting head up (`sinP < 0`) so the chin pivots near the skull base.
       const cervicalDropY = Math.max(0, -sinP) * 76;
 
-      // Animation 2: Pure Vertical Pitch (`ActionTimeline #12 HeadPitch_DU`)
-      const [vx, vyRaw] = project3D(X0, Y0, Z0, 1, 0, cosP, sinP);
-      const vy = vyRaw + cervicalDropY;
-      const dVx = Math.round(vx - restX);
-      const dVy = Math.round(vy - restY);
-
-      // Exact 3D spherical composition target for oblique cross-coupling residual `deltaCorr`
-      const [fx, fyRaw, fz] = project3D(X0, Y0, Z0, cT, sT, cosP, sinP);
-      const fy = fyRaw + cervicalDropY;
-
-      const rx = Math.round(restX);
-      const ry = Math.round(restY);
-      const baseX = evalSphereDualSelector(rx, dHx, dualSel.weightH, dVx, dualSel.weightV, 0, 0);
-      const baseY = evalSphereDualSelector(ry, dHy, dualSel.weightH, dVy, dualSel.weightV, 0, 0);
-
-      let outX = baseX;
-      let outY = baseY;
-      if (dualSel.weightCorr > 0) {
-        const dCorrX = Math.round(((fx - baseX) * 1000) / dualSel.weightCorr);
-        const dCorrY = Math.round(((fy - baseY) * 1000) / dualSel.weightCorr);
-        outX = evalSphereDualSelector(rx, dHx, dualSel.weightH, dVx, dualSel.weightV, dCorrX, dualSel.weightCorr);
-        outY = evalSphereDualSelector(ry, dHy, dualSel.weightH, dVy, dualSel.weightV, dCorrY, dualSel.weightCorr);
-      } else if (dualSel.weightH === 1000 && dualSel.weightV === 1000) {
-        outX = Math.round(fx);
-        outY = Math.round(fy);
-      }
-      return [outX, outY, fz];
+      // Exact principal-axis horizontal/vertical timelines carry zero extra horizontal residual
+      // and `cervicalDropY` as vertical artistic residual; `deltaCorr` stays free for sculpting.
+      const [outX, outY] = evalSphereCarrierFusionF64(
+        [fx, fyRaw],
+        [0, 0],
+        [0, cervicalDropY],
+        yawRad,
+        phi,
+        [0, 0],
+        dualSel.weightCorr,
+      );
+      return [Math.round(outX), Math.round(outY), fz];
     };
 
     const cranialDepthFront = (x: number, y: number, reliefZ = 0): number => {

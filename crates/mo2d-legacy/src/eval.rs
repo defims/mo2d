@@ -483,7 +483,7 @@ pub fn hit_test_target_at(
     }
 }
 
-fn eval_line_from_doc(l: &Line) -> EvalLine {
+pub(crate) fn eval_line_from_doc(l: &Line) -> EvalLine {
     EvalLine {
         id: l.id.clone(),
         tags: l.tags.clone(),
