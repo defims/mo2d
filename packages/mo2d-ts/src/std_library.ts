@@ -100,7 +100,7 @@ export interface InteractiveLensHandle {
   readonly label: string;
   readonly worldX: number; // milli-units (Scalar scale)
   readonly worldY: number; // milli-units (Scalar scale)
-  readonly portX: PortId;
+  readonly portX?: PortId;
   readonly portY?: PortId;
   readonly mapX?: LensAxisMapping;
   readonly mapY?: LensAxisMapping;
@@ -870,8 +870,8 @@ export const STD_STARTER_META: readonly StdStarterMeta[] = [
   },
   {
     id: '@std/stage3d_parallax_camera',
-    label: 'Stage3D Parallax Camera',
-    shortDesc: 'Stage3DMatter composed with SphereRigMatter + PosWeight guard',
+    label: 'Stage3D Spatial Camera',
+    shortDesc: 'Stage3DMatter 3D perspective camera driving SphereRig dual-axis 3D fusion + PosWeight guard',
   },
   {
     id: '@std/timeline_clip_rig',

@@ -944,11 +944,13 @@ canvas.addEventListener('pointermove', (ev) => {
   const [wx, wy] = canvasToWorldMilli(px, py, cssW, cssH, pxPerUnit);
 
   if (dragMode === 'lens' && activeLensHandle) {
-    const pX = controller.world.publicPorts.find((p) => p.portId === activeLensHandle!.portX);
-    if (pX) {
-      const mX = activeLensHandle.mapX ?? { offset: 0, scale: 1000 / 560 };
-      const valX = Math.round((wx + mX.offset) * mX.scale);
-      controller.drivePort(pX.portId, Math.max(pX.minVal, Math.min(pX.maxVal, valX)));
+    if (activeLensHandle.portX !== undefined) {
+      const pX = controller.world.publicPorts.find((p) => p.portId === activeLensHandle!.portX);
+      if (pX) {
+        const mX = activeLensHandle.mapX ?? { offset: 0, scale: 1000 / 560 };
+        const valX = Math.round((wx + mX.offset) * mX.scale);
+        controller.drivePort(pX.portId, Math.max(pX.minVal, Math.min(pX.maxVal, valX)));
+      }
     }
     if (activeLensHandle.portY !== undefined) {
       const pY = controller.world.publicPorts.find((p) => p.portId === activeLensHandle!.portY);

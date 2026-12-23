@@ -4,7 +4,7 @@ title: "RFC-003 (v9.1)：标准 Matter 库、可复合 LawfulLens、多元宇宙
 description: mo2d v9.1 公理三的底层规范——无形高维 Matter 标准库（多元宇宙 ActionTimeline 与一级 FrameSelector 线、SphereRig 双选择器 180° 转头融合、Skeleton、Stage3D、Particle、Bitmap 与诚实解耦的 PhysicsStep）、可复合双向 LawfulLens、统一 SimplexWeights BlendSpace、无环 WarpDAG 及 8 套 @std/* 标准 EncapsulatedAsset 预置资产。
 tags: [rfc-003, v9.1, v9.0, matter, lawful-lens, blend-space, simplex-weights, sphere-rig, sphere-fusion, skeleton, stage3d, timeline, multiverse-timeline, frame-selector, physics-step, standard-library, encapsulated-asset, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T03:39:02Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T16:39:07Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -62,6 +62,7 @@ sources:
   $$P(\theta, \phi) = P_0 + \frac{w_H(\theta,\phi)}{1000}\,\Delta_H\big(t_H(\theta)\big) + \frac{w_V(\theta,\phi)}{1000}\,\Delta_V\big(t_V(\phi)\big) + \sum_k \frac{w_k(\theta,\phi)}{1000}\,\Delta_k^{\text{corr}}$$
   其中 3D 球面纬圈收缩（$w_H \propto \cos\phi$）自然抑制极点过冲，相对差值加权避免 45° 斜角向正面缩水，画师在斜角直接手修的细节自动沉淀为局部修正锚点 $\Delta_k^{\text{corr}}$（主轴恒为 0）。
 - **机证不变量**：`sphereDualSelector_axis_exact`（0 帧、水平赤道与垂直子午线 100% 比特精确复现原稿）与 `sphereDualSelector_commute`（水平/垂直融合严格满足交换律）。
+- **全 360° 扩展**：将 $A_H$ 设为 `looping = true` 的闭合循环圆（$S^1$：`-180° ≡ +180°`），在 `±90°` 侧面线通过 `.heteromorphic` 接力前后半球几何，并按 `Stage3DMatter` 的 3D 相机深度 $z_{\text{cam}}$ 重排 `SceneTree` 遮挡顺序，即可零新增原语实现完整 360° 绕转。
 
 ---
 
@@ -94,7 +95,7 @@ mo2d v9.1 提供七个正交的标准 `Matter` 模块（并显式排除通用有
 | **`TimelineMatter` / `ActionTimeline` 与 `FrameSelector`** | 从 0 帧分叉的多元宇宙时间线（主时间线即默认全局动作）+ 一级帧选择器线（`timelineScrubLens`、`frameSelectorLens`） | 画布时间轨道线、播放头与直控 `FrameSelector` 滑轨/拨盘线 | 动画模式 **$O(1)$ 随机拖拽预览**；游戏与绑定模式实时加权叠加（`evalWeightedDelta_zero_weight`、`evalWeightedDelta_full_weight`）；`WarpDAG` 无环递归嵌套 |
 | **`SphereRigMatter`** | `(yaw, pitch, roll)` + 水平/垂直双 `FrameSelector` 融合（`evalSphereDualSelector`）+ `BlendDomain` 锚点；`sphereLens` 投射 `(yaw, pitch)` 并保留 `roll` | 路米斯经纬参考球与二维操纵环 | 180°/360° 自由转头与躯干转向；`sphereDualSelector_axis_exact`、`sphereDualSelector_commute` 与 100% 精确锚点复现 |
 | **`SkeletonMatter`** | 关节角、骨长、胶囊引力半径、`activeVariant : Fin n`；`skeletonAnglesLens`、`skeletonVariantLens` | 骨骼线段与胶囊权重包络圈 | `.heteromorphic` 互斥多骨架热切换；RK4 SVF 消除糖果纸折瘪；纯净解剖骨架零假骨骼污染 |
-| **`Stage3DMatter`** | 3D 相机 `(pos, target, fovY, zNear, focusDist)` + 纯 2D 图层深度 `layerZ`；`stage3DCamPosLens` | 视锥体线与视差深度导轨 | **`projectPositiveWeight_exact`**：当 `zNear < layerZ` 时，透视单应变换严格保持 `PosWeight > 0` 与有理贝塞尔闭合；可与 `SphereRigMatter` 联动 |
+| **`Stage3DMatter`** | 3D 空间相机 `(pos, target, fovY, zNear, focusDist)` + 3D 参考深度场 `layerZ`；`stage3DCamPosLens` | 3D 视锥体线与空间透视参考线 | **`projectPositiveWeight_exact`**：当 `zNear < layerZ` 时，透视单应变换严格保持 `PosWeight > 0` 与有理贝塞尔闭合；与 `SphereRigMatter` 及水平/垂直双轴 `ActionTimeline` 联动合成真实 3D 立体转头/空间效果 |
 | **`ParticleMatter`** | 显式随机种子的定容确定性粒子池 | 发射器方向与散射锥参考线 | 严格位于 `Op` 撤销/事务日志之外，零历史膨胀 |
 | **`BitmapMatter`** | 绑定至 `Face`（`FillStyle.matterTexture`）的只读外部图像/PSD 字节块 | UV 锚定参考框线 | 复用 `WarpDAG` SVF 流平滑变形；输出像素为文件字节的纯函数 |
 | **有状态 `PhysicsStep`** *（可选）* | 发丝/衣摆次级韦尔莱惯性与碰撞求解 | 力场流线与钉选锚点 | **与 $O(1)$ 时间轴拖拽诚实解耦**：拖拽预览通过确定性关键帧检查点或烘焙缓存重放，绝不伪称耗散物理可逆 |
@@ -110,7 +111,7 @@ mo2d v9.1 提供七个正交的标准 `Matter` 模块（并显式排除通用有
 | `@std/portrait_diffusion_canvas` | `CurveComplex`（`HalfEdge` + `BilateralColor`）+ `SceneTree` | `shading.softness`、`shadow.opacity` | 共边零缝隙赛璐璐/厚涂扩散曲线着色、`Multiply` 阴影层与正交 `clipFace` 裁剪 |
 | `@std/avatar_sphere_head` | `SphereRigMatter` + 水平/垂直双 `FrameSelector` + `ActionTimeline` + `BlendDomain` | `head.yaw`、`head.pitch`、`head.roll`、`mouth.open`、`blink.left`、`blink.right` | 路米斯经纬视觉控制线（`sphereLens`）、双选择器 180° 自由转头融合（`sphereDualSelector_axis_exact`）、零假骨骼、100% 比特精确锚点复现 |
 | `@std/character_multiskeleton` | `SkeletonMatter` + `.heteromorphic` `BlendDomain` + `WarpDAG` | `arm.ik_x`、`arm.ik_y`、`body.pose_variant`（`Fin 3`：正面 / 四分之三 / 侧面） | `.heteromorphic` 互斥多骨架热切换（`oneHotSimplex`）+ 16 步 RK4 $SE(2)$ SVF 零糖果纸弯折 |
-| `@std/stage3d_parallax_camera` | `Stage3DMatter` 与 `SphereRigMatter` 级联复合 | `cam.x`、`cam.y`、`cam.z`、`cam.fov`、`cam.focus_dist` | 3D 相机驱动纯 2D 图层，满足近平面保正闭合（`projectPositiveWeight_exact`）与 `LawfulLens.compose` 级联 |
+| `@std/stage3d_parallax_camera` | `Stage3DMatter` 与 `SphereRigMatter` 级联复合 | `cam.x`、`cam.y`、`cam.z`、`cam.fov`、`cam.focus_dist` | 3D 透视相机驱动真实 3D 空间投影与 `SphereRigMatter` 联动，满足近平面保正闭合（`projectPositiveWeight_exact`）与 `LawfulLens.compose` 级联 |
 | `@std/timeline_clip_rig` | 多元宇宙 `ActionTimeline` + `FrameSelector` | `timeline.tick`、`clip.active`（`Fin k`）、`selector.weight` | 主时间线即默认全局动作与 $O(1)$ 随机拖拽预览；游戏交互模式实时加权动作叠加 |
 | `@std/bitmap_warp_card` | `BitmapMatter` + `WarpDAG` | `warp.bend`、`warp.twist`、`opacity` | 绑定至封闭面的只读 PSD/PNG 纹理（`FillStyle.matterTexture`），经统一 RK4 SVF 算子无撕裂变形 |
 | `@std/particle_fx_emitter` | `ParticleMatter` | `emit.rate`、`emit.angle`、`emit.seed` | 显式种子定容火花/花瓣粒子池，完全位于 `Op` 撤销日志之外 |

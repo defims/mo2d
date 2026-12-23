@@ -712,58 +712,55 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
   const b = new IllustrationBuilder();
 
   // --- Depth -0.82: Flowing Multi-Lock Twin Tails (PhysicsStep Spring Inertia) ---
-  const tailLMain = b.addHairLock(
-    {
-      rootL: [-430, -350],
-      rootR: [-350, -310],
-      midL: [-780, 120],
-      midR: [-490, 210],
-      tip: [-640, 880],
-      colorRoot: rgba('#f472b6'),
-      colorMid: rgba('#db2777'),
-      colorTip: rgba('#831843'),
-    },
-    { group: 'doll.tailL', depthZ: -0.82 },
-  );
-  const tailLSub = b.addHairLock(
-    {
-      rootL: [-470, -310],
-      rootR: [-405, -260],
-      midL: [-860, 240],
-      midR: [-660, 320],
-      tip: [-770, 760],
-      colorRoot: rgba('#fbcfe8'),
-      colorMid: rgba('#ec4899'),
-      colorTip: rgba('#9d174d'),
-    },
-    { group: 'doll.tailL', depthZ: -0.85 },
-  );
-  const tailRMain = b.addHairLock(
-    {
-      rootL: [350, -310],
-      rootR: [430, -350],
-      midL: [490, 210],
-      midR: [780, 120],
-      tip: [640, 880],
-      colorRoot: rgba('#ec4899'),
-      colorMid: rgba('#be185d'),
-      colorTip: rgba('#500724'),
-    },
-    { group: 'doll.tailR', depthZ: -0.82 },
-  );
-  const tailRSub = b.addHairLock(
-    {
-      rootL: [405, -260],
-      rootR: [470, -310],
-      midL: [660, 320],
-      midR: [860, 240],
-      tip: [770, 760],
-      colorRoot: rgba('#f472b6'),
-      colorMid: rgba('#db2777'),
-      colorTip: rgba('#831843'),
-    },
-    { group: 'doll.tailR', depthZ: -0.85 },
-  );
+  // Shoulder-stabilized organic loops keep root tangents tucked cleanly inside tieL/tieR at all 360° angles.
+  const tailLMain = b.addOrganicLoop(
+    [
+      { x: -416, y: -350, rho: -70, cL: rgba('#f472b6') },
+      { x: -385, y: -270, rho: -65, cL: rgba('#db2777') },
+      { x: -495, y: 210, rho: -55, cL: rgba('#be185d') },
+      { x: -640, y: 880, rho: -220, cL: rgba('#831843') },
+      { x: -765, y: 130, rho: -40, cL: rgba('#db2777') },
+      { x: -468, y: -265, rho: -65, cL: rgba('#f472b6') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.tailL', depthZ: -0.82, tension: 0.14 },
+  ).faceId;
+  const tailLSub = b.addOrganicLoop(
+    [
+      { x: -424, y: -340, rho: -70, cL: rgba('#fbcfe8') },
+      { x: -402, y: -245, rho: -65, cL: rgba('#ec4899') },
+      { x: -655, y: 320, rho: -55, cL: rgba('#db2777') },
+      { x: -770, y: 760, rho: -220, cL: rgba('#9d174d') },
+      { x: -845, y: 240, rho: -40, cL: rgba('#ec4899') },
+      { x: -485, y: -240, rho: -65, cL: rgba('#fbcfe8') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.tailL', depthZ: -0.85, tension: 0.14 },
+  ).faceId;
+  const tailRMain = b.addOrganicLoop(
+    [
+      { x: 416, y: -350, rho: -70, cL: rgba('#ec4899') },
+      { x: 468, y: -265, rho: -65, cL: rgba('#db2777') },
+      { x: 765, y: 130, rho: -40, cL: rgba('#be185d') },
+      { x: 640, y: 880, rho: -220, cL: rgba('#500724') },
+      { x: 495, y: 210, rho: -55, cL: rgba('#9d174d') },
+      { x: 385, y: -270, rho: -65, cL: rgba('#db2777') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.tailR', depthZ: -0.82, tension: 0.14 },
+  ).faceId;
+  const tailRSub = b.addOrganicLoop(
+    [
+      { x: 424, y: -340, rho: -70, cL: rgba('#f472b6') },
+      { x: 485, y: -240, rho: -65, cL: rgba('#ec4899') },
+      { x: 845, y: 240, rho: -40, cL: rgba('#db2777') },
+      { x: 770, y: 760, rho: -220, cL: rgba('#831843') },
+      { x: 655, y: 320, rho: -55, cL: rgba('#be185d') },
+      { x: 402, y: -245, rho: -65, cL: rgba('#ec4899') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.tailR', depthZ: -0.85, tension: 0.14 },
+  ).faceId;
 
   // Twin-tail ribbon ties
   const tieL = b.addSmoothOval(
@@ -785,16 +782,25 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
     { group: 'doll.tailR', depthZ: -0.58, rotRad: 0.4 },
   );
 
-  // --- Depth -0.55: Layered Back Hair Dome ---
-  const backDome = b.addSmoothOval(
-    0,
-    -180,
-    535,
-    555,
-    { top: rgba('#f472b6'), right: rgba('#be185d'), bot: rgba('#500724'), left: rgba('#ec4899') },
+  // --- Depth -0.55: Silky 12-Vertex Spherical Cranial Back Hair Dome ---
+  const backDome = b.addOrganicLoop(
+    [
+      { x: 0, y: -700, rho: -30, cL: rgba('#f472b6') },
+      { x: 245, y: -640, rho: -28, cL: rgba('#ec4899') },
+      { x: 425, y: -465, rho: -26, cL: rgba('#db2777') },
+      { x: 472, y: -215, rho: -25, cL: rgba('#be185d') },
+      { x: 445, y: 40, rho: -28, cL: rgba('#9d174d') },
+      { x: 315, y: 235, rho: -34, cL: rgba('#701a45') },
+      { x: 0, y: 295, rho: -40, cL: rgba('#500724') },
+      { x: -315, y: 235, rho: -34, cL: rgba('#831843') },
+      { x: -445, y: 40, rho: -28, cL: rgba('#be185d') },
+      { x: -472, y: -215, rho: -25, cL: rgba('#db2777') },
+      { x: -425, y: -465, rho: -26, cL: rgba('#ec4899') },
+      { x: -245, y: -640, rho: -28, cL: rgba('#f472b6') },
+    ],
     { kind: 'diffusionHarmonic' },
     { group: 'doll.hairBack', depthZ: -0.55 },
-  );
+  ).faceId;
 
   // --- Depth 0.10: Sailor Collar Torso & Layered Silk Bow ---
   const bodice = b.addSharedSplitRegion(
@@ -834,7 +840,7 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
       { x: -32, y: 665, rho: -50, cL: rgba('#0369a1') },
     ],
     { kind: 'diffusionHarmonic' },
-    { group: 'doll.torso', depthZ: 0.2 },
+    { group: 'doll.frontBow', depthZ: 0.2 },
   ).faceId;
   const bowR = b.addOrganicLoop(
     [
@@ -844,7 +850,7 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
       { x: 175, y: 515, rho: 10, cL: rgba('#38bdf8') },
     ],
     { kind: 'diffusionHarmonic' },
-    { group: 'doll.torso', depthZ: 0.2 },
+    { group: 'doll.frontBow', depthZ: 0.2 },
   ).faceId;
   const bowRibbonL = b.addHairLock(
     {
@@ -857,7 +863,7 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
       colorMid: rgba('#0284c7'),
       colorTip: rgba('#075985'),
     },
-    { group: 'doll.torso', depthZ: 0.19 },
+    { group: 'doll.frontBow', depthZ: 0.19 },
   );
   const bowRibbonR = b.addHairLock(
     {
@@ -870,7 +876,7 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
       colorMid: rgba('#0284c7'),
       colorTip: rgba('#075985'),
     },
-    { group: 'doll.torso', depthZ: 0.19 },
+    { group: 'doll.frontBow', depthZ: 0.19 },
   );
   const bowKnot = b.addSmoothOval(
     0,
@@ -879,96 +885,124 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
     38,
     { top: rgba('#bae6fd'), right: rgba('#38bdf8'), bot: rgba('#0284c7'), left: rgba('#7dd3fc') },
     { kind: 'diffusionHarmonic' },
-    { group: 'doll.torso', depthZ: 0.22 },
+    { group: 'doll.frontBow', depthZ: 0.22 },
   );
 
-  // --- Depth 0.20: Neck & Heteromorphic Left/Right Ears + Star Pendants ---
+  // --- Rear Hemisphere 360° Torso Detail: Square Sailor Collar Flap + White Trim ---
+  const backCollarFlap = b.addOrganicLoop(
+    [
+      { x: -340, y: 455, rho: 18, cL: rgba('#0284c7') },
+      { x: 340, y: 455, rho: 18, cL: rgba('#0369a1') },
+      { x: 375, y: 745, rho: 22, cL: rgba('#075985') },
+      { x: 0, y: 765, rho: 22, cL: rgba('#0c4a6e') },
+      { x: -375, y: 745, rho: 22, cL: rgba('#075985') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.backCollar', depthZ: -0.22 },
+  ).faceId;
+  const backCollarStripe = b.addTaperedStroke(
+    [
+      { x: -322, y: 505, rho: 32, c: rgba('#e0f2fe', 0.92) },
+      { x: -346, y: 710, rho: 36, c: rgba('#f0f9ff', 0.94) },
+      { x: 0, y: 728, rho: 38, c: rgba('#ffffff', 0.95) },
+      { x: 346, y: 710, rho: 36, c: rgba('#f0f9ff', 0.94) },
+      { x: 322, y: 505, rho: 32, c: rgba('#e0f2fe', 0.92) },
+    ],
+    { group: 'doll.backCollar', depthZ: -0.24 },
+  );
+
+  // --- Depth 0.20: Neck (tucked deep into cranial base & flared cleanly into collarbone) & Ears ---
   const neck = b.addOrganicLoop(
     [
-      { x: -112, y: 245, rho: -80, cL: rgba('#e6a596') },
-      { x: 112, y: 245, rho: -80, cL: rgba('#d49082') },
-      { x: 138, y: 460, rho: -70, cL: rgba('#fad3c5') },
-      { x: 0, y: 520, rho: -70, cL: rgba('#ffe6dc') },
-      { x: -138, y: 460, rho: -70, cL: rgba('#ffe6dc') },
+      { x: 0, y: 120, rho: -85, cL: rgba('#cf8a7d') },
+      { x: 84, y: 158, rho: -80, cL: rgba('#d49082') },
+      { x: 90, y: 315, rho: -75, cL: rgba('#e8b0a1') },
+      { x: 132, y: 462, rho: -70, cL: rgba('#fad3c5') },
+      { x: 0, y: 524, rho: -70, cL: rgba('#ffe6dc') },
+      { x: -132, y: 462, rho: -70, cL: rgba('#ffe6dc') },
+      { x: -90, y: 315, rho: -75, cL: rgba('#f2beb0') },
+      { x: -84, y: 158, rho: -80, cL: rgba('#e6a596') },
     ],
     { kind: 'diffusionHarmonic' },
     { group: 'doll.neck', depthZ: 0.22 },
   ).faceId;
 
   const earL = b.addSmoothOval(
-    -392,
+    -358,
     8,
-    58,
-    98,
+    52,
+    88,
     { top: rgba('#ffe9e0'), right: rgba('#f2b9aa'), bot: rgba('#df9b8e'), left: rgba('#ffdcd0') },
     { kind: 'diffusionHarmonic' },
     { group: 'doll.earL', depthZ: -0.45 },
   );
   const pendantL = b.addSmoothOval(
-    -405,
-    128,
-    24,
-    24,
+    -368,
+    118,
+    22,
+    22,
     { top: rgba('#fef08a'), right: rgba('#fbbf24'), bot: rgba('#d97706'), left: rgba('#fde68a') },
     { kind: 'diffusionHarmonic' },
     { group: 'doll.earL', depthZ: -0.44 },
   );
   const earR = b.addSmoothOval(
-    392,
+    358,
     8,
-    58,
-    98,
+    52,
+    88,
     { top: rgba('#f6ccbc'), right: rgba('#df9b8e'), bot: rgba('#cc8578'), left: rgba('#ebb1a2') },
     { kind: 'diffusionHarmonic' },
     { group: 'doll.earR', depthZ: -0.45 },
   );
   const pendantR = b.addSmoothOval(
-    405,
-    128,
-    24,
-    24,
+    368,
+    118,
+    22,
+    22,
     { top: rgba('#fef08a'), right: rgba('#f59e0b'), bot: rgba('#b45309'), left: rgba('#fbbf24') },
     { kind: 'diffusionHarmonic' },
     { group: 'doll.earR', depthZ: -0.44 },
   );
 
-  // --- Depth 0.45: Shared-Edge Sculpted Face Contour ---
+  // --- Depth 0.45: Shared-Edge Sculpted Anime Oval/Heart Face Contour ---
   const face = b.addSharedSplitRegion(
     [
-      { x: 0, y: -510, rho: -100, cL: rgba('#fff4ef'), cR: rgba('#fae0d6'), softness: 3.2 },
-      { x: 0, y: -25, rho: -150, cL: rgba('#ffebe3'), cR: rgba('#f5d0c3'), softness: 3.4 },
-      { x: 0, y: 335, rho: -70, cL: rgba('#fad1c3'), cR: rgba('#eab4a6'), softness: 2.8 },
+      { x: 0, y: -525, rho: -100, cL: rgba('#fff4ef'), cR: rgba('#fae0d6'), softness: 3.2 },
+      { x: 0, y: -20, rho: -150, cL: rgba('#ffebe3'), cR: rgba('#f5d0c3'), softness: 3.4 },
+      { x: 0, y: 318, rho: -85, cL: rgba('#fad1c3'), cR: rgba('#eab4a6'), softness: 2.8 },
     ],
     [
-      { x: -180, y: 272, rho: -40, cL: rgba('#fcd6c8') },
-      { x: -348, y: 120, rho: -15, cL: rgba('#ffe6dc') },
-      { x: -380, y: -185, rho: -25, cL: rgba('#fff1eb') },
-      { x: -265, y: -435, rho: -50, cL: rgba('#fff7f3') },
+      { x: -142, y: 256, rho: -45, cL: rgba('#fcd6c8') },
+      { x: -282, y: 128, rho: -25, cL: rgba('#ffe6dc') },
+      { x: -342, y: -32, rho: -20, cL: rgba('#ffede6') },
+      { x: -348, y: -225, rho: -30, cL: rgba('#fff1eb') },
+      { x: -248, y: -445, rho: -50, cL: rgba('#fff7f3') },
     ],
     [
-      { x: 265, y: -435, rho: -50, cL: rgba('#fae2d8') },
-      { x: 380, y: -185, rho: -25, cL: rgba('#f2c8ba') },
-      { x: 348, y: 120, rho: -15, cL: rgba('#eab3a4') },
-      { x: 180, y: 272, rho: -40, cL: rgba('#e5a597') },
+      { x: 248, y: -445, rho: -50, cL: rgba('#fae2d8') },
+      { x: 348, y: -225, rho: -30, cL: rgba('#f2c8ba') },
+      { x: 342, y: -32, rho: -20, cL: rgba('#eec0b2') },
+      { x: 282, y: 128, rho: -25, cL: rgba('#eab3a4') },
+      { x: 142, y: 256, rho: -45, cL: rgba('#e5a597') },
     ],
     { groupLeft: 'doll.face', groupRight: 'doll.face', depthZ: 0.48 },
   );
 
   const cheekL = b.addSmoothOval(
-    -198,
-    98,
-    72,
-    36,
-    { top: rgba('#fb7185', 0.25), right: rgba('#f43f5e', 0.3), bot: rgba('#fda4af', 0.16), left: rgba('#fda4af', 0.16) },
+    -182,
+    88,
+    64,
+    32,
+    { top: rgba('#fb7185', 0.24), right: rgba('#f43f5e', 0.28), bot: rgba('#fda4af', 0.14), left: rgba('#fda4af', 0.14) },
     { kind: 'diffusionHarmonic' },
     { group: 'doll.face', depthZ: 0.5 },
   );
   const cheekR = b.addSmoothOval(
-    198,
-    98,
-    72,
-    36,
-    { top: rgba('#fb7185', 0.25), right: rgba('#fda4af', 0.16), bot: rgba('#fda4af', 0.16), left: rgba('#f43f5e', 0.3) },
+    182,
+    88,
+    64,
+    32,
+    { top: rgba('#fb7185', 0.24), right: rgba('#fda4af', 0.14), bot: rgba('#fda4af', 0.14), left: rgba('#f43f5e', 0.28) },
     { kind: 'diffusionHarmonic' },
     { group: 'doll.face', depthZ: 0.5 },
   );
@@ -978,7 +1012,7 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
       { x: -4, y: 56, rho: -170, c: rgba('#d99386') },
       { x: 6, y: 84, rho: -145, c: rgba('#c77b70') },
     ],
-    { group: 'doll.face', depthZ: 0.54 },
+    { group: 'doll.nose', depthZ: 0.68 },
   );
 
   // High-Density Clipped Lip-Sync Mouth Rig (Cavity + Clipped Upper Teeth + Clipped Tongue + Tapered Lips)
@@ -1072,92 +1106,132 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
     depthZ: 0.66,
   });
 
-  // --- Depth 0.88: 7-Lock Multi-Layer Foreground Bangs + Specular Ribbon + Star Hairpin ---
+  // --- Depth 0.88: Cohesive Crown Cap + 7-Lock Layered Anime Bangs + Specular Halo + Star Hairpin ---
   const foreheadShadow = b.addOrganicLoop(
     [
-      { x: -345, y: -330, rho: -150, cL: rgba('#9d174d', 0.25) },
-      { x: 345, y: -330, rho: -150, cL: rgba('#831843', 0.28) },
-      { x: 230, y: -115, rho: -150, cL: rgba('#9d174d', 0.08) },
-      { x: 0, y: -90, rho: -150, cL: rgba('#9d174d', 0.16) },
-      { x: -230, y: -115, rho: -150, cL: rgba('#9d174d', 0.08) },
+      { x: -300, y: -335, rho: -140, cL: rgba('#9d174d', 0.18) },
+      { x: 0, y: -355, rho: -140, cL: rgba('#831843', 0.2) },
+      { x: 300, y: -335, rho: -140, cL: rgba('#9d174d', 0.18) },
+      { x: 245, y: -155, rho: -140, cL: rgba('#9d174d', 0.05) },
+      { x: 0, y: -125, rho: -140, cL: rgba('#9d174d', 0.1) },
+      { x: -245, y: -155, rho: -140, cL: rgba('#9d174d', 0.05) },
     ],
     { kind: 'diffusionHarmonic' },
     { group: 'doll.bangs', depthZ: 0.78 },
   ).faceId;
 
+  // Unified upper hairline crown cap bridging backDome smoothly into all foreground bangs locks (zero root gaps)
+  const bangsCrown = b.addOrganicLoop(
+    [
+      { x: 0, y: -680, rho: -55, cL: rgba('#f472b6') },
+      { x: 240, y: -625, rho: -50, cL: rgba('#ec4899') },
+      { x: 395, y: -435, rho: -45, cL: rgba('#db2777') },
+      { x: 355, y: -255, rho: -70, cL: rgba('#be185d') },
+      { x: 165, y: -295, rho: -85, cL: rgba('#ec4899') },
+      { x: 0, y: -315, rho: -85, cL: rgba('#f472b6') },
+      { x: -165, y: -295, rho: -85, cL: rgba('#f472b6') },
+      { x: -355, y: -255, rho: -70, cL: rgba('#db2777') },
+      { x: -395, y: -435, rho: -45, cL: rgba('#ec4899') },
+      { x: -240, y: -625, rho: -50, cL: rgba('#f472b6') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.bangs', depthZ: 0.84 },
+  ).faceId;
+
   const bangs: FaceId[] = [
+    bangsCrown,
+    // Left cheek-framing side lock (slender contour hugging left cheek)
     b.addHairLock(
       {
-        rootL: [-435, -395],
-        rootR: [-275, -490],
-        midL: [-455, -75],
-        midR: [-295, -95],
-        tip: [-365, 290],
+        rootL: [-385, -425],
+        rootR: [-285, -500],
+        midL: [-386, -100],
+        midR: [-302, -108],
+        tip: [-298, 215],
         colorRoot: rgba('#f472b6'),
         colorMid: rgba('#db2777'),
         colorTip: rgba('#831843'),
       },
       { group: 'doll.bangs', depthZ: 0.86 },
     ),
+    // Outer-left temple fringe lock
     b.addHairLock(
       {
-        rootL: [-305, -510],
-        rootR: [-145, -560],
-        midL: [-285, -245],
-        midR: [-160, -235],
-        tip: [-230, -35],
-        colorRoot: rgba('#f9a8d4'),
+        rootL: [-325, -515],
+        rootR: [-185, -590],
+        midL: [-288, -268],
+        midR: [-194, -262],
+        tip: [-252, -88],
+        colorRoot: rgba('#f472b6'),
         colorMid: rgba('#ec4899'),
         colorTip: rgba('#be185d'),
       },
       { group: 'doll.bangs', depthZ: 0.88 },
     ),
+    // Inner-left brow fringe lock
     b.addHairLock(
       {
-        rootL: [-165, -565],
-        rootR: [-15, -590],
-        midL: [-135, -270],
-        midR: [-35, -265],
-        tip: [-88, -52],
-        colorRoot: rgba('#fbcfe8'),
+        rootL: [-202, -600],
+        rootR: [-52, -638],
+        midL: [-166, -296],
+        midR: [-72, -292],
+        tip: [-112, -98],
+        colorRoot: rgba('#f9a8d4'),
         colorMid: rgba('#f472b6'),
         colorTip: rgba('#db2777'),
       },
       { group: 'doll.bangs', depthZ: 0.9 },
     ),
+    // Delicate center wispy fringe lock between the eyes
     b.addHairLock(
       {
-        rootL: [-35, -592],
-        rootR: [120, -580],
-        midL: [-15, -280],
-        midR: [95, -275],
-        tip: [32, -18],
-        colorRoot: rgba('#fbcfe8'),
+        rootL: [-68, -642],
+        rootR: [72, -642],
+        midL: [-38, -304],
+        midR: [44, -302],
+        tip: [10, -74],
+        colorRoot: rgba('#f9a8d4'),
         colorMid: rgba('#ec4899'),
         colorTip: rgba('#be185d'),
       },
       { group: 'doll.bangs', depthZ: 0.92 },
     ),
+    // Inner-right brow fringe lock
     b.addHairLock(
       {
-        rootL: [110, -565],
-        rootR: [275, -515],
-        midL: [135, -245],
-        midR: [255, -255],
-        tip: [208, -42],
+        rootL: [52, -638],
+        rootR: [202, -600],
+        midL: [72, -292],
+        midR: [166, -296],
+        tip: [116, -96],
         colorRoot: rgba('#f472b6'),
+        colorMid: rgba('#ec4899'),
+        colorTip: rgba('#be185d'),
+      },
+      { group: 'doll.bangs', depthZ: 0.9 },
+    ),
+    // Outer-right temple fringe lock
+    b.addHairLock(
+      {
+        rootL: [185, -590],
+        rootR: [325, -515],
+        midL: [194, -262],
+        midR: [288, -268],
+        tip: [252, -88],
+        colorRoot: rgba('#ec4899'),
         colorMid: rgba('#db2777'),
         colorTip: rgba('#9d174d'),
       },
       { group: 'doll.bangs', depthZ: 0.88 },
     ),
+    // Right cheek-framing side lock (slender contour hugging right cheek)
     b.addHairLock(
       {
-        rootL: [275, -490],
-        rootR: [435, -395],
-        midL: [295, -95],
-        midR: [455, -75],
-        tip: [365, 290],
+        rootL: [285, -500],
+        rootR: [385, -425],
+        midL: [302, -108],
+        midR: [386, -100],
+        tip: [298, 215],
         colorRoot: rgba('#ec4899'),
         colorMid: rgba('#be185d'),
         colorTip: rgba('#701a45'),
@@ -1168,47 +1242,170 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
 
   const bangsHalo = b.addTaperedStroke(
     [
-      { x: -275, y: -335, rho: -90, c: rgba('#fce7f3', 0.2) },
-      { x: -115, y: -400, rho: 115, c: rgba('#ffffff', 0.88) },
-      { x: 45, y: -410, rho: 120, c: rgba('#fdf2f8', 0.85) },
-      { x: 225, y: -348, rho: -80, c: rgba('#fbcfe8', 0.25) },
+      { x: -245, y: -380, rho: -85, c: rgba('#fce7f3', 0.16) },
+      { x: -95, y: -440, rho: 95, c: rgba('#ffffff', 0.82) },
+      { x: 85, y: -442, rho: 98, c: rgba('#fdf2f8', 0.8) },
+      { x: 240, y: -382, rho: -80, c: rgba('#fbcfe8', 0.18) },
     ],
     { group: 'doll.bangs', depthZ: 0.94 },
   );
 
   const starClip = b.addSmoothOval(
-    -265,
-    -305,
-    46,
-    24,
+    -245,
+    -312,
+    42,
+    22,
     { top: rgba('#fef08a'), right: rgba('#fbbf24'), bot: rgba('#d97706'), left: rgba('#fef9c3') },
     { kind: 'diffusionHarmonic' },
-    { group: 'doll.bangs', depthZ: 0.95, rotRad: -0.35 },
+    { group: 'doll.bangs', depthZ: 0.95, rotRad: -0.32 },
+  );
+
+  // --- Rear Hemisphere 360° Head Anatomy: Round Occiput Dome ("后脑勺") + Nape Wisps + Crown Parting + Halo ---
+  const backOcciput = b.addOrganicLoop(
+    [
+      { x: 0, y: -685, rho: -35, cL: rgba('#f9a8d4') },
+      { x: 235, y: -625, rho: -32, cL: rgba('#f472b6') },
+      { x: 405, y: -455, rho: -30, cL: rgba('#ec4899') },
+      { x: 448, y: -205, rho: -28, cL: rgba('#db2777') },
+      { x: 412, y: 45, rho: -30, cL: rgba('#be185d') },
+      { x: 268, y: 225, rho: -38, cL: rgba('#9d174d') },
+      { x: 0, y: 272, rho: -45, cL: rgba('#831843') },
+      { x: -268, y: 225, rho: -38, cL: rgba('#9d174d') },
+      { x: -412, y: 45, rho: -30, cL: rgba('#db2777') },
+      { x: -448, y: -205, rho: -28, cL: rgba('#ec4899') },
+      { x: -405, y: -455, rho: -30, cL: rgba('#f472b6') },
+      { x: -235, y: -625, rho: -32, cL: rgba('#f9a8d4') },
+    ],
+    { kind: 'diffusionHarmonic' },
+    { group: 'doll.backHead', depthZ: -0.76 },
+  ).faceId;
+
+  // Softly curved lower occipital hair layers framing the exposed nape & sailor collar
+  const backHairLocks: FaceId[] = [
+    backOcciput,
+    b.addHairLock(
+      {
+        rootL: [-395, -180],
+        rootR: [-225, -240],
+        midL: [-375, 115],
+        midR: [-235, 145],
+        tip: [-265, 315],
+        colorRoot: rgba('#db2777'),
+        colorMid: rgba('#be185d'),
+        colorTip: rgba('#701a45'),
+      },
+      { group: 'doll.backHead', depthZ: -0.82 },
+    ),
+    b.addHairLock(
+      {
+        rootL: [-240, -245],
+        rootR: [-45, -280],
+        midL: [-210, 145],
+        midR: [-55, 165],
+        tip: [-125, 340],
+        colorRoot: rgba('#ec4899'),
+        colorMid: rgba('#db2777'),
+        colorTip: rgba('#831843'),
+      },
+      { group: 'doll.backHead', depthZ: -0.86 },
+    ),
+    b.addHairLock(
+      {
+        rootL: [-65, -285],
+        rootR: [75, -285],
+        midL: [-48, 165],
+        midR: [58, 165],
+        tip: [6, 355],
+        colorRoot: rgba('#f472b6'),
+        colorMid: rgba('#ec4899'),
+        colorTip: rgba('#9d174d'),
+      },
+      { group: 'doll.backHead', depthZ: -0.88 },
+    ),
+    b.addHairLock(
+      {
+        rootL: [45, -280],
+        rootR: [240, -245],
+        midL: [55, 165],
+        midR: [210, 145],
+        tip: [128, 340],
+        colorRoot: rgba('#ec4899'),
+        colorMid: rgba('#db2777'),
+        colorTip: rgba('#831843'),
+      },
+      { group: 'doll.backHead', depthZ: -0.86 },
+    ),
+    b.addHairLock(
+      {
+        rootL: [225, -240],
+        rootR: [395, -180],
+        midL: [235, 145],
+        midR: [375, 115],
+        tip: [265, 315],
+        colorRoot: rgba('#db2777'),
+        colorMid: rgba('#be185d'),
+        colorTip: rgba('#701a45'),
+      },
+      { group: 'doll.backHead', depthZ: -0.82 },
+    ),
+  ];
+
+  // Subtle curved crown whorl & parting groove (soft rose shade, not a bright white cross)
+  const backCrownPart = b.addTaperedStroke(
+    [
+      { x: 0, y: -575, rho: -135, c: rgba('#9d174d', 0.42) },
+      { x: -10, y: -455, rho: -145, c: rgba('#831843', 0.56) },
+      { x: 0, y: -325, rho: -155, c: rgba('#9d174d', 0.25) },
+    ],
+    { group: 'doll.backHead', depthZ: -0.92 },
+  );
+
+  // Curved spherical angel-ring sheen across the upper occiput
+  const backHalo = b.addTaperedStroke(
+    [
+      { x: -305, y: -305, rho: -90, c: rgba('#fce7f3', 0.14) },
+      { x: -125, y: -385, rho: 92, c: rgba('#ffffff', 0.78) },
+      { x: 125, y: -385, rho: 92, c: rgba('#fdf2f8', 0.78) },
+      { x: 305, y: -305, rho: -90, c: rgba('#fbcfe8', 0.14) },
+    ],
+    { group: 'doll.backHead', depthZ: -0.94 },
   );
 
   const scene = b.groupNode([
-    b.faceNode([tailLSub, tailRSub, tailLMain, tailRMain, tieL, tieR]),
+    b.faceNode([tailLSub, tailLMain, tieL]),
+    b.faceNode([tailRSub, tailRMain, tieR]),
     b.faceNode([backDome]),
+    b.groupNode([
+      b.faceNode(backHairLocks),
+      b.edgeNode(backCrownPart),
+      b.edgeNode(backHalo, { blend: 'screen', opacity: 800 }),
+    ]),
     b.faceNode([bodice.faceLeft, bodice.faceRight]),
     b.edgeNode(collarTrim),
     b.faceNode([bowRibbonL, bowRibbonR, bowL, bowR, bowKnot]),
+    b.groupNode([
+      b.faceNode([backCollarFlap]),
+      b.edgeNode(backCollarStripe),
+    ]),
     b.faceNode([neck]),
     b.faceNode([earL, pendantL]),
     b.faceNode([earR, pendantR]),
-    b.faceNode([face.faceLeft, face.faceRight]),
-    b.faceNode([cheekL, cheekR], { blend: 'multiply', opacity: 720 }),
-    b.edgeNode(nose),
     b.groupNode([
-      b.faceNode([mouthCavity]),
-      b.faceNode([tongue, upperTeeth], { clipFace: mouthCavity }),
-      b.edgeNode([...upperLip, ...lowerLip]),
+      b.faceNode([face.faceLeft, face.faceRight]),
+      b.faceNode([cheekL, cheekR], { blend: 'multiply', opacity: 720 }),
+      b.edgeNode(nose),
+      b.groupNode([
+        b.faceNode([mouthCavity]),
+        b.faceNode([tongue, upperTeeth], { clipFace: mouthCavity }),
+        b.edgeNode([...upperLip, ...lowerLip]),
+      ]),
+      eyeL.node,
+      eyeR.node,
+      b.faceNode([foreheadShadow], { blend: 'multiply', opacity: 640 }),
+      b.faceNode(bangs),
+      b.edgeNode(bangsHalo, { blend: 'screen', opacity: 820 }),
+      b.faceNode([starClip]),
     ]),
-    eyeL.node,
-    eyeR.node,
-    b.faceNode([foreheadShadow], { blend: 'multiply', opacity: 640 }),
-    b.faceNode(bangs),
-    b.edgeNode(bangsHalo, { blend: 'screen', opacity: 820 }),
-    b.faceNode([starClip]),
   ]);
 
   const publicPorts: PortSpec[] = [
@@ -1244,7 +1441,7 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
       anchorCount: 5,
       blendMode: { kind: 'isomorphic', weights: oneHotSimplex(5, 0) },
     },
-    { kind: 'actionTimeline', id: 11, name: 'HeadTurn_LR', isMainDefault: false, parentOrigin: null, cursorTick: 620, durationTicks: 1000, looping: false, topoEpoch: 0 },
+    { kind: 'actionTimeline', id: 11, name: 'HeadTurn_360', isMainDefault: false, parentOrigin: null, cursorTick: 620, durationTicks: 1000, looping: true, topoEpoch: 0 },
     { kind: 'actionTimeline', id: 12, name: 'HeadPitch_DU', isMainDefault: false, parentOrigin: null, cursorTick: 455, durationTicks: 1000, looping: false, topoEpoch: 0 },
     { kind: 'frameSelector', id: 13, name: 'Selector_H', targetTimeline: 11, frameTick: 620, minTick: 0, maxTick: 1000, weight: 980 },
     { kind: 'frameSelector', id: 14, name: 'Selector_V', targetTimeline: 12, frameTick: 455, minTick: 0, maxTick: 1000, weight: 1000 },
@@ -1289,7 +1486,7 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
 
   const rigSpec: DeclarativeRigSpec = {
     tags: b.buildTags(),
-    sphereParallax: {
+    stage3DHeadTurn: {
       yawPort: 1,
       pitchPort: 2,
       gazePort: 3,
@@ -1299,9 +1496,16 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
       lipSyncPort: 7,
       mouthWeightPort: 8,
       tailGroups: ['doll.tailL', 'doll.tailR'],
+      hairBackGroup: 'doll.hairBack',
+      backHeadGroup: 'doll.backHead',
+      torsoGroup: 'doll.torso',
+      frontBowGroup: 'doll.frontBow',
+      backCollarGroup: 'doll.backCollar',
+      neckGroup: 'doll.neck',
       earLeftGroup: 'doll.earL',
       earRightGroup: 'doll.earR',
       faceGroups: ['doll.face'],
+      noseGroup: 'doll.nose',
       eyeLeftScleraGroup: 'doll.eyeL.sclera',
       eyeRightScleraGroup: 'doll.eyeR.sclera',
       eyeLeftIrisGroup: 'doll.eyeL.iris',
@@ -2163,23 +2367,23 @@ export const FLAGSHIP_ASSETS: readonly UnifiedAssetDescriptor[] = [
     id: 'showcase/sphere_doll',
     category: 'flagship',
     index: '02',
-    title: '穹顶人偶：180° 转头 · 表情 · 口型三路并发',
-    shortTitle: '穹顶人偶 · 三路并发',
-    subtitle: '3D 球面双选择器转头 + 离散表情切换 + 裁剪齿舌口型同步（原生 WarpDAG 正交叠加）',
-    axiomProof: '公理 3 · SphereRig + 多路 ActionTimeline & FrameSelector (WarpDAG 无环融合)',
+    title: '穹顶人偶：Stage3D 360° 全景转头 + 上下俯仰融合',
+    shortTitle: '穹顶人偶 · 360°全景转头',
+    subtitle: 'Stage3D 真 3D 透视 + 360° 循环转头动画 (H) 与 上↔下俯仰 (V) 融合 + 前后半球异构接力与深度重排',
+    axiomProof: '公理 2 + 公理 3 · Stage3D 360° 透视 + 双轴 ActionTimeline (H+V) 融合 + BlendDomain 前后半球切换',
     guideHint:
-      '舞台上的参考球与选择器线均为场景树内的 2D 视觉投影，由 WarpDAG 驱动三路时间线并发叠加：拖拽琥珀球 180° 转头、切换表情、拨动底部紫色口型选择器线或指定 A/I/U/E/O 音素说话。',
+      '拖动下方青色 360° H 轨道（-180°背 ← -90°左 ← 0°正 → +90°右 → +180°背）绕头旋转一整圈，拖动右侧绿色 V 轨道抬头/低头，或拖动琥珀色 3D 融合球自由合成任意球面视角。',
     defaultCapability: 'driver',
     autoAnimate: true,
     defaultShowGuides: true,
     alwaysShowHandles: true,
     portLabels: {
-      1: '3D 转头 · 水平 Yaw',
-      2: '3D 转头 · 俯仰 Pitch',
+      1: '360° 绕头动画 H (-180°~+180°)',
+      2: '上↔下抬头动画 V (Pitch)',
       3: '视线追踪强度',
       4: '表情切换 (Expression_Set)',
       5: '双马尾物理阻尼',
-      6: 'Stage3D 相机焦距',
+      6: 'Stage3D 3D 透视景距',
       7: '口型音素 (LipSync_Visemes)',
       8: '口型融合权重 (w)',
     },
@@ -2188,10 +2392,10 @@ export const FLAGSHIP_ASSETS: readonly UnifiedAssetDescriptor[] = [
       7: ['自动说话', 'A', 'I', 'U', 'E', 'O'],
     },
     actions: [
-      { kind: 'toggle_guides', label: '显示参考球与选择器线', altLabel: '纯享直播视角', tone: 'accent' },
-      { kind: 'reset_view', label: '复位正面视角', tone: 'default' },
+      { kind: 'toggle_guides', label: '显示 360° 3D 参考球与轨道', altLabel: '纯享直播视角', tone: 'accent' },
+      { kind: 'reset_view', label: '复位正面 0° 视角', tone: 'default' },
     ],
-    quickAction: { kind: 'toggle_guides', label: '显示控制线投影', altLabel: '纯享直播视角', tone: 'accent' },
+    quickAction: { kind: 'toggle_guides', label: '显示 360° 参考球', altLabel: '纯享直播视角', tone: 'accent' },
     liveReadout: 'dual_selector',
     materialize: () => buildSphereDoll(),
   },

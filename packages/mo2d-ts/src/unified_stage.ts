@@ -26,6 +26,7 @@ import {
   type SemanticTagIndex,
 } from './illustration_kit.ts';
 import {
+  evalSphereDualSelector,
   evalWeightedDelta,
   oneHotSimplex,
   sphereToDualSelectors,
@@ -147,7 +148,7 @@ export interface Lighting2DRigSpec {
   readonly swayGroups: readonly string[];
 }
 
-export interface SphereParallaxRigSpec {
+export interface Stage3DHeadTurnRigSpec {
   readonly yawPort: PortId;
   readonly pitchPort: PortId;
   readonly gazePort: PortId;
@@ -157,9 +158,16 @@ export interface SphereParallaxRigSpec {
   readonly lipSyncPort?: PortId;
   readonly mouthWeightPort?: PortId;
   readonly tailGroups: readonly string[];
+  readonly hairBackGroup?: string;
+  readonly backHeadGroup?: string;
+  readonly torsoGroup?: string;
+  readonly frontBowGroup?: string;
+  readonly backCollarGroup?: string;
+  readonly neckGroup?: string;
   readonly earLeftGroup: string;
   readonly earRightGroup: string;
   readonly faceGroups: readonly string[];
+  readonly noseGroup?: string;
   readonly eyeLeftScleraGroup: string;
   readonly eyeRightScleraGroup: string;
   readonly eyeLeftIrisGroup: string;
@@ -207,7 +215,7 @@ export interface WarpDagFormulaRigSpec {
 export interface DeclarativeRigSpec {
   readonly tags: SemanticTagIndex;
   readonly lighting2D?: Lighting2DRigSpec;
-  readonly sphereParallax?: SphereParallaxRigSpec;
+  readonly stage3DHeadTurn?: Stage3DHeadTurnRigSpec;
   readonly multiverseDance?: MultiverseDanceRigSpec;
   readonly knightCoCreate?: CoCreateKnightRigSpec;
   readonly warpDagFormula?: WarpDagFormulaRigSpec;
@@ -326,6 +334,12 @@ export function evaluateDeclarativeStage(
 
   // Project baseline standard Matter visuals automatically (`Visualizable` Axiom 2)
   for (const m of world.matters) {
+    if (
+      rig.stage3DHeadTurn &&
+      (m.kind === 'sphereRig' || m.kind === 'stage3D' || m.kind === 'frameSelector')
+    ) {
+      continue;
+    }
     guideLines.push(...projectMatterVisuals(m, pv, animTick));
   }
 
@@ -449,28 +463,25 @@ export function evaluateDeclarativeStage(
   }
 
   // -------------------------------------------------------------------------
-  // Module B: 180° SphereRig + Dual FrameSelector + Stage3D Parallax + PhysicsStep
+  // Module B: Stage3D True-3D 360° Head Turn + Vertical Pitch Fusion
+  // (`ActionTimeline #11 HeadTurn_360` looping S^1 + `ActionTimeline #12 HeadPitch_DU`
+  // fused via `evalSphereDualSelector` + `.heteromorphic` Front/Back seam + 3D Z-sort)
   // -------------------------------------------------------------------------
-  if (rig.sphereParallax) {
-    const sp = rig.sphereParallax;
+  if (rig.stage3DHeadTurn) {
+    const sp = rig.stage3DHeadTurn;
     const yawMilli = pv[sp.yawPort] ?? 240;
     const pitchMilli = pv[sp.pitchPort] ?? -90;
     const dualSel = sphereToDualSelectors(yawMilli, pitchMilli, 1000, 1000);
-    // v9.1 cos(phi) polar contraction + 45° oblique corrective weighting
-    const yaw = (yawMilli / 1000) * (0.28 + 0.72 * (dualSel.weightH / 1000));
-    const pitch = pitchMilli / 1000;
-    const corrBoost = (dualSel.weightCorr / 1000) * 0.14;
     const gazeFollow = (pv[sp.gazePort] ?? 840) / 1000;
     const expr = pv[sp.exprPort] ?? 0;
     const damp = (pv[sp.dampPort] ?? 840) / 1000;
     const camZ = sp.camZPort !== undefined ? (pv[sp.camZPort] ?? 960) : 960;
 
     const exprW = oneHotSimplex(4, expr);
-    const idleBreath = Math.sin(tSec * 2.1) * 12;
+    const idleBreath = Math.sin(tSec * 2.1) * 10;
     const autoBlink = expr === 3 ? 1 : Math.sin(tSec * 0.85) > 0.965 ? 0.88 : 0;
 
     // Action Set 3: LipSync_Visemes (`ActionTimeline #18` + `FrameSelector #19`)
-    // Keyframes: 0=M(闭口), 200=A, 400=I, 600=U, 800=E, 1000=O
     const lipMode = sp.lipSyncPort !== undefined ? (pv[sp.lipSyncPort] ?? 0) : 0;
     const mouthWeight =
       sp.mouthWeightPort !== undefined
@@ -502,7 +513,6 @@ export function evaluateDeclarativeStage(
 
     if (sp.lipSyncPort !== undefined) {
       if (lipMode === 0) {
-        // Deterministic anime speech cadence across syllables with natural micro-pauses
         const seq = [1, 4, 2, 0, 5, 1, 3, 4, 1, 0, 2, 5] as const;
         const rate = 4.6;
         const fIdx = tSec * rate;
@@ -536,7 +546,6 @@ export function evaluateDeclarativeStage(
         1000;
     }
 
-    // Orthogonal `evalWeightedDelta` superposition between Expression_Set and LipSync_Visemes!
     const lipSx = evalWeightedDelta(920, Math.round((targetSx - 0.92) * 1000), mouthWeight) / 1000;
     const lipSy = evalWeightedDelta(70, Math.round((targetSy - 0.07) * 1000), mouthWeight) / 1000;
     const lipDrop = evalWeightedDelta(0, Math.round(targetDrop), mouthWeight);
@@ -544,51 +553,278 @@ export function evaluateDeclarativeStage(
     const exprMouthScaleX = expr === 0 ? 1.04 : expr === 1 ? 0.84 : expr === 2 ? 0.86 : 1.08;
     const exprMouthScaleY = expr === 1 ? 1.24 : expr === 2 ? 0.72 : 1.0;
 
-    // Optional Stage3DMatter perspective projection factor (`projectPositiveWeight_exact`)
+    // Stage3DMatter pinhole perspective camera + `projectPositiveWeight_exact` near-plane guard
     const stageMatter = world.matters.find((m) => m.kind === 'stage3D');
-    const projRef =
-      stageMatter && stageMatter.kind === 'stage3D'
-        ? evalStage3DProjection({ ...stageMatter, camZ }, 1500, [0, 0], createPosWeight(1000), 620)
-        : null;
-    const camScale = projRef ? Math.max(0.76, Math.min(1.26, projRef.parallaxScale * 1.1)) : 1.0;
+    const zNear = stageMatter && stageMatter.kind === 'stage3D' ? Math.max(120, stageMatter.zNear) : 120;
+    if (stageMatter && stageMatter.kind === 'stage3D') {
+      evalStage3DProjection({ ...stageMatter, camZ }, 1500, [0, 0], createPosWeight(1000), 620);
+    }
+    const camDist = 920 + camZ * 1.45;
+    const zoomNorm = 0.9 + ((1280 - camZ) / 560) * 0.16;
 
-    // Decoupled PhysicsStep ribbon simulation for twin tails
-    const windX = -yaw * 480 + Math.sin(tSec * 2.4) * 105;
+    // Full 360° Yaw S^1 (`yawMilli ∈ [-1000, 1000]` -> `[-180°, +180°]`) + Vertical Pitch (`[-33°, +33°]`)
+    const theta360 = ((dualSel.frameH - 500) / 500) * Math.PI; // [-π, +π] full 360° circle!
+    const yawDeg = Math.round((theta360 * 180) / Math.PI);
+    const isBackView = Math.abs(yawMilli) > 500; // Heteromorphic Front ↔ Back hemisphere seam at ±90°
+
+    const MAX_PITCH_RAD = 0.58;
+    const phi = ((dualSel.frameV - 500) / 500) * MAX_PITCH_RAD;
+
+    // Smooth hemisphere-bounded facial angle for Front complex (prevents polygon flip approaching ±90°)
+    // and symmetric rear angle `backDelta` for Rear complex (`0` at ±180° back, `±90°` at profiles)
+    const frontNorm = Math.max(-1, Math.min(1, yawMilli / 500));
+    const thetaFront = frontNorm * 0.84; // smooth 0° -> ±48° facial turn up to ±90° profile seam
+    const thetaNose = frontNorm * 1.08; // stronger 3D nose protrusion reaching true profile at ±90°
+    const backDelta = yawMilli >= 0 ? theta360 - Math.PI : theta360 + Math.PI; // [-π/2, +π/2] around ±180°
+    const thetaBack = Math.max(-0.84, Math.min(0.84, backDelta * 0.56));
+
+    const headCy = -115;
+    const Rx = 420;
+    const Ry = 490;
+    const Rz = 268;
+
+    const cos360 = Math.cos(theta360);
+    const sin360 = Math.sin(theta360);
+    const cosP = Math.cos(phi);
+    const sinP = Math.sin(phi);
+
+    // Exact 3D rotation around cranial pivot `(0, headCy, 0)` + Stage3D pinhole perspective projection
+    const project3D = (
+      X0: number,
+      Y0: number,
+      Z0: number,
+      cT: number,
+      sT: number,
+      cP: number,
+      sP: number,
+    ): [number, number, number] => {
+      const x1 = X0 * cT + Z0 * sT;
+      const z1 = -X0 * sT + Z0 * cT;
+      const y1 = Y0;
+      const y2 = y1 * cP + z1 * sP;
+      const z2 = -y1 * sP + z1 * cP;
+      const x2 = x1;
+      const persp = camDist / Math.max(zNear, camDist - z2);
+      return [x2 * persp, headCy + y2 * persp, z2];
+    };
+
+    // Fuse ActionTimeline H (360° Yaw) + ActionTimeline V (Down↔Up Pitch) via Lean-verified `evalSphereDualSelector`
+    const fuseHead3D = (
+      restX: number,
+      restY: number,
+      surfaceZ: number,
+      yawRad: number,
+    ): [number, number, number] => {
+      const invPersp0 = Math.max(zNear, camDist - surfaceZ) / camDist;
+      const X0 = restX * invPersp0;
+      const Y0 = (restY - headCy) * invPersp0;
+      const Z0 = surfaceZ;
+
+      const cT = Math.cos(yawRad);
+      const sT = Math.sin(yawRad);
+
+      // Animation 1: Pure Horizontal Turn (`ActionTimeline #11 HeadTurn_360`)
+      const [hx, hy] = project3D(X0, Y0, Z0, cT, sT, 1, 0);
+      const dHx = Math.round(hx - restX);
+      const dHy = Math.round(hy - restY);
+
+      // Cervical-spine settling when tilting head up (`sinP < 0`): real head pitch pivots
+      // near the skull base rather than levitating the chin into an elongated neck.
+      const cervicalDropY = Math.max(0, -sinP) * 76;
+
+      // Animation 2: Pure Vertical Pitch (`ActionTimeline #12 HeadPitch_DU`)
+      const [vx, vyRaw] = project3D(X0, Y0, Z0, 1, 0, cosP, sinP);
+      const vy = vyRaw + cervicalDropY;
+      const dVx = Math.round(vx - restX);
+      const dVy = Math.round(vy - restY);
+
+      // Exact 3D spherical composition target for oblique cross-coupling residual `deltaCorr`
+      const [fx, fyRaw, fz] = project3D(X0, Y0, Z0, cT, sT, cosP, sinP);
+      const fy = fyRaw + cervicalDropY;
+
+      const rx = Math.round(restX);
+      const ry = Math.round(restY);
+      const baseX = evalSphereDualSelector(rx, dHx, dualSel.weightH, dVx, dualSel.weightV, 0, 0);
+      const baseY = evalSphereDualSelector(ry, dHy, dualSel.weightH, dVy, dualSel.weightV, 0, 0);
+
+      let outX = baseX;
+      let outY = baseY;
+      if (dualSel.weightCorr > 0) {
+        const dCorrX = Math.round(((fx - baseX) * 1000) / dualSel.weightCorr);
+        const dCorrY = Math.round(((fy - baseY) * 1000) / dualSel.weightCorr);
+        outX = evalSphereDualSelector(rx, dHx, dualSel.weightH, dVx, dualSel.weightV, dCorrX, dualSel.weightCorr);
+        outY = evalSphereDualSelector(ry, dHy, dualSel.weightH, dVy, dualSel.weightV, dCorrY, dualSel.weightCorr);
+      } else if (dualSel.weightH === 1000 && dualSel.weightV === 1000) {
+        outX = Math.round(fx);
+        outY = Math.round(fy);
+      }
+      return [outX, outY, fz];
+    };
+
+    const cranialDepthFront = (x: number, y: number, reliefZ = 0): number => {
+      const nx = x / Rx;
+      const ny = (y - headCy) / Ry;
+      const s = Math.sqrt(Math.max(0.05, 1 - 0.76 * nx * nx - 0.74 * ny * ny));
+      return Rz * s + reliefZ;
+    };
+
+    // Live 3D camera depth for full-360° orbiting ears & twin tails (drives SceneTree Z-order & occlusion!)
+    const [, , zEarL] = fuseHead3D(-358, 8, -45, theta360);
+    const [, , zEarR] = fuseHead3D(358, 8, -45, theta360);
+    const tailRootL3D = fuseHead3D(sp.tailAnchorL[0], sp.tailAnchorL[1], -165, theta360);
+    const tailRootR3D = fuseHead3D(sp.tailAnchorR[0], sp.tailAnchorR[1], -165, theta360);
+    const zTailL = tailRootL3D[2];
+    const zTailR = tailRootR3D[2];
+
+    const windX = -sin360 * 440 + Math.sin(tSec * 2.4) * 95;
     const ribL = new PhysicsRibbonState([sp.tailAnchorL[0], sp.tailAnchorL[1]], 5, 290);
     const ribR = new PhysicsRibbonState([sp.tailAnchorR[0], sp.tailAnchorR[1]], 5, 290);
     for (let i = 0; i < 16; i++) {
-      ribL.step([sp.tailAnchorL[0] - yaw * 115, sp.tailAnchorL[1] - pitch * 58], [windX - 85, 270], damp);
-      ribR.step([sp.tailAnchorR[0] - yaw * 115, sp.tailAnchorR[1] - pitch * 58], [windX + 85, 270], damp);
+      ribL.step([tailRootL3D[0], tailRootL3D[1]], [windX - 70 * cos360, 275], damp);
+      ribR.step([tailRootR3D[0], tailRootR3D[1]], [windX + 70 * cos360, 275], damp);
     }
-    const tailShiftL = (ribL.positions[4][0] - sp.tailAnchorL[0]) * 0.36;
-    const tailShiftR = (ribR.positions[4][0] - sp.tailAnchorR[0]) * 0.36;
+    const tailDragL = (ribL.positions[4][0] - tailRootL3D[0]) * 0.34;
+    const tailDragR = (ribR.positions[4][0] - tailRootR3D[0]) * 0.34;
 
     const xformPt = (x: number, y: number, vid: VertexId | null): [number, number] => {
-      let nx = x;
-      let ny = y;
-      const z = vid !== null ? mem.depthOf(vid) : 0.2;
+      const zHint = vid !== null ? mem.depthOf(vid) : 0.2;
 
+      // 1. Stationary sailor-collar torso (gentle breath + subtle shoulder perspective)
+      if (vid !== null && sp.torsoGroup !== undefined && mem.inGroup(vid, sp.torsoGroup)) {
+        return [Math.round(x * zoomNorm), Math.round((y + idleBreath * 0.45) * zoomNorm)];
+      }
+
+      // 1b. Front silk bow (visible on Front Hemisphere, subtle chest parallax)
+      if (vid !== null && sp.frontBowGroup !== undefined && mem.inGroup(vid, sp.frontBowGroup)) {
+        const chestDx = Math.sin(thetaFront) * 58;
+        const chestSx = Math.max(0.58, Math.cos(thetaFront * 0.8));
+        return [
+          Math.round((x * chestSx + chestDx) * zoomNorm),
+          Math.round((y + idleBreath * 0.45) * zoomNorm),
+        ];
+      }
+
+      // 1c. Back sailor collar flap (visible on Rear Hemisphere, subtle back-shoulder turn)
+      if (vid !== null && sp.backCollarGroup !== undefined && mem.inGroup(vid, sp.backCollarGroup)) {
+        const backDx = Math.sin(thetaBack) * 54;
+        const backSx = Math.max(0.66, Math.cos(thetaBack * 0.72));
+        return [
+          Math.round((x * backSx + backDx) * zoomNorm),
+          Math.round((y + idleBreath * 0.45) * zoomNorm),
+        ];
+      }
+
+      // 2. Neck smoothly bridges stationary collarbone (`headBlend = 0`) to 3D cranial base (`headBlend = 1`)
+      if (vid !== null && sp.neckGroup !== undefined && mem.inGroup(vid, sp.neckGroup)) {
+        const headBlend = Math.max(0, Math.min(1, (455 - y) / 300));
+        const neckShiftX = sin360 * (56 - sinP * 54) * headBlend;
+        const neckScaleX = 1 - 0.16 * Math.abs(sin360) * headBlend + sinP * 0.05 * headBlend;
+        const neckLiftY = sinP * 68 * headBlend + Math.max(0, -sinP) * 28 * headBlend;
+        const nx = x * neckScaleX + neckShiftX;
+        const ny = y + neckLiftY + idleBreath * 0.45;
+        return [Math.round(nx * zoomNorm), Math.round(ny * zoomNorm)];
+      }
+
+      // 3. Full 360° orbiting twin tails (roots orbit smoothly around skull & swap sides cleanly at ±180°!)
       if (vid !== null && mem.inAnyGroup(vid, sp.tailGroups)) {
-        const isLeft = x < 0;
-        const tWeight = Math.max(0, (y - sp.tailAnchorL[1]) / 1220);
-        nx += yaw * (z * 165) + (isLeft ? tailShiftL : tailShiftR) * tWeight;
-        ny += pitch * (z * 90) + idleBreath * 0.35;
-      } else if (vid !== null && (mem.inGroup(vid, sp.eyeLeftIrisGroup) || mem.inGroup(vid, sp.eyeRightIrisGroup))) {
+        const isLeft = mem.inGroup(vid, sp.tailGroups[0]);
+        const rootAnchor = isLeft ? sp.tailAnchorL : sp.tailAnchorR;
+        const root3D = isLeft ? tailRootL3D : tailRootR3D;
+        const tWeight = Math.max(0, Math.min(1.15, (y - rootAnchor[1]) / 1180));
+        const dxFromRoot = x - rootAnchor[0];
+        const dyFromRoot = y - rootAnchor[1];
+        // Separate rest-pose outward flare (rotates cleanly with cos360 + profile sweep sin360) from ribbon thickness
+        const baseFlare = (isLeft ? -210 : 210) * Math.sin(Math.min(1, tWeight) * 1.45);
+        const ribbonLocal = dxFromRoot - baseFlare;
+        const backSpreadBoost = 1 + Math.max(0, -cos360) * 0.36;
+        const rotFlareX = baseFlare * cos360 * backSpreadBoost - tWeight * 105 * sin360;
+        const preservedRibbon = ribbonLocal * (0.58 + 0.42 * Math.abs(cos360));
+        const perspScale = camDist / Math.max(zNear, camDist - root3D[2]);
+        const nx =
+          root3D[0] +
+          (rotFlareX + preservedRibbon) * (0.85 + 0.15 * perspScale) +
+          (isLeft ? tailDragL : tailDragR) * tWeight;
+        const ny = root3D[1] + dyFromRoot * (0.94 + 0.06 * perspScale) + idleBreath * 0.3;
+        return [Math.round(nx * zoomNorm), Math.round(ny * zoomNorm)];
+      }
+
+      // 4. Spherical cranial back hair dome (remains a cohesive 3D head volume across all 360°!)
+      if (vid !== null && sp.hairBackGroup !== undefined && mem.inGroup(vid, sp.hairBackGroup)) {
+        const domeShiftX = -sin360 * 32;
+        const domeShiftY = -sinP * 36 + Math.max(0, -sinP) * 42;
+        return [
+          Math.round((x + domeShiftX) * zoomNorm),
+          Math.round((y + domeShiftY + idleBreath * 0.3) * zoomNorm),
+        ];
+      }
+
+      // 4b. Rear Hemisphere sculpted back-of-head ("后脑勺"), nape wisps, crown whorl & halo (`|yaw| > 90°`)
+      // Uses inverted pitch (`-sinP`) because the occiput sits on the `-Z` rear of the cranial pivot.
+      if (vid !== null && sp.backHeadGroup !== undefined && mem.inGroup(vid, sp.backHeadGroup)) {
+        const tipWeight = Math.max(0, Math.min(1, (y + 120) / 480));
+        const swayX = x + Math.sin(tSec * 2.0) * 5 * tipWeight;
+        const bx = swayX / 540;
+        const by = (y - headCy) / 620;
+        const surfS = Math.sqrt(Math.max(0.16, 1 - 0.56 * bx * bx - 0.56 * by * by));
+        const zBack = 215 * surfS + 18;
+        const invPersp0 = Math.max(zNear, camDist - zBack) / camDist;
+        const X0 = swayX * invPersp0;
+        const Y0 = (y - headCy) * invPersp0;
+        const cB = Math.cos(thetaBack);
+        const sB = Math.sin(thetaBack);
+        const [rx, ryRaw] = project3D(X0, Y0, zBack, cB, sB, cosP, -sinP);
+        const cervicalDropY = Math.max(0, -sinP) * 54;
+        return [
+          Math.round(rx * zoomNorm),
+          Math.round((ryRaw + cervicalDropY + idleBreath * 0.35) * zoomNorm),
+        ];
+      }
+
+      // 5. Full 360° orbiting lateral ears (`Z = -45` behind pivot -> true 360° orbit + pitch counter-motion!)
+      if (
+        vid !== null &&
+        (mem.inGroup(vid, sp.earLeftGroup) || mem.inGroup(vid, sp.earRightGroup))
+      ) {
+        const isLeft = mem.inGroup(vid, sp.earLeftGroup);
+        const earCx = isLeft ? -358 : 358;
+        const earCy = 8;
+        const [ecX, ecY, ecZ] = fuseHead3D(earCx, earCy, -45, theta360);
+        const perspEar = camDist / Math.max(zNear, camDist - ecZ);
+        // Preserve readable ear oval width at ±90° profile (where ear faces camera directly!)
+        const earWidthFactor = 0.68 + 0.48 * Math.abs(sin360);
+        const nx = ecX + (x - earCx) * earWidthFactor * perspEar;
+        const ny = ecY + (y - earCy) * perspEar + idleBreath * 0.35;
+        return [Math.round(nx * zoomNorm), Math.round(ny * zoomNorm)];
+      }
+
+      // 6. Protruding 3D nose relief (uses un-clamped `thetaNose` so at ±90° it pokes cleanly into profile!)
+      if (vid !== null && sp.noseGroup !== undefined && mem.inGroup(vid, sp.noseGroup)) {
+        const tipFactor = Math.max(0, Math.min(1, (y - 52) / 36));
+        const noseZ = cranialDepthFront(x, y, 78 + tipFactor * 46);
+        const [nx, ny] = fuseHead3D(x, y, noseZ, thetaNose);
+        return [Math.round(nx * zoomNorm), Math.round((ny + idleBreath * 0.35) * zoomNorm)];
+      }
+
+      // 7. Eyes (iris & sclera) lying flush on curved 3D orbital surface + eyeball gaze follow
+      if (vid !== null && (mem.inGroup(vid, sp.eyeLeftIrisGroup) || mem.inGroup(vid, sp.eyeRightIrisGroup))) {
         const isRight = mem.inGroup(vid, sp.eyeRightIrisGroup);
         const blinkScale = isRight && expr === 3 ? 0.08 : 1 - autoBlink * 0.86;
-        nx = nx * (1 - Math.abs(yaw) * 0.08) + yaw * (162 + gazeFollow * 52 + corrBoost * 40);
-        ny =
-          sp.eyeCenterY +
-          (ny - sp.eyeCenterY) * blinkScale +
-          pitch * (126 + gazeFollow * 36) +
-          idleBreath * 0.35;
-      } else if (vid !== null && (mem.inGroup(vid, sp.eyeLeftScleraGroup) || mem.inGroup(vid, sp.eyeRightScleraGroup))) {
+        const localX = x + Math.sin(thetaFront) * gazeFollow * 42;
+        const localY = sp.eyeCenterY + (y - sp.eyeCenterY) * blinkScale + sinP * gazeFollow * 28;
+        const [nx, ny] = fuseHead3D(localX, localY, cranialDepthFront(localX, localY, 22), thetaFront);
+        return [Math.round(nx * zoomNorm), Math.round((ny + idleBreath * 0.35) * zoomNorm)];
+      }
+
+      if (vid !== null && (mem.inGroup(vid, sp.eyeLeftScleraGroup) || mem.inGroup(vid, sp.eyeRightScleraGroup))) {
         const isRight = mem.inGroup(vid, sp.eyeRightScleraGroup);
-        const openY =
-          isRight && expr === 3 ? 0.1 : expr === 1 ? 1.18 : 1 - autoBlink * 0.86;
-        nx = nx * (1 - Math.abs(yaw) * 0.08) + yaw * 158;
-        ny = sp.eyeCenterY + (ny - sp.eyeCenterY) * openY + pitch * 120 + idleBreath * 0.35;
-      } else if (
+        const openY = isRight && expr === 3 ? 0.1 : expr === 1 ? 1.18 : 1 - autoBlink * 0.86;
+        const localY = sp.eyeCenterY + (y - sp.eyeCenterY) * openY;
+        const [nx, ny] = fuseHead3D(x, localY, cranialDepthFront(x, localY, 18), thetaFront);
+        return [Math.round(nx * zoomNorm), Math.round((ny + idleBreath * 0.35) * zoomNorm)];
+      }
+
+      // 8. Clipped lip-sync mouth riding organically on 3D jaw surface
+      if (
         vid !== null &&
         (mem.inGroup(vid, sp.mouthGroup) ||
           (sp.teethGroup !== undefined && mem.inGroup(vid, sp.teethGroup)) ||
@@ -597,43 +833,76 @@ export function evaluateDeclarativeStage(
       ) {
         const isTeeth = sp.teethGroup !== undefined && mem.inGroup(vid, sp.teethGroup);
         const isTongue = sp.tongueGroup !== undefined && mem.inGroup(vid, sp.tongueGroup);
-        const combinedSx = lipSx * exprMouthScaleX * (1 - Math.abs(yaw) * 0.12);
+        const combinedSx = lipSx * exprMouthScaleX;
         const combinedSy = Math.max(0.06, lipSy * exprMouthScaleY);
         const cornerFactor = Math.min(1, Math.abs(x) / 68);
         const cornerY = exprCornerLift * cornerFactor;
 
-        let localY = (ny - sp.mouthCenterY) * combinedSy;
+        let localY = (y - sp.mouthCenterY) * combinedSy;
         if (isTeeth) {
-          localY = (ny - sp.mouthCenterY) * (0.45 + 0.55 * combinedSy) - Math.max(0, (combinedSy - 0.5) * 6);
+          localY = (y - sp.mouthCenterY) * (0.45 + 0.55 * combinedSy) - Math.max(0, (combinedSy - 0.5) * 6);
         } else if (isTongue) {
-          localY = (ny - sp.mouthCenterY) * combinedSy + targetTongueLift * (mouthWeight / 1000);
+          localY = (y - sp.mouthCenterY) * combinedSy + targetTongueLift * (mouthWeight / 1000);
         }
-
-        nx = nx * combinedSx + yaw * (168 + corrBoost * 45);
-        ny = sp.mouthCenterY + localY + lipDrop * 0.35 + cornerY + pitch * 130 + idleBreath * 0.35;
-      } else if (vid !== null && mem.inAnyGroup(vid, sp.browGroups)) {
-        nx = nx * (1 - Math.abs(yaw) * 0.07) + yaw * 166;
-        ny += pitch * 124 + idleBreath * 0.35;
-        if (expr === 1) {
-          ny -= 18;
-        } else if (expr === 2) {
-          ny += Math.abs(nx) < 155 ? 26 : -14;
-        }
-      } else if (vid !== null && mem.inAnyGroup(vid, sp.faceGroups)) {
-        // Core 2.5D head contour with subtle oblique foreshortening & 45° corner corrective lift
-        nx = nx * (1 - Math.abs(yaw) * 0.11) + yaw * (120 + corrBoost * 35);
-        ny += pitch * 96 + idleBreath * 0.35;
-      } else if (vid !== null && mem.inGroup(vid, sp.bangsGroup)) {
-        nx = nx * (1 - Math.abs(yaw) * 0.06) + yaw * (186 + corrBoost * 50) + Math.sin(tSec * 2.1) * 7;
-        ny += pitch * 138 + idleBreath * 0.4;
-      } else {
-        // Universal continuous depth-parallax law driven directly by semantic `depthZ`!
-        nx += yaw * (z * 180);
-        ny += pitch * (z * 115) + idleBreath * (z < 0 ? 0.3 : 0.52);
+        const mX = x * combinedSx;
+        const mY = sp.mouthCenterY + localY + lipDrop * 0.35 + cornerY;
+        const [nx, ny] = fuseHead3D(mX, mY, cranialDepthFront(mX, mY, 28), thetaFront);
+        return [Math.round(nx * zoomNorm), Math.round((ny + idleBreath * 0.35) * zoomNorm)];
       }
 
-      // Apply Stage3D camera zoom scaling cleanly
-      return [Math.round(nx * camScale), Math.round(ny * camScale)];
+      // 9. Eyebrows on 3D brow ridge
+      if (vid !== null && mem.inAnyGroup(vid, sp.browGroups)) {
+        let localY = y;
+        if (expr === 1) {
+          localY -= 18;
+        } else if (expr === 2) {
+          localY += Math.abs(x) < 155 ? 24 : -14;
+        }
+        const [nx, ny] = fuseHead3D(x, localY, cranialDepthFront(x, localY, 26), thetaFront);
+        return [Math.round(nx * zoomNorm), Math.round((ny + idleBreath * 0.35) * zoomNorm)];
+      }
+
+      // 10. Foreground bangs & side framing locks: gentle non-inverting cranial curvature (`bangsRx = 560`)
+      // with crown Z tapering (keeps crown merged into backDome on downward pitch) and tip-weighted sway.
+      if (vid !== null && mem.inGroup(vid, sp.bangsGroup)) {
+        const tipWeight = Math.max(0, Math.min(1, (y + 420) / 520));
+        const swayX = x + Math.sin(tSec * 2.1) * 5 * tipWeight;
+        const bx = swayX / 560;
+        const by = (y - headCy) / 640;
+        const surfS = Math.sqrt(Math.max(0.18, 1 - 0.52 * bx * bx - 0.56 * by * by));
+        const crownFade = Math.max(0, Math.min(1, (-360 - y) / 320));
+        const sideFade = Math.max(0, Math.min(1, (Math.abs(swayX) - 240) / 200));
+        const bangsRelief = 30 * (1 - 0.55 * crownFade) * (1 - 0.45 * sideFade);
+        const bangsZ = (232 * surfS + bangsRelief) * (1 - 0.72 * crownFade);
+        const [nx, ny] = fuseHead3D(swayX, y, bangsZ, thetaFront);
+        return [Math.round(nx * zoomNorm), Math.round((ny + idleBreath * 0.36) * zoomNorm)];
+      }
+
+      // 11. Face cranial shell: true ellipsoidal depth (temples/rim sit near equatorial Z≈22 while
+      // face center protrudes to Z≈237) + smooth near-side skull wrap & continuous far-cheek curve
+      if (vid !== null && mem.inAnyGroup(vid, sp.faceGroups)) {
+        const fxNorm = x / 356;
+        const fyNorm = (y - headCy) / 455;
+        const rimDist2 = Math.min(0.985, 0.96 * fxNorm * fxNorm + 0.86 * fyNorm * fyNorm);
+        const faceZ = 22 + 215 * Math.sqrt(Math.max(0.015, 1 - rimDist2));
+        const [nx0, ny0] = fuseHead3D(x, y, faceZ, thetaFront);
+        const absSinT = Math.abs(Math.sin(thetaFront));
+        const isNearSide = x * thetaFront < 0;
+        const rimWeight = Math.max(0, Math.min(1, (Math.abs(x) - 110) / 240));
+        const upperCheekW = Math.max(0, Math.min(1, (240 - y) / 360));
+        const nearWrapX = isNearSide ? Math.sign(x) * absSinT * 115 * rimWeight * upperCheekW : 0;
+        const cheekBell = Math.exp(-Math.pow((y - 75) / 145, 2));
+        const farCheekCurve = !isNearSide ? Math.sign(x) * absSinT * 26 * rimWeight * cheekBell : 0;
+        const rimShearFixY = isNearSide ? -sinP * absSinT * 58 * rimWeight : sinP * absSinT * 28 * rimWeight;
+        return [
+          Math.round((nx0 + nearWrapX + farCheekCurve) * zoomNorm),
+          Math.round((ny0 + rimShearFixY + idleBreath * 0.35) * zoomNorm),
+        ];
+      }
+
+      const fallbackZ = cranialDepthFront(x, y, zHint * 35);
+      const [nx, ny] = fuseHead3D(x, y, fallbackZ, isBackView ? thetaBack : thetaFront);
+      return [Math.round(nx * zoomNorm), Math.round((ny + idleBreath * 0.35) * zoomNorm)];
     };
 
     const vPosBefore = new Map(world.complex.vertices.map((v) => [v.id, v]));
@@ -647,47 +916,207 @@ export function evaluateDeclarativeStage(
       return { ...e, ctrlX: cx, ctrlY: cy };
     });
 
-    // Heteromorphic far-ear occlusion toggle (`oneHotSimplex` discrete visibility flip at extreme yaw!)
-    const earLFaces = new Set(rig.tags.faceGroups[sp.earLeftGroup] ?? []);
-    const earRFaces = new Set(rig.tags.faceGroups[sp.earRightGroup] ?? []);
-    const hideLeftEar = yawMilli < -660;
-    const hideRightEar = yawMilli > 660;
-    const patchEarVis = (node: SceneNode): SceneNode => {
-      let vis = node.visible;
-      if (node.payload.kind === 'faces') {
-        if (hideLeftEar && node.payload.faceIds.some((fid) => earLFaces.has(fid))) vis = false;
-        if (hideRightEar && node.payload.faceIds.some((fid) => earRFaces.has(fid))) vis = false;
-      }
-      return { ...node, visible: vis, children: node.children.map(patchEarVis) };
+    // Dynamic 360° Heteromorphic Hemisphere Visibility + 3D Camera-Depth SceneTree Layer Reordering!
+    const facesIn = (g?: string): Set<FaceId> => new Set(g ? (rig.tags.faceGroups[g] ?? []) : []);
+    const edgesIn = (g?: string): Set<EdgeId> => new Set(g ? (rig.tags.edgeGroups[g] ?? []) : []);
+
+    const tailLFaces = facesIn(sp.tailGroups[0]);
+    const tailRFaces = facesIn(sp.tailGroups[1]);
+    const backDomeFaces = facesIn(sp.hairBackGroup);
+    const backHeadFaces = facesIn(sp.backHeadGroup);
+    const backHeadEdges = edgesIn(sp.backHeadGroup);
+    const torsoFaces = facesIn(sp.torsoGroup);
+    const torsoEdges = edgesIn(sp.torsoGroup);
+    const frontBowFaces = facesIn(sp.frontBowGroup);
+    const backCollarFaces = facesIn(sp.backCollarGroup);
+    const backCollarEdges = edgesIn(sp.backCollarGroup);
+    const neckFaces = facesIn(sp.neckGroup);
+    const earLFaces = facesIn(sp.earLeftGroup);
+    const earRFaces = facesIn(sp.earRightGroup);
+    const eyeLFaces = new Set([
+      ...(rig.tags.faceGroups[sp.eyeLeftScleraGroup] ?? []),
+      ...(rig.tags.faceGroups[sp.eyeLeftIrisGroup] ?? []),
+    ]);
+    const eyeRFaces = new Set([
+      ...(rig.tags.faceGroups[sp.eyeRightScleraGroup] ?? []),
+      ...(rig.tags.faceGroups[sp.eyeRightIrisGroup] ?? []),
+    ]);
+    const faceFaces = facesIn(sp.faceGroups[0]);
+
+    const nodeContainsAny = (node: SceneNode, fSet: Set<FaceId>, eSet?: Set<EdgeId>): boolean => {
+      if (node.payload.kind === 'faces' && node.payload.faceIds.some((id) => fSet.has(id))) return true;
+      if (eSet && node.payload.kind === 'edges' && node.payload.edgeIds.some((id) => eSet.has(id))) return true;
+      return node.children.some((ch) => nodeContainsAny(ch, fSet, eSet));
     };
-    scene = patchEarVis(scene);
+
+    const hideLeftEar = zEarL < -145;
+    const hideRightEar = zEarR < -145;
+    const hideFarLeftEye = !isBackView && yawMilli < -390; // past -70° profile
+    const hideFarRightEye = !isBackView && yawMilli > 390; // past +70° profile
+
+    const patchSubNodeVis = (node: SceneNode): SceneNode => {
+      let vis = node.visible;
+      if (hideFarLeftEye && nodeContainsAny(node, eyeLFaces) && !nodeContainsAny(node, faceFaces)) {
+        vis = false;
+      }
+      if (hideFarRightEye && nodeContainsAny(node, eyeRFaces) && !nodeContainsAny(node, faceFaces)) {
+        vis = false;
+      }
+      return { ...node, visible: vis, children: node.children.map(patchSubNodeVis) };
+    };
+
+    const sortedTopChildren = scene.children
+      .map((child, origIdx) => {
+        let vis = child.visible;
+        let depthKey = origIdx * 10;
+        let nextChild = child;
+
+        if (nodeContainsAny(child, tailLFaces)) {
+          depthKey = zTailL > 0 ? 160 + zTailL * 0.05 : -120 + zTailL * 0.05;
+        } else if (nodeContainsAny(child, tailRFaces)) {
+          depthKey = zTailR > 0 ? 160 + zTailR * 0.05 : -120 + zTailR * 0.05;
+        } else if (nodeContainsAny(child, backHeadFaces, backHeadEdges)) {
+          vis = isBackView;
+          depthKey = 95;
+        } else if (nodeContainsAny(child, backDomeFaces)) {
+          depthKey = isBackView ? 60 : -60;
+        } else if (nodeContainsAny(child, frontBowFaces)) {
+          vis = !isBackView;
+          depthKey = 5;
+        } else if (nodeContainsAny(child, backCollarFaces, backCollarEdges)) {
+          vis = isBackView;
+          depthKey = 5;
+        } else if (nodeContainsAny(child, torsoFaces, torsoEdges)) {
+          depthKey = 0;
+        } else if (nodeContainsAny(child, neckFaces)) {
+          depthKey = 10;
+        } else if (nodeContainsAny(child, earLFaces)) {
+          vis = !hideLeftEar;
+          depthKey = zEarL > 120 ? 130 : 35;
+        } else if (nodeContainsAny(child, earRFaces)) {
+          vis = !hideRightEar;
+          depthKey = zEarR > 120 ? 130 : 35;
+        } else if (nodeContainsAny(child, faceFaces)) {
+          vis = !isBackView;
+          depthKey = 100;
+          nextChild = patchSubNodeVis(child);
+        }
+
+        return { node: { ...nextChild, visible: vis }, depthKey, origIdx };
+      })
+      .sort((a, b) => (a.depthKey !== b.depthKey ? a.depthKey - b.depthKey : a.origIdx - b.origIdx))
+      .map((entry) => entry.node);
+
+    scene = { ...scene, children: sortedTopChildren };
+
+    // Project rotating 360° 3D Loomis cranial reference sphere (Equator H + Meridian V + Outer Horizon)
+    const loomisR = 455;
+    const equatorPts: [number, number][] = [];
+    const meridianPts: [number, number][] = [];
+    const horizonPts: [number, number][] = [];
+    const segs = 36;
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const [ex, ey] = project3D(Math.sin(a) * loomisR, 0, Math.cos(a) * loomisR, cos360, sin360, cosP, sinP);
+      equatorPts.push([Math.round(ex * zoomNorm), Math.round(ey * zoomNorm)]);
+      const [mx, my] = project3D(0, Math.sin(a) * loomisR, Math.cos(a) * loomisR, cos360, sin360, cosP, sinP);
+      meridianPts.push([Math.round(mx * zoomNorm), Math.round(my * zoomNorm)]);
+      horizonPts.push([
+        Math.round(Math.cos(a) * loomisR * zoomNorm),
+        Math.round((headCy + Math.sin(a) * loomisR) * zoomNorm),
+      ]);
+    }
+
+    // Track coordinates for 360° H (-180°..+180°) and V (Down↔Up) independent animation selectors
+    const hCursorX = -760 + (dualSel.frameH / 1000) * 1520;
+    const vTrackTop = -520;
+    const vTrackBot = 380;
+    const vTrackX = 820;
+    const vCursorY = vTrackTop + (dualSel.frameV / 1000) * (vTrackBot - vTrackTop);
+    // 3D front-pole reticle on the rotating Loomis sphere (shows live 3D skull facing direction)
+    const [poleX, poleY] = project3D(0, 0, loomisR, cos360, sin360, cosP, sinP);
+    const poleCrossX = Math.round(poleX * zoomNorm);
+    const poleCrossY = Math.round(poleY * zoomNorm);
 
     guideLines.push(
+      { tag: 'stage3d.loomis.horizon', colorHex: 'rgba(148,163,184,0.28)', pts: horizonPts, closed: true, dashed: true },
+      { tag: 'stage3d.loomis.equator', colorHex: 'rgba(56,189,248,0.58)', pts: equatorPts, closed: true, dashed: false },
+      {
+        tag: 'stage3d.loomis.meridian',
+        colorHex: isBackView ? 'rgba(167,139,250,0.68)' : 'rgba(251,191,36,0.62)',
+        pts: meridianPts,
+        closed: true,
+        dashed: isBackView,
+      },
+      {
+        tag: 'stage3d.loomis.frontPole',
+        colorHex: isBackView ? 'rgba(167,139,250,0.55)' : 'rgba(251,191,36,0.85)',
+        pts: [
+          [poleCrossX, poleCrossY - 34],
+          [poleCrossX + 34, poleCrossY],
+          [poleCrossX, poleCrossY + 34],
+          [poleCrossX - 34, poleCrossY],
+        ],
+        closed: true,
+        dashed: isBackView,
+      },
+      {
+        tag: 'frameSelector.h.track',
+        colorHex: 'rgba(56,189,248,0.48)',
+        pts: [
+          [-760, 830],
+          [760, 830],
+        ],
+        closed: false,
+        dashed: true,
+      },
+      // ±90° Front/Back seam tick marks on the 360° H track (-380 = -90°, 0 = 0°, +380 = +90°)
+      { tag: 'frameSelector.h.seamL', colorHex: 'rgba(251,191,36,0.62)', pts: [[-380, 804], [-380, 856]], closed: false, dashed: false },
+      { tag: 'frameSelector.h.center', colorHex: 'rgba(148,163,184,0.55)', pts: [[0, 812], [0, 848]], closed: false, dashed: false },
+      { tag: 'frameSelector.h.seamR', colorHex: 'rgba(251,191,36,0.62)', pts: [[380, 804], [380, 856]], closed: false, dashed: false },
+      {
+        tag: 'frameSelector.v.track',
+        colorHex: 'rgba(52,211,153,0.48)',
+        pts: [
+          [vTrackX, vTrackTop],
+          [vTrackX, vTrackBot],
+        ],
+        closed: false,
+        dashed: true,
+      },
       { tag: 'physics.tailL', colorHex: 'rgba(244,114,182,0.55)', pts: ribL.positions, closed: false, dashed: true },
       { tag: 'physics.tailR', colorHex: 'rgba(244,114,182,0.55)', pts: ribR.positions, closed: false, dashed: true },
     );
 
-    const hCursorX = -760 + (dualSel.frameH / 1000) * 1520;
     lensHandles.push(
       {
         id: 'sphere-gaze',
-        label: `180° 视线球 (wH=${dualSel.weightH} wC=${dualSel.weightCorr})`,
-        worldX: (yawMilli / 1000) * 560,
-        worldY: -100 + pitch * 440,
+        label: `360° 3D 融合 ${yawDeg}° (${isBackView ? '背面 · 后脑勺' : '正面'})`,
+        worldX: Math.round((yawMilli / 1000) * 380),
+        worldY: Math.round(headCy + (pitchMilli / 1000) * 260),
         portX: sp.yawPort,
         portY: sp.pitchPort,
-        mapX: { offset: 0, scale: 1000 / 560 },
-        mapY: { offset: 100, scale: 1000 / 440 },
-        accent: 'amber',
+        mapX: { offset: 0, scale: 1000 / 380 },
+        mapY: { offset: -headCy, scale: 1000 / 260 },
+        accent: isBackView ? 'violet' : 'amber',
       },
       {
         id: 'selector-h',
-        label: `H 帧选择器 f=${dualSel.frameH} w=${dualSel.weightH}`,
+        label: `360° 绕头 H ${yawDeg}° (${isBackView ? '背面' : '正面'} f=${dualSel.frameH})`,
         worldX: hCursorX,
         worldY: 830,
         portX: sp.yawPort,
         mapX: { offset: 0, scale: 1000 / 760 },
-        accent: 'cyan',
+        accent: isBackView ? 'violet' : 'cyan',
+      },
+      {
+        id: 'selector-v',
+        label: `上↔下抬头 V f=${dualSel.frameV} w=${dualSel.weightV}`,
+        worldX: vTrackX,
+        worldY: vCursorY,
+        portY: sp.pitchPort,
+        mapY: { offset: -((vTrackTop + vTrackBot) / 2), scale: 2000 / (vTrackBot - vTrackTop) },
+        accent: 'emerald',
       },
     );
 
