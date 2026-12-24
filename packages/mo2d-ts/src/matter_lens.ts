@@ -8,8 +8,10 @@
 import {
   createPosWeight,
   type MatterId,
+  type NodeId,
   type PosWeight,
   type Scalar,
+  type VertexId,
 } from './curve_complex.ts';
 
 export const SIMPLEX_SCALE = 1000;
@@ -189,10 +191,310 @@ export const timelineScrubLens: LawfulLens<TimelineMatter, number> = {
   put: (m, cursorTick) => ({ ...m, cursorTick }),
 };
 
+// ---------------------------------------------------------------------------
+// v9.1 M6 Sparse `Track<τ>` Keyframes & Keyframe Protection (`RFC-003 §2.5`)
+// ---------------------------------------------------------------------------
+
+/** Domain discipline for a sparse track: continuous `.isomorphic` vs discrete `.heteromorphic`. */
+export type TrackDomain = 'isomorphic' | 'heteromorphic';
+
+/** Interpolation easing leaving a sparse keyframe (`x1, x2 ∈ [0, 1000]`). */
+export type TrackEasing =
+  | { readonly kind: 'linear' }
+  | {
+      readonly kind: 'cubicBezier';
+      readonly x1: number;
+      readonly y1: number;
+      readonly x2: number;
+      readonly y2: number;
+    }
+  | { readonly kind: 'step' };
+
+/** Canonical addressable target of a sparse `Track<τ>`. */
+export type TrackTarget =
+  | { readonly kind: 'vertexDelta'; readonly vertexId: VertexId }
+  | { readonly kind: 'sceneVisible'; readonly nodeId: NodeId }
+  | { readonly kind: 'sceneOpacity'; readonly nodeId: NodeId }
+  | { readonly kind: 'portValue'; readonly portId: string };
+
+/** Typed value stored at a sparse keyframe. */
+export type TrackKeyValue =
+  | { readonly kind: 'scalar'; readonly value: Scalar }
+  | { readonly kind: 'vec3'; readonly dx: Scalar; readonly dy: Scalar; readonly drho: Scalar }
+  | { readonly kind: 'bool'; readonly value: boolean };
+
+/** Single sparse keyframe at `tick >= 0`. */
+export interface SparseKeyframe {
+  readonly tick: number;
+  readonly value: TrackKeyValue;
+  readonly easing: TrackEasing;
+}
+
+/** Unique canonical address of a keyframe for `humanProtectedKeyframes` protection. */
+export interface KeyframeAddress {
+  readonly timelineId: MatterId;
+  readonly targetKey: string;
+  readonly tick: number;
+}
+
+/** Sparse, strictly ascending keyframe track attached to an `ActionTimelineMatter`. */
+export interface SparseTrack {
+  readonly target: TrackTarget;
+  readonly domain: TrackDomain;
+  readonly keys: readonly SparseKeyframe[];
+}
+
+export function trackTargetCanonicalKey(target: TrackTarget): string {
+  switch (target.kind) {
+    case 'vertexDelta':
+      return `vertexDelta:${target.vertexId}`;
+    case 'sceneVisible':
+      return `sceneVisible:${target.nodeId}`;
+    case 'sceneOpacity':
+      return `sceneOpacity:${target.nodeId}`;
+    case 'portValue':
+      return `portValue:${target.portId}`;
+  }
+}
+
+export function compareKeyframeAddress(a: KeyframeAddress, b: KeyframeAddress): number {
+  if (a.timelineId !== b.timelineId) return a.timelineId - b.timelineId;
+  if (a.targetKey !== b.targetKey) return a.targetKey < b.targetKey ? -1 : 1;
+  return a.tick - b.tick;
+}
+
+export function keyframeAddressEquals(a: KeyframeAddress, b: KeyframeAddress): boolean {
+  return a.timelineId === b.timelineId && a.targetKey === b.targetKey && a.tick === b.tick;
+}
+
+export function validateTrackEasing(easing: TrackEasing, domain: TrackDomain): void {
+  if (domain === 'heteromorphic' && easing.kind !== 'step') {
+    throw new Error(
+      `Heteromorphic track forbids continuous easing '${easing.kind}' (must be 'step')`,
+    );
+  }
+  if (easing.kind === 'cubicBezier') {
+    if (
+      !Number.isSafeInteger(easing.x1) ||
+      !Number.isSafeInteger(easing.x2) ||
+      !Number.isSafeInteger(easing.y1) ||
+      !Number.isSafeInteger(easing.y2) ||
+      easing.x1 < 0 ||
+      easing.x1 > SIMPLEX_SCALE ||
+      easing.x2 < 0 ||
+      easing.x2 > SIMPLEX_SCALE
+    ) {
+      throw new Error(
+        `CubicBezier easing x1/x2 must be integers in [0, ${SIMPLEX_SCALE}], got (${easing.x1}, ${easing.x2})`,
+      );
+    }
+  }
+}
+
+export function validateTrackKeyValue(
+  target: TrackTarget,
+  domain: TrackDomain,
+  value: TrackKeyValue,
+): void {
+  switch (target.kind) {
+    case 'vertexDelta':
+      if (value.kind !== 'vec3') {
+        throw new Error(`vertexDelta track requires 'vec3' value, got '${value.kind}'`);
+      }
+      break;
+    case 'sceneVisible':
+      if (domain !== 'heteromorphic') {
+        throw new Error(`sceneVisible track must use 'heteromorphic' domain`);
+      }
+      if (value.kind !== 'bool') {
+        throw new Error(`sceneVisible track requires 'bool' value, got '${value.kind}'`);
+      }
+      break;
+    case 'sceneOpacity':
+      if (value.kind !== 'scalar') {
+        throw new Error(`sceneOpacity track requires 'scalar' value, got '${value.kind}'`);
+      }
+      if (value.value < 0 || value.value > SIMPLEX_SCALE) {
+        throw new Error(`sceneOpacity key value ${value.value} out of [0, ${SIMPLEX_SCALE}]`);
+      }
+      break;
+    case 'portValue':
+      if (!target.portId) {
+        throw new Error('portValue track portId must not be empty');
+      }
+      if (value.kind !== 'scalar' && value.kind !== 'bool') {
+        throw new Error(`portValue track requires 'scalar' or 'bool' value, got '${value.kind}'`);
+      }
+      break;
+  }
+}
+
+export function validateSparseTrack(track: SparseTrack): void {
+  if (track.domain !== 'isomorphic' && track.domain !== 'heteromorphic') {
+    throw new Error(`Unknown TrackDomain '${String(track.domain)}'`);
+  }
+  if (track.target.kind === 'sceneVisible' && track.domain !== 'heteromorphic') {
+    throw new Error('sceneVisible track must be heteromorphic');
+  }
+  if (track.target.kind === 'portValue' && !track.target.portId) {
+    throw new Error('portValue track portId must not be empty');
+  }
+  let prevTick = -1;
+  for (let i = 0; i < track.keys.length; i++) {
+    const k = track.keys[i];
+    if (!Number.isSafeInteger(k.tick) || k.tick < 0) {
+      throw new Error(`SparseTrack key[${i}] tick must be integer >= 0, got ${k.tick}`);
+    }
+    if (i > 0 && k.tick <= prevTick) {
+      throw new Error(
+        `SparseTrack keys must be strictly ascending: key[${i}] tick ${k.tick} <= ${prevTick}`,
+      );
+    }
+    prevTick = k.tick;
+    validateTrackEasing(k.easing, track.domain);
+    validateTrackKeyValue(track.target, track.domain, k.value);
+  }
+}
+
+/**
+ * Solve unit cubic Bézier easing `y(t)` at horizontal progress `u ∈ [0, 1]`
+ * with control handles `P1 = (x1/1000, y1/1000)`, `P2 = (x2/1000, y2/1000)`.
+ * Exact 1:1 mirror of Rust `eval_cubic_bezier_easing`.
+ */
+export function evalCubicBezierEasing(
+  u: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+): number {
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+  const cx1 = x1 / SIMPLEX_SCALE;
+  const cy1 = y1 / SIMPLEX_SCALE;
+  const cx2 = x2 / SIMPLEX_SCALE;
+  const cy2 = y2 / SIMPLEX_SCALE;
+
+  const sampleX = (t: number): number => {
+    const mt = 1 - t;
+    return 3 * mt * mt * t * cx1 + 3 * mt * t * t * cx2 + t * t * t;
+  };
+  const sampleDX = (t: number): number => {
+    const mt = 1 - t;
+    return 3 * mt * mt * cx1 + 6 * mt * t * (cx2 - cx1) + 3 * t * t * (1 - cx2);
+  };
+  const sampleY = (t: number): number => {
+    const mt = 1 - t;
+    return 3 * mt * mt * t * cy1 + 3 * mt * t * t * cy2 + t * t * t;
+  };
+
+  let lo = 0;
+  let hi = 1;
+  let t = u;
+  for (let i = 0; i < 8; i++) {
+    const x = sampleX(t) - u;
+    if (Math.abs(x) < 1e-7) break;
+    const dx = sampleDX(t);
+    if (Math.abs(dx) < 1e-7) break;
+    const next = t - x / dx;
+    if (next <= lo || next >= hi) {
+      if (x < 0) lo = t;
+      else hi = t;
+      t = 0.5 * (lo + hi);
+    } else {
+      t = next;
+    }
+  }
+  for (let i = 0; i < 12; i++) {
+    const x = sampleX(t) - u;
+    if (Math.abs(x) < 1e-7) break;
+    if (x < 0) lo = t;
+    else hi = t;
+    t = 0.5 * (lo + hi);
+  }
+  return sampleY(t);
+}
+
+/**
+ * O(log K) deterministic sparse track evaluator.
+ * - Returns `null` when `track.keys.length === 0` (explicit empty sparse track).
+ * - Clamps to first key before `keys[0].tick` and last key at/after `keys[last].tick`.
+ * - `.heteromorphic` or `step` easing strictly holds left key value with zero intermediate blend.
+ * - `.isomorphic` interpolates `linear` or `cubicBezier` between adjacent keys.
+ */
+export function evalSparseTrackAt(track: SparseTrack, tick: number): TrackKeyValue | null {
+  const keys = track.keys;
+  if (keys.length === 0) return null;
+  if (tick <= keys[0].tick) return keys[0].value;
+  if (tick >= keys[keys.length - 1].tick) return keys[keys.length - 1].value;
+
+  // Binary search for greatest index `lo` such that `keys[lo].tick <= tick`
+  let lo = 0;
+  let hi = keys.length - 1;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (keys[mid].tick <= tick) lo = mid;
+    else hi = mid;
+  }
+
+  const k0 = keys[lo];
+  const k1 = keys[hi];
+  if (tick === k0.tick) return k0.value;
+  if (tick === k1.tick) return k1.value;
+  if (track.domain === 'heteromorphic' || k0.easing.kind === 'step') {
+    return k0.value;
+  }
+
+  const span = k1.tick - k0.tick;
+  if (span <= 0) return k0.value;
+  const u = (tick - k0.tick) / span;
+  const factor =
+    k0.easing.kind === 'linear'
+      ? u
+      : evalCubicBezierEasing(u, k0.easing.x1, k0.easing.y1, k0.easing.x2, k0.easing.y2);
+
+  if (k0.value.kind === 'scalar' && k1.value.kind === 'scalar') {
+    return {
+      kind: 'scalar',
+      value: Math.round(k0.value.value + factor * (k1.value.value - k0.value.value)),
+    };
+  }
+  if (k0.value.kind === 'vec3' && k1.value.kind === 'vec3') {
+    return {
+      kind: 'vec3',
+      dx: Math.round(k0.value.dx + factor * (k1.value.dx - k0.value.dx)),
+      dy: Math.round(k0.value.dy + factor * (k1.value.dy - k0.value.dy)),
+      drho: Math.round(k0.value.drho + factor * (k1.value.drho - k0.value.drho)),
+    };
+  }
+  return k0.value;
+}
+
+/** Insert or replace a keyframe in a `SparseTrack`, preserving strict ascending tick order. */
+export function upsertSparseTrackKey(track: SparseTrack, key: SparseKeyframe): SparseTrack {
+  validateTrackEasing(key.easing, track.domain);
+  validateTrackKeyValue(track.target, track.domain, key.value);
+  if (!Number.isSafeInteger(key.tick) || key.tick < 0) {
+    throw new Error(`SparseKeyframe tick must be integer >= 0, got ${key.tick}`);
+  }
+  const filtered = track.keys.filter((k) => k.tick !== key.tick);
+  const nextKeys = [...filtered, key].sort((a, b) => a.tick - b.tick);
+  return { ...track, keys: nextKeys };
+}
+
+/** Remove the keyframe at `tick` from a `SparseTrack`. */
+export function removeSparseTrackKey(track: SparseTrack, tick: number): SparseTrack {
+  return {
+    ...track,
+    keys: track.keys.filter((k) => k.tick !== tick),
+  };
+}
+
 /**
  * v9.1 Multiverse Action Timeline (`ActionTimeline`):
  * Every timeline — including the Main Timeline (`isMainDefault = true`) — is a branch
  * from the shared Frame-0 rest universe (`parentOrigin = null`) or a parent fork point.
+ * Optionally carries sparse `Track<τ>` keyframe channels for human/AI animation overrides.
  */
 export interface ActionTimelineMatter {
   readonly kind: 'actionTimeline';
@@ -204,6 +506,7 @@ export interface ActionTimelineMatter {
   readonly durationTicks: number;
   readonly looping: boolean;
   readonly topoEpoch: number;
+  readonly tracks?: readonly SparseTrack[];
 }
 
 export const actionTimelineScrubLens: LawfulLens<ActionTimelineMatter, number> = {
@@ -439,14 +742,26 @@ export function validateMatter(m: Matter): void {
         throw new Error(`TimelineMatter ${m.id} durationTicks must be >= 0`);
       }
       break;
-    case 'actionTimeline':
+    case 'actionTimeline': {
       if (!Number.isSafeInteger(m.durationTicks) || m.durationTicks < 0) {
         throw new Error(`ActionTimelineMatter ${m.id} durationTicks must be >= 0`);
       }
       if (m.parentOrigin !== null && m.parentOrigin[0] === m.id) {
         throw new Error(`ActionTimelineMatter ${m.id} cannot fork from itself`);
       }
+      if (m.tracks && m.tracks.length > 0) {
+        const seenTargets = new Set<string>();
+        for (const tr of m.tracks) {
+          validateSparseTrack(tr);
+          const tk = trackTargetCanonicalKey(tr.target);
+          if (seenTargets.has(tk)) {
+            throw new Error(`ActionTimelineMatter ${m.id} has duplicate track target '${tk}'`);
+          }
+          seenTargets.add(tk);
+        }
+      }
       break;
+    }
     case 'frameSelector':
       if (!Number.isSafeInteger(m.minTick) || !Number.isSafeInteger(m.maxTick) || m.minTick > m.maxTick) {
         throw new Error(`FrameSelectorMatter ${m.id} minTick (${m.minTick}) > maxTick (${m.maxTick})`);

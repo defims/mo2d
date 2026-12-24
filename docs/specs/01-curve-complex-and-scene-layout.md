@@ -2,9 +2,9 @@
 type: Design Document
 title: "RFC-001 (v9.0): CurveComplex Arena Layout, Inductive SceneTree, WorldMachine & Tri-Equal Op"
 description: Normative memory layout and state-transition specification for mo2d v9.0 Axioms 1, 2 & 4 — pure 2D CurveComplex with shared-edge half-edge faces, static PosWeight > 0, BilateralColor, intrinsically acyclic SceneTree, WorldMachine invariants, and tri-equal Op (Deform, Edit, Branch).
-tags: [rfc-001, v9.0, curve-complex, half-edge, scene-tree, world-machine, op, mvcc, arena]
+tags: [rfc-001, v9.1, v9.0, curve-complex, half-edge, scene-tree, world-machine, op, mvcc, arena, sparse-track]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T16:28:00Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -135,10 +135,12 @@ pub struct SceneNode {
     pub clip_face: Option<u32>,     // Must reference an existing closed FaceId
     pub payload: DrawPayload,
     pub children: Vec<SceneNode>,   // Strictly inductive acyclicity
+    pub asset_ref: Option<u32>,     // Optional EncapsulatedAsset id (asset as a native SceneNode)
+    pub sealed: bool,               // Per-node read-only boundary seal (Capability::Driver lock)
 }
 ```
 
-Visibility, blend mode, and `clip_face` mutations are strictly orthogonal (`setVisible_preserves_clip_blend`, `setBlend_preserves_clip`, `invisible_node_emits_empty`).
+Visibility, blend mode, `clip_face`, and per-node boundary `sealed` mutations are strictly orthogonal (`setVisible_preserves_clip_blend`, `setBlend_preserves_clip`, `invisible_node_emits_empty`). When `asset_ref` is present, the `SceneNode` directly hosts an `EncapsulatedAsset` boundary inside `SceneTree` with zero external wrapper layer; sealing a node blocks interior drill-ins and subtree mutations while leaving parent and sibling nodes freely editable.
 
 ---
 
@@ -147,5 +149,5 @@ Visibility, blend mode, and `clip_face` mutations are strictly orthogonal (`setV
 Every mutation from Human, Code, or AI lowers into three orthogonal `Op` classes stepped through `WorldMachine`:
 
 1. **`Op::Deform`** — Snapshot-basis Abelian deltas on vertices (`dx, dy, drho, prev_only`) or `LawfulLens` port writes on `Matter` / `EncapsulatedAsset` (`AssetOp`). Satisfies identity, inverse, commutativity, and lossless coalescing (`deform_coalesce`).
-2. **`Op::Edit`** — Discrete topological edits (`SplitEdge`, `JoinEdge`, `BindFace`, `UpdateSceneNode`, `UpsertMatter`, `UpdateWarpDag`) guarded by `expected_topo_epoch`, `WarpDagAcyclic` checks, and `human_protected_safety`.
+2. **`Op::Edit`** — Discrete structural edits (`SplitEdge`, `JoinEdge`, `BindFace`, `UpdateSceneNode` including per-node `SetNodeSealed`, `UpsertMatter`, `UpdateWarpDag`, and sparse track keyframe mutations `SetTrackKeyframe` / `RemoveTrackKeyframe` / `ProtectKeyframe` addressed by `(timelineId, targetAddress, tick)`) guarded by `expected_topo_epoch`, `WarpDagAcyclic` checks, `.heteromorphic => Step` domain laws, per-node `sealed` boundaries, and `human_protected_safety` (spanning both vertex entities and pinned keyframes in `HumanProtectionSet`).
 3. **`Op::Branch`** — MVCC isolated overlay lifecycle (`ForkBranch`, `StepBranch`, `CheckMergeBranch`, `DiscardBranch`). Candidate AI or experimental edits never pollute the committed `WorldState` (`worldBranch_zero_pollution`), and checked 3-way merge preserves full-world well-formedness (`worldBranch_merge_preserves_wf`).

@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "mo2d v9.1 File Format (.mo2d)"
-description: Canonical byte-deterministic file format for mo2d v9.1 — dual directory-project and single-file package container serializing CurveComplex, inductive SceneTree, Matter library (including multiverse ActionTimeline and first-class FrameSelector), EncapsulatedAsset, Op logs, and immutable media blobs.
-tags: [file-format, mo2d, v9.1, serialization, determinism, curve-complex, scene-tree, encapsulated-asset, action-timeline, frame-selector]
+description: Canonical byte-deterministic file format for mo2d v9.1 — dual directory-project and single-file package container serializing CurveComplex, inductive SceneTree, Matter library (including multiverse ActionTimeline with sparse Track<τ> keyframes and first-class FrameSelector), EncapsulatedAsset, Op logs, keyframe protection sets, and immutable media blobs.
+tags: [file-format, mo2d, v9.1, serialization, determinism, curve-complex, scene-tree, encapsulated-asset, action-timeline, frame-selector, sparse-track]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T04:06:44Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T14:23:25Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -99,7 +99,25 @@ The `.mo2d` format persists a complete v9.1 `WorldState` with **byte-level deter
       "isMainDefault": false,
       "cursorTick": 63504000000,
       "durationTicks": 254016000000,
-      "looping": true
+      "looping": true,
+      "tracks": [
+        {
+          "target": { "kind": "portValue", "portId": "head.yaw" },
+          "domain": "isomorphic",
+          "keys": [
+            { "tick": 0, "value": { "kind": "scalar", "value": 0 }, "easing": { "kind": "cubicBezier", "x1": 420, "y1": 0, "x2": 580, "y2": 1000 } },
+            { "tick": 127008000000, "value": { "kind": "scalar", "value": 1000 }, "easing": { "kind": "linear" } }
+          ]
+        },
+        {
+          "target": { "kind": "sceneVisible", "nodeId": 0 },
+          "domain": "heteromorphic",
+          "keys": [
+            { "tick": 0, "value": { "kind": "bool", "value": true }, "easing": { "kind": "step" } },
+            { "tick": 127008000000, "value": { "kind": "bool", "value": false }, "easing": { "kind": "step" } }
+          ]
+        }
+      ]
     },
     {
       "kind": "frameSelector",
@@ -113,6 +131,9 @@ The `.mo2d` format persists a complete v9.1 `WorldState` with **byte-level deter
   "warpDag": [],
   "assets": [],
   "humanProtected": [],
+  "humanProtectedKeyframes": [
+    { "timelineId": 41, "targetKey": "sceneVisible:0", "tick": 127008000000 }
+  ],
   "opLog": []
 }
 ```
@@ -134,3 +155,9 @@ Every loader enforces the v9.1 Lean 4 invariants before accepting a document:
    - Every `FrameSelector.targetTimeline` must reference an existing `ActionTimeline` or `Timeline` in `matters[]`, with `weight` strictly bounded in `[0, 1000]`.
 6. **`EncapsulatedAsset` Boundary**: Each item in `assets[]` separates `publicPorts` (`List PortSpec`) from sealed `privateComplex`/`privateMatters` so `Capability::Driver` hosts can load and animate assets without exposing internal rig edits[^rfc-004].
 7. **Canonical Time**: `ActionTimeline` and legacy `TimelineMatter` keyframes use exact integer `Tick` (`254,016,000,000 ticks/sec`, divisible cleanly by 24, 25, 30, 48, 50, 60, 120, 240 fps and 44.1/48 kHz audio).
+8. **Sparse `Track<τ>` & Keyframe Protection Integrity**:
+   - `ActionTimeline.tracks` is optional on load (defaults to `[]` for full backward compatibility).
+   - Within every track, `keys[]` must be sorted in **strictly ascending `tick`** order (no duplicate ticks, `tick >= 0`).
+   - Every track with `"domain": "heteromorphic"` (including `sceneVisible`) must lock every keyframe easing strictly to `{"kind": "step"}`; non-step easing on a heteromorphic track fails load-time validation immediately.
+   - Cubic Bézier easing control abscissae `x1, x2` must lie within `[0, 1000]` to guarantee monotonic time-to-progress inversion.
+   - `humanProtectedKeyframes` is optional on load (defaults to `[]`), canonically sorted by `(timelineId, targetKey, tick)` on save so AI merges never overwrite pinned human keyframes (`human_protected_safety`).

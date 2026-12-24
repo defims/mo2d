@@ -4,7 +4,7 @@ title: "RFC-003 (v9.1)：标准 Matter 库、可复合 LawfulLens、多元宇宙
 description: mo2d v9.1 公理三的底层规范——无形高维 Matter 标准库（多元宇宙 ActionTimeline 与一级 FrameSelector 线、SphereRig 双选择器 180° 转头融合、Skeleton、Stage3D、Particle、Bitmap 与诚实解耦的 PhysicsStep）、可复合双向 LawfulLens、统一 SimplexWeights BlendSpace、无环 WarpDAG 及 8 套 @std/* 标准 EncapsulatedAsset 预置资产。
 tags: [rfc-003, v9.1, v9.0, matter, lawful-lens, blend-space, simplex-weights, sphere-rig, sphere-fusion, skeleton, stage3d, timeline, multiverse-timeline, frame-selector, physics-step, standard-library, encapsulated-asset, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-23T09:36:17Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T14:14:29Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -97,6 +97,27 @@ sources:
    3. **标异构切点与斜角修正**：明确 `topoEpoch`/显隐跳变的 `.heteromorphic` 边界，并隔离 45° 局部残差 $\Delta_k^{\text{corr}}$。
    4. **建上层复合线与 `Main` 根线**：上层演出线与唯一默认根 `Main`（`isMainDefault = true`）不重复 K 顶点，而是经无环 `WarpDAG` 驱动下层 `FrameSelector`。
    5. **剥物理并封公开端口**：惯性尾迹交由 `PhysicsStepMatter`，对外通过 `EncapsulatedAsset` 的 `PublicInterface` 封装便捷语义端口（如音素/情绪预设），内部映射至正交基底选择器。
+
+### 2.5 `ActionTimeline` 内的稀疏关键帧轨道（`Track<τ>`）与三级展开
+`ActionTimeline` 决定了“哪个平行动作/自由度”，但人工精修与人机共创仍需要逐目标修改具体关键帧，以支撑时间错峰（Overlap / Follow-through）、独立缓动曲线、离散显隐切换与细粒度 `HumanProtectionSet` 人类保护锁。mo2d 不新增任何公理，也不硬编码几十种割裂的传统特化轨道，而是在每条 `ActionTimeline` 内统一定义**唯一一种泛型稀疏关键帧函数**：
+
+$$\text{Track}\langle\tau\rangle = \bigl(\text{target}: \text{Address}\langle\tau\rangle,\; \text{keys}: \text{SortedMap}\langle\text{Tick},\; \text{Key}\langle\tau\rangle\rangle\bigr)$$
+
+1. **零冗余目标寻址（严格复用公理 1–3）**：
+   - **公理 1（`CurveComplex`）**：顶点相对增量 `(dx, dy, drho)`、贝塞尔手柄与双边色（受 `topoEpoch` 守卫）。
+   - **公理 2（`SceneTree`）**：`visible : Bool`、`opacity : 0..1000`、`blend : BlendMode`、`clipFace` 与兄弟绘制顺序。
+   - **公理 3（`Matter` / `PublicInterface`）**：下层 `FrameSelector(frameTick, weight)`、`SphereRig(yaw, pitch, roll)`、`Skeleton` 关节角/变体、`Stage3D` 相机参数与命名 `EncapsulatedAsset` 端口。
+   - **严格按需稀疏**：仅当人类或 AI 实际 K 过帧时才为该 `target` 生成条目；未 K 帧目标相对 0 帧（$\mathcal{W}_0$）恒为零差值，兼顾 $O(\log K)$ 确定性查找与精确 `(timelineId, targetAddress, tick)` 寻址（统一承载可撤销 `Op` 与 `HumanProtectionSet` 逐帧钉选）。
+2. **值域类型驱动的代数分流（连续 `.isomorphic` vs. 离散 `.heteromorphic`）**：
+   - **连续轨道**（`Δpos`、`rho`、双边色、`SceneNode.opacity`、`FrameSelector`、连续端口）：关键帧间支持线性或 2D 贝塞尔缓动插值，多条平行 `ActionTimeline` 之间走阿贝尔加权相对差值叠加（`evalWeightedDelta`）。
+   - **离散轨道**（`SceneNode.visible`、前后半球异构接力、手势/口型离散切换、互斥骨架变体、`Fin k` 端口）：在类型层面强制 **Step 阶跃**（`.heteromorphic` / `oneHotSimplex`），严禁插值与跨线线性混合。平滑淡入淡出归属 `SceneNode.opacity`，与 `SceneNode.visible`（`invisible_node_emits_empty`）严格正交。
+3. **与外部媒体（`BitmapMatter` / 音频）的数学同构与本体边界**：
+   - 数学上，动画轨道（$u \mapsto \text{Value}$）与 1D 查表纹理（1D LUT）/ 音频信号（$t \mapsto \text{Sample}$）及 2D 位图（$(u,v) \mapsto \text{RGBA}$）高度同构。
+   - 本体上，外部图片（`BitmapMatter`）与音频是位于 `Op` 历史之外的**只读密集采样字节块（Blob）**；而 `Track<τ>` 是受 `Op` 版本化与 `topoEpoch` 守卫的**可编辑稀疏增量真值**，且自变量 $u$ 可由任意 1D 参数驱动（时钟、`FrameSelector`、`SphereRig`、骨骼角或游戏状态），而不局限于播放时钟。
+4. **`ActionTimeline` 的三级渐进展开**（交互总则见 RFC-004 §5）：
+   - **第 0 层（折叠态 / 画布优先）**：画布上仅呈一条 1D 时间线 + 播放头 + `FrameSelector` 线；画师在画布直接拽点或拽手柄时，经 `LawfulLens` 自动向当前 `(activeTimeline, targetAddress, tick)` 落键，零面板噪音。
+   - **第 1 层（稀疏轨道列表 / Dope Sheet 态）**：仅展开该时间线内实际 K 过帧的目标，按**驱动轨道（`Matter`/端口）**、**显隐与合成轨道（`SceneTree`）**与**几何轨道（`CurveComplex`）**分组，用于拖键错峰、复制/删改关键帧及打 `HumanProtectionSet` 锁。
+   - **第 2 层（单轨值域态）**：连续 `.isomorphic` 轨道展开为可直拽手柄的 **2D 贝塞尔缓动曲线**（`tick → value`，本身仍是 `Visualizable` 二维线）；离散 `.heteromorphic` 轨道（如 `visible`）展开为**阶跃分段色条（Step Bar）**，仅允许拖动切点 `tick` 与切换离散态。
 
 ---
 

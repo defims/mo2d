@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "mo2d v9.1 文件格式规范（.mo2d）"
-description: mo2d v9.1 的字节确定性文件格式规范——目录工程与单文件包双形态容器，完整序列化 CurveComplex、归纳 SceneTree、标准 Matter 库（含多元宇宙 ActionTimeline 与一等 FrameSelector）、EncapsulatedAsset、Op 日志与不可变媒体块。
-tags: [file-format, mo2d, v9.1, serialization, determinism, curve-complex, scene-tree, encapsulated-asset, action-timeline, frame-selector, zh-CN]
+description: mo2d v9.1 的字节确定性文件格式规范——目录工程与单文件包双形态容器，完整序列化 CurveComplex、归纳 SceneTree、标准 Matter 库（含带稀疏 Track<τ> 关键帧的多元宇宙 ActionTimeline 与一等 FrameSelector）、EncapsulatedAsset、Op 日志、关键帧级人类保护集与不可变媒体块。
+tags: [file-format, mo2d, v9.1, serialization, determinism, curve-complex, scene-tree, encapsulated-asset, action-timeline, frame-selector, sparse-track, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T04:06:44Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T14:23:25Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -99,7 +99,25 @@ sources:
       "isMainDefault": false,
       "cursorTick": 63504000000,
       "durationTicks": 254016000000,
-      "looping": true
+      "looping": true,
+      "tracks": [
+        {
+          "target": { "kind": "portValue", "portId": "head.yaw" },
+          "domain": "isomorphic",
+          "keys": [
+            { "tick": 0, "value": { "kind": "scalar", "value": 0 }, "easing": { "kind": "cubicBezier", "x1": 420, "y1": 0, "x2": 580, "y2": 1000 } },
+            { "tick": 127008000000, "value": { "kind": "scalar", "value": 1000 }, "easing": { "kind": "linear" } }
+          ]
+        },
+        {
+          "target": { "kind": "sceneVisible", "nodeId": 0 },
+          "domain": "heteromorphic",
+          "keys": [
+            { "tick": 0, "value": { "kind": "bool", "value": true }, "easing": { "kind": "step" } },
+            { "tick": 127008000000, "value": { "kind": "bool", "value": false }, "easing": { "kind": "step" } }
+          ]
+        }
+      ]
     },
     {
       "kind": "frameSelector",
@@ -113,6 +131,9 @@ sources:
   "warpDag": [],
   "assets": [],
   "humanProtected": [],
+  "humanProtectedKeyframes": [
+    { "timelineId": 41, "targetKey": "sceneVisible:0", "tick": 127008000000 }
+  ],
   "opLog": []
 }
 ```
@@ -134,3 +155,9 @@ sources:
    - 每个 `FrameSelector.targetTimeline` 必须引用 `matters[]` 中已存在的 `ActionTimeline` 或 `Timeline`，且 `weight` 严格约束在 `[0, 1000]` 闭区间内。
 6. **`EncapsulatedAsset` 封装边界**：`assets[]` 中每个资产清晰分离 `publicPorts`（`List PortSpec`）与受封存的 `privateComplex`/`privateMatters`，确保 `Capability::Driver` 宿主无需暴露内部绑定即可安全驱动资产[^rfc-004]。
 7. **规范时间单位**：`ActionTimeline` 与兼容 `TimelineMatter` 关键帧采用精确整数 `Tick`（`254,016,000,000 ticks/s`，精确整除 24/25/30/48/50/60/120/240 fps 及 44.1/48 kHz 音频采样率）。
+8. **稀疏 `Track<τ>` 与关键帧保护完整性**：
+   - `ActionTimeline.tracks` 在加载期为可选字段（缺省为 `[]`，100% 向后兼容既有文档）。
+   - 每条轨道的 `keys[]` 必须按 `tick` **严格升序排列**（禁止重复 `tick`，且 `tick >= 0`）。
+   - 所有声明 `"domain": "heteromorphic"` 的轨道（包括 `sceneVisible`）其每个关键帧缓动必须严格锁定为 `{"kind": "step"}`，否则加载期立即拒收。
+   - 三次贝塞尔缓动控制点横坐标 `x1, x2` 必须落在 `[0, 1000]` 区间内，保证时间到进度的单调可逆性。
+   - `humanProtectedKeyframes` 在加载期为可选字段（缺省为 `[]`），保存时按 `(timelineId, targetKey, tick)` 规范排序，保障 AI 合并绝不静默覆盖人类钉选的关键帧（`human_protected_safety`）。

@@ -325,4 +325,67 @@ theorem upgrade_preserves_driver_script (script : List AssetOp)
             { aV2 with portValues := fun p => if p == pid then val else aV2.portValues p }
             hMidPorts hValidV1
 
+/-! ### 6. Keyframe-Level Human Protection Safety (`(timelineId, targetId, tick)`) -/
+
+/-- Canonical sparse keyframe address inside a multiverse `ActionTimeline`. -/
+structure KeyframeAddress where
+  timelineId : TimelineId
+  targetId   : Nat
+  tick       : Nat
+  deriving DecidableEq, Repr
+
+/-- Tri-equal operation targeting a single sparse keyframe. -/
+structure KeyframeOp (τ : Type) where
+  author   : AgentKind
+  address  : KeyframeAddress
+  newValue : τ
+  easing   : TrackEasing
+  deriving DecidableEq, Repr
+
+inductive KeyframeMergeOutcome (τ : Type) where
+  | applied (val : τ)
+  | rejectedProtected (addr : KeyframeAddress)
+  | rejectedInvalidEasing (addr : KeyframeAddress)
+  deriving DecidableEq, Repr
+
+/-- Checked keyframe write enforcing BOTH `.heteromorphic => .step` AND
+    keyframe-level `human_protected_safety`. -/
+def applyProtectedKeyframeOp {τ : Type} (domain : TrackDomain)
+    (isProtected : KeyframeAddress → Bool) (op : KeyframeOp τ) :
+    KeyframeMergeOutcome τ :=
+  if !trackEasingAllowed domain op.easing then
+    .rejectedInvalidEasing op.address
+  else if op.author == .ai && isProtected op.address then
+    .rejectedProtected op.address
+  else
+    .applied op.newValue
+
+/-- Theorem 4.9 (`keyframe_human_protected_safety`):
+    Whenever a keyframe `(timelineId, targetId, tick)` is pinned in `HumanProtectionSet`,
+    NO AI keyframe operation targeting that address can ever apply — it is deterministically
+    intercepted before mutating the track. -/
+theorem keyframe_human_protected_safety {τ : Type} (domain : TrackDomain)
+    (isProtected : KeyframeAddress → Bool) (op : KeyframeOp τ)
+    (hAI : op.author = .ai) (hProt : isProtected op.address = true) :
+    ∀ v, applyProtectedKeyframeOp domain isProtected op ≠ .applied v := by
+  intro v hEq
+  unfold applyProtectedKeyframeOp at hEq
+  cases hAllow : trackEasingAllowed domain op.easing
+  · simp [hAllow] at hEq
+  · simp [hAllow, hAI, hProt] at hEq
+
+/-- Theorem 4.10 (`keyframe_heteromorphic_rejects_nonstep`):
+    Any attempt to write non-`.step` easing onto a `.heteromorphic` track (e.g.,
+    `SceneNode.visible`) is deterministically rejected with `.rejectedInvalidEasing`. -/
+theorem keyframe_heteromorphic_rejects_nonstep {τ : Type}
+    (isProtected : KeyframeAddress → Bool) (op : KeyframeOp τ)
+    (hNotStep : op.easing ≠ .step) :
+    applyProtectedKeyframeOp .heteromorphic isProtected op =
+      .rejectedInvalidEasing op.address := by
+  unfold applyProtectedKeyframeOp
+  cases hE : op.easing with
+  | step => exact absurd hE hNotStep
+  | linear => simp [trackEasingAllowed]
+  | cubicBezier x1 y1 x2 y2 => simp [trackEasingAllowed]
+
 end Mo2dV9

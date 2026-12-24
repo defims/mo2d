@@ -4,7 +4,7 @@ title: "RFC-003 (v9.1): Standard Matter Library, Composable LawfulLens, Multiver
 description: Normative specification for mo2d v9.1 Axiom 3 — invisible high-dimensional Matter modules (Multiverse ActionTimeline & FrameSelector lines, SphereRig dual-selector 180° fusion, Skeleton, Stage3D, Particle, Bitmap, decoupled PhysicsStep), bidirectional LawfulLens composition, unified SimplexWeights BlendSpace, acyclic WarpDAG, and the 8 canonical @std/* EncapsulatedAsset starter presets.
 tags: [rfc-003, v9.1, v9.0, matter, lawful-lens, blend-space, simplex-weights, sphere-rig, sphere-fusion, skeleton, stage3d, timeline, multiverse-timeline, frame-selector, physics-step, standard-library, encapsulated-asset]
 status: stable
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-23T09:36:17Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T14:14:29Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -97,6 +97,27 @@ Because each `FrameSelector` samples exactly one continuous cursor `(frameTick, 
    3. **Mark heteromorphic seams & oblique fixes**: declare `.heteromorphic` switches across `topoEpoch`/visibility boundaries and isolate 45° residuals in $\Delta_k^{\text{corr}}$.
    4. **Layer composite & `Main` timelines**: build higher-level clips and the single root `Main` (`isMainDefault = true`) that keyframe lower `FrameSelector`s over acyclic `WarpDAG` edges without duplicating vertex edits.
    5. **Decouple physics & seal `PublicInterface`**: route inertia through `PhysicsStepMatter`, and expose ergonomic preset ports (e.g., viseme or mood selectors) on `EncapsulatedAsset` mapped internally to the orthogonal base selectors.
+
+### 2.5 Sparse Keyframe Tracks (`Track<τ>`) & Three-Level `ActionTimeline` Expansion
+While an `ActionTimeline` defines *which* parallel action or degree of freedom is evaluated, human artists and AI still require per-target keyframe editing for temporal overlap (follow-through staggering across body parts), bespoke easing curves, discrete visibility switches, and fine-grained `HumanProtectionSet` locks. Rather than adding a new axiom or hard-coding dozens of bespoke track types, mo2d defines **one generic sparse keyframe function** inside every `ActionTimeline`:
+
+$$\text{Track}\langle\tau\rangle = \bigl(\text{target}: \text{Address}\langle\tau\rangle,\; \text{keys}: \text{SortedMap}\langle\text{Tick},\; \text{Key}\langle\tau\rangle\rangle\bigr)$$
+
+1. **Zero-Redundancy Target Addressing (Reusing Axioms 1–3)**:
+   - **Axiom 1 (`CurveComplex`)**: relative deltas on vertices `(dx, dy, drho)`, Bézier handles, and bilateral edge colors (strictly guarded by `topoEpoch`).
+   - **Axiom 2 (`SceneTree`)**: `visible : Bool`, `opacity : 0..1000`, `blend : BlendMode`, `clipFace`, and sibling draw order.
+   - **Axiom 3 (`Matter` / `PublicInterface`)**: downstream `FrameSelector(frameTick, weight)`, `SphereRig(yaw, pitch, roll)`, `Skeleton` joint angles/variants, `Stage3D` camera parameters, and named `EncapsulatedAsset` ports.
+   - Tracks are **strictly sparse**: only targets actually keyed by human or AI materialize entries; unkeyed targets remain at zero delta relative to Frame 0 ($\mathcal{W}_0$) with $O(\log K)$ lookup and exact `(timelineId, targetAddress, tick)` addressability for undoable `Op` and `HumanProtectionSet` locks.
+2. **Domain-Typed Algebra (Continuous `.isomorphic` vs. Discrete `.heteromorphic`)**:
+   - **Continuous tracks** (`Δpos`, `rho`, bilateral color, `SceneNode.opacity`, `FrameSelector`, continuous ports): interpolate smoothly via linear or 2D Bézier easing curves and combine across parallel `ActionTimeline`s via abelian weighted relative-delta superposition (`evalWeightedDelta`).
+   - **Discrete tracks** (`SceneNode.visible`, Front↔Back hemisphere handoffs, discrete hand/viseme swaps, mutually exclusive skeleton variants, `Fin k` ports): statically locked to **Step** transitions (`.heteromorphic` / `oneHotSimplex`), forbidding interpolation or cross-timeline linear mixing. Smooth fade-in/out uses `SceneNode.opacity`, staying strictly orthogonal to `SceneNode.visible` (`invisible_node_emits_empty`).
+3. **Homology & Boundary vs. External Media (`BitmapMatter` / Audio)**:
+   - Mathematically, a track ($u \mapsto \text{Value}$) is homologous to a 1D lookup table (LUT) or audio signal ($t \mapsto \text{Sample}$) and a 2D image ($(u,v) \mapsto \text{RGBA}$).
+   - Ontologically, however, external images (`BitmapMatter`) and audio are **read-only densely sampled blobs** outside the `Op` history, whereas `Track<τ>` is **editable, `Op`-versioned, `topoEpoch`-guarded sparse delta truth over $\mathcal{W}_0$** sampled by arbitrary 1D parameters (clock, `FrameSelector`, `SphereRig`, skeleton angle, or game state).
+4. **Three-Level Progressive Expansion of an `ActionTimeline`** (see RFC-004 §5):
+   - **Level 0 (Folded / Canvas-First)**: a single 1D rail + playhead + `FrameSelector` line on canvas; dragging geometry or handles automatically keys `(activeTimeline, targetAddress, tick)` through `LawfulLens` with zero track-panel clutter.
+   - **Level 1 (Sparse Track List / Dope Sheet)**: expands only targets keyed inside that timeline, grouped by **Drivers (`Matter`/Ports)**, **Compositing (`SceneTree`)**, and **Geometry (`CurveComplex`)**, enabling temporal staggering (overlap), keyframe copy/delete, and per-key `HumanProtectionSet` pinning.
+   - **Level 2 (Per-Track Value View)**: expands a continuous `.isomorphic` track into a draggable **2D Bézier easing curve** (`tick → value`, itself `Visualizable` as a 2D line), or expands a discrete `.heteromorphic` track (such as `visible`) into a **Step Bar** exposing only switch ticks and discrete states.
 
 ---
 

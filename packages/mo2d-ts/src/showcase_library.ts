@@ -45,6 +45,9 @@ import {
 } from './std_library.ts';
 import {
   type DeclarativeRigSpec,
+  type Exact3DFaceMeta,
+  type Exact3DLandmarkSpec,
+  type Exact3DVertexDatum,
   type StageActionSpec,
   type UnifiedAssetDescriptor,
 } from './unified_stage.ts';
@@ -65,6 +68,7 @@ export const SHOWCASE_IDS = [
   'showcase/multiverse_dance',
   'showcase/aegis_cocreate',
   'showcase/harmonic_wings',
+  'showcase/exact_3d_proof',
 ] as const;
 
 export type ShowcaseId = (typeof SHOWCASE_IDS)[number];
@@ -112,10 +116,11 @@ function finalizeFlagshipWorld(
   };
   validateEncapsulatedAsset(asset);
 
+  const boundScene: SceneNode = { ...scene, assetRef: numericAssetId };
   const world = syncEpochsFromComplex({
     ...createEmptyWorldV9(),
     complex,
-    scene,
+    scene: boundScene,
     matters,
     warpEdges,
     warpRank,
@@ -1371,15 +1376,33 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
     { group: 'doll.backHead', depthZ: -0.94 },
   );
 
+  const backHeadNode = b.groupNode([
+    b.faceNode(backHairLocks),
+    b.edgeNode(backCrownPart),
+    b.edgeNode(backHalo, { blend: 'screen', opacity: 800 }),
+  ]);
+  const frontFaceNode = b.groupNode([
+    b.faceNode([face.faceLeft, face.faceRight]),
+    b.faceNode([cheekL, cheekR], { blend: 'multiply', opacity: 720 }),
+    b.edgeNode(nose),
+    b.groupNode([
+      b.faceNode([mouthCavity]),
+      b.faceNode([tongue, upperTeeth], { clipFace: mouthCavity }),
+      b.edgeNode([...upperLip, ...lowerLip]),
+    ]),
+    eyeL.node,
+    eyeR.node,
+    b.faceNode([foreheadShadow], { blend: 'multiply', opacity: 640 }),
+    b.faceNode(bangs),
+    b.edgeNode(bangsHalo, { blend: 'screen', opacity: 820 }),
+    b.faceNode([starClip]),
+  ]);
+
   const scene = b.groupNode([
     b.faceNode([tailLSub, tailLMain, tieL]),
     b.faceNode([tailRSub, tailRMain, tieR]),
     b.faceNode([backDome]),
-    b.groupNode([
-      b.faceNode(backHairLocks),
-      b.edgeNode(backCrownPart),
-      b.edgeNode(backHalo, { blend: 'screen', opacity: 800 }),
-    ]),
+    backHeadNode,
     b.faceNode([bodice.faceLeft, bodice.faceRight]),
     b.edgeNode(collarTrim),
     b.faceNode([bowRibbonL, bowRibbonR, bowL, bowR, bowKnot]),
@@ -1390,22 +1413,7 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
     b.faceNode([neck]),
     b.faceNode([earL, pendantL]),
     b.faceNode([earR, pendantR]),
-    b.groupNode([
-      b.faceNode([face.faceLeft, face.faceRight]),
-      b.faceNode([cheekL, cheekR], { blend: 'multiply', opacity: 720 }),
-      b.edgeNode(nose),
-      b.groupNode([
-        b.faceNode([mouthCavity]),
-        b.faceNode([tongue, upperTeeth], { clipFace: mouthCavity }),
-        b.edgeNode([...upperLip, ...lowerLip]),
-      ]),
-      eyeL.node,
-      eyeR.node,
-      b.faceNode([foreheadShadow], { blend: 'multiply', opacity: 640 }),
-      b.faceNode(bangs),
-      b.edgeNode(bangsHalo, { blend: 'screen', opacity: 820 }),
-      b.faceNode([starClip]),
-    ]),
+    frontFaceNode,
   ]);
 
   const publicPorts: PortSpec[] = [
@@ -1450,6 +1458,27 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
       durationTicks: 1000,
       looping: true,
       topoEpoch: 0,
+      tracks: [
+        {
+          target: { kind: 'portValue', portId: 'face.blink' },
+          domain: 'isomorphic',
+          keys: [
+            { tick: 0, value: { kind: 'scalar', value: 0 }, easing: { kind: 'linear' } },
+            { tick: 420, value: { kind: 'scalar', value: 0 }, easing: { kind: 'cubicBezier', x1: 420, y1: 0, x2: 580, y2: 1000 } },
+            { tick: 480, value: { kind: 'scalar', value: 1000 }, easing: { kind: 'cubicBezier', x1: 420, y1: 0, x2: 580, y2: 1000 } },
+            { tick: 540, value: { kind: 'scalar', value: 0 }, easing: { kind: 'linear' } },
+          ],
+        },
+        {
+          target: { kind: 'portValue', portId: 'face.smile' },
+          domain: 'isomorphic',
+          keys: [
+            { tick: 0, value: { kind: 'scalar', value: 120 }, easing: { kind: 'cubicBezier', x1: 350, y1: 0, x2: 650, y2: 1000 } },
+            { tick: 500, value: { kind: 'scalar', value: 640 }, easing: { kind: 'cubicBezier', x1: 350, y1: 0, x2: 650, y2: 1000 } },
+            { tick: 1000, value: { kind: 'scalar', value: 120 }, easing: { kind: 'linear' } },
+          ],
+        },
+      ],
     },
     {
       kind: 'sphereRig',
@@ -1460,7 +1489,46 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
       anchorCount: 2,
       blendMode: { kind: 'heteromorphic', count: 2, active: 0 },
     },
-    { kind: 'actionTimeline', id: 11, name: 'HeadTurn_360', isMainDefault: false, parentOrigin: [20, 0], cursorTick: 620, durationTicks: 1000, looping: true, topoEpoch: 0 },
+    {
+      kind: 'actionTimeline',
+      id: 11,
+      name: 'HeadTurn_360',
+      isMainDefault: false,
+      parentOrigin: [20, 0],
+      cursorTick: 620,
+      durationTicks: 1000,
+      looping: true,
+      topoEpoch: 0,
+      tracks: [
+        {
+          target: { kind: 'portValue', portId: 'head.yaw' },
+          domain: 'isomorphic',
+          keys: [
+            { tick: 0, value: { kind: 'scalar', value: -1000 }, easing: { kind: 'cubicBezier', x1: 420, y1: 0, x2: 580, y2: 1000 } },
+            { tick: 500, value: { kind: 'scalar', value: 0 }, easing: { kind: 'cubicBezier', x1: 420, y1: 0, x2: 580, y2: 1000 } },
+            { tick: 1000, value: { kind: 'scalar', value: 1000 }, easing: { kind: 'linear' } },
+          ],
+        },
+        {
+          target: { kind: 'sceneVisible', nodeId: frontFaceNode.id },
+          domain: 'heteromorphic',
+          keys: [
+            { tick: 0, value: { kind: 'bool', value: false }, easing: { kind: 'step' } },
+            { tick: 250, value: { kind: 'bool', value: true }, easing: { kind: 'step' } },
+            { tick: 750, value: { kind: 'bool', value: false }, easing: { kind: 'step' } },
+          ],
+        },
+        {
+          target: { kind: 'sceneVisible', nodeId: backHeadNode.id },
+          domain: 'heteromorphic',
+          keys: [
+            { tick: 0, value: { kind: 'bool', value: true }, easing: { kind: 'step' } },
+            { tick: 250, value: { kind: 'bool', value: false }, easing: { kind: 'step' } },
+            { tick: 750, value: { kind: 'bool', value: true }, easing: { kind: 'step' } },
+          ],
+        },
+      ],
+    },
     { kind: 'actionTimeline', id: 12, name: 'HeadPitch_DU', isMainDefault: false, parentOrigin: [20, 0], cursorTick: 455, durationTicks: 1000, looping: false, topoEpoch: 0 },
     { kind: 'frameSelector', id: 13, name: 'Selector_H', targetTimeline: 11, frameTick: 620, minTick: 0, maxTick: 1000, weight: 980 },
     { kind: 'frameSelector', id: 14, name: 'Selector_V', targetTimeline: 12, frameTick: 455, minTick: 0, maxTick: 1000, weight: 1000 },
@@ -1912,7 +1980,37 @@ function buildMultiverseDance(): { world: WorldStateV9; rigSpec: DeclarativeRigS
   // Real v9.1 Multiverse ActionTimelines forked from Frame 0 + First-Class FrameSelector!
   const matters: Matter[] = [
     { kind: 'actionTimeline', id: 40, name: 'MainTimeline', isMainDefault: true, parentOrigin: null, cursorTick: 140, durationTicks: TICKS_PER_SECOND * 2, looping: true, topoEpoch: 0 },
-    { kind: 'actionTimeline', id: 41, name: 'Groove_Warmup', isMainDefault: false, parentOrigin: [40, 0], cursorTick: 140, durationTicks: 1000, looping: true, topoEpoch: 0 },
+    {
+      kind: 'actionTimeline',
+      id: 41,
+      name: 'Groove_Warmup',
+      isMainDefault: false,
+      parentOrigin: [40, 0],
+      cursorTick: 140,
+      durationTicks: 1000,
+      looping: true,
+      topoEpoch: 0,
+      tracks: [
+        {
+          target: { kind: 'portValue', portId: 'dance.amp' },
+          domain: 'isomorphic',
+          keys: [
+            { tick: 0, value: { kind: 'scalar', value: 420 }, easing: { kind: 'cubicBezier', x1: 250, y1: 100, x2: 250, y2: 1000 } },
+            { tick: 500, value: { kind: 'scalar', value: 940 }, easing: { kind: 'cubicBezier', x1: 420, y1: 0, x2: 580, y2: 1000 } },
+            { tick: 1000, value: { kind: 'scalar', value: 420 }, easing: { kind: 'linear' } },
+          ],
+        },
+        {
+          target: { kind: 'sceneVisible', nodeId: scene.children[0]?.id ?? scene.id },
+          domain: 'heteromorphic',
+          keys: [
+            { tick: 0, value: { kind: 'bool', value: true }, easing: { kind: 'step' } },
+            { tick: 650, value: { kind: 'bool', value: false }, easing: { kind: 'step' } },
+            { tick: 850, value: { kind: 'bool', value: true }, easing: { kind: 'step' } },
+          ],
+        },
+      ],
+    },
     { kind: 'actionTimeline', id: 42, name: 'Spin_Sleeves', isMainDefault: false, parentOrigin: [40, 0], cursorTick: 140, durationTicks: 1000, looping: true, topoEpoch: 0 },
     { kind: 'actionTimeline', id: 43, name: 'Camera_HitBeat', isMainDefault: false, parentOrigin: [40, 0], cursorTick: 140, durationTicks: 1000, looping: true, topoEpoch: 0 },
     { kind: 'frameSelector', id: 44, name: 'Dance_Selector', targetTimeline: 41, frameTick: 140, minTick: 0, maxTick: 1000, weight: 900 },
@@ -2372,7 +2470,460 @@ function buildHarmonicWings(densityTier = 0): { world: WorldStateV9; rigSpec: De
 }
 
 // ---------------------------------------------------------------------------
-// 7. Unified Asset Registry (5 Flagship Showcases + 8 Normative @std/* Starters)
+// 7. Flagship 06: 精确 3D · 刚体载波 ⊕ 协变残差（理论证明与实证）
+// ---------------------------------------------------------------------------
+
+function buildExact3DProof(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec } {
+  const b = new IllustrationBuilder();
+  const vertices3D: Record<VertexId, Exact3DVertexDatum> = {};
+  const edgeCtrls3D: Record<EdgeId, Exact3DVertexDatum> = {};
+  const faces3D: Exact3DFaceMeta[] = [];
+  const wireEdges: Array<readonly [VertexId, VertexId, string]> = [];
+  const landmarks: Exact3DLandmarkSpec[] = [];
+
+  // Smooth odd-symmetric artistic deformation field (0 at rest 0°; tests Thm 5.5 & 5.6)
+  const makeArt = (x0: number, y0: number, z0: number): Exact3DVertexDatum => {
+    const yn = y0 / 320;
+    const xn = x0 / 320;
+    return {
+      x0,
+      y0,
+      z0,
+      artHx: Number((0.45 * yn * yn - 0.15).toFixed(3)),
+      artHy: Number((-0.65 * xn).toFixed(3)),
+      artVx: Number((0.55 * yn).toFixed(3)),
+      artVy: Number((0.42 * xn * xn - 0.2).toFixed(3)),
+    };
+  };
+
+  // Helper to add a closed 3D planar quad/polygon face with exact 3D vertex tracking
+  const addQuad3D = (
+    corners: readonly (readonly [number, number, number])[],
+    colors: readonly ReturnType<typeof rgba>[],
+    group: string,
+    normal3D: readonly [number, number, number],
+    cullBackface = false,
+    rho = -140,
+  ): { faceId: FaceId; vids: VertexId[] } => {
+    const pts = corners.map(([x, y], idx) => ({
+      x,
+      y,
+      rho,
+      cL: colors[idx % colors.length],
+    }));
+    const res = b.addOrganicLoop(
+      pts,
+      { kind: 'diffusionHarmonic' },
+      { group, tension: 0.0 },
+    );
+    res.vertexIds.forEach((vid, idx) => {
+      const [x0, y0, z0] = corners[idx];
+      vertices3D[vid] = makeArt(x0, y0, z0);
+    });
+    const cx = corners.reduce((s, p) => s + p[0], 0) / corners.length;
+    const cy = corners.reduce((s, p) => s + p[1], 0) / corners.length;
+    const cz = corners.reduce((s, p) => s + p[2], 0) / corners.length;
+    faces3D.push({
+      faceId: res.faceId,
+      group,
+      center3D: [cx, cy, cz],
+      normal3D,
+      cullBackface,
+    });
+    for (let i = 0; i < res.vertexIds.length; i++) {
+      const vA = res.vertexIds[i];
+      const vB = res.vertexIds[(i + 1) % res.vertexIds.length];
+      wireEdges.push([vA, vB, group]);
+    }
+    return { faceId: res.faceId, vids: res.vertexIds };
+  };
+
+  // --- A. Precision Architectural Cube Core (6 closed faces, side = 460) ---
+  const S = 230;
+  const frontFace = addQuad3D(
+    [
+      [-S, -S, S],
+      [S, -S, S],
+      [S, S, S],
+      [-S, S, S],
+    ],
+    [rgba('#38bdf8', 0.9), rgba('#0ea5e9', 0.9), rgba('#1e3a5f', 0.92), rgba('#0f2744', 0.92)],
+    'cube.front',
+    [0, 0, 1],
+    true,
+    -135,
+  );
+  const backFace = addQuad3D(
+    [
+      [S, -S, -S],
+      [-S, -S, -S],
+      [-S, S, -S],
+      [S, S, -S],
+    ],
+    [rgba('#1e293b', 0.92), rgba('#172554', 0.92), rgba('#0f172a', 0.94), rgba('#111827', 0.94)],
+    'cube.back',
+    [0, 0, -1],
+    true,
+    -135,
+  );
+  const rightFace = addQuad3D(
+    [
+      [S, -S, S],
+      [S, -S, -S],
+      [S, S, -S],
+      [S, S, S],
+    ],
+    [rgba('#2dd4bf', 0.88), rgba('#0f766e', 0.9), rgba('#115e59', 0.92), rgba('#134e4a', 0.92)],
+    'cube.right',
+    [1, 0, 0],
+    true,
+    -135,
+  );
+  const leftFace = addQuad3D(
+    [
+      [-S, -S, -S],
+      [-S, -S, S],
+      [-S, S, S],
+      [-S, S, -S],
+    ],
+    [rgba('#6366f1', 0.86), rgba('#4338ca', 0.88), rgba('#312e81', 0.92), rgba('#1e1b4b', 0.92)],
+    'cube.left',
+    [-1, 0, 0],
+    true,
+    -135,
+  );
+  const topFace = addQuad3D(
+    [
+      [-S, -S, -S],
+      [S, -S, -S],
+      [S, -S, S],
+      [-S, -S, S],
+    ],
+    [rgba('#bae6fd', 0.9), rgba('#7dd3fc', 0.9), rgba('#38bdf8', 0.9), rgba('#0284c7', 0.9)],
+    'cube.top',
+    [0, -1, 0],
+    true,
+    -135,
+  );
+  const botFace = addQuad3D(
+    [
+      [-S, S, S],
+      [S, S, S],
+      [S, S, -S],
+      [-S, S, -S],
+    ],
+    [rgba('#1e293b', 0.92), rgba('#0f172a', 0.94), rgba('#0a0f19', 0.95), rgba('#0f172a', 0.94)],
+    'cube.bottom',
+    [0, 1, 0],
+    true,
+    -135,
+  );
+
+  // Inner calibrated dial face recessed on +Z face (adds visual richness & exact 3D coplanarity)
+  const dialR = 115;
+  const frontDial = addQuad3D(
+    [
+      [0, -dialR, S + 16],
+      [dialR, 0, S + 16],
+      [0, dialR, S + 16],
+      [-dialR, 0, S + 16],
+    ],
+    [rgba('#f8fafc', 0.92), rgba('#7dd3fc', 0.88), rgba('#0ea5e9', 0.88), rgba('#e0f2fe', 0.92)],
+    'cube.dial',
+    [0, 0, 1],
+    true,
+    -145,
+  );
+
+  // --- B. Asymmetric Brass Gnomon / Sundial Arm (Dramatic X0*sin(a)*sin(b) proof!) ---
+  const gnomonBase = addQuad3D(
+    [
+      [90, -110, S + 18],
+      [185, -110, S + 18],
+      [185, -20, S + 18],
+      [90, -20, S + 18],
+    ],
+    [rgba('#fbbf24', 0.94), rgba('#f59e0b', 0.94), rgba('#b45309', 0.94), rgba('#d97706', 0.94)],
+    'gnomon.base',
+    [0, 0, 1],
+    false,
+    -145,
+  );
+  const gnomonFinA = addQuad3D(
+    [
+      [135, -90, S + 20],
+      [395, -285, 395],
+      [185, -25, S + 20],
+    ],
+    [rgba('#fde68a', 0.95), rgba('#f59e0b', 0.96), rgba('#92400e', 0.94)],
+    'gnomon.finA',
+    [0.5, -0.5, 0.7],
+    false,
+    -150,
+  );
+  const gnomonFinB = addQuad3D(
+    [
+      [95, -105, S + 20],
+      [395, -285, 395],
+      [135, -90, S + 20],
+    ],
+    [rgba('#fef3c7', 0.95), rgba('#fbbf24', 0.96), rgba('#b45309', 0.94)],
+    'gnomon.finB',
+    [-0.4, -0.7, 0.6],
+    false,
+    -150,
+  );
+
+  // --- C. Secondary Counter-Beacon on (-X, +Y, -Z) so depth disparity is symmetric & unmistakable ---
+  const beaconFin = addQuad3D(
+    [
+      [-S - 18, 60, -140],
+      [-370, 195, -310],
+      [-S - 18, 175, -60],
+    ],
+    [rgba('#a78bfa', 0.92), rgba('#7c3aed', 0.94), rgba('#4c1d95', 0.94)],
+    'beacon.fin',
+    [-0.7, 0.4, -0.6],
+    false,
+    -150,
+  );
+
+  // --- D. Stepped Architectural Base Plinths (under Y = +230) ---
+  const plinthY1 = 278;
+  const plinthS = 290;
+  const plinthTop = addQuad3D(
+    [
+      [-plinthS, plinthY1, -plinthS],
+      [plinthS, plinthY1, -plinthS],
+      [plinthS, plinthY1, plinthS],
+      [-plinthS, plinthY1, plinthS],
+    ],
+    [rgba('#334155', 0.85), rgba('#475569', 0.85), rgba('#1e293b', 0.88), rgba('#0f172a', 0.88)],
+    'plinth.plate',
+    [0, -1, 0],
+    false,
+    -150,
+  );
+
+  // --- E. 3D Faceted Equatorial Gyro Ring (12 segments at Y = 0, radius = 435) ---
+  const ringR = 435;
+  const ringW = 42;
+  const ringSegs = 12;
+  const ringFaceIds: FaceId[] = [];
+  for (let i = 0; i < ringSegs; i++) {
+    const a0 = (i / ringSegs) * Math.PI * 2;
+    const a1 = ((i + 1) / ringSegs) * Math.PI * 2;
+    const rIn = ringR - ringW * 0.5;
+    const rOut = ringR + ringW * 0.5;
+    const yBand = Math.sin(a0) * 18; // subtle tilt for architectural visual depth
+    const yBand1 = Math.sin(a1) * 18;
+    const cBright = i % 2 === 0 ? '#7dd3fc' : '#38bdf8';
+    const cDark = i % 2 === 0 ? '#0284c7' : '#0369a1';
+    const seg = addQuad3D(
+      [
+        [Math.cos(a0) * rIn, yBand, Math.sin(a0) * rIn],
+        [Math.cos(a0) * rOut, yBand, Math.sin(a0) * rOut],
+        [Math.cos(a1) * rOut, yBand1, Math.sin(a1) * rOut],
+        [Math.cos(a1) * rIn, yBand1, Math.sin(a1) * rIn],
+      ],
+      [rgba(cBright, 0.82), rgba(cDark, 0.86), rgba(cDark, 0.86), rgba(cBright, 0.82)],
+      `gyro.eq.${i}`,
+      [0, -1, 0],
+      false,
+      -170,
+    );
+    ringFaceIds.push(seg.faceId);
+  }
+
+  // --- F. Register Key Landmark Vertices for Live Theorem Witness Readout ---
+  landmarks.push(
+    { id: 'gnomon_tip', label: '日晷尖端 (极大斜角)', vertexId: gnomonFinA.vids[1] },
+    { id: 'cube_frt', label: '立方右上前角', vertexId: frontFace.vids[1] },
+    { id: 'beacon_tip', label: '反置尾标', vertexId: beaconFin.vids[1] },
+    { id: 'cube_flt', label: '立方左上前角', vertexId: frontFace.vids[0] },
+    { id: 'dial_top', label: '前盘顶点', vertexId: frontDial.vids[0] },
+  );
+
+  // Build SceneTree where each 3D face sits inside its own single-face SceneNode
+  // so Module F can dynamically sort them back-to-front by live rotated Z!
+  const allSingleFaceEntries: Array<{ id: number; faceId: FaceId; blend?: 'normal' | 'add' }> = [
+    { id: 10, faceId: plinthTop.faceId },
+    { id: 11, faceId: backFace.faceId },
+    { id: 12, faceId: botFace.faceId },
+    { id: 13, faceId: leftFace.faceId },
+    { id: 14, faceId: rightFace.faceId },
+    { id: 15, faceId: topFace.faceId },
+    { id: 16, faceId: frontFace.faceId },
+    { id: 17, faceId: frontDial.faceId },
+    { id: 18, faceId: gnomonBase.faceId },
+    { id: 19, faceId: gnomonFinA.faceId },
+    { id: 20, faceId: gnomonFinB.faceId },
+    { id: 21, faceId: beaconFin.faceId },
+  ];
+  ringFaceIds.forEach((fid, idx) => {
+    allSingleFaceEntries.push({ id: 30 + idx, faceId: fid });
+  });
+
+  const scene: SceneNode = {
+    id: 1,
+    visible: true,
+    opacity: 1000,
+    blend: 'normal',
+    clipFace: null,
+    payload: { kind: 'empty' },
+    children: allSingleFaceEntries.map((entry) => ({
+      id: entry.id,
+      visible: true,
+      opacity: 1000,
+      blend: entry.blend ?? 'normal',
+      clipFace: null,
+      payload: { kind: 'faces', faceIds: [entry.faceId] },
+      children: [],
+    })),
+  };
+
+  const publicPorts: PortSpec[] = [
+    portCont(1, 'view.yaw_deg', -1000, 1000),
+    portCont(2, 'view.pitch_deg', -1000, 1000),
+    portFin(3, 'proof.mode', 3),
+    portCont(4, 'proof.artistic_delta', 0, 1000),
+    portFin(5, 'proof.depth_mode', 3),
+    portFin(6, 'proof.case_preset', 3),
+    portCont(7, 'proof.perspective', 0, 1000),
+  ];
+
+  const defaultPorts: Record<PortId, Scalar> = {
+    1: 520,  // ~46.8° yaw (oblique angle immediately exposes naive 2D cross-term error!)
+    2: 480,  // ~36.0° pitch
+    3: 0,    // Overlay Error Field
+    4: 0,    // Pure rigid 3D projection (exact 0 error!)
+    5: 0,    // Closed-form least-squares estZOrtho
+    6: 0,    // Preset 0: Precision Orrery Cube
+    7: 0,    // Pure orthographic matching Lean rotXYF / estZOrtho exactly
+  };
+
+  const matters: Matter[] = [
+    {
+      kind: 'stage3D',
+      id: 1,
+      camX: 0,
+      camY: 0,
+      camZ: 1400,
+      camYaw: 520,
+      camPitch: 480,
+      focusDist: 1400,
+      zNear: 200,
+    },
+    {
+      kind: 'sphereRig',
+      id: 2,
+      yaw: 520,
+      pitch: 480,
+      roll: 0,
+      anchorCount: 4,
+      blendMode: { kind: 'isomorphic', weights: oneHotSimplex(4, 0) },
+    },
+    {
+      kind: 'actionTimeline',
+      id: 10,
+      name: 'Main_Proof',
+      parentOrigin: null,
+      isMainDefault: true,
+      cursorTick: 0,
+      durationTicks: 1000,
+      looping: true,
+      topoEpoch: 0,
+    },
+    {
+      kind: 'actionTimeline',
+      id: 11,
+      name: 'OrthoView_H',
+      parentOrigin: [10, 0],
+      isMainDefault: false,
+      cursorTick: 520,
+      durationTicks: 1000,
+      looping: false,
+      topoEpoch: 0,
+    },
+    {
+      kind: 'actionTimeline',
+      id: 12,
+      name: 'OrthoView_V',
+      parentOrigin: [10, 0],
+      isMainDefault: false,
+      cursorTick: 480,
+      durationTicks: 1000,
+      looping: false,
+      topoEpoch: 0,
+    },
+    {
+      kind: 'frameSelector',
+      id: 21,
+      name: 'Selector_H',
+      targetTimeline: 11,
+      frameTick: 520,
+      weight: 1000,
+      minTick: 0,
+      maxTick: 1000,
+    },
+    {
+      kind: 'frameSelector',
+      id: 22,
+      name: 'Selector_V',
+      targetTimeline: 12,
+      frameTick: 480,
+      weight: 1000,
+      minTick: 0,
+      maxTick: 1000,
+    },
+  ];
+
+  const warpEdges: WarpEdge[] = [
+    { driver: 2, target: 21 },
+    { driver: 2, target: 22 },
+    { driver: 21, target: 11 },
+    { driver: 22, target: 12 },
+  ];
+  const warpRank: Record<number, number> = { 2: 0, 21: 1, 22: 1, 11: 2, 12: 2 };
+
+  const world = finalizeFlagshipWorld(
+    'showcase/exact_3d_proof',
+    b,
+    scene,
+    publicPorts,
+    defaultPorts,
+    matters,
+    warpEdges,
+    warpRank,
+  );
+
+  const rigSpec: DeclarativeRigSpec = {
+    tags: b.buildTags(),
+    exact3DProof: {
+      yawPort: 1,
+      pitchPort: 2,
+      modePort: 3,
+      artisticPort: 4,
+      depthModePort: 5,
+      presetPort: 6,
+      perspPort: 7,
+      vertices3D,
+      edgeCtrls3D,
+      faces3D,
+      wireEdges,
+      landmarks,
+      hSampleAnglesRad: [-Math.PI / 3, -Math.PI / 6, Math.PI / 6, Math.PI / 3],
+      vSampleAnglesRad: [-Math.PI / 4, Math.PI / 4],
+      camDist: 1650,
+      zNear: 260,
+    },
+  };
+
+  return { world, rigSpec };
+}
+
+// ---------------------------------------------------------------------------
+// 8. Unified Asset Registry (6 Flagship Showcases + 8 Normative @std/* Starters)
 // ---------------------------------------------------------------------------
 
 const STD_ANIMATED_SET = new Set<StdStarterId>([
@@ -2568,6 +3119,42 @@ export const FLAGSHIP_ASSETS: readonly UnifiedAssetDescriptor[] = [
     liveReadout: 'warp_dag_and_parity',
     rebuildOnPort: 5,
     materialize: (tier = 0) => buildHarmonicWings(tier),
+  },
+  {
+    id: 'showcase/exact_3d_proof',
+    category: 'flagship',
+    index: '06',
+    title: '精确 3D：刚体载波 ⊕ 协变残差（理论与实证）',
+    shortTitle: '精确3D · 理论与实证',
+    subtitle: '纯 2D 视图闭式提深 estZ + 零误差还原 SO(3) + 实测对比纯加法斜角失真公式（Lean 4 定理 5.1–5.7）',
+    axiomProof: '公理 3 · rotXYF_isometry / least_squares_depth_exact / carrier_exact_on_rigid_projections / naive_additive_exact_error',
+    guideHint:
+      '拖动琥珀色 3D 融合球或青/绿单轴滑轨观察实时对比：翡翠绿线为真值 3D，实体扩散面为 mo2d 载波融合（误差 ≈ 0），玫瑰红虚线为纯 2D 加法混合（斜角产生精确匹配定理 5.7 的交叉误差）。打开右上角「理论实证」查看完整证明账本与 121 点网格扫测热力图。',
+    defaultCapability: 'driver',
+    autoAnimate: false,
+    defaultShowGuides: true,
+    alwaysShowHandles: true,
+    portLabels: {
+      1: '水平转角 α (-90°~+90°)',
+      2: '俯仰转角 β (-75°~+75°)',
+      3: '画布对照模式',
+      4: '手绘非刚体艺术形变 (δ)',
+      5: '深度来源 (estZ 反解验证)',
+      6: '实证案例预设',
+      7: 'Stage3D 透视强度',
+    },
+    discreteLabels: {
+      3: ['叠合误差场', '并排三方对照', '纯享3D成品'],
+      5: ['闭式最小二乘 estZ', '仅H双角提深', '扁平先验 zRef=0'],
+      6: ['精密星仪立方', '非交换斜角极值', '手绘非刚体实测'],
+    },
+    actions: [
+      { kind: 'toggle_guides', label: '显示对照线框与 2D 见证图', altLabel: '纯享 3D 成品', tone: 'accent' },
+      { kind: 'reset_view', label: '复位斜角对照 (47°, 36°)', tone: 'default' },
+    ],
+    quickAction: { kind: 'toggle_guides', label: '显示/隐藏误差场', altLabel: '显示对照线框', tone: 'accent' },
+    liveReadout: 'exact_3d_proof',
+    materialize: () => buildExact3DProof(),
   },
 ];
 

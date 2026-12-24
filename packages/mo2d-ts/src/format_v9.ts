@@ -30,11 +30,21 @@ import {
   type Vertex,
 } from './curve_complex.ts';
 import {
+  compareKeyframeAddress,
   createSimplexWeights,
+  keyframeAddressEquals,
   validateBlendDomain,
   validateMatter,
+  validateSparseTrack,
   type BlendDomain,
+  type KeyframeAddress,
   type Matter,
+  type SparseKeyframe,
+  type SparseTrack,
+  type TrackDomain,
+  type TrackEasing,
+  type TrackKeyValue,
+  type TrackTarget,
   type WarpEdge,
 } from './matter_lens.ts';
 import {
@@ -189,7 +199,7 @@ function serializePayload(p: DrawPayload): Record<string, unknown> {
 }
 
 function serializeScene(n: SceneNode): Record<string, unknown> {
-  return {
+  const out: Record<string, unknown> = {
     id: n.id,
     visible: n.visible,
     opacity: n.opacity,
@@ -198,12 +208,74 @@ function serializeScene(n: SceneNode): Record<string, unknown> {
     payload: serializePayload(n.payload),
     children: n.children.map(serializeScene),
   };
+  if (n.assetRef !== undefined) out.assetRef = n.assetRef;
+  if (n.sealed) out.sealed = true;
+  return out;
 }
 
 function serializeBlendDomain(bd: BlendDomain): Record<string, unknown> {
   return bd.kind === 'isomorphic'
     ? { kind: 'isomorphic', weights: [...bd.weights.weights] }
     : { kind: 'heteromorphic', count: bd.count, active: bd.active };
+}
+
+function serializeTrackTarget(t: TrackTarget): Record<string, unknown> {
+  switch (t.kind) {
+    case 'vertexDelta':
+      return { kind: 'vertexDelta', vertexId: t.vertexId };
+    case 'sceneVisible':
+      return { kind: 'sceneVisible', nodeId: t.nodeId };
+    case 'sceneOpacity':
+      return { kind: 'sceneOpacity', nodeId: t.nodeId };
+    case 'portValue':
+      return { kind: 'portValue', portId: t.portId };
+  }
+}
+
+function serializeTrackEasing(e: TrackEasing): Record<string, unknown> {
+  switch (e.kind) {
+    case 'linear':
+      return { kind: 'linear' };
+    case 'step':
+      return { kind: 'step' };
+    case 'cubicBezier':
+      return { kind: 'cubicBezier', x1: e.x1, y1: e.y1, x2: e.x2, y2: e.y2 };
+  }
+}
+
+function serializeTrackValue(v: TrackKeyValue): Record<string, unknown> {
+  switch (v.kind) {
+    case 'scalar':
+      return { kind: 'scalar', value: v.value };
+    case 'vec3':
+      return { kind: 'vec3', dx: v.dx, dy: v.dy, drho: v.drho };
+    case 'bool':
+      return { kind: 'bool', value: v.value };
+  }
+}
+
+function serializeSparseKeyframe(k: SparseKeyframe): Record<string, unknown> {
+  return {
+    tick: k.tick,
+    value: serializeTrackValue(k.value),
+    easing: serializeTrackEasing(k.easing),
+  };
+}
+
+function serializeSparseTrack(tr: SparseTrack): Record<string, unknown> {
+  return {
+    target: serializeTrackTarget(tr.target),
+    domain: tr.domain,
+    keys: tr.keys.map(serializeSparseKeyframe),
+  };
+}
+
+function serializeKeyframeAddress(a: KeyframeAddress): Record<string, unknown> {
+  return {
+    timelineId: a.timelineId,
+    targetKey: a.targetKey,
+    tick: a.tick,
+  };
 }
 
 function serializeMatter(m: Matter): Record<string, unknown> {
@@ -248,8 +320,8 @@ function serializeMatter(m: Matter): Record<string, unknown> {
         durationTicks: m.durationTicks,
         looping: m.looping,
       };
-    case 'actionTimeline':
-      return {
+    case 'actionTimeline': {
+      const out: Record<string, unknown> = {
         kind: 'actionTimeline',
         id: m.id,
         name: m.name,
@@ -260,6 +332,11 @@ function serializeMatter(m: Matter): Record<string, unknown> {
         looping: m.looping,
         topoEpoch: m.topoEpoch,
       };
+      if (m.tracks && m.tracks.length > 0) {
+        out.tracks = m.tracks.map(serializeSparseTrack);
+      }
+      return out;
+    }
     case 'frameSelector':
       return {
         kind: 'frameSelector',
@@ -355,12 +432,38 @@ function serializeOp(op: WorldOp): Record<string, unknown> {
       return { kind: 'setNodeBlend', nodeId: op.nodeId, blend: op.blend };
     case 'setNodeClip':
       return { kind: 'setNodeClip', nodeId: op.nodeId, clipFace: op.clipFace };
+    case 'setNodeSealed':
+      return { kind: 'setNodeSealed', nodeId: op.nodeId, sealed: op.sealed };
     case 'addWarpEdge':
       return { kind: 'addWarpEdge', driver: op.edge.driver, target: op.edge.target };
     case 'protectVertex':
       return { kind: 'protectVertex', vertexId: op.vertexId };
     case 'unprotectVertex':
       return { kind: 'unprotectVertex', author: op.author, vertexId: op.vertexId };
+    case 'setTrackKeyframe':
+      return {
+        kind: 'setTrackKeyframe',
+        author: op.author,
+        timelineId: op.timelineId,
+        target: serializeTrackTarget(op.target),
+        domain: op.domain,
+        keyframe: serializeSparseKeyframe(op.keyframe),
+      };
+    case 'removeTrackKeyframe':
+      return {
+        kind: 'removeTrackKeyframe',
+        author: op.author,
+        timelineId: op.timelineId,
+        targetKey: op.targetKey,
+        tick: op.tick,
+      };
+    case 'protectKeyframe':
+      return {
+        kind: 'protectKeyframe',
+        author: op.author,
+        address: serializeKeyframeAddress(op.address),
+        protected: op.protected,
+      };
   }
 }
 
@@ -388,6 +491,11 @@ export function worldToJsonObject(
   }
   root.assets = world.assets.map(serializeAsset);
   root.humanProtected = [...world.humanProtected].sort((a, b) => a - b);
+  if (world.humanProtectedKeyframes && world.humanProtectedKeyframes.length > 0) {
+    root.humanProtectedKeyframes = [...world.humanProtectedKeyframes]
+      .sort(compareKeyframeAddress)
+      .map(serializeKeyframeAddress);
+  }
   root.opLog = world.opLog.map(serializeOp);
 
   for (const [k, v] of unknown) {
@@ -591,6 +699,8 @@ function parseScene(v: unknown, ctx: string): SceneNode {
     clipFace,
     payload: parsePayload(o.payload, `${ctx}.payload`),
     children: o.children.map((c, i) => parseScene(c, `${ctx}.children[${i}]`)),
+    ...(o.assetRef !== undefined ? { assetRef: asUInt(o.assetRef, `${ctx}.assetRef`) } : {}),
+    ...(o.sealed !== undefined && asBool(o.sealed, `${ctx}.sealed`) ? { sealed: true } : {}),
   };
 }
 
@@ -679,6 +789,9 @@ function parseMatter(v: unknown, ctx: string): Matter {
           asInt(o.parentOrigin[1], `${ctx}.parentOrigin[1]`),
         ];
       }
+      const tracks: SparseTrack[] = Array.isArray(o.tracks)
+        ? o.tracks.map((tr, ti) => parseSparseTrack(tr, `${ctx}.tracks[${ti}]`))
+        : [];
       m = {
         kind: 'actionTimeline',
         id,
@@ -689,6 +802,7 @@ function parseMatter(v: unknown, ctx: string): Matter {
         durationTicks: asInt(o.durationTicks, `${ctx}.durationTicks`),
         looping: o.looping !== undefined ? asBool(o.looping, `${ctx}.looping`) : false,
         topoEpoch: o.topoEpoch !== undefined ? asUInt(o.topoEpoch, `${ctx}.topoEpoch`) : 1,
+        ...(tracks.length > 0 ? { tracks } : {}),
       };
       break;
     }
@@ -792,6 +906,100 @@ function parseAsset(v: unknown, ctx: string): EncapsulatedAsset {
   return asset;
 }
 
+function parseTrackDomain(v: unknown, ctx: string): TrackDomain {
+  const s = asStr(v, ctx);
+  if (s === 'isomorphic' || s === 'heteromorphic') return s;
+  throw new Error(`${ctx}: unknown TrackDomain '${s}'`);
+}
+
+function parseTrackTarget(v: unknown, ctx: string): TrackTarget {
+  const o = asObj(v, ctx);
+  const kind = asStr(o.kind, `${ctx}.kind`);
+  switch (kind) {
+    case 'vertexDelta':
+      return { kind: 'vertexDelta', vertexId: asUInt(o.vertexId, `${ctx}.vertexId`) };
+    case 'sceneVisible':
+      return { kind: 'sceneVisible', nodeId: asUInt(o.nodeId, `${ctx}.nodeId`) };
+    case 'sceneOpacity':
+      return { kind: 'sceneOpacity', nodeId: asUInt(o.nodeId, `${ctx}.nodeId`) };
+    case 'portValue':
+      return { kind: 'portValue', portId: asStr(o.portId, `${ctx}.portId`) };
+    default:
+      throw new Error(`${ctx}: unknown TrackTarget kind '${kind}'`);
+  }
+}
+
+function parseTrackEasing(v: unknown, ctx: string): TrackEasing {
+  const o = asObj(v, ctx);
+  const kind = asStr(o.kind, `${ctx}.kind`);
+  switch (kind) {
+    case 'linear':
+      return { kind: 'linear' };
+    case 'step':
+      return { kind: 'step' };
+    case 'cubicBezier':
+      return {
+        kind: 'cubicBezier',
+        x1: asUInt(o.x1, `${ctx}.x1`),
+        y1: asInt(o.y1, `${ctx}.y1`),
+        x2: asUInt(o.x2, `${ctx}.x2`),
+        y2: asInt(o.y2, `${ctx}.y2`),
+      };
+    default:
+      throw new Error(`${ctx}: unknown TrackEasing kind '${kind}'`);
+  }
+}
+
+function parseTrackValue(v: unknown, ctx: string): TrackKeyValue {
+  const o = asObj(v, ctx);
+  const kind = asStr(o.kind, `${ctx}.kind`);
+  switch (kind) {
+    case 'scalar':
+      return { kind: 'scalar', value: asInt(o.value, `${ctx}.value`) };
+    case 'vec3':
+      return {
+        kind: 'vec3',
+        dx: asInt(o.dx, `${ctx}.dx`),
+        dy: asInt(o.dy, `${ctx}.dy`),
+        drho: asInt(o.drho, `${ctx}.drho`),
+      };
+    case 'bool':
+      return { kind: 'bool', value: asBool(o.value, `${ctx}.value`) };
+    default:
+      throw new Error(`${ctx}: unknown TrackKeyValue kind '${kind}'`);
+  }
+}
+
+function parseSparseKeyframe(v: unknown, ctx: string): SparseKeyframe {
+  const o = asObj(v, ctx);
+  return {
+    tick: asUInt(o.tick, `${ctx}.tick`),
+    value: parseTrackValue(o.value, `${ctx}.value`),
+    easing: parseTrackEasing(o.easing, `${ctx}.easing`),
+  };
+}
+
+function parseSparseTrack(v: unknown, ctx: string): SparseTrack {
+  const o = asObj(v, ctx);
+  const target = parseTrackTarget(o.target, `${ctx}.target`);
+  const domain = parseTrackDomain(o.domain, `${ctx}.domain`);
+  const keys = Array.isArray(o.keys)
+    ? o.keys.map((k, ki) => parseSparseKeyframe(k, `${ctx}.keys[${ki}]`))
+    : [];
+  const tr: SparseTrack = { target, domain, keys };
+  validateSparseTrack(tr);
+  return tr;
+}
+
+function parseKeyframeAddress(v: unknown, ctx: string): KeyframeAddress {
+  const o = asObj(v, ctx);
+  return {
+    timelineId: asUInt(o.timelineId, `${ctx}.timelineId`),
+    targetKey: asStr(o.targetKey, `${ctx}.targetKey`),
+    tick: asUInt(o.tick, `${ctx}.tick`),
+  };
+}
+
 function parseOp(v: unknown, ctx: string): WorldOp {
   const o = asObj(v, ctx);
   const kind = asStr(o.kind, `${ctx}.kind`);
@@ -856,6 +1064,12 @@ function parseOp(v: unknown, ctx: string): WorldOp {
         nodeId: asUInt(o.nodeId, `${ctx}.nodeId`),
         clipFace: o.clipFace === null || o.clipFace === undefined ? null : asUInt(o.clipFace, `${ctx}.clipFace`),
       };
+    case 'setNodeSealed':
+      return {
+        kind: 'setNodeSealed',
+        nodeId: asUInt(o.nodeId, `${ctx}.nodeId`),
+        sealed: asBool(o.sealed, `${ctx}.sealed`),
+      };
     case 'addWarpEdge':
       return {
         kind: 'addWarpEdge',
@@ -863,10 +1077,44 @@ function parseOp(v: unknown, ctx: string): WorldOp {
       };
     case 'protectVertex':
       return { kind: 'protectVertex', vertexId: asUInt(o.vertexId, `${ctx}.vertexId`) };
+
     case 'unprotectVertex': {
       const author = asStr(o.author, `${ctx}.author`);
       if (!isValidAgentKind(author)) throw new Error(`${ctx}: invalid author '${author}'`);
       return { kind: 'unprotectVertex', author, vertexId: asUInt(o.vertexId, `${ctx}.vertexId`) };
+    }
+    case 'setTrackKeyframe': {
+      const author = asStr(o.author, `${ctx}.author`);
+      if (!isValidAgentKind(author)) throw new Error(`${ctx}: invalid author '${author}'`);
+      return {
+        kind: 'setTrackKeyframe',
+        author,
+        timelineId: asUInt(o.timelineId, `${ctx}.timelineId`),
+        target: parseTrackTarget(o.target, `${ctx}.target`),
+        domain: parseTrackDomain(o.domain, `${ctx}.domain`),
+        keyframe: parseSparseKeyframe(o.keyframe, `${ctx}.keyframe`),
+      };
+    }
+    case 'removeTrackKeyframe': {
+      const author = asStr(o.author, `${ctx}.author`);
+      if (!isValidAgentKind(author)) throw new Error(`${ctx}: invalid author '${author}'`);
+      return {
+        kind: 'removeTrackKeyframe',
+        author,
+        timelineId: asUInt(o.timelineId, `${ctx}.timelineId`),
+        targetKey: asStr(o.targetKey, `${ctx}.targetKey`),
+        tick: asUInt(o.tick, `${ctx}.tick`),
+      };
+    }
+    case 'protectKeyframe': {
+      const author = asStr(o.author, `${ctx}.author`);
+      if (!isValidAgentKind(author)) throw new Error(`${ctx}: invalid author '${author}'`);
+      return {
+        kind: 'protectKeyframe',
+        author,
+        address: parseKeyframeAddress(o.address, `${ctx}.address`),
+        protected: asBool(o.protected, `${ctx}.protected`),
+      };
     }
     default:
       throw new Error(`${ctx}: unknown op kind '${kind}'`);
@@ -885,6 +1133,7 @@ const KNOWN_ENVELOPE_KEYS = new Set([
   'portValues',
   'assets',
   'humanProtected',
+  'humanProtectedKeyframes',
   'opLog',
 ]);
 
@@ -926,6 +1175,19 @@ export function worldFromJsonString(text: string): {
   const humanProtected = Array.isArray(o.humanProtected)
     ? [...new Set(o.humanProtected.map((v, i) => asUInt(v, `humanProtected[${i}]`)))].sort((a, b) => a - b)
     : [];
+  const humanProtectedKeyframes: KeyframeAddress[] = [];
+  if (Array.isArray(o.humanProtectedKeyframes)) {
+    for (let i = 0; i < o.humanProtectedKeyframes.length; i++) {
+      const addr = parseKeyframeAddress(
+        o.humanProtectedKeyframes[i],
+        `humanProtectedKeyframes[${i}]`,
+      );
+      if (!humanProtectedKeyframes.some((a) => keyframeAddressEquals(a, addr))) {
+        humanProtectedKeyframes.push(addr);
+      }
+    }
+    humanProtectedKeyframes.sort(compareKeyframeAddress);
+  }
   const opLog = Array.isArray(o.opLog)
     ? o.opLog.map((op, i) => parseOp(op, `opLog[${i}]`))
     : [];
@@ -942,6 +1204,7 @@ export function worldFromJsonString(text: string): {
     vertexTopoEpoch: {},
     edgeTopoEpoch: {},
     humanProtected,
+    ...(humanProtectedKeyframes.length > 0 ? { humanProtectedKeyframes } : {}),
     opLog,
   });
   validateWorldWellFormed(world);

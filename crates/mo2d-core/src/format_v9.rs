@@ -47,9 +47,10 @@ use super::curve_complex::{
     VertexDelta,
 };
 use super::matter_lens::{
-    ActionTimelineMatter, BitmapMatter, BlendDomain, FrameSelectorMatter, Matter, ParticleMatter,
-    PhysicsStepMatter, SimplexWeights, SkeletonMatter, SphereRigMatter, Stage3DMatter,
-    TimelineMatter, WarpEdge,
+    ActionTimelineMatter, BitmapMatter, BlendDomain, FrameSelectorMatter, KeyframeAddress, Matter,
+    ParticleMatter, PhysicsStepMatter, SimplexWeights, SkeletonMatter, SparseKeyframe, SparseTrack,
+    SphereRigMatter, Stage3DMatter, TimelineMatter, TrackDomain, TrackEasing, TrackKeyValue,
+    TrackTarget, WarpEdge,
 };
 use super::scene_tree::{BlendMode, DrawPayload, SceneNode};
 use super::world_machine::{WorldOp, WorldState};
@@ -663,6 +664,12 @@ fn matter_to_value(m: &Matter) -> Value {
             o.set("durationTicks", Value::Int(t.duration_ticks));
             o.set("looping", Value::Bool(t.looping));
             o.set("topoEpoch", Value::Int(t.topo_epoch as i64));
+            if !t.tracks.is_empty() {
+                o.set(
+                    "tracks",
+                    Value::Arr(t.tracks.iter().map(sparse_track_to_value).collect()),
+                );
+            }
         }
         Matter::FrameSelector(fs) => {
             o.set("kind", Value::Str("frameSelector".into()));
@@ -782,6 +789,12 @@ fn matter_from_value(v: &Value, idx: usize) -> Result<Matter, String> {
                 }
                 _ => return Err(format!("{}: parentOrigin must be null or [parentId, forkTick]", ctx)),
             };
+            let mut tracks = Vec::new();
+            if let Some(t_arr) = v.get("tracks").and_then(|x| x.as_arr()) {
+                for (ti, tv) in t_arr.iter().enumerate() {
+                    tracks.push(sparse_track_from_value(tv, &format!("{}.tracks[{}]", ctx, ti))?);
+                }
+            }
             Matter::ActionTimeline(ActionTimelineMatter {
                 id,
                 name: v
@@ -799,6 +812,7 @@ fn matter_from_value(v: &Value, idx: usize) -> Result<Matter, String> {
                     .map(|e| parse_u64(e, &ctx))
                     .transpose()?
                     .unwrap_or(1),
+                tracks,
             })
         }
         "frameSelector" => Matter::FrameSelector(FrameSelectorMatter {
@@ -1074,8 +1088,234 @@ fn op_to_value(op: &WorldOp) -> Value {
             o.set("author", Value::Str(author.as_str().into()));
             o.set("vertexId", Value::Int(*vertex_id as i64));
         }
+        WorldOp::SetTrackKeyframe {
+            author,
+            timeline_id,
+            target,
+            domain,
+            keyframe,
+        } => {
+            o.set("kind", Value::Str("setTrackKeyframe".into()));
+            o.set("author", Value::Str(author.as_str().into()));
+            o.set("timelineId", Value::Int(*timeline_id as i64));
+            o.set("target", track_target_to_value(target));
+            o.set("domain", Value::Str(domain.as_str().into()));
+            o.set("keyframe", sparse_keyframe_to_value(keyframe));
+        }
+        WorldOp::RemoveTrackKeyframe {
+            author,
+            timeline_id,
+            target_key,
+            tick,
+        } => {
+            o.set("kind", Value::Str("removeTrackKeyframe".into()));
+            o.set("author", Value::Str(author.as_str().into()));
+            o.set("timelineId", Value::Int(*timeline_id as i64));
+            o.set("targetKey", Value::Str(target_key.clone()));
+            o.set("tick", Value::Int(*tick));
+        }
+        WorldOp::ProtectKeyframe {
+            author,
+            address,
+            protected,
+        } => {
+            o.set("kind", Value::Str("protectKeyframe".into()));
+            o.set("author", Value::Str(author.as_str().into()));
+            o.set("address", keyframe_addr_to_value(address));
+            o.set("protected", Value::Bool(*protected));
+        }
     }
     o
+}
+
+fn track_target_to_value(t: &TrackTarget) -> Value {
+    let mut o = Value::obj();
+    match t {
+        TrackTarget::VertexDelta { vertex_id } => {
+            o.set("kind", Value::Str("vertexDelta".into()));
+            o.set("vertexId", Value::Int(*vertex_id as i64));
+        }
+        TrackTarget::SceneVisible { node_id } => {
+            o.set("kind", Value::Str("sceneVisible".into()));
+            o.set("nodeId", Value::Int(*node_id as i64));
+        }
+        TrackTarget::SceneOpacity { node_id } => {
+            o.set("kind", Value::Str("sceneOpacity".into()));
+            o.set("nodeId", Value::Int(*node_id as i64));
+        }
+        TrackTarget::PortValue { port_id } => {
+            o.set("kind", Value::Str("portValue".into()));
+            o.set("portId", Value::Str(port_id.clone()));
+        }
+    }
+    o
+}
+
+fn track_target_from_value(v: &Value, ctx: &str) -> Result<TrackTarget, String> {
+    let kind = v
+        .get("kind")
+        .and_then(|s| s.as_str())
+        .ok_or_else(|| format!("{}: missing target.kind", ctx))?;
+    match kind {
+        "vertexDelta" => Ok(TrackTarget::VertexDelta {
+            vertex_id: parse_u32(v.get("vertexId").ok_or_else(|| format!("{}: missing vertexId", ctx))?, ctx)?,
+        }),
+        "sceneVisible" => Ok(TrackTarget::SceneVisible {
+            node_id: parse_u32(v.get("nodeId").ok_or_else(|| format!("{}: missing nodeId", ctx))?, ctx)?,
+        }),
+        "sceneOpacity" => Ok(TrackTarget::SceneOpacity {
+            node_id: parse_u32(v.get("nodeId").ok_or_else(|| format!("{}: missing nodeId", ctx))?, ctx)?,
+        }),
+        "portValue" => Ok(TrackTarget::PortValue {
+            port_id: v
+                .get("portId")
+                .and_then(|s| s.as_str())
+                .ok_or_else(|| format!("{}: missing portId", ctx))?
+                .to_string(),
+        }),
+        other => Err(format!("{}: unknown TrackTarget kind '{}'", ctx, other)),
+    }
+}
+
+fn track_easing_to_value(e: &TrackEasing) -> Value {
+    let mut o = Value::obj();
+    match e {
+        TrackEasing::Linear => o.set("kind", Value::Str("linear".into())),
+        TrackEasing::Step => o.set("kind", Value::Str("step".into())),
+        TrackEasing::CubicBezier { x1, y1, x2, y2 } => {
+            o.set("kind", Value::Str("cubicBezier".into()));
+            o.set("x1", Value::Int(*x1 as i64));
+            o.set("y1", Value::Int(*y1 as i64));
+            o.set("x2", Value::Int(*x2 as i64));
+            o.set("y2", Value::Int(*y2 as i64));
+        }
+    }
+    o
+}
+
+fn track_easing_from_value(v: &Value, ctx: &str) -> Result<TrackEasing, String> {
+    let kind = v
+        .get("kind")
+        .and_then(|s| s.as_str())
+        .ok_or_else(|| format!("{}: missing easing.kind", ctx))?;
+    match kind {
+        "linear" => Ok(TrackEasing::Linear),
+        "step" => Ok(TrackEasing::Step),
+        "cubicBezier" => Ok(TrackEasing::CubicBezier {
+            x1: parse_u32(v.get("x1").ok_or_else(|| format!("{}: missing x1", ctx))?, ctx)?,
+            y1: parse_i64(v.get("y1").ok_or_else(|| format!("{}: missing y1", ctx))?, ctx)? as i32,
+            x2: parse_u32(v.get("x2").ok_or_else(|| format!("{}: missing x2", ctx))?, ctx)?,
+            y2: parse_i64(v.get("y2").ok_or_else(|| format!("{}: missing y2", ctx))?, ctx)? as i32,
+        }),
+        other => Err(format!("{}: unknown TrackEasing kind '{}'", ctx, other)),
+    }
+}
+
+fn track_value_to_value(v: &TrackKeyValue) -> Value {
+    let mut o = Value::obj();
+    match v {
+        TrackKeyValue::Scalar(s) => {
+            o.set("kind", Value::Str("scalar".into()));
+            o.set("value", Value::Int(*s));
+        }
+        TrackKeyValue::Vec3(arr) => {
+            o.set("kind", Value::Str("vec3".into()));
+            o.set("dx", Value::Int(arr[0]));
+            o.set("dy", Value::Int(arr[1]));
+            o.set("drho", Value::Int(arr[2]));
+        }
+        TrackKeyValue::Bool(b) => {
+            o.set("kind", Value::Str("bool".into()));
+            o.set("value", Value::Bool(*b));
+        }
+    }
+    o
+}
+
+fn track_value_from_value(v: &Value, ctx: &str) -> Result<TrackKeyValue, String> {
+    let kind = v
+        .get("kind")
+        .and_then(|s| s.as_str())
+        .ok_or_else(|| format!("{}: missing value.kind", ctx))?;
+    match kind {
+        "scalar" => Ok(TrackKeyValue::Scalar(parse_i64(
+            v.get("value").ok_or_else(|| format!("{}: missing scalar value", ctx))?,
+            ctx,
+        )?)),
+        "vec3" => Ok(TrackKeyValue::Vec3([
+            parse_i64(v.get("dx").ok_or_else(|| format!("{}: missing dx", ctx))?, ctx)?,
+            parse_i64(v.get("dy").ok_or_else(|| format!("{}: missing dy", ctx))?, ctx)?,
+            parse_i64(v.get("drho").ok_or_else(|| format!("{}: missing drho", ctx))?, ctx)?,
+        ])),
+        "bool" => Ok(TrackKeyValue::Bool(
+            v.get("value")
+                .and_then(|b| b.as_bool())
+                .ok_or_else(|| format!("{}: missing bool value", ctx))?,
+        )),
+        other => Err(format!("{}: unknown TrackKeyValue kind '{}'", ctx, other)),
+    }
+}
+
+fn sparse_keyframe_to_value(k: &SparseKeyframe) -> Value {
+    let mut o = Value::obj();
+    o.set("tick", Value::Int(k.tick));
+    o.set("value", track_value_to_value(&k.value));
+    o.set("easing", track_easing_to_value(&k.easing));
+    o
+}
+
+fn sparse_keyframe_from_value(v: &Value, ctx: &str) -> Result<SparseKeyframe, String> {
+    Ok(SparseKeyframe {
+        tick: parse_i64(v.get("tick").ok_or_else(|| format!("{}: missing tick", ctx))?, ctx)?,
+        value: track_value_from_value(v.get("value").ok_or_else(|| format!("{}: missing value", ctx))?, ctx)?,
+        easing: track_easing_from_value(v.get("easing").ok_or_else(|| format!("{}: missing easing", ctx))?, ctx)?,
+    })
+}
+
+fn sparse_track_to_value(t: &SparseTrack) -> Value {
+    let mut o = Value::obj();
+    o.set("target", track_target_to_value(&t.target));
+    o.set("domain", Value::Str(t.domain.as_str().into()));
+    o.set("keys", Value::Arr(t.keys.iter().map(sparse_keyframe_to_value).collect()));
+    o
+}
+
+fn sparse_track_from_value(v: &Value, ctx: &str) -> Result<SparseTrack, String> {
+    let target = track_target_from_value(v.get("target").ok_or_else(|| format!("{}: missing target", ctx))?, ctx)?;
+    let domain = TrackDomain::parse(
+        v.get("domain")
+            .and_then(|s| s.as_str())
+            .ok_or_else(|| format!("{}: missing domain", ctx))?,
+    )?;
+    let mut keys = Vec::new();
+    if let Some(arr) = v.get("keys").and_then(|x| x.as_arr()) {
+        for (ki, kv) in arr.iter().enumerate() {
+            keys.push(sparse_keyframe_from_value(kv, &format!("{}.keys[{}]", ctx, ki))?);
+        }
+    }
+    let tr = SparseTrack { target, domain, keys };
+    tr.validate()?;
+    Ok(tr)
+}
+
+fn keyframe_addr_to_value(a: &KeyframeAddress) -> Value {
+    let mut o = Value::obj();
+    o.set("timelineId", Value::Int(a.timeline_id as i64));
+    o.set("targetKey", Value::Str(a.target_key.clone()));
+    o.set("tick", Value::Int(a.tick));
+    o
+}
+
+fn keyframe_addr_from_value(v: &Value, ctx: &str) -> Result<KeyframeAddress, String> {
+    Ok(KeyframeAddress {
+        timeline_id: parse_u32(v.get("timelineId").ok_or_else(|| format!("{}: missing timelineId", ctx))?, ctx)?,
+        target_key: v
+            .get("targetKey")
+            .and_then(|s| s.as_str())
+            .ok_or_else(|| format!("{}: missing targetKey", ctx))?
+            .to_string(),
+        tick: parse_i64(v.get("tick").ok_or_else(|| format!("{}: missing tick", ctx))?, ctx)?,
+    })
 }
 
 fn op_from_value(v: &Value, idx: usize) -> Result<WorldOp, String> {
@@ -1169,6 +1409,45 @@ fn op_from_value(v: &Value, idx: usize) -> Result<WorldOp, String> {
             )?,
             vertex_id: parse_u32(v.get("vertexId").ok_or_else(|| format!("{}: missing vertexId", ctx))?, &ctx)?,
         }),
+        "setTrackKeyframe" => Ok(WorldOp::SetTrackKeyframe {
+            author: AgentKind::parse(
+                v.get("author").and_then(|s| s.as_str()).ok_or_else(|| format!("{}: missing author", ctx))?,
+            )?,
+            timeline_id: parse_u32(v.get("timelineId").ok_or_else(|| format!("{}: missing timelineId", ctx))?, &ctx)?,
+            target: track_target_from_value(v.get("target").ok_or_else(|| format!("{}: missing target", ctx))?, &ctx)?,
+            domain: TrackDomain::parse(
+                v.get("domain").and_then(|s| s.as_str()).ok_or_else(|| format!("{}: missing domain", ctx))?,
+            )?,
+            keyframe: sparse_keyframe_from_value(
+                v.get("keyframe").ok_or_else(|| format!("{}: missing keyframe", ctx))?,
+                &ctx,
+            )?,
+        }),
+        "removeTrackKeyframe" => Ok(WorldOp::RemoveTrackKeyframe {
+            author: AgentKind::parse(
+                v.get("author").and_then(|s| s.as_str()).ok_or_else(|| format!("{}: missing author", ctx))?,
+            )?,
+            timeline_id: parse_u32(v.get("timelineId").ok_or_else(|| format!("{}: missing timelineId", ctx))?, &ctx)?,
+            target_key: v
+                .get("targetKey")
+                .and_then(|s| s.as_str())
+                .ok_or_else(|| format!("{}: missing targetKey", ctx))?
+                .to_string(),
+            tick: parse_i64(v.get("tick").ok_or_else(|| format!("{}: missing tick", ctx))?, &ctx)?,
+        }),
+        "protectKeyframe" => Ok(WorldOp::ProtectKeyframe {
+            author: AgentKind::parse(
+                v.get("author").and_then(|s| s.as_str()).ok_or_else(|| format!("{}: missing author", ctx))?,
+            )?,
+            address: keyframe_addr_from_value(
+                v.get("address").ok_or_else(|| format!("{}: missing address", ctx))?,
+                &ctx,
+            )?,
+            protected: v
+                .get("protected")
+                .and_then(|b| b.as_bool())
+                .ok_or_else(|| format!("{}: missing protected", ctx))?,
+        }),
         other => Err(format!("{}: unknown op kind '{}'", ctx, other)),
     }
 }
@@ -1231,6 +1510,18 @@ pub fn world_to_value(world: &WorldState, unknown: &[(String, Value)]) -> Result
                 .collect(),
         ),
     );
+    if !world.human_protected_keyframes.is_empty() {
+        root.set(
+            "humanProtectedKeyframes",
+            Value::Arr(
+                world
+                    .human_protected_keyframes
+                    .iter()
+                    .map(keyframe_addr_to_value)
+                    .collect(),
+            ),
+        );
+    }
     root.set(
         "opLog",
         Value::Arr(world.op_log.iter().map(op_to_value).collect()),
@@ -1318,6 +1609,14 @@ pub fn world_from_value(v: &Value) -> Result<(WorldState, Vec<(String, Value)>),
         }
     }
 
+    let mut human_protected_keyframes = BTreeSet::new();
+    if let Some(hpk_arr) = v.get("humanProtectedKeyframes").and_then(|x| x.as_arr()) {
+        for (i, item) in hpk_arr.iter().enumerate() {
+            human_protected_keyframes
+                .insert(keyframe_addr_from_value(item, &format!("humanProtectedKeyframes[{}]", i))?);
+        }
+    }
+
     let mut op_log = Vec::new();
     if let Some(op_arr) = v.get("opLog").and_then(|x| x.as_arr()) {
         for (i, ov) in op_arr.iter().enumerate() {
@@ -1337,6 +1636,7 @@ pub fn world_from_value(v: &Value) -> Result<(WorldState, Vec<(String, Value)>),
         vertex_topo_epoch: BTreeMap::new(),
         edge_topo_epoch: BTreeMap::new(),
         human_protected,
+        human_protected_keyframes,
         op_log,
     };
     world.sync_epochs_from_complex();
@@ -1356,6 +1656,7 @@ pub fn world_from_value(v: &Value) -> Result<(WorldState, Vec<(String, Value)>),
             "portValues",
             "assets",
             "humanProtected",
+            "humanProtectedKeyframes",
             "opLog",
         ],
     );

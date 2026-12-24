@@ -2,9 +2,9 @@
 type: Reference
 title: "mo2d v9.1 Product Overview, Vision & Flagship Highlights"
 description: Unified product vision, positioning, 14 flagship selling points & target scenarios (including v9.1 multiverse ActionTimelines, first-class FrameSelector lines, and 3D sphere dual-selector 180° head turns), formal Lean 4 traceability (formal/Mo2dV9/), and honest architectural boundaries of mo2d v9.1.
-tags: [overview, vision, highlights, scenarios, positioning, v9.1, visual-monism, ontological-orthogonality, live2d, cocreation, video-retargeting, builder-driver, gpu-isomorphism, 2d-raytracing, action-timeline, frame-selector]
+tags: [overview, vision, highlights, scenarios, positioning, v9.1, visual-monism, ontological-orthogonality, live2d, cocreation, video-retargeting, builder-driver, gpu-isomorphism, 2d-raytracing, action-timeline, frame-selector, sparse-track, semantic-zoom]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T04:10:52Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T14:23:25Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -38,7 +38,7 @@ Modern 2D creation—complex vector illustration, Live2D-class interactive avata
 ### 2. The v9.1 Principle & Three Co-Equal Citizens
 
 mo2d v9.1 resolves this tension with one guiding law[^whitepaper-v9]:
-- **Visual Monism (`Visualizable`)**: Everything on the canvas—ink outlines, shared-edge color fills, Diffusion Curves, 3D head-turn reference spheres, skeletons, 3D camera frustums, multiverse `ActionTimeline` tracks, and first-class `FrameSelector` lines—projects cleanly into **2D lines** (zero dummy UI proxy bones). Humans draw and drag directly on the canvas; AI reads and emits compact semantic line/port diffs.
+- **Visual Monism (`Visualizable`) & Four-Domain Semantic Zoom**: Everything on the canvas—ink outlines, shared-edge color fills, Diffusion Curves, 3D head-turn reference spheres, skeletons, 3D camera frustums, multiverse `ActionTimeline` rails, and first-class `FrameSelector` lines—projects cleanly into **2D lines** (zero dummy UI proxy bones). Instead of drowning creators in permanent multi-panel clutter, users progressively drill into `EncapsulatedAsset`, `SceneTree`, `CurveComplex`, and `ActionTimeline` (1D rail → sparse `Track<τ>` keyframes → 2D easing curve / Step bar) via one uniform **Double-Click Dive / `Esc` Collapse** + breadcrumb model.
 - **Ontological Orthogonality (Five Axioms)**: Beneath the unified visual surface, geometry (`CurveComplex`), compositing hierarchy (`SceneTree`), invisible high-dimensional drivers (`Matter` / `LawfulLens` / `BlendSpace` / `WarpDAG`), and collaboration (`Op` / `Capability`) remain strictly decoupled types—each constructively proven in Lean 4.14.0 (`formal/Mo2dV9/`).
 
 On this single truth layer, **three co-equal citizens** collaborate seamlessly:
@@ -92,7 +92,7 @@ Every claim below traces directly to the Five Orthogonal Axioms and machine-chec
 
 | # | Differentiator | Core Value | Formal / Architectural Backing |
 |---|---|---|---|
-| **9** | **Edit-Equals-Runtime & Multiverse Action Timelines** | The Main Timeline is itself a default global `ActionTimeline`, and all actions fork as a multiverse from Frame 0 ($\mathcal{W}_0$) sampled non-destructively via `FrameSelector` lines—unifying $O(1)$ authoring and 120Hz gameplay with zero export loss. | Axiom 3 (`ActionTimeline`, `FrameSelector`, `WarpDAG`), Axiom 4 (`WorldOp`) |
+| **9** | **Edit-Equals-Runtime, Multiverse Timelines & Sparse Tracks** | The Main Timeline is itself a default global `ActionTimeline`, and all actions fork as a multiverse from Frame 0 ($\mathcal{W}_0$) with sparse per-target `Track<τ>` keyframes (continuous `.isomorphic` Bézier curves vs. discrete `.heteromorphic` Step switches like `SceneNode.visible`) sampled non-destructively via `FrameSelector` lines—unifying $O(1)$ authoring and 120Hz gameplay with zero export loss. | Axiom 3 (`ActionTimeline`, `Track<τ>`, `FrameSelector`, `WarpDAG`), Axiom 4 (`WorldOp`) |
 | **10** | **2D Intuition Controlling 3D Expression** | Manipulate 3D reference spheres coupled with Dual `FrameSelector` lines (180° free head turn), 3D cameras, depth of field, and page/body flips directly as 2D lines—zero 3D modeling viewport and zero dummy proxy bones required. | Axiom 2 (`Visualizable`), Axiom 3 (`SphereRigMatter`, `FrameSelector`, `Stage3DMatter`, `projectPositiveWeight_exact`) |
 | **11** | **Zero Candy-Wrapper Collapse & Zero-Gap Seams** | Severe limb bends ($\pm 210^\circ$) never invert or self-fold ($\min \det(J) > 0$), and shared-edge faces never crack apart during deformation. | Axiom 1 (`shared_edge_deform_zero_gap`), Layer B (`verify/falsify_continuous.ts` SVF RK4 gate) |
 | **12** | **Non-Breaking Visual Upgrades for Assets** | Artists can completely redraw a character from v1 to v2; as long as `publicPorts` match, all existing timelines, dances, and game scripts run with zero breakage. | Axiom 4 (`upgrade_preserves_driver_script`), `WorldMachine.lean` (`worldUpgrade_preserves_driver_script`) |

@@ -1432,6 +1432,7 @@ export function materializeStarterWorld(id: StdStarterId | string): WorldStateV9
       clipFace: null,
       payload: { kind: 'empty' },
       children,
+      assetRef: asset.assetId,
     },
     matters: asset.privateMatters,
     warpEdges,

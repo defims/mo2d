@@ -39,6 +39,7 @@ import {
   createVertex,
   deformComplexVertex,
   deformVertexRecord,
+  evalSparseTrackAt,
   evalSphereDualSelector,
   evalWeightedDelta,
   findEdge,
@@ -46,6 +47,7 @@ import {
   findVertex,
   flipHalfEdge,
   frameSelectorLens,
+  isKeyframeHumanProtected,
   mergeProtectedOp,
   MvccWorld,
   negVertexDelta,
@@ -899,4 +901,151 @@ runTest('v9.1 Multiverse ActionTimeline, FrameSelector LawfulLens, Sphere Dual-S
   assert.throws(() => validateWorldWellFormed({ ...base, matters: [...base.matters, cycA, cycB] }));
 });
 
-console.log(`ALL ${passed} MILESTONE M1 v9.1 CORE RUNTIME & FORMAT GATES PASSED.`);
+runTest('v9.1 M6: Sparse Track<τ>, .heteromorphic => step, keyframe protection & .mo2d round-trip', () => {
+  const base = makeSharedEdgeWorld();
+  const tl: ActionTimelineMatter = {
+    kind: 'actionTimeline',
+    id: 300,
+    name: 'HeadTurn_360',
+    parentOrigin: null,
+    isMainDefault: true,
+    cursorTick: 0,
+    durationTicks: 1000,
+    looping: true,
+    topoEpoch: 1,
+  };
+  let w: WorldStateV9 = { ...base, matters: [...base.matters, tl] };
+
+  // 1. Continuous .isomorphic track (cubicBezier easing)
+  const yawTarget = { kind: 'portValue', portId: 'head.yaw' } as const;
+  let r = worldStep('builder', w, {
+    kind: 'setTrackKeyframe',
+    author: 'human',
+    timelineId: 300,
+    target: yawTarget,
+    domain: 'isomorphic',
+    keyframe: { tick: 0, value: { kind: 'scalar', value: -1000 }, easing: { kind: 'cubicBezier', x1: 420, y1: 0, x2: 580, y2: 1000 } },
+  });
+  assert.equal(r.kind, 'ok');
+  if (r.kind !== 'ok') throw new Error('expected ok');
+  w = r.world;
+
+  r = worldStep('builder', w, {
+    kind: 'setTrackKeyframe',
+    author: 'human',
+    timelineId: 300,
+    target: yawTarget,
+    domain: 'isomorphic',
+    keyframe: { tick: 1000, value: { kind: 'scalar', value: 1000 }, easing: { kind: 'linear' } },
+  });
+  assert.equal(r.kind, 'ok');
+  if (r.kind !== 'ok') throw new Error('expected ok');
+  w = r.world;
+
+  // 2. Discrete .heteromorphic track (SceneNode.visible front/back 180° handoff)
+  const visTarget = { kind: 'sceneVisible', nodeId: 1 } as const;
+  // Non-step easing on .heteromorphic MUST be rejected (heteromorphic_track_forces_step)
+  const badEasing = worldStep('builder', w, {
+    kind: 'setTrackKeyframe',
+    author: 'human',
+    timelineId: 300,
+    target: visTarget,
+    domain: 'heteromorphic',
+    keyframe: { tick: 250, value: { kind: 'bool', value: true }, easing: { kind: 'linear' } },
+  });
+  assert.equal(badEasing.kind, 'rejectedInvalidTrack');
+
+  r = worldStep('builder', w, {
+    kind: 'setTrackKeyframe',
+    author: 'human',
+    timelineId: 300,
+    target: visTarget,
+    domain: 'heteromorphic',
+    keyframe: { tick: 0, value: { kind: 'bool', value: false }, easing: { kind: 'step' } },
+  });
+  assert.equal(r.kind, 'ok');
+  if (r.kind !== 'ok') throw new Error('expected ok');
+  w = r.world;
+
+  r = worldStep('builder', w, {
+    kind: 'setTrackKeyframe',
+    author: 'human',
+    timelineId: 300,
+    target: visTarget,
+    domain: 'heteromorphic',
+    keyframe: { tick: 250, value: { kind: 'bool', value: true }, easing: { kind: 'step' } },
+  });
+  assert.equal(r.kind, 'ok');
+  if (r.kind !== 'ok') throw new Error('expected ok');
+  w = r.world;
+
+  // 3. Sparse track evaluation: exact anchors, smooth cubicBezier midpoint, zero-blend step hold
+  const updatedTl = w.matters.find((m) => m.kind === 'actionTimeline' && m.id === 300);
+  assert.ok(updatedTl && updatedTl.kind === 'actionTimeline' && updatedTl.tracks?.length === 2);
+  const yawTrack = updatedTl.tracks![0];
+  const visTrack = updatedTl.tracks![1];
+  assert.deepEqual(evalSparseTrackAt(yawTrack, 0), { kind: 'scalar', value: -1000 });
+  assert.deepEqual(evalSparseTrackAt(yawTrack, 500), { kind: 'scalar', value: 0 });
+  assert.deepEqual(evalSparseTrackAt(yawTrack, 1000), { kind: 'scalar', value: 1000 });
+  assert.deepEqual(evalSparseTrackAt(visTrack, 249), { kind: 'bool', value: false });
+  assert.deepEqual(evalSparseTrackAt(visTrack, 250), { kind: 'bool', value: true });
+
+  // 4. Keyframe-level human_protected_safety
+  const addr = { timelineId: 300, targetKey: 'portValue:head.yaw', tick: 1000 } as const;
+  r = worldStep('builder', w, { kind: 'protectKeyframe', author: 'human', address: addr, protected: true });
+  assert.equal(r.kind, 'ok');
+  if (r.kind !== 'ok') throw new Error('expected ok');
+  w = r.world;
+  assert.equal(isKeyframeHumanProtected(w, addr), true);
+
+  // AI cannot overwrite, remove, or unlock a human-protected keyframe
+  assert.equal(
+    worldStep('builder', w, {
+      kind: 'setTrackKeyframe',
+      author: 'ai',
+      timelineId: 300,
+      target: yawTarget,
+      domain: 'isomorphic',
+      keyframe: { tick: 1000, value: { kind: 'scalar', value: 42 }, easing: { kind: 'linear' } },
+    }).kind,
+    'rejectedProtectedKeyframe',
+  );
+  assert.equal(
+    worldStep('builder', w, {
+      kind: 'removeTrackKeyframe',
+      author: 'ai',
+      timelineId: 300,
+      targetKey: 'portValue:head.yaw',
+      tick: 1000,
+    }).kind,
+    'rejectedProtectedKeyframe',
+  );
+  assert.equal(
+    worldStep('builder', w, { kind: 'protectKeyframe', author: 'ai', address: addr, protected: false }).kind,
+    'rejectedProtectedKeyframe',
+  );
+
+  // 5. Canonical .mo2d/v9.0 JSON byte-deterministic round-trip with tracks & humanProtectedKeyframes
+  const bytes1 = worldToJsonBytes(w);
+  const parsed = worldFromJsonString(new TextDecoder().decode(bytes1));
+  assert.deepEqual(parsed.world, w);
+  assert.deepEqual(worldToJsonBytes(parsed.world), bytes1);
+
+  // Human can update & unprotect cleanly
+  r = worldStep('builder', w, {
+    kind: 'setTrackKeyframe',
+    author: 'human',
+    timelineId: 300,
+    target: yawTarget,
+    domain: 'isomorphic',
+    keyframe: { tick: 1000, value: { kind: 'scalar', value: 900 }, easing: { kind: 'linear' } },
+  });
+  assert.equal(r.kind, 'ok');
+  if (r.kind !== 'ok') throw new Error('expected ok');
+  r = worldStep('builder', r.world, { kind: 'protectKeyframe', author: 'human', address: addr, protected: false });
+  assert.equal(r.kind, 'ok');
+  if (r.kind !== 'ok') throw new Error('expected ok');
+  assert.equal(isKeyframeHumanProtected(r.world, addr), false);
+});
+
+console.log(`ALL ${passed} MILESTONE M1+M6 v9.1 CORE RUNTIME & FORMAT GATES PASSED.`);

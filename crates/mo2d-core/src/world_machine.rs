@@ -20,7 +20,10 @@ use super::curve_complex::{
     split_complex_edge, BilateralColor, CurveComplex, EdgeId, Epoch, FaceId, MatterId, NodeId,
     PortId, PosWeight, Scalar, Vertex, VertexDelta, VertexId,
 };
-use super::matter_lens::{validate_and_toposort_warp_dag, Matter, WarpEdge};
+use super::matter_lens::{
+    validate_and_toposort_warp_dag, KeyframeAddress, Matter, SparseKeyframe, SparseTrack,
+    TrackDomain, TrackTarget, WarpEdge,
+};
 use super::scene_tree::{BlendMode, SceneNode};
 
 /// Complete unified mo2d v9.0 World uniting all 4 orthogonal axiom layers.
@@ -37,6 +40,7 @@ pub struct WorldState {
     pub vertex_topo_epoch: BTreeMap<VertexId, Epoch>,
     pub edge_topo_epoch: BTreeMap<EdgeId, Epoch>,
     pub human_protected: BTreeSet<VertexId>,
+    pub human_protected_keyframes: BTreeSet<KeyframeAddress>,
     pub op_log: Vec<WorldOp>,
 }
 
@@ -54,6 +58,7 @@ impl WorldState {
             vertex_topo_epoch: BTreeMap::new(),
             edge_topo_epoch: BTreeMap::new(),
             human_protected: BTreeSet::new(),
+            human_protected_keyframes: BTreeSet::new(),
             op_log: Vec::new(),
         }
     }
@@ -84,6 +89,10 @@ impl WorldState {
 
     pub fn is_human_protected(&self, vid: VertexId) -> bool {
         self.human_protected.contains(&vid)
+    }
+
+    pub fn is_keyframe_human_protected(&self, addr: &KeyframeAddress) -> bool {
+        self.human_protected_keyframes.contains(addr)
     }
 
     /// Synchronize `vertex_topo_epoch` and `edge_topo_epoch` tables from `complex` entries.
@@ -243,6 +252,24 @@ pub enum WorldOp {
         author: AgentKind,
         vertex_id: VertexId,
     },
+    SetTrackKeyframe {
+        author: AgentKind,
+        timeline_id: MatterId,
+        target: TrackTarget,
+        domain: TrackDomain,
+        keyframe: SparseKeyframe,
+    },
+    RemoveTrackKeyframe {
+        author: AgentKind,
+        timeline_id: MatterId,
+        target_key: String,
+        tick: i64,
+    },
+    ProtectKeyframe {
+        author: AgentKind,
+        address: KeyframeAddress,
+        protected: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -258,6 +285,7 @@ pub enum WorldStepResult {
     },
     RejectedUnknownAsset(u32),
     RejectedProtected(VertexId),
+    RejectedProtectedKeyframe(KeyframeAddress),
     RejectedStaleTopology {
         id: u32,
         expected: Epoch,
@@ -266,6 +294,7 @@ pub enum WorldStepResult {
     RejectedInvalidSplit(String),
     RejectedInvalidClipFace(FaceId),
     RejectedWarpCycle(WarpEdge),
+    RejectedInvalidTrack(String),
 }
 
 impl WorldStepResult {
@@ -484,6 +513,128 @@ pub fn world_step(cap: Capability, w: &WorldState, op: WorldOp) -> WorldStepResu
             }
             let mut next = w.clone();
             next.human_protected.remove(&vertex_id);
+            next.op_log.push(op);
+            WorldStepResult::Ok(next)
+        }
+        WorldOp::SetTrackKeyframe {
+            author,
+            timeline_id,
+            target,
+            domain,
+            keyframe,
+        } => {
+            if cap != Capability::Builder {
+                return WorldStepResult::RejectedCapability;
+            }
+            if let Err(e) = keyframe.easing.validate(domain) {
+                return WorldStepResult::RejectedInvalidTrack(e);
+            }
+            let addr = KeyframeAddress {
+                timeline_id,
+                target_key: target.canonical_key(),
+                tick: keyframe.tick,
+            };
+            if author == AgentKind::Ai && w.is_keyframe_human_protected(&addr) {
+                return WorldStepResult::RejectedProtectedKeyframe(addr);
+            }
+            let mut next = w.clone();
+            let tl = match next.matters.iter_mut().find_map(|m| match m {
+                Matter::ActionTimeline(atl) if atl.id == timeline_id => Some(atl),
+                _ => None,
+            }) {
+                Some(t) => t,
+                None => {
+                    return WorldStepResult::RejectedInvalidTrack(format!(
+                        "ActionTimeline {} not found",
+                        timeline_id
+                    ));
+                }
+            };
+            if let Some(tr) = tl
+                .tracks
+                .iter_mut()
+                .find(|t| t.target.canonical_key() == addr.target_key)
+            {
+                if tr.domain != domain {
+                    return WorldStepResult::RejectedInvalidTrack(format!(
+                        "track '{}' domain mismatch",
+                        addr.target_key
+                    ));
+                }
+                if let Err(e) = tr.upsert_key(keyframe) {
+                    return WorldStepResult::RejectedInvalidTrack(e);
+                }
+            } else {
+                let mut tr = SparseTrack {
+                    target,
+                    domain,
+                    keys: Vec::new(),
+                };
+                if let Err(e) = tr.upsert_key(keyframe) {
+                    return WorldStepResult::RejectedInvalidTrack(e);
+                }
+                tl.tracks.push(tr);
+            }
+            next.op_log.push(op);
+            WorldStepResult::Ok(next)
+        }
+        WorldOp::RemoveTrackKeyframe {
+            author,
+            timeline_id,
+            target_key,
+            tick,
+        } => {
+            if cap != Capability::Builder {
+                return WorldStepResult::RejectedCapability;
+            }
+            let addr = KeyframeAddress {
+                timeline_id,
+                target_key: target_key.clone(),
+                tick,
+            };
+            if author == AgentKind::Ai && w.is_keyframe_human_protected(&addr) {
+                return WorldStepResult::RejectedProtectedKeyframe(addr);
+            }
+            let mut next = w.clone();
+            let tl = match next.matters.iter_mut().find_map(|m| match m {
+                Matter::ActionTimeline(atl) if atl.id == timeline_id => Some(atl),
+                _ => None,
+            }) {
+                Some(t) => t,
+                None => {
+                    return WorldStepResult::RejectedInvalidTrack(format!(
+                        "ActionTimeline {} not found",
+                        timeline_id
+                    ));
+                }
+            };
+            if let Some(tr) = tl
+                .tracks
+                .iter_mut()
+                .find(|t| t.target.canonical_key() == target_key)
+            {
+                tr.remove_key(tick);
+            }
+            next.op_log.push(op);
+            WorldStepResult::Ok(next)
+        }
+        WorldOp::ProtectKeyframe {
+            author,
+            address,
+            protected,
+        } => {
+            if cap != Capability::Builder {
+                return WorldStepResult::RejectedCapability;
+            }
+            if !protected && author == AgentKind::Ai && w.is_keyframe_human_protected(&address) {
+                return WorldStepResult::RejectedProtectedKeyframe(address);
+            }
+            let mut next = w.clone();
+            if protected {
+                next.human_protected_keyframes.insert(address);
+            } else {
+                next.human_protected_keyframes.remove(&address);
+            }
             next.op_log.push(op);
             WorldStepResult::Ok(next)
         }

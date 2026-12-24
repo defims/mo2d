@@ -301,6 +301,261 @@ impl LawfulLens<TimelineMatter, i64> for TimelineScrubLens {
     }
 }
 
+/// Domain discipline for sparse keyframe tracks (`RFC-003 §2.5`):
+/// - `Isomorphic`: continuous parameter channels (Bézier easing + `eval_weighted_delta`).
+/// - `Heteromorphic`: discrete structural/visibility switches (`SceneNode.visible`,
+///   180° hemisphere handoffs, variant swaps) statically locked to `Step`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum TrackDomain {
+    Isomorphic,
+    Heteromorphic,
+}
+
+impl TrackDomain {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            TrackDomain::Isomorphic => "isomorphic",
+            TrackDomain::Heteromorphic => "heteromorphic",
+        }
+    }
+
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s {
+            "isomorphic" => Ok(TrackDomain::Isomorphic),
+            "heteromorphic" => Ok(TrackDomain::Heteromorphic),
+            other => Err(format!("unknown TrackDomain '{}'", other)),
+        }
+    }
+}
+
+/// Interpolation easing law carried by a sparse keyframe (`x1, x2` in `0..=1000`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrackEasing {
+    Linear,
+    CubicBezier { x1: u32, y1: i32, x2: u32, y2: i32 },
+    Step,
+}
+
+impl TrackEasing {
+    pub fn allowed_for(&self, domain: TrackDomain) -> bool {
+        match (domain, self) {
+            (TrackDomain::Heteromorphic, TrackEasing::Step) => true,
+            (TrackDomain::Heteromorphic, _) => false,
+            (TrackDomain::Isomorphic, _) => true,
+        }
+    }
+
+    pub fn validate(&self, domain: TrackDomain) -> Result<(), String> {
+        if !self.allowed_for(domain) {
+            return Err("heteromorphic track keyframes must use 'step' easing".into());
+        }
+        if let TrackEasing::CubicBezier { x1, x2, .. } = *self {
+            if x1 > SIMPLEX_SCALE || x2 > SIMPLEX_SCALE {
+                return Err(format!(
+                    "cubicBezier x1={} x2={} must be within 0..={}",
+                    x1, x2, SIMPLEX_SCALE
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Zero-redundancy target address reusing Axioms 1–3 entities directly.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum TrackTarget {
+    VertexDelta { vertex_id: u32 },
+    SceneVisible { node_id: u32 },
+    SceneOpacity { node_id: u32 },
+    PortValue { port_id: String },
+}
+
+impl TrackTarget {
+    pub fn canonical_key(&self) -> String {
+        match self {
+            TrackTarget::VertexDelta { vertex_id } => format!("vertexDelta:{}", vertex_id),
+            TrackTarget::SceneVisible { node_id } => format!("sceneVisible:{}", node_id),
+            TrackTarget::SceneOpacity { node_id } => format!("sceneOpacity:{}", node_id),
+            TrackTarget::PortValue { port_id } => format!("portValue:{}", port_id),
+        }
+    }
+}
+
+/// Typed keyframe payload matching `TrackTarget`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TrackKeyValue {
+    Scalar(Scalar),
+    Vec3([Scalar; 3]),
+    Bool(bool),
+}
+
+/// Single sparse keyframe at exact integer `tick >= 0`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SparseKeyframe {
+    pub tick: i64,
+    pub value: TrackKeyValue,
+    pub easing: TrackEasing,
+}
+
+/// Canonical `(timeline_id, target_key, tick)` address for `Op` & `HumanProtectionSet`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct KeyframeAddress {
+    pub timeline_id: MatterId,
+    pub target_key: String,
+    pub tick: i64,
+}
+
+/// Sparse per-target keyframe track `Track<τ>` inside an `ActionTimeline`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SparseTrack {
+    pub target: TrackTarget,
+    pub domain: TrackDomain,
+    pub keys: Vec<SparseKeyframe>,
+}
+
+/// Deterministic Newton-Raphson / bisection solver for normalized cubic Bézier easing `y(t(u))`.
+pub fn eval_cubic_bezier_easing(x1: u32, y1: i32, x2: u32, y2: i32, u: f64) -> f64 {
+    let uc = u.clamp(0.0, 1.0);
+    if uc <= 0.0 {
+        return 0.0;
+    }
+    if uc >= 1.0 {
+        return 1.0;
+    }
+    let cx1 = (x1.min(SIMPLEX_SCALE) as f64) / (SIMPLEX_SCALE as f64);
+    let cy1 = (y1 as f64) / (SIMPLEX_SCALE as f64);
+    let cx2 = (x2.min(SIMPLEX_SCALE) as f64) / (SIMPLEX_SCALE as f64);
+    let cy2 = (y2 as f64) / (SIMPLEX_SCALE as f64);
+    let sample_x = |t: f64| -> f64 {
+        let mt = 1.0 - t;
+        3.0 * mt * mt * t * cx1 + 3.0 * mt * t * t * cx2 + t * t * t
+    };
+    let sample_y = |t: f64| -> f64 {
+        let mt = 1.0 - t;
+        3.0 * mt * mt * t * cy1 + 3.0 * mt * t * t * cy2 + t * t * t
+    };
+    let mut lo = 0.0_f64;
+    let mut hi = 1.0_f64;
+    for _ in 0..24 {
+        let mid = 0.5 * (lo + hi);
+        if sample_x(mid) < uc {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    sample_y(0.5 * (lo + hi))
+}
+
+impl SparseTrack {
+    pub fn validate(&self) -> Result<(), String> {
+        if matches!(self.target, TrackTarget::SceneVisible { .. })
+            && self.domain != TrackDomain::Heteromorphic
+        {
+            return Err("sceneVisible track must use 'heteromorphic' domain".into());
+        }
+        let mut prev_tick: Option<i64> = None;
+        for (i, k) in self.keys.iter().enumerate() {
+            if k.tick < 0 {
+                return Err(format!("track '{}' key[{}] tick must be >= 0", self.target.canonical_key(), i));
+            }
+            if let Some(pt) = prev_tick {
+                if k.tick <= pt {
+                    return Err(format!(
+                        "track '{}' keys must be strictly ascending by tick ({} <= {})",
+                        self.target.canonical_key(),
+                        k.tick,
+                        pt
+                    ));
+                }
+            }
+            prev_tick = Some(k.tick);
+            k.easing.validate(self.domain)?;
+            let valid_val = match (&self.target, &k.value) {
+                (TrackTarget::VertexDelta { .. }, TrackKeyValue::Vec3(_)) => true,
+                (TrackTarget::SceneVisible { .. }, TrackKeyValue::Bool(_)) => true,
+                (TrackTarget::SceneOpacity { .. }, TrackKeyValue::Scalar(v)) => *v >= 0 && *v <= 1000,
+                (TrackTarget::PortValue { .. }, TrackKeyValue::Scalar(_)) => true,
+                _ => false,
+            };
+            if !valid_val {
+                return Err(format!(
+                    "track '{}' key[{}] value kind does not match target",
+                    self.target.canonical_key(),
+                    i
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn upsert_key(&mut self, kf: SparseKeyframe) -> Result<(), String> {
+        if kf.tick < 0 {
+            return Err("keyframe tick must be >= 0".into());
+        }
+        kf.easing.validate(self.domain)?;
+        let pos = self.keys.partition_point(|k| k.tick < kf.tick);
+        if pos < self.keys.len() && self.keys[pos].tick == kf.tick {
+            self.keys[pos] = kf;
+        } else {
+            self.keys.insert(pos, kf);
+        }
+        self.validate()
+    }
+
+    pub fn remove_key(&mut self, tick: i64) -> bool {
+        let pos = self.keys.partition_point(|k| k.tick < tick);
+        if pos < self.keys.len() && self.keys[pos].tick == tick {
+            self.keys.remove(pos);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// $O(\log K)$ sparse evaluation at `tick`.
+    pub fn eval_at(&self, tick: i64) -> Option<TrackKeyValue> {
+        if self.keys.is_empty() {
+            return None;
+        }
+        if tick <= self.keys[0].tick {
+            return Some(self.keys[0].value.clone());
+        }
+        let last = self.keys.len() - 1;
+        if tick >= self.keys[last].tick {
+            return Some(self.keys[last].value.clone());
+        }
+        let idx = self.keys.partition_point(|k| k.tick <= tick);
+        let k0 = &self.keys[idx - 1];
+        let k1 = &self.keys[idx];
+        if k0.tick == tick || self.domain == TrackDomain::Heteromorphic {
+            return Some(k0.value.clone());
+        }
+        let span = (k1.tick - k0.tick) as f64;
+        let u = ((tick - k0.tick) as f64) / span;
+        let eased = match k0.easing {
+            TrackEasing::Step => return Some(k0.value.clone()),
+            TrackEasing::Linear => u,
+            TrackEasing::CubicBezier { x1, y1, x2, y2 } => {
+                eval_cubic_bezier_easing(x1, y1, x2, y2, u)
+            }
+        };
+        match (&k0.value, &k1.value) {
+            (TrackKeyValue::Scalar(a), TrackKeyValue::Scalar(b)) => {
+                let v = (*a as f64) + ((*b - *a) as f64) * eased;
+                Some(TrackKeyValue::Scalar(v.round() as Scalar))
+            }
+            (TrackKeyValue::Vec3(a), TrackKeyValue::Vec3(b)) => Some(TrackKeyValue::Vec3([
+                ((a[0] as f64) + ((b[0] - a[0]) as f64) * eased).round() as Scalar,
+                ((a[1] as f64) + ((b[1] - a[1]) as f64) * eased).round() as Scalar,
+                ((a[2] as f64) + ((b[2] - a[2]) as f64) * eased).round() as Scalar,
+            ])),
+            (TrackKeyValue::Bool(a), _) => Some(TrackKeyValue::Bool(*a)),
+            _ => Some(k0.value.clone()),
+        }
+    }
+}
+
 /// v9.1 Multiverse Action Timeline (`ActionTimeline`):
 /// Every timeline — including the Main Timeline (`is_main_default = true`) — is a branch
 /// from the shared Frame-0 rest universe (`parent_origin = None`) or a parent fork point.
@@ -314,6 +569,7 @@ pub struct ActionTimelineMatter {
     pub duration_ticks: i64,
     pub looping: bool,
     pub topo_epoch: u64,
+    pub tracks: Vec<SparseTrack>,
 }
 
 pub struct ActionTimelineScrubLens;
@@ -609,6 +865,17 @@ impl Matter {
                         return Err(format!(
                             "ActionTimelineMatter {} cannot fork from itself",
                             m.id
+                        ));
+                    }
+                }
+                let mut seen_targets = std::collections::BTreeSet::new();
+                for tr in &m.tracks {
+                    tr.validate()?;
+                    let key = tr.target.canonical_key();
+                    if !seen_targets.insert(key.clone()) {
+                        return Err(format!(
+                            "ActionTimelineMatter {} has duplicate track target '{}'",
+                            m.id, key
                         ));
                     }
                 }

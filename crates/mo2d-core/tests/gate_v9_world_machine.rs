@@ -36,9 +36,10 @@ use mo2d_core::matter_lens::{
     eval_sphere_dual_selector, eval_weighted_delta, project_positive_weight,
     sphere_to_dual_selectors, validate_and_toposort_warp_dag, ActionTimelineMatter,
     ActionTimelineScrubLens, BitmapMatter, BlendDomain, ComposedLens, FrameSelectorLens,
-    FrameSelectorMatter, LawfulLens, Matter, SimplexWeights, SkeletonAnglesLens, SkeletonMatter,
-    SphereLens, SphereRigMatter, Stage3DCamPosLens, Stage3DMatter, TimelineMatter,
-    TimelineScrubLens, WarpEdge, TICKS_PER_SECOND,
+    FrameSelectorMatter, KeyframeAddress, LawfulLens, Matter, SimplexWeights, SkeletonAnglesLens,
+    SkeletonMatter, SparseKeyframe, SphereLens, SphereRigMatter, Stage3DCamPosLens,
+    Stage3DMatter, TimelineMatter, TimelineScrubLens, TrackDomain, TrackEasing, TrackKeyValue,
+    TrackTarget, WarpEdge, TICKS_PER_SECOND,
 };
 use mo2d_core::scene_tree::{
     collect_scene_visuals, BlendMode, DrawPayload, SceneNode, VisualLine, Visualizable,
@@ -210,6 +211,7 @@ fn make_shared_edge_world() -> WorldState {
         vertex_topo_epoch: BTreeMap::new(),
         edge_topo_epoch: BTreeMap::new(),
         human_protected: Default::default(),
+        human_protected_keyframes: Default::default(),
         op_log: Vec::new(),
     };
     w.sync_epochs_from_complex();
@@ -701,6 +703,7 @@ fn v9_1_multiverse_action_timeline_and_dual_frame_selectors() {
         duration_ticks: TICKS_PER_SECOND,
         looping: true,
         topo_epoch: 1,
+        tracks: Vec::new(),
     };
     assert_eq!(ActionTimelineScrubLens.put(&main_tl, ActionTimelineScrubLens.get(&main_tl)), main_tl);
     assert_eq!(ActionTimelineScrubLens.get(&ActionTimelineScrubLens.put(&main_tl, 777)), 777);
@@ -751,6 +754,7 @@ fn v9_1_multiverse_action_timeline_and_dual_frame_selectors() {
         duration_ticks: 1000,
         looping: false,
         topo_epoch: 1,
+        tracks: Vec::new(),
     };
     let sel_child = FrameSelectorMatter {
         id: 103,
@@ -782,6 +786,7 @@ fn v9_1_multiverse_action_timeline_and_dual_frame_selectors() {
         duration_ticks: 1000,
         looping: false,
         topo_epoch: 1,
+        tracks: Vec::new(),
     }));
     assert!(dup_main.validate_well_formed().is_err());
 
@@ -807,6 +812,7 @@ fn v9_1_multiverse_action_timeline_and_dual_frame_selectors() {
         duration_ticks: 1000,
         looping: false,
         topo_epoch: 1,
+        tracks: Vec::new(),
     }));
     cyc.matters.push(Matter::ActionTimeline(ActionTimelineMatter {
         id: 202,
@@ -817,6 +823,163 @@ fn v9_1_multiverse_action_timeline_and_dual_frame_selectors() {
         duration_ticks: 1000,
         looping: false,
         topo_epoch: 1,
+        tracks: Vec::new(),
     }));
     assert!(cyc.validate_well_formed().is_err());
+}
+
+#[test]
+fn v9_1_m6_sparse_tracks_and_keyframe_protection() {
+    let mut w = make_shared_edge_world();
+    w.matters.push(Matter::ActionTimeline(ActionTimelineMatter {
+        id: 300,
+        name: "turn.360".to_string(),
+        parent_origin: None,
+        is_main_default: true,
+        cursor_tick: 0,
+        duration_ticks: 1000,
+        looping: true,
+        topo_epoch: 1,
+        tracks: Vec::new(),
+    }));
+
+    // 1. Continuous .isomorphic track with cubicBezier easing
+    w = world_step(
+        Capability::Builder,
+        &w,
+        WorldOp::SetTrackKeyframe {
+            author: AgentKind::Human,
+            timeline_id: 300,
+            target: TrackTarget::PortValue { port_id: "head.yaw".into() },
+            domain: TrackDomain::Isomorphic,
+            keyframe: SparseKeyframe {
+                tick: 0,
+                value: TrackKeyValue::Scalar(0),
+                easing: TrackEasing::CubicBezier { x1: 420, y1: 0, x2: 580, y2: 1000 },
+            },
+        },
+    )
+    .into_ok()
+    .unwrap();
+    w = world_step(
+        Capability::Builder,
+        &w,
+        WorldOp::SetTrackKeyframe {
+            author: AgentKind::Human,
+            timeline_id: 300,
+            target: TrackTarget::PortValue { port_id: "head.yaw".into() },
+            domain: TrackDomain::Isomorphic,
+            keyframe: SparseKeyframe {
+                tick: 1000,
+                value: TrackKeyValue::Scalar(1000),
+                easing: TrackEasing::Linear,
+            },
+        },
+    )
+    .into_ok()
+    .unwrap();
+
+    // 2. Discrete .heteromorphic SceneNode.visible track rejects non-step easing
+    let bad_vis = world_step(
+        Capability::Builder,
+        &w,
+        WorldOp::SetTrackKeyframe {
+            author: AgentKind::Ai,
+            timeline_id: 300,
+            target: TrackTarget::SceneVisible { node_id: 0 },
+            domain: TrackDomain::Heteromorphic,
+            keyframe: SparseKeyframe {
+                tick: 500,
+                value: TrackKeyValue::Bool(false),
+                easing: TrackEasing::Linear,
+            },
+        },
+    );
+    assert!(matches!(bad_vis, WorldStepResult::RejectedInvalidTrack(_)));
+
+    // 3. Valid Step visibility handoff at tick 500 + human keyframe protection
+    w = world_step(
+        Capability::Builder,
+        &w,
+        WorldOp::SetTrackKeyframe {
+            author: AgentKind::Human,
+            timeline_id: 300,
+            target: TrackTarget::SceneVisible { node_id: 0 },
+            domain: TrackDomain::Heteromorphic,
+            keyframe: SparseKeyframe {
+                tick: 0,
+                value: TrackKeyValue::Bool(true),
+                easing: TrackEasing::Step,
+            },
+        },
+    )
+    .into_ok()
+    .unwrap();
+    w = world_step(
+        Capability::Builder,
+        &w,
+        WorldOp::SetTrackKeyframe {
+            author: AgentKind::Human,
+            timeline_id: 300,
+            target: TrackTarget::SceneVisible { node_id: 0 },
+            domain: TrackDomain::Heteromorphic,
+            keyframe: SparseKeyframe {
+                tick: 500,
+                value: TrackKeyValue::Bool(false),
+                easing: TrackEasing::Step,
+            },
+        },
+    )
+    .into_ok()
+    .unwrap();
+
+    let addr = KeyframeAddress {
+        timeline_id: 300,
+        target_key: "sceneVisible:0".into(),
+        tick: 500,
+    };
+    w = world_step(
+        Capability::Builder,
+        &w,
+        WorldOp::ProtectKeyframe {
+            author: AgentKind::Human,
+            address: addr.clone(),
+            protected: true,
+        },
+    )
+    .into_ok()
+    .unwrap();
+
+    // AI overwrite on pinned human keyframe is strictly rejected
+    let ai_overwrite = world_step(
+        Capability::Builder,
+        &w,
+        WorldOp::SetTrackKeyframe {
+            author: AgentKind::Ai,
+            timeline_id: 300,
+            target: TrackTarget::SceneVisible { node_id: 0 },
+            domain: TrackDomain::Heteromorphic,
+            keyframe: SparseKeyframe {
+                tick: 500,
+                value: TrackKeyValue::Bool(true),
+                easing: TrackEasing::Step,
+            },
+        },
+    );
+    assert_eq!(ai_overwrite, WorldStepResult::RejectedProtectedKeyframe(addr.clone()));
+
+    // Verify O(log K) evaluation
+    let tl = w.matters.iter().find_map(|m| match m {
+        Matter::ActionTimeline(a) if a.id == 300 => Some(a),
+        _ => None,
+    }).unwrap();
+    assert_eq!(tl.tracks[0].eval_at(500), Some(TrackKeyValue::Scalar(500)));
+    assert_eq!(tl.tracks[1].eval_at(499), Some(TrackKeyValue::Bool(true)));
+    assert_eq!(tl.tracks[1].eval_at(500), Some(TrackKeyValue::Bool(false)));
+
+    // Byte-deterministic .mo2d round-trip preserves tracks & humanProtectedKeyframes
+    let bytes = world_to_json_bytes(&w, &[]).unwrap();
+    let (reparsed, _) = world_from_json_str(std::str::from_utf8(&bytes).unwrap()).unwrap();
+    assert_eq!(reparsed, w);
+    assert_eq!(world_to_json_bytes(&reparsed, &[]).unwrap(), bytes);
 }

@@ -2,9 +2,9 @@
 type: Design Document
 title: "mo2d Technical Whitepaper v9.1: Five-Axiom Orthogonal Core, Multiverse Action Timelines & Constructively Verified Edition"
 description: Constitutional v9.1 specification of mo2d built around Five Orthogonal Axioms — Pure 2D Curve Complex with shared-edge zero-gap coloring & bilateral Diffusion Curves, intrinsically acyclic SceneTree with orthogonal Clip & 4-state BlendMode, invisible Matter with composable LawfulLens, Multiverse ActionTimelines, first-class FrameSelector lines & 3D sphere dual-selector 180° fusion over unified SimplexWeights BlendSpace and acyclic SVF RK4 WarpDAG, tri-equal Op with Human-AI round-trip co-creation & Builder/Driver capability encapsulation, and a 100% constructive zero-sorry Lean 4.14.0 formal kernel (formal/Mo2dV9/) paired with numerical falsification gates.
-tags: [whitepaper, v9.1, v9.0, orthogonal-core, five-axioms, lean4, formal-verification, curve-complex, shared-edge, diffusion-curves, scene-tree, blend-mode, lawful-lens, blend-space, simplex-weights, warp-dag, se2-ode-flow, stage3d, timeline-matter, multiverse-timeline, frame-selector, sphere-fusion, human-ai-cocreation, capabilities, builder-driver]
+tags: [whitepaper, v9.1, v9.0, orthogonal-core, five-axioms, lean4, formal-verification, curve-complex, shared-edge, diffusion-curves, scene-tree, blend-mode, lawful-lens, blend-space, simplex-weights, warp-dag, se2-ode-flow, stage3d, timeline-matter, multiverse-timeline, frame-selector, sparse-track, sphere-fusion, human-ai-cocreation, capabilities, builder-driver, semantic-zoom]
 status: stable
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-23T09:36:17Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T16:28:00Z" }
 sources:
   - id: vision-doc
     resource: /overview.md
@@ -70,6 +70,7 @@ A central architectural insight of v9.x is separating **how entities appear** fr
 
 - **Visual Monism (`class Visualizable`)**: Everything in mo2d—character strokes, shared-edge color regions, skeletons, 3D reference spheres, 3D camera frustums, **action timelines**, and **`FrameSelector` lines**—projects cleanly into 2D visual lines on the stage. Humans see and manipulate lines directly; AI reads and writes structured line/port semantics directly.
 - **Ontological Orthogonality**: Underneath the unified visual projection, geometry (`CurveComplex`), compositing hierarchy (`SceneTree`), high-dimensional driving & temporal systems (`Matter` / `ActionTimeline` / `FrameSelector`), and transactional history (`Op` / `Branch`) remain strictly decoupled types. Timelines and frame selectors appear as lines without polluting `CurveComplex` topology or overloading anatomical skeletons with dummy UI proxy bones.
+- **Fractal Semantic Zoom (Progressive Expand / Collapse)**: Rather than exposing permanent multi-panel clutter—or a separate wrapper shell outside `SceneTree`—every `EncapsulatedAsset` lives natively as a `SceneNode` (`assetRef` + per-node `sealed`), and the stage expands/collapses along the inductive `SceneTree` (`World > Character > Head > Eye`) down to leaf `CurveComplex` anatomy and 3-level `ActionTimeline` / `WarpDAG` views via one uniform **Canvas-First "Double-Click Dive / `Esc` Collapse" + breadcrumb** interaction (see [RFC-004 §5](specs/04-cocreate-diff-and-asset-protocol.md)).
 
 ---
 
@@ -103,8 +104,8 @@ Vertex deformations operate relative to an explicit snapshot basis (`Vertex.defo
 #### 3.1 Acyclicity by Construction
 `SceneNode` is an inductive algebraic tree (`children : List SceneNode`). Unlike flat `parentId` tables, parent cycles are **unrepresentable in the type system**—every traversal (`size`, `contains`, `setVisible`, `setBlend`, `setClip`, `collectSceneVisuals`) terminates structurally with zero runtime cycle-detection guards or recursion-fuel hacks.
 
-#### 3.2 Orthogonal `Clip(FaceId)` & Minimal 4-State `BlendMode`
-Each `SceneNode` carries `visible : Bool`, `opacity : Nat`, minimal 4-state `blend : BlendMode` (**`Normal | Multiply | Screen | Add`**), orthogonal `clipFace : Option FaceId` referencing strictly a closed `Face`, and `payload : DrawPayload` (`empty | edges | faces | matterVisual`). Toggling visibility, swapping blend modes, or updating clip masks are formally proven strictly orthogonal (`setVisible_preserves_clip_blend`, `setBlend_preserves_clip`, `invisible_node_emits_empty`).
+#### 3.2 Orthogonal `Clip(FaceId)`, 4-State `BlendMode` & Per-Node Asset Boundary
+Each `SceneNode` carries `visible : Bool`, `opacity : Nat`, minimal 4-state `blend : BlendMode` (**`Normal | Multiply | Screen | Add`**), orthogonal `clipFace : Option FaceId` referencing strictly a closed `Face`, `payload : DrawPayload` (`empty | edges | faces | matterVisual`), plus optional asset boundary metadata (`assetRef : Option AssetId`, `sealed : Bool`) enabling any `EncapsulatedAsset` to sit natively inside `SceneTree` with per-node read-only sealing. Toggling visibility, swapping blend modes, updating clip masks, or sealing a subtree are formally orthogonal (`setVisible_preserves_clip_blend`, `setBlend_preserves_clip`, `invisible_node_emits_empty`).
 
 ---
 
@@ -131,6 +132,12 @@ Traditional 2D animation pipelines separate a single privileged "Main Timeline" 
    - **Explicit Weighting (`evalWeightedDelta`)**: Unlike unweighted raw delta summation, every `FrameSelector` outputs both the sampled frame $t_i$ and an explicit fixed-point weight $w_i \in [0, 1000]$:
      $$P = P_0 + \sum_i \frac{w_i}{1000}\,\Delta_i(t_i), \qquad \Delta_i(t_i) = P_i(t_i) - P_0$$
      `MatterLens.lean` constructively proves **`evalWeightedDelta_zero_weight`** (an inactive branch at $w = 0$ leaves Frame 0 bit-identically untouched) and **`evalWeightedDelta_full_weight`** (at $w = 1000$, a solo or default Main Timeline reproduces $P_0 + \Delta$ 100% bit-identically).
+
+3. **Sparse Keyframe Tracks (`Track<τ>`) Inside `ActionTimeline`**:
+   - Internally, an `ActionTimeline` stores only sparse delta functions `Track<τ> = (target: Address<τ>, keys: SortedMap<Tick, Key<τ>>)` addressing existing Axiom 1–3 targets (`CurveComplex` vertices/edges/colors, `SceneTree` visibility/opacity/clip/blend, and `Matter`/`PublicInterface` ports)—zero redundant track hierarchies and $O(\log K)$ storage over keyed channels only.
+   - **Domain-Typed Algebra**: Continuous `.isomorphic` tracks interpolate smoothly via Bézier easing curves and superpose via `evalWeightedDelta`; discrete `.heteromorphic` tracks (such as `SceneNode.visible` for front/back 180° hemisphere handoffs, discrete expression/gesture swaps, and skeleton variant switches) are statically locked to Step / `oneHotSimplex` transitions, keeping continuous `opacity` strictly orthogonal to discrete `visible`.
+   - **Tri-Equal Addressability & Media Boundary**: Every keyframe is directly addressable as `(timelineId, targetAddress, tick)` for canonical `Op` edits and per-key `HumanProtectionSet` pinning. While mathematically analogous to sampled functions like audio or video streams, `Track<τ>` represents live editable sparse world parameters inside `ActionTimeline`, strictly distinct from read-only external media blobs (`BitmapMatter` / audio).
+   - **Three-Level Progressive Expansion**: On stage, an `ActionTimeline` defaults to a folded **Level 0** 1D rail (`Visualizable` + `FrameSelector`), expands on demand to **Level 1** (sparse keyed track list / Dope Sheet filtered to the current selection), and drills into **Level 2** (2D Bézier easing curve for `.isomorphic` tracks or discrete Step Bar for `.heteromorphic` tracks; see [RFC-003 §2.5](specs/03-matter-library-and-blendspace.md)).
 
 #### 4.3 Dual-Selector + 3D Sphere Reference Fusion (`SphereSelectorFusion` → 180° Free Head Turn)
 Because `FrameSelector`s are composable lines, orthogonal 1D action selectors fuse naturally with a 3D reference sphere (`SphereRigMatter`) to synthesize a full **180° free head turn** from minimal hand-drawn artwork:
@@ -184,10 +191,10 @@ All continuous spatial deformation lowers into one operator: a **16-step RK4 $SE
 2. **Disjoint Automatic Rebase (`disjoint_human_ai_commute`)**: Disjoint human and AI edits strictly commute for zero-friction automatic rebase.
 3. **Human-Protected Merge & Topology Guards (`human_protected_safety`, `versioned_merge_catches_split`)**: Human-protected entities can never be silently overwritten by AI merges; stale overlays targeting topology-mutated entities are deterministically rejected.
 
-#### 5.3 Builder vs. Driver ("Build the Car vs. Drive the Car") Encapsulation
-`EncapsulatedAsset` and `Capability` (`builder | driver`) decouple private `CurveComplex` geometry and internal multiverse action timelines from stable named **`PublicInterface` (`List PortSpec`)** lens ports (such as `head.yaw`, `head.pitch`, or named `FrameSelector` ports):
-- **`driver_preserves_private_rig`**: No finite sequence of legal `driver` operations can ever mutate the Builder's private `CurveComplex` or `publicPorts`.
-- **`upgrade_preserves_driver_script`**: Upgrading an asset's internal geometry or internal action timelines (`v1 → v2`) while preserving `publicPorts` guarantees every existing Driver animation and gameplay script continues succeeding with zero errors.
+#### 5.3 `EncapsulatedAsset` as a `SceneNode` & Per-Node Seal (`Capability`)
+`EncapsulatedAsset` separates private `CurveComplex` geometry and internal multiverse action timelines from stable named **`PublicInterface` (`List PortSpec`)** lens ports (such as `head.yaw`, `head.pitch`, or named `FrameSelector` ports), and attaches natively to `SceneTree` as a **`SceneNode`** (`assetRef` + per-node `sealed`). Rather than imposing two global UI modes, **Builder vs. Driver is purely relational**: standing **outside** node `N` (`World` or an ancestor node) drives `N`'s `PublicInterface` ports (`driver`), while double-clicking into an unsealed node `N` authors `N`'s interior (`builder`) while keeping nested child assets `M` in `driver` relation until entered (`Esc` pops back up one `SceneNode` at a time). At the kernel level, per-node boundary sealing (`SceneNode.sealed` → `Capability::Driver`) guarantees:
+- **`driver_preserves_private_rig`**: No finite sequence of external/sealed `driver` operations can ever mutate the private `CurveComplex` or `publicPorts` of a sealed node's subtree.
+- **`upgrade_preserves_driver_script`**: Upgrading any asset node's internal geometry or internal action timelines (`v1 → v2`) while preserving `publicPorts` guarantees every parent composition and external animation/gameplay script continues succeeding with zero errors.
 
 ---
 

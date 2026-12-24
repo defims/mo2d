@@ -39,6 +39,17 @@ export interface SceneNode {
   readonly clipFace: FaceId | null;
   readonly payload: DrawPayload;
   readonly children: readonly SceneNode[];
+  /**
+   * Optional `EncapsulatedAsset.assetId` binding this `SceneNode` as an asset boundary
+   * directly inside the inductive `SceneTree` (zero extra wrapper shell outside `SceneTree`).
+   */
+  readonly assetRef?: number;
+  /**
+   * Per-node read-only boundary seal (`Capability::Driver` lock).
+   * When `true`, Semantic Zoom cannot dive inside this node or its subtree, and private edits
+   * targeting this subtree are deterministically blocked while `publicPorts` remain drivable.
+   */
+  readonly sealed?: boolean;
 }
 
 export function emptySceneRoot(id: NodeId = 0): SceneNode {
@@ -92,6 +103,52 @@ export function setSceneClip(
     clipFace: node.id === target ? clipFace : node.clipFace,
     children: node.children.map((c) => setSceneClip(c, target, clipFace)),
   };
+}
+
+export function findSceneNode(node: SceneNode, target: NodeId): SceneNode | null {
+  if (node.id === target) return node;
+  for (const c of node.children) {
+    const found = findSceneNode(c, target);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Returns the inclusive ancestor path `[root, ..., target]` if `target` exists in `root`. */
+export function findSceneNodePath(root: SceneNode, target: NodeId): readonly SceneNode[] | null {
+  if (root.id === target) return [root];
+  for (const c of root.children) {
+    const sub = findSceneNodePath(c, target);
+    if (sub) return [root, ...sub];
+  }
+  return null;
+}
+
+/** Orthogonal per-node boundary seal update (preserves `visible`, `blend`, `clipFace`, and children). */
+export function setSceneSealed(node: SceneNode, target: NodeId, sealed: boolean): SceneNode {
+  const nextChildren = node.children.map((c) => setSceneSealed(c, target, sealed));
+  if (node.id !== target) {
+    return { ...node, children: nextChildren };
+  }
+  if (sealed) {
+    return { ...node, sealed: true, children: nextChildren };
+  }
+  const { sealed: _removed, ...rest } = node;
+  return { ...rest, children: nextChildren };
+}
+
+/** True if `target` itself or any ancestor along `root -> ... -> target` is sealed. */
+export function isSceneNodeSealed(root: SceneNode, target: NodeId): boolean {
+  const path = findSceneNodePath(root, target);
+  if (!path) return Boolean(root.sealed);
+  return path.some((n) => Boolean(n.sealed));
+}
+
+/** True if any strict ancestor of `target` (excluding `target` itself) is sealed. */
+export function hasSealedAncestor(root: SceneNode, target: NodeId): boolean {
+  const path = findSceneNodePath(root, target);
+  if (!path || path.length <= 1) return false;
+  return path.slice(0, -1).some((n) => Boolean(n.sealed));
 }
 
 export function rewritePayloadForSplit(

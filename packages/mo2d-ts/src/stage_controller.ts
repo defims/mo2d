@@ -27,7 +27,19 @@ import {
   type VertexId,
 } from './curve_complex.ts';
 import { worldToJsonString } from './format_v9.ts';
-import { validateAndToposortWarpDag } from './matter_lens.ts';
+import {
+  evalSparseTrackAt,
+  trackTargetCanonicalKey,
+  validateAndToposortWarpDag,
+  type ActionTimelineMatter,
+  type KeyframeAddress,
+  type SparseKeyframe,
+  type SparseTrack,
+  type TrackDomain,
+  type TrackEasing,
+  type TrackKeyValue,
+  type TrackTarget,
+} from './matter_lens.ts';
 import {
   createRenderOptsV9,
   DamageRenderer64x32,
@@ -39,7 +51,14 @@ import {
   type ImageV9,
   type ParityReportV9,
 } from './render_v9.ts';
-import { type BlendMode } from './scene_tree.ts';
+import {
+  findSceneNode,
+  findSceneNodePath,
+  hasSealedAncestor,
+  isSceneNodeSealed,
+  type BlendMode,
+  type SceneNode,
+} from './scene_tree.ts';
 import {
   getUnifiedAssetDescriptor,
   type StageAssetId,
@@ -55,6 +74,7 @@ import { packWorldForGpuV9, renderWorldGpuSimF32 } from './wgsl_v9.ts';
 import {
   buildSceneDigest,
   getVertexEpoch,
+  isKeyframeHumanProtected,
   isVertexHumanProtected,
   MvccWorld,
   worldStep,
@@ -63,6 +83,35 @@ import {
   type WorldStateV9,
   type WorldStepResult,
 } from './world_machine.ts';
+import { type MatterId } from './curve_complex.ts';
+
+/**
+ * Fractal Semantic Zoom breadcrumb scope (RFC-004 §5):
+ * Assets are native `SceneNode`s inside `SceneTree` (zero separate wrapper shell).
+ * Standing outside a node (`World` or parent `SceneNode`) yields Driver relation to its boundary;
+ * diving into an unsealed `SceneNode` enters Builder scope for that node's interior.
+ */
+export type ZoomScope =
+  | { readonly domain: 'world'; readonly label: string }
+  | {
+      readonly domain: 'sceneNode';
+      readonly nodeId: NodeId;
+      readonly assetRef?: number;
+      readonly label: string;
+    }
+  | {
+      readonly domain: 'curveComplex';
+      readonly edgeId: EdgeId | null;
+      readonly vertexId: VertexId | null;
+      readonly label: string;
+    }
+  | {
+      readonly domain: 'timeline';
+      readonly timelineId: MatterId;
+      readonly level: 1 | 2;
+      readonly trackTargetKey: string | null;
+      readonly label: string;
+    };
 
 export type AiProposalKind = 'sculpt_safe' | 'touch_protected' | 'refine_seam';
 
@@ -115,10 +164,16 @@ export interface CpuGpuParityProbeResult {
 
 export class StageControllerV9 {
   public currentAssetId: StageAssetId;
-  public capability: Capability = 'builder';
   public mvcc: MvccWorld;
   public selectedVertexId: VertexId | null = 1;
   public selectedEdgeId: EdgeId | null = 2;
+  public selectedNodeId: NodeId | null = null;
+  public selectedTimelineId: MatterId | null = null;
+  public selectedTrackKey: string | null = null;
+  public selectedKeyframeTick: number | null = null;
+  public timelineExpandLevel: 0 | 1 | 2 = 0;
+  public filterTracksBySelection = false;
+  public zoomStack: ZoomScope[] = [];
   public upgradedV2 = false;
   public lastFeedback: StageFeedback = {
     kind: 'info',
@@ -151,9 +206,9 @@ export class StageControllerV9 {
     const mat = this.activeDesc.materialize(0);
     this.mvcc = new MvccWorld(mat.world);
     this.activeRigSpec = mat.rigSpec;
-    this.capability = this.activeDesc.defaultCapability;
     this.selectedVertexId = mat.world.complex.vertices[0]?.id ?? null;
     this.selectedEdgeId = mat.world.complex.edges[1]?.id ?? mat.world.complex.edges[0]?.id ?? null;
+    this.resetZoomForActiveAsset(this.activeDesc.defaultCapability === 'builder');
     this.lastFeedback = {
       kind: 'info',
       message:
@@ -162,6 +217,50 @@ export class StageControllerV9 {
           : `已载入标准原件 ${this.activeDesc.id}`,
     };
     this.syncIdCounters();
+  }
+
+  private getRootAssetLabel(): string {
+    return this.activeDesc.category === 'flagship'
+      ? this.activeDesc.shortTitle
+      : this.activeDesc.id;
+  }
+
+  public describeSceneNode(node: SceneNode): string {
+    if (node.id === this.mvcc.committed.scene.id) {
+      return this.getRootAssetLabel();
+    }
+    if (node.payload.kind === 'faces') return `Faces #${node.id} (${node.payload.faceIds.length})`;
+    if (node.payload.kind === 'edges') return `Strokes #${node.id} (${node.payload.edgeIds.length})`;
+    if (node.payload.kind === 'matterVisual') return `Matter #${node.payload.matterId}`;
+    return `Group #${node.id} (${node.children.length})`;
+  }
+
+  private makeRootAssetScope(): Extract<ZoomScope, { domain: 'sceneNode' }> {
+    const root = this.mvcc.committed.scene;
+    return {
+      domain: 'sceneNode',
+      nodeId: root.id,
+      assetRef: root.assetRef,
+      label: this.getRootAssetLabel(),
+    };
+  }
+
+  private resetZoomForActiveAsset(initialExpanded = false): void {
+    this.zoomStack = [{ domain: 'world', label: 'World' }];
+    if (initialExpanded && !this.assetSealed) {
+      this.zoomStack.push(this.makeRootAssetScope());
+    }
+    this.selectedNodeId = initialExpanded && !this.assetSealed ? this.mvcc.committed.scene.id : null;
+    const tls = this.getActionTimelines();
+    const withTracks = tls.find((t) => (t.tracks?.length ?? 0) > 0) ?? tls[0] ?? null;
+    this.selectedTimelineId = withTracks?.id ?? null;
+    this.selectedTrackKey =
+      withTracks && withTracks.tracks && withTracks.tracks.length > 0
+        ? trackTargetCanonicalKey(withTracks.tracks[0].target)
+        : null;
+    this.selectedKeyframeTick = withTracks?.tracks?.[0]?.keys[0]?.tick ?? null;
+    this.timelineExpandLevel = 0;
+    this.filterTracksBySelection = false;
   }
 
   private syncIdCounters(): void {
@@ -179,6 +278,49 @@ export class StageControllerV9 {
     return this.mvcc.committed;
   }
 
+  public get rootAssetNodeId(): NodeId {
+    return this.mvcc.committed.scene.id;
+  }
+
+  /** Canonical boundary seal state of the root asset `SceneNode` (persisted on `SceneNode.sealed`). */
+  public get assetSealed(): boolean {
+    return Boolean(this.mvcc.committed.scene.sealed);
+  }
+
+  /** True if `nodeId` or any ancestor along `SceneTree` is sealed. */
+  public isNodeSealed(nodeId: NodeId): boolean {
+    return isSceneNodeSealed(this.mvcc.committed.scene, nodeId);
+  }
+
+  /** Deepest `SceneNode` currently entered on the fractal Semantic Zoom stack (`null` at `World`). */
+  public get activeScopeNodeId(): NodeId | null {
+    for (let i = this.zoomStack.length - 1; i >= 0; i--) {
+      const s = this.zoomStack[i];
+      if (s.domain === 'sceneNode') return s.nodeId;
+    }
+    return null;
+  }
+
+  /** Whether Semantic Zoom has stepped inside the root asset `SceneNode` boundary. */
+  public get isInsideAsset(): boolean {
+    return this.zoomStack.length >= 2;
+  }
+
+  /**
+   * Kernel capability derived purely from relational position inside `SceneTree` + per-node seal:
+   * - Standing outside (`World`, `!isInsideAsset`) or inside a sealed subtree → `'driver'` (public ports only).
+   * - Inside an unsealed `SceneNode` scope → `'builder'` (full interior edits for this node's scope).
+   */
+  public get capability(): Capability {
+    const scopeNode = this.activeScopeNodeId;
+    if (!this.isInsideAsset || scopeNode === null) return 'driver';
+    return this.isNodeSealed(scopeNode) ? 'driver' : 'builder';
+  }
+
+  public get currentZoomScope(): ZoomScope {
+    return this.zoomStack[this.zoomStack.length - 1] ?? { domain: 'world', label: 'World' };
+  }
+
   public getDigest(): SceneDigestV9 {
     return buildSceneDigest(this.mvcc.committed);
   }
@@ -190,7 +332,6 @@ export class StageControllerV9 {
     this.activeDesc = desc;
     this.activeRigSpec = mat.rigSpec;
     this.mvcc = new MvccWorld(mat.world);
-    this.capability = desc.defaultCapability;
     this.activeBranch = null;
     this.activeDragVertex = null;
     this.dragBuffer = [];
@@ -199,12 +340,14 @@ export class StageControllerV9 {
     this.selectedVertexId = mat.world.complex.vertices[0]?.id ?? null;
     this.selectedEdgeId = mat.world.complex.edges[1]?.id ?? mat.world.complex.edges[0]?.id ?? null;
     this.damageRenderer = new DamageRenderer64x32();
+    const startInside = desc.defaultCapability === 'builder';
+    this.resetZoomForActiveAsset(startInside);
     this.syncIdCounters();
     this.lastFeedback = {
       kind: 'info',
       message:
         desc.category === 'flagship'
-          ? `已载入 ${desc.index}. ${desc.title}（${desc.defaultCapability === 'driver' ? 'Driver 开车模式' : 'Builder 造车模式'}）`
+          ? `已载入 ${desc.index}. ${desc.title}（${startInside ? '已进入资产节点内部编辑，Esc 退回世界视图' : '位于世界外部驱动视图，双击可展开进入资产节点'}）`
           : `已载入标准原件 ${desc.id}`,
     };
   }
@@ -214,17 +357,99 @@ export class StageControllerV9 {
     this.lastFeedback = { kind: 'info', message: '已重置当前场景至初始状态。' };
   }
 
-  public setCapability(cap: Capability): void {
-    this.capability = cap;
+  /**
+   * Lock or unlock any `SceneNode`'s boundary seal (`SceneNode.sealed`).
+   * Sealing a node automatically collapses Semantic Zoom back outside that node's boundary
+   * while leaving its parent and unsealed sibling nodes freely editable.
+   */
+  public setNodeSealed(nodeId: NodeId, sealed: boolean): WorldStepResult {
+    const target = findSceneNode(this.mvcc.committed.scene, nodeId);
+    if (!target) {
+      return { kind: 'rejectedCapability' };
+    }
+    if (hasSealedAncestor(this.mvcc.committed.scene, nodeId)) {
+      this.lastFeedback = {
+        kind: 'rejected',
+        message: '父级祖先节点已封口：请先解封外层节点后再调整子节点封口状态。',
+      };
+      return { kind: 'rejectedCapability' };
+    }
+
+    const res = worldStep('builder', this.mvcc.committed, {
+      kind: 'setNodeSealed',
+      nodeId,
+      sealed,
+    });
+    if (res.kind !== 'ok') {
+      this.lastFeedback = { kind: 'rejected', message: `节点封口切换被拒绝: ${res.kind}。` };
+      return res;
+    }
+
+    this.mvcc.committed = res.world;
     this.activeDragVertex = null;
     this.dragBuffer = [];
+
+    if (sealed) {
+      const sealedIdx = this.zoomStack.findIndex(
+        (s) => s.domain === 'sceneNode' && s.nodeId === nodeId,
+      );
+      if (sealedIdx >= 0) {
+        this.zoomStack = this.zoomStack.slice(0, Math.max(1, sealedIdx));
+        this.syncStateFromZoomStack();
+      }
+    }
+
+    const isRoot = nodeId === this.mvcc.committed.scene.id;
+    const nodeLabel = this.describeSceneNode(target);
     this.lastFeedback = {
       kind: 'info',
-      message:
-        cap === 'builder'
-          ? 'Builder（造车）模式：可直接拖拽拓扑顶点、切分曲线边与调整合成树。'
-          : 'Driver（开车）模式：私有几何已锁定，仅允许通过强类型公开端口驱动。',
+      message: sealed
+        ? isRoot
+          ? `资产节点「${nodeLabel}」已封口：退回外部只读，仅可驱动公开端口。`
+          : `场景节点「${nodeLabel}」已封口：该子树锁定为只读，父级与兄弟节点仍可照常编辑。`
+        : isRoot
+          ? `资产节点「${nodeLabel}」已解封：双击画布或控制线即可展开进入内部。`
+          : `场景节点「${nodeLabel}」已解封：可双击钻入并编辑该子树。`,
     };
+    return res;
+  }
+
+  /** Lock or unlock the root asset `SceneNode` read-only boundary seal. */
+  public setAssetSealed(sealed: boolean): void {
+    this.setNodeSealed(this.mvcc.committed.scene.id, sealed);
+  }
+
+  /** Expand across the root asset `SceneNode` boundary into its editable interior. */
+  public expandAssetInterior(): { readonly ok: boolean; readonly reason?: string } {
+    return this.diveInto(this.makeRootAssetScope());
+  }
+
+  /** Collapse back outside the root asset `SceneNode` to `World` (external driving view). */
+  public collapseToAssetBoundary(): void {
+    this.jumpToBreadcrumb(0);
+  }
+
+  /**
+   * Compatibility helper mapping kernel `Capability` directly onto the unified
+   * fractal `SceneNode` zoom + per-node seal model (`driver` = seal root asset node,
+   * `builder` = unseal root asset node & enter its interior).
+   */
+  public setCapability(cap: Capability): void {
+    if (cap === 'driver') {
+      this.setAssetSealed(true);
+    } else {
+      if (this.assetSealed) {
+        this.setAssetSealed(false);
+      }
+      if (!this.isInsideAsset) {
+        this.expandAssetInterior();
+      } else {
+        this.lastFeedback = {
+          kind: 'info',
+          message: '资产节点已解封：当前处于节点内部编辑视图。',
+        };
+      }
+    }
   }
 
   /** Drive a typed PublicInterface port (allowed in BOTH Builder & Driver modes). */
@@ -310,7 +535,9 @@ export class StageControllerV9 {
         kind: 'rejected',
         message:
           res.kind === 'rejectedCapability'
-            ? 'Driver 模式拦截：私有 CurveComplex 几何顶点为只读状态。'
+            ? this.assetSealed
+              ? '资产边界已封口：私有 CurveComplex 几何顶点为只读状态。'
+              : '当前位于资产外部视图：请双击画布或点击「展开内部」后再编辑几何顶点。'
             : `顶点变形被拒绝: ${res.kind}。`,
       };
       return res;
@@ -408,7 +635,9 @@ export class StageControllerV9 {
         kind: 'rejected',
         message:
           res.kind === 'rejectedCapability'
-            ? 'Driver 模式拦截：拓扑切分需要 Builder 造车权限。'
+            ? this.assetSealed
+              ? '资产边界已封口：无法切分私有曲线拓扑。'
+              : '当前位于资产外部视图：请先双击展开内部后再切分曲线边。'
             : `切分被拒绝: ${res.kind}。`,
       };
     }
@@ -455,6 +684,455 @@ export class StageControllerV9 {
       this.lastFeedback = { kind: 'rejected', message: `裁剪面修改被拒绝: ${res.kind}。` };
     }
     return res;
+  }
+
+  // -------------------------------------------------------------------------
+  // v9.1 M6 Four-Domain Semantic Zoom & 3-Level Sparse ActionTimeline Editing
+  // -------------------------------------------------------------------------
+
+  public getActionTimelines(): readonly ActionTimelineMatter[] {
+    return this.mvcc.committed.matters.filter(
+      (m): m is ActionTimelineMatter => m.kind === 'actionTimeline',
+    );
+  }
+
+  public getActiveTimeline(): ActionTimelineMatter | null {
+    const tls = this.getActionTimelines();
+    if (tls.length === 0) return null;
+    if (this.selectedTimelineId !== null) {
+      const found = tls.find((t) => t.id === this.selectedTimelineId);
+      if (found) return found;
+    }
+    return tls.find((t) => (t.tracks?.length ?? 0) > 0) ?? tls[0];
+  }
+
+  public getActiveTrack(): SparseTrack | null {
+    const tl = this.getActiveTimeline();
+    if (!tl || !tl.tracks || tl.tracks.length === 0) return null;
+    if (this.selectedTrackKey !== null) {
+      const found = tl.tracks.find((tr) => trackTargetCanonicalKey(tr.target) === this.selectedTrackKey);
+      if (found) return found;
+    }
+    return tl.tracks[0];
+  }
+
+  public getVisibleTracksForActiveTimeline(): readonly SparseTrack[] {
+    const tl = this.getActiveTimeline();
+    const tracks = tl?.tracks ?? [];
+    if (!this.filterTracksBySelection || tracks.length === 0) return tracks;
+    const matched = tracks.filter((tr) => {
+      if (tr.target.kind === 'sceneVisible' || tr.target.kind === 'sceneOpacity') {
+        return this.selectedNodeId !== null && tr.target.nodeId === this.selectedNodeId;
+      }
+      if (tr.target.kind === 'vertexDelta') {
+        return this.selectedVertexId !== null && tr.target.vertexId === this.selectedVertexId;
+      }
+      return true;
+    });
+    return matched.length > 0 ? matched : tracks;
+  }
+
+  private syncStateFromZoomStack(): void {
+    let level: 0 | 1 | 2 = 0;
+    let tlId = this.selectedTimelineId;
+    let trackKey = this.selectedTrackKey;
+    let nodeId: NodeId | null = null;
+    for (const scope of this.zoomStack) {
+      if (scope.domain === 'sceneNode') {
+        nodeId = scope.nodeId;
+      } else if (scope.domain === 'timeline') {
+        tlId = scope.timelineId;
+        level = scope.level;
+        if (scope.trackTargetKey !== null) {
+          trackKey = scope.trackTargetKey;
+        }
+      }
+    }
+    this.timelineExpandLevel = level;
+    this.selectedTimelineId = tlId;
+    this.selectedTrackKey = trackKey;
+    this.selectedNodeId = nodeId;
+  }
+
+  private ensureRootAssetPrefix(): ZoomScope[] {
+    const worldScope = this.zoomStack[0] ?? { domain: 'world' as const, label: 'World' };
+    if (this.zoomStack.length >= 2 && this.zoomStack[1]?.domain === 'sceneNode') {
+      return [...this.zoomStack];
+    }
+    return [worldScope, this.makeRootAssetScope()];
+  }
+
+  /**
+   * Fractal Semantic Zoom dive along `SceneTree` + leaf `CurveComplex` / `ActionTimeline`.
+   * Standing outside an unsealed `SceneNode` allows diving inside (entering Builder scope for
+   * that node's interior). Stepping into any sealed node (or descendant of a sealed ancestor)
+   * is deterministically blocked (`driver_preserves_private_rig`).
+   */
+  public diveInto(scope: ZoomScope): { readonly ok: boolean; readonly reason?: string } {
+    if (scope.domain === 'sceneNode') {
+      const path = findSceneNodePath(this.mvcc.committed.scene, scope.nodeId);
+      if (!path) {
+        return { ok: false, reason: 'unknownSceneNode' };
+      }
+      if (isSceneNodeSealed(this.mvcc.committed.scene, scope.nodeId)) {
+        const isRoot = scope.nodeId === this.mvcc.committed.scene.id;
+        this.lastFeedback = {
+          kind: 'rejected',
+          message: isRoot
+            ? '资产节点已封口：私有几何、场景树与时间轴轨道为外部只读，不可钻入修改。'
+            : `场景节点「${scope.label}」边界已封口：该子树为只读状态，不可钻入内部。`,
+        };
+        return { ok: false, reason: 'rejectedCapability' };
+      }
+      this.selectedNodeId = scope.nodeId;
+      const worldScope = this.zoomStack[0] ?? { domain: 'world' as const, label: 'World' };
+      const nodeScopes: ZoomScope[] = path.map((n) => ({
+        domain: 'sceneNode',
+        nodeId: n.id,
+        assetRef: n.assetRef,
+        label: n.id === scope.nodeId && scope.label ? scope.label : this.describeSceneNode(n),
+      }));
+      this.zoomStack = [worldScope, ...nodeScopes];
+      this.syncStateFromZoomStack();
+      this.lastFeedback = {
+        kind: 'info',
+        message:
+          path.length === 1
+            ? `已进入资产节点内部：${nodeScopes[0].label}（按 Esc 退回世界视图）`
+            : `已钻入场景节点：${nodeScopes[nodeScopes.length - 1].label}`,
+      };
+      return { ok: true };
+    }
+
+    const activeNode = this.activeScopeNodeId ?? this.mvcc.committed.scene.id;
+    if (
+      (scope.domain === 'curveComplex' || scope.domain === 'timeline') &&
+      isSceneNodeSealed(this.mvcc.committed.scene, activeNode)
+    ) {
+      this.lastFeedback = {
+        kind: 'rejected',
+        message: '当前节点边界已封口：私有几何与时间轴轨道为外部只读，不可钻入修改。',
+      };
+      return { ok: false, reason: 'rejectedCapability' };
+    }
+
+    if (scope.domain === 'timeline') {
+      const tl = this.getActionTimelines().find((t) => t.id === scope.timelineId);
+      if (!tl) {
+        this.lastFeedback = { kind: 'rejected', message: `未找到时间轴 #${scope.timelineId}。` };
+        return { ok: false, reason: 'unknownTimeline' };
+      }
+      const base = this.ensureRootAssetPrefix();
+      const top = base[base.length - 1];
+      if (
+        top.domain === 'timeline' &&
+        top.timelineId === scope.timelineId &&
+        top.level === scope.level
+      ) {
+        this.zoomStack = [...base.slice(0, -1), scope];
+      } else if (
+        scope.level === 2 &&
+        !(top.domain === 'timeline' && top.timelineId === scope.timelineId && top.level === 1)
+      ) {
+        const withoutTl = base.filter((s) => s.domain !== 'timeline');
+        this.zoomStack = [
+          ...withoutTl,
+          {
+            domain: 'timeline',
+            timelineId: tl.id,
+            level: 1,
+            trackTargetKey: null,
+            label: tl.name,
+          },
+          scope,
+        ];
+      } else if (scope.level === 1) {
+        const withoutTl = base.filter((s) => s.domain !== 'timeline');
+        this.zoomStack = [...withoutTl, scope];
+      } else {
+        this.zoomStack = [...base, scope];
+      }
+      this.selectedTimelineId = tl.id;
+      if (scope.trackTargetKey) {
+        this.selectedTrackKey = scope.trackTargetKey;
+      } else if (tl.tracks && tl.tracks.length > 0 && !this.selectedTrackKey) {
+        this.selectedTrackKey = trackTargetCanonicalKey(tl.tracks[0].target);
+      }
+      this.syncStateFromZoomStack();
+      this.lastFeedback = {
+        kind: 'info',
+        message:
+          scope.level === 2
+            ? `已钻入曲线 / 阶跃编辑（Level 2）：${scope.label}`
+            : `已展开稀疏轨道表（Level 1）：${tl.name}`,
+      };
+      return { ok: true };
+    }
+
+    if (scope.domain === 'curveComplex') {
+      if (scope.vertexId !== null) this.selectedVertexId = scope.vertexId;
+      if (scope.edgeId !== null) this.selectedEdgeId = scope.edgeId;
+      const base = this.ensureRootAssetPrefix();
+      const top = base[base.length - 1];
+      if (top.domain === 'curveComplex') {
+        this.zoomStack = [...base.slice(0, -1), scope];
+      } else {
+        this.zoomStack = [...base.filter((s) => s.domain !== 'timeline'), scope];
+      }
+      this.syncStateFromZoomStack();
+      this.lastFeedback = { kind: 'info', message: `已钻入曲线复形解剖视图：${scope.label}` };
+      return { ok: true };
+    }
+
+    return { ok: true };
+  }
+
+  /** Uniform `Esc` collapse: pops one fractal zoom level (`L2 → L1 → ChildNode → AssetNode → World`). */
+  public collapseZoom(): boolean {
+    if (this.zoomStack.length <= 1) {
+      return false;
+    }
+    const popped = this.zoomStack[this.zoomStack.length - 1];
+    this.zoomStack = this.zoomStack.slice(0, -1);
+    this.syncStateFromZoomStack();
+    this.lastFeedback = {
+      kind: 'info',
+      message: `已收起层级（Esc）：退出 ${popped.label}，返回 ${this.currentZoomScope.label}。`,
+    };
+    return true;
+  }
+
+  /** Jump directly to any ancestor breadcrumb segment (including `0 = World` outside the asset). */
+  public jumpToBreadcrumb(index: number): void {
+    const clamped = Math.max(0, Math.min(this.zoomStack.length - 1, index));
+    this.zoomStack = this.zoomStack.slice(0, clamped + 1);
+    this.syncStateFromZoomStack();
+    this.lastFeedback = {
+      kind: 'info',
+      message: `已回到导航层级：${this.currentZoomScope.label}`,
+    };
+  }
+
+  public selectSceneNode(nodeId: NodeId | null): void {
+    this.selectedNodeId = nodeId;
+    if (nodeId !== null) {
+      const tl = this.getActiveTimeline();
+      const match = tl?.tracks?.find(
+        (tr) =>
+          (tr.target.kind === 'sceneVisible' || tr.target.kind === 'sceneOpacity') &&
+          tr.target.nodeId === nodeId,
+      );
+      if (match) {
+        this.selectedTrackKey = trackTargetCanonicalKey(match.target);
+      }
+    }
+  }
+
+  public openTimelineLevel(timelineId: MatterId, level: 0 | 1 | 2, trackTargetKey?: string): {
+    readonly ok: boolean;
+    readonly reason?: string;
+  } {
+    if (level === 0) {
+      this.zoomStack = this.zoomStack.filter((s) => s.domain !== 'timeline');
+      this.syncStateFromZoomStack();
+      return { ok: true };
+    }
+    const tl = this.getActionTimelines().find((t) => t.id === timelineId) ?? this.getActiveTimeline();
+    if (!tl) return { ok: false, reason: 'noTimeline' };
+    const resolvedKey =
+      trackTargetKey ??
+      this.selectedTrackKey ??
+      (tl.tracks && tl.tracks.length > 0 ? trackTargetCanonicalKey(tl.tracks[0].target) : null);
+    return this.diveInto({
+      domain: 'timeline',
+      timelineId: tl.id,
+      level,
+      trackTargetKey: resolvedKey,
+      label: level === 2 && resolvedKey ? resolvedKey : tl.name,
+    });
+  }
+
+  /** Scrub an ActionTimeline playhead and evaluate its sparse tracks live onto the stage. */
+  public scrubTimeline(timelineId: MatterId, tick: number): void {
+    const clampedTick = Math.max(0, Math.round(tick));
+    let next = this.mvcc.committed;
+    let targetTl: ActionTimelineMatter | null = null;
+    const nextMatters = next.matters.map((m) => {
+      if (m.kind === 'actionTimeline' && m.id === timelineId) {
+        const bounded = Math.min(Math.max(0, m.durationTicks), clampedTick);
+        targetTl = { ...m, cursorTick: bounded };
+        return targetTl;
+      }
+      return m;
+    });
+    if (!targetTl) return;
+    next = { ...next, matters: nextMatters };
+
+    const activeTl: ActionTimelineMatter = targetTl;
+    // Apply evaluated sparse tracks deterministically to matching ports / scene visibility
+    for (const tr of activeTl.tracks ?? []) {
+      const val = evalSparseTrackAt(tr, activeTl.cursorTick);
+      if (!val) continue;
+      if (tr.target.kind === 'portValue' && val.kind === 'scalar') {
+        const targetPortName = tr.target.portId;
+        const portSpec = next.publicPorts.find((p) => p.name === targetPortName);
+        if (portSpec) {
+          const clamped = Math.max(portSpec.minVal, Math.min(portSpec.maxVal, val.value));
+          next = {
+            ...next,
+            portValues: { ...next.portValues, [portSpec.portId]: clamped },
+          };
+        }
+      } else if (tr.target.kind === 'sceneVisible' && val.kind === 'bool') {
+        const visRes = worldStep('builder', next, {
+          kind: 'setNodeVisible',
+          nodeId: tr.target.nodeId,
+          visible: val.value,
+        });
+        if (visRes.kind === 'ok') {
+          next = visRes.world;
+        }
+      }
+    }
+
+    next = syncMattersFromPorts(next, this.activeRigSpec);
+    this.mvcc.committed = next;
+  }
+
+  public setTrackKeyframe(
+    timelineId: MatterId,
+    target: TrackTarget,
+    domain: TrackDomain,
+    keyframe: SparseKeyframe,
+  ): WorldStepResult {
+    const res = worldStep(this.capability, this.mvcc.committed, {
+      kind: 'setTrackKeyframe',
+      author: 'human',
+      timelineId,
+      target,
+      domain,
+      keyframe,
+    });
+    if (res.kind === 'ok') {
+      this.mvcc.committed = res.world;
+      this.selectedTimelineId = timelineId;
+      this.selectedTrackKey = trackTargetCanonicalKey(target);
+      this.selectedKeyframeTick = keyframe.tick;
+      this.lastFeedback = {
+        kind: 'ok',
+        message: `已写入关键帧 ${this.selectedTrackKey} @ tick ${keyframe.tick}（${keyframe.easing.kind}）。`,
+      };
+    } else if (res.kind === 'rejectedInvalidTrack') {
+      this.lastFeedback = { kind: 'rejected', message: `轨道校验拦截：${res.reason}` };
+    } else {
+      this.lastFeedback = { kind: 'rejected', message: `关键帧写入被拒绝：${res.kind}。` };
+    }
+    return res;
+  }
+
+  public removeTrackKeyframe(
+    timelineId: MatterId,
+    targetKey: string,
+    tick: number,
+  ): WorldStepResult {
+    const res = worldStep(this.capability, this.mvcc.committed, {
+      kind: 'removeTrackKeyframe',
+      author: 'human',
+      timelineId,
+      targetKey,
+      tick,
+    });
+    if (res.kind === 'ok') {
+      this.mvcc.committed = res.world;
+      if (this.selectedKeyframeTick === tick) this.selectedKeyframeTick = null;
+      this.lastFeedback = {
+        kind: 'ok',
+        message: `已删除关键帧 ${targetKey} @ tick ${tick}。`,
+      };
+    } else {
+      this.lastFeedback = { kind: 'rejected', message: `关键帧删除被拒绝：${res.kind}。` };
+    }
+    return res;
+  }
+
+  public toggleProtectKeyframe(address: KeyframeAddress): WorldStepResult {
+    const currentlyProtected = isKeyframeHumanProtected(this.mvcc.committed, address);
+    const res = worldStep(this.capability, this.mvcc.committed, {
+      kind: 'protectKeyframe',
+      author: 'human',
+      address,
+      protected: !currentlyProtected,
+    });
+    if (res.kind === 'ok') {
+      this.mvcc.committed = res.world;
+      this.lastFeedback = {
+        kind: 'ok',
+        message: currentlyProtected
+          ? `已解除关键帧锁定：${address.targetKey} @ ${address.tick}`
+          : `已钉住关键帧：${address.targetKey} @ ${address.tick}（AI 不可覆写）`,
+      };
+    } else {
+      this.lastFeedback = { kind: 'rejected', message: `关键帧锁定切换被拒绝：${res.kind}。` };
+    }
+    return res;
+  }
+
+  public updateSelectedKeyframeEasing(easing: TrackEasing): WorldStepResult {
+    const tl = this.getActiveTimeline();
+    const tr = this.getActiveTrack();
+    if (!tl || !tr || tr.keys.length === 0) {
+      return { kind: 'rejectedInvalidTrack', reason: 'no active track or keyframe' };
+    }
+    const key =
+      tr.keys.find((k) => k.tick === this.selectedKeyframeTick) ??
+      tr.keys[0];
+    return this.setTrackKeyframe(tl.id, tr.target, tr.domain, {
+      tick: key.tick,
+      value: key.value,
+      easing,
+    });
+  }
+
+  public testAiOverwriteProtectedKeyframe(): WorldStepResult {
+    const tl = this.getActiveTimeline();
+    const tr = this.getActiveTrack();
+    if (!tl || !tr || tr.keys.length === 0) {
+      this.lastFeedback = { kind: 'rejected', message: '当前场景没有可测试的稀疏关键帧。' };
+      return { kind: 'rejectedInvalidTrack', reason: 'no sparse keyframe available' };
+    }
+    const key = tr.keys.find((k) => k.tick === this.selectedKeyframeTick) ?? tr.keys[0];
+    const targetKey = trackTargetCanonicalKey(tr.target);
+    const addr: KeyframeAddress = { timelineId: tl.id, targetKey, tick: key.tick };
+    if (!isKeyframeHumanProtected(this.mvcc.committed, addr)) {
+      const pRes = worldStep('builder', this.mvcc.committed, {
+        kind: 'protectKeyframe',
+        author: 'human',
+        address: addr,
+        protected: true,
+      });
+      if (pRes.kind === 'ok') this.mvcc.committed = pRes.world;
+    }
+    const nextValue: TrackKeyValue =
+      key.value.kind === 'bool'
+        ? { kind: 'bool', value: !key.value.value }
+        : key.value.kind === 'scalar'
+          ? { kind: 'scalar', value: key.value.value + 50 }
+          : { kind: 'vec3', dx: key.value.dx + 20, dy: key.value.dy, drho: key.value.drho };
+    const aiRes = worldStep('builder', this.mvcc.committed, {
+      kind: 'setTrackKeyframe',
+      author: 'ai',
+      timelineId: tl.id,
+      target: tr.target,
+      domain: tr.domain,
+      keyframe: { tick: key.tick, value: nextValue, easing: key.easing },
+    });
+    if (aiRes.kind === 'rejectedProtectedKeyframe') {
+      this.lastFeedback = {
+        kind: 'rejected',
+        message: `keyframe_human_protected_safety 拦截成功：AI 禁止覆写已钉住的关键帧 ${targetKey} @ ${key.tick}。`,
+      };
+    }
+    return aiRes;
   }
 
   // -------------------------------------------------------------------------

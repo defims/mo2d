@@ -2,9 +2,9 @@
 type: Design Document
 title: "mo2d 技术白皮书 v9.1：五公理正交内核、多元宇宙动作时间线与 Lean 4 构造性机证版"
 description: mo2d v9.1 独立架构宪法——围绕五条正交公理构建：支持共边零缝隙填色与双边扩散曲线的纯 2D 曲线复形、内禀无环 SceneTree 与正交 Clip/四态 BlendMode、以可复合 LawfulLens、多元宇宙动作时间线（主时间线即默认全局动作）、一级帧选择器线与 3D 球形参考双选择器 180° 转头融合、统一 SimplexWeights BlendSpace 驱动的无形 Matter 与无环 SVF RK4 WarpDAG、支持人机往复共创与造车/开车能力封装的三元平权 Op，以及 100% 构造性零 sorry Lean 4.14.0 形式化内核（formal/Mo2dV9/）与连续数值反例门禁。
-tags: [whitepaper, v9.1, v9.0, orthogonal-core, five-axioms, lean4, formal-verification, curve-complex, shared-edge, diffusion-curves, scene-tree, blend-mode, lawful-lens, blend-space, simplex-weights, warp-dag, se2-ode-flow, stage3d, timeline-matter, multiverse-timeline, frame-selector, sphere-fusion, human-ai-cocreation, capabilities, builder-driver]
+tags: [whitepaper, v9.1, v9.0, orthogonal-core, five-axioms, lean4, formal-verification, curve-complex, shared-edge, diffusion-curves, scene-tree, blend-mode, lawful-lens, blend-space, simplex-weights, warp-dag, se2-ode-flow, stage3d, timeline-matter, multiverse-timeline, frame-selector, sparse-track, sphere-fusion, human-ai-cocreation, capabilities, builder-driver, semantic-zoom]
 status: stable
-generated: { by: zcode-agent/gemini-3.1-pro, at: "2026-12-23T09:36:17Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T16:28:00Z" }
 sources:
   - id: vision-doc
     resource: /overview.zh-CN.md
@@ -68,6 +68,7 @@ v9.x 最关键的架构跃迁，是将**“呈现形态”**与**“代数本体
 
 - **视觉一元论（`class Visualizable`）**：mo2d 中的一切实体——角色笔触、共边填色面、骨架、3D 参考球、3D 相机视锥、**动作时间线**与**帧选择器线（`FrameSelector`）**——都统一投影为舞台上的 2D 可视化线。人类直接看线改线，AI 直接读写结构化线与端口语义。
 - **本体正交论**：在统一的 2D 线投影之下，几何复形（`CurveComplex`）、渲染合成树（`SceneTree`）、高维驱动与时间载体（`Matter` / `ActionTimeline` / `FrameSelector`）与事务分支（`Op` / `Branch`）各自保持独立纯净的类型与代数公理。时间轴与帧选择器以“线”的形态在画布交互，却绝不污染 `CurveComplex` 几何拓扑，更绝不需要拿毫无解剖学意义的假骨骼去客串动作滑杆。
+- **分形语义缩放（渐进展开 / 收起）**：舞台不再常驻杂乱的多重面板，也不在 `SceneTree` 外另造过渡外壳——每个 `EncapsulatedAsset` 原生即为归纳 `SceneTree` 中的 `SceneNode`（带 `assetRef` 与节点级 `sealed`），创作者沿 `SceneTree`（`World > 角色资产 > 头部 > 眼睛`）逐级下钻至叶子 `CurveComplex` 解剖与三级 `ActionTimeline` / `WarpDAG` 视图，全部收敛为**画布优先的分形「双击下钻 / `Esc` 退层」+ 顶层面包屑**（详见 [RFC-004 §5](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md)）。
 
 ---
 
@@ -101,8 +102,8 @@ v9.x 最关键的架构跃迁，是将**“呈现形态”**与**“代数本体
 #### 3.1 构造期绝对无环
 `SceneNode` 采用归纳代数树定义（`children : List SceneNode`），父子环在 Lean 类型论层面**根本无法构造**，所有树遍历与修改函数均为结构递归、天然停机。
 
-#### 3.2 正交 `Clip(FaceId)` 与极简四态 `BlendMode`
-每个 `SceneNode` 持有 `visible : Bool`、`opacity : Nat`、极简四态混合模式 **`Normal | Multiply | Screen | Add`**、严格引用闭合 `Face` 的 `clipFace : Option FaceId` 及 `payload : DrawPayload`。定理 `setVisible_preserves_clip_blend`、`setBlend_preserves_clip` 与 `invisible_node_emits_empty` 机证三者严格正交。
+#### 3.2 正交 `Clip(FaceId)`、四态 `BlendMode` 与节点级资产封口边界
+每个 `SceneNode` 持有 `visible : Bool`、`opacity : Nat`、极简四态混合模式 **`Normal | Multiply | Screen | Add`**、严格引用闭合 `Face` 的 `clipFace : Option FaceId`、`payload : DrawPayload`，以及可选的资产边界元数据（`assetRef : Option AssetId`、`sealed : Bool`），使 `EncapsulatedAsset` 直接作为 `SceneTree` 的原生节点存在并支持节点级独立封口。定理 `setVisible_preserves_clip_blend`、`setBlend_preserves_clip` 与 `invisible_node_emits_empty` 机证各合成与边界维度严格正交。
 
 ---
 
@@ -129,6 +130,12 @@ v9.x 最关键的架构跃迁，是将**“呈现形态”**与**“代数本体
    - **显式加权相对差值求和（`evalWeightedDelta`）**：相较传统无权重裸加和，帧选择器同时给出采样帧 $t_i$ 与显式定点数权重 $w_i \in [0, 1000]$：
      $$P = P_0 + \sum_i \frac{w_i}{1000}\,\Delta_i(t_i), \qquad \Delta_i(t_i) = P_i(t_i) - P_0$$
      `MatterLens.lean` 构造性机证 **`evalWeightedDelta_zero_weight`**（权重为 0 的休眠宇宙对 0 帧零扰动）与 **`evalWeightedDelta_full_weight`**（满权重 $w = 1000$ 时，单动作或默认主时间线 100% 比特精确复现 $P_0 + \Delta$）。
+
+3. **`ActionTimeline` 内的稀疏关键帧轨道（`Track<τ>`）**：
+   - 每条 `ActionTimeline` 内部仅以统一泛型稀疏函数 `Track<τ> = (target: Address<τ>, keys: SortedMap<Tick, Key<τ>>)` 记录实际打过帧的增量，零冗余复用公理 1–3 的目标寻址（`CurveComplex` 顶点/边/色彩、`SceneTree` 显隐/透明度/裁剪/混合模式、`Matter` 与 `PublicInterface` 端口），保持 $O(\log K)$ 稀疏存储而不必按属性类别枚举几十种死轨道。
+   - **按域分型的插值代数**：连续 `.isomorphic` 轨道支持贝塞尔缓动曲线插值并参与 `evalWeightedDelta` 加权叠加；离散 `.heteromorphic` 轨道（如前后 180° 半球交接时的 `SceneNode.visible`、表情/手势/骨架变体切换）静态锁定为 Step / `oneHotSimplex` 阶跃切换，且连续 `opacity` 与离散 `visible` 严格正交。
+   - **三元平权寻址与外部媒体边界**：任一关键帧均由 `(timelineId, targetAddress, tick)` 唯一寻址，人、代码与 AI 通过同一套 `Op` 精细编辑并支持关键帧级 `HumanProtectionSet` 钉选锁定；虽然在数学上同构于随时间采样的函数（类似音频/视频流），但 `Track<τ>` 是 `ActionTimeline` 内部可实时编辑的稀疏世界参数，与只读外部媒体块（`BitmapMatter` / 音频）在本体上严格分离。
+   - **三级渐进展开**：舞台上 `ActionTimeline` 默认折叠为 **Level 0** 一维线轨（`Visualizable` + `FrameSelector`），按需展开至 **Level 1**（仅列出当前选中目标已打帧的稀疏轨道列表 / 摄影表），再下钻至 **Level 2**（`.isomorphic` 二维贝塞尔缓动曲线或 `.heteromorphic` 离散阶跃色条；详见 [RFC-003 §2.5](specs/03-matter-library-and-blendspace.zh-CN.md)）。
 
 #### 4.3 双选择器线 + 3D 球形参考融合（`SphereSelectorFusion` → 180° 自由转头）
 正因为帧选择器本身也是线，两条正交 1D 帧选择器线可直接与 `SphereRigMatter` 3D 参考球组合，以极低手绘成本融合成平滑且可控的 **180° 自由转头**：
@@ -182,10 +189,10 @@ $$P(\theta, \phi) = P_0 + \frac{w_H(\theta, \phi)}{1000}\,\Delta_H\big(t_H(\thet
 2. **不相交自动 Rebase（`disjoint_human_ai_commute`）**：人类与 AI 对不相交区域的并发改动严格交换，自动无损合入；
 3. **人类保护锁与拓扑过期拦截（`human_protected_safety`、`versioned_merge_catches_split`）**：人类精修实体绝不被 AI 静默覆盖，拓扑过期的陈旧分支确定性拦截。
 
-#### 5.3 “一波人造车，另一波人只开车”的权限与封装机制
-`EncapsulatedAsset` 与 `Capability`（`builder | driver`）将私有 `CurveComplex` 与内部多元宇宙动作时间线封装在稳定命名的 **`PublicInterface`（`List PortSpec`）** 透镜端口（如 `head.yaw`、`head.pitch` 或命名 `FrameSelector` 端口）之后：
-- **`driver_preserves_private_rig`**：任意有限长合法 `driver` 脚本绝不可能改动造车人的私有 `CurveComplex` 或端口签名；
-- **`upgrade_preserves_driver_script`**：造车人彻底升级内部几何或内部动作时间线（v1 → v2）而保持 `publicPorts` 不变时，所有既有动画与游戏驱动脚本 100% 保证合法执行、零报错。
+#### 5.3 `EncapsulatedAsset` 即 `SceneNode` 与节点级封口（`Capability`）
+`EncapsulatedAsset` 将私有 `CurveComplex` 与内部多元宇宙动作时间线封装在稳定命名的 **`PublicInterface`（`List PortSpec`）** 透镜端口（如 `head.yaw`、`head.pitch` 或命名 `FrameSelector` 端口）之后，并直接作为原生 **`SceneNode`**（带 `assetRef` 与节点级 `sealed`）挂载于 `SceneTree`。在交互层面不存在全局双模式开关，**Builder 与 Driver 只是相对任意节点边界的「在内 / 在外」关系**：站在节点 `N` **外部**（`World` 或祖先节点）即以 `driver` 关系驱动公开端口；双击**进入未封口节点 `N` 内部**即以 `builder` 关系编辑 `N` 的内部（而 `N` 内部嵌套的子资产 `M` 仍保持外部 `driver` 关系，直到继续双击进入 `M`；按 `Esc` 逐层退回父节点）。内核层面以节点级封口锁（`SceneNode.sealed` → `Capability::Driver`）提供两条硬保障：
+- **`driver_preserves_private_rig`**：任意有限长外部/封口 `driver` 脚本绝不可能改动已封口节点子树的私有 `CurveComplex` 或端口签名；
+- **`upgrade_preserves_driver_script`**：彻底升级任意资产节点的内部几何或内部动作时间线（v1 → v2）而保持 `publicPorts` 不变时，所有父级组合与既有外部动画/游戏驱动脚本 100% 保证合法执行、零报错。
 
 ---
 

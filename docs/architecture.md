@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "mo2d v9.1 System Architecture & Execution Roadmap"
-description: End-to-end runtime architecture mapping the Lean 4.14.0 formal kernel (formal/Mo2dV9/) to a deterministic CPU oracle + WebGPU/wgpu renderer, covering the 5-module runtime layout, multiverse ActionTimeline & first-class FrameSelector lines, incremental damage rendering, verification gates, explicit non-goals, and execution milestones M0–M5.
-tags: [architecture, roadmap, milestones, v9.1, formal-to-runtime, cpu-oracle, wgpu, damage-rendering, verification, action-timeline, frame-selector]
+description: End-to-end runtime architecture mapping the Lean 4.14.0 formal kernel (formal/Mo2dV9/) to a deterministic CPU oracle + WebGPU/wgpu renderer, covering the 5-module runtime layout, multiverse ActionTimeline with sparse Track<τ> keyframes & first-class FrameSelector lines, four-domain Semantic Zoom stage interaction, incremental damage rendering, verification gates, explicit non-goals, and execution milestones M0–M6.
+tags: [architecture, roadmap, milestones, v9.1, formal-to-runtime, cpu-oracle, wgpu, damage-rendering, verification, action-timeline, frame-selector, sparse-track, semantic-zoom]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T04:10:52Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T14:38:38Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -41,8 +41,8 @@ mo2d v9.0 adopts a **specification-first, two-tier verified architecture**[^whit
 |---|---|---|---|
 | **M1 — Geometry Truth** | `CurveComplex.lean` | [RFC-001](specs/01-curve-complex-and-scene-layout.md) | Planar `(V, E, F)` arena, static `PosWeight > 0`, `BilateralColor`, shared-edge `HalfEdge` faces, atomic `splitEdge` |
 | **M2 — Compositing Tree** | `SceneTree.lean` | [RFC-001](specs/01-curve-complex-and-scene-layout.md) | Inductive acyclic `SceneNode`, orthogonal `clipFace`, 4-state `BlendMode`, `Visualizable` line projection |
-| **M3 — Drivers & Warp** | `MatterLens.lean` | [RFC-003](specs/03-matter-library-and-blendspace.md) | Standard `Matter` library (`SphereRig`, `Skeleton`, `Stage3D`, multiverse `ActionTimeline` + `FrameSelector` lines, `Particle`, `Bitmap`, decoupled `PhysicsStep`), composable `LawfulLens`, `BlendSpace`, acyclic `WarpDAG` |
-| **M4 — Co-Creation & Caps** | `CoCreateAndCaps.lean` | [RFC-004](specs/04-cocreate-diff-and-asset-protocol.md) | Tri-equal `Op`, `Coalesce → SemanticDiff`, disjoint auto-rebase, `human_protected_safety`, MVCC `Branch`, `EncapsulatedAsset` (`Builder`/`Driver`) |
+| **M3 — Drivers & Warp** | `MatterLens.lean` | [RFC-003](specs/03-matter-library-and-blendspace.md) | Standard `Matter` library (`SphereRig`, `Skeleton`, `Stage3D`, multiverse `ActionTimeline` with sparse `Track<τ>` + `FrameSelector` lines, `Particle`, `Bitmap`, decoupled `PhysicsStep`), composable `LawfulLens`, `BlendSpace`, acyclic `WarpDAG` |
+| **M4 — Co-Creation & Caps** | `CoCreateAndCaps.lean` | [RFC-004](specs/04-cocreate-diff-and-asset-protocol.md) | Tri-equal `Op` (including keyframe-level `Track<τ>` edits), `Coalesce → SemanticDiff`, disjoint auto-rebase, `human_protected_safety`, MVCC `Branch`, `EncapsulatedAsset` (`Builder`/`Driver`), four-domain Semantic Zoom stage model |
 | **M5 — Unified World & Render** | `WorldMachine.lean` | [RFC-002](specs/02-diffusion-render-and-warp-gpu.md) | Single `worldStep`/`worldRun` state machine, CPU oracle, WebGPU/wgpu RK4 SVF + Diffusion Curve renderer |
 
 ---
@@ -77,7 +77,7 @@ Every architectural or runtime change passes four orthogonal gates:
 
 ---
 
-## 5. Execution Roadmap (M0–M4)
+## 5. Execution Roadmap (M0–M6)
 
 *(The completed Era 1 Rust v1 MVP/Phase B milestones are preserved in [`docs/archive/ecs-v1/mvp.md`](archive/ecs-v1/mvp.md) and [`crates/mo2d-legacy/README.md`](../crates/mo2d-legacy/README.md).)*
 
@@ -114,3 +114,10 @@ Every architectural or runtime change passes four orthogonal gates:
 - [x] Extend `formal/Mo2dV9/MatterLens.lean` with constructive `ActionTimeline`, `FrameSelector`, `frameSelectorLens`, `evalWeightedDelta`, and `evalSphereDualSelector` (`evalWeightedDelta_zero_weight`, `evalWeightedDelta_full_weight`, `sphereDualSelector_axis_exact`, `sphereDualSelector_commute`).
 - [x] Mirror `ActionTimelineMatter`, `FrameSelectorMatter`, `sphereToDualSelectors` ($\cos\phi$ polar contraction + 45° corner corrective weight), cross-timeline acyclicity validation, and canonical `.mo2d` serialization across Rust (`crates/mo2d-core/`) and TypeScript (`packages/mo2d-ts/`) while maintaining 100% v9.0 backward compatibility.
 - [x] Refactor `@std/avatar_sphere_head` (zero dummy proxy bones, Horizontal + Vertical `FrameSelector` coupled with `SphereRigMatter`), `@std/timeline_clip_rig` (Main global universe + forked child actions + `FrameSelector`), flagship `showcase/live2d_avatar`, and Studio Web interactive selector lines & multiverse readouts, verified by Rust & TS v9.1 acceptance gates.
+
+### Milestone M6 — Sparse `Track<τ>` Keyframes, Keyframe Protection & Four-Domain Semantic Zoom Stage (**Completed**)
+
+- [x] Refactor RFC-003 §2.5, RFC-004 §5, Whitepaper v9.1 (§1.2, §4.2), Glossary, RFC-001 §4, and `.mo2d` File Format to formalize sparse `Track<τ>` keyframes (continuous `.isomorphic` Bézier vs. discrete `.heteromorphic` Step switches like `SceneNode.visible`), keyframe-level `(timelineId, targetAddress, tick)` protection, 3-level `ActionTimeline` expansion, and Four-Domain Semantic Zoom.
+- [x] Extend `formal/Mo2dV9/{MatterLens,CoCreateAndCaps}.lean` with constructive `SparseTrack` invariants (`.heteromorphic => Step` lock, exact anchor key evaluation, keyframe-level `human_protected_safety`).
+- [x] Mirror `SparseTrack` storage/evaluation, keyframe `WorldOp` / `humanProtectedKeyframes`, and deterministic `.mo2d` serialization across Rust (`crates/mo2d-core/`) and TypeScript (`packages/mo2d-ts/`).
+- [x] Implement Canvas-First Four-Domain Semantic Zoom (Double-Click Dive / `Esc` Collapse + top breadcrumb) and 3-level `ActionTimeline` expansion (Level 0 1D rail → Level 1 sparse Dope Sheet → Level 2 2D Bézier curve / discrete Step Bar) in `StageControllerV9` and `packages/studio-web/` with end-to-end runtime & stage verification gates (`verify/test_v9_runtime.ts`, `verify/test_v9_stage_m4.ts`, `crates/mo2d-core/tests/gate_v9_world_machine.rs`).

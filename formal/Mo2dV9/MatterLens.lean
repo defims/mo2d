@@ -906,4 +906,106 @@ theorem naive_additive_exact_error (p0 : FVec3 F) (α β : F) :
 
 end CarrierFusion
 
+/-! ### 6. Sparse Keyframe Tracks (`Track<τ>`) Inside `ActionTimeline` (RFC-003 §2.5) -/
+
+/-- Domain discipline for sparse keyframe tracks:
+    - `.isomorphic`: continuous parameter channels (Bézier easing + `evalWeightedDelta`);
+    - `.heteromorphic`: discrete structural/visibility switches (`SceneNode.visible`,
+      hemisphere handoffs, variant swaps) statically locked to `.step`. -/
+inductive TrackDomain where
+  | isomorphic
+  | heteromorphic
+  deriving DecidableEq, Repr
+
+/-- Interpolation curve carried by a sparse keyframe. -/
+inductive TrackEasing where
+  | linear
+  | cubicBezier (x1 y1 x2 y2 : Nat)
+  | step
+  deriving DecidableEq, Repr
+
+/-- A single sparse keyframe at exact integer `tick`. -/
+structure SparseKey (τ : Type) where
+  tick   : Nat
+  value  : τ
+  easing : TrackEasing
+  deriving DecidableEq, Repr
+
+/-- Sparse keyframe track inside an `ActionTimeline`. -/
+structure SparseTrack (τ : Type) where
+  domain : TrackDomain
+  keys   : List (SparseKey τ)
+  deriving DecidableEq, Repr
+
+/-- Constructive check enforcing `.heteromorphic => .step`. -/
+def trackEasingAllowed (d : TrackDomain) (e : TrackEasing) : Bool :=
+  match d, e with
+  | .heteromorphic, .step => true
+  | .heteromorphic, _     => false
+  | .isomorphic,    _     => true
+
+def trackWellFormed {τ : Type} (tr : SparseTrack τ) : Bool :=
+  tr.keys.all (fun k => trackEasingAllowed tr.domain k.easing)
+
+/-- Theorem 6.1 (`heteromorphic_track_forces_step`):
+    Every keyframe in a well-formed `.heteromorphic` track (e.g., `SceneNode.visible`
+    for 180° front/back hemisphere switches) is statically locked to `.step` easing. -/
+theorem heteromorphic_track_forces_step {τ : Type} (tr : SparseTrack τ)
+    (hDomain : tr.domain = .heteromorphic)
+    (hWf : trackWellFormed tr = true)
+    (k : SparseKey τ) (hMem : k ∈ tr.keys) :
+    k.easing = .step := by
+  unfold trackWellFormed at hWf
+  rw [hDomain] at hWf
+  have hKey : trackEasingAllowed .heteromorphic k.easing = true :=
+    (List.all_eq_true.mp hWf) k hMem
+  cases hE : k.easing with
+  | step => rfl
+  | linear => simp [trackEasingAllowed, hE] at hKey
+  | cubicBezier x1 y1 x2 y2 => simp [trackEasingAllowed, hE] at hKey
+
+/-- Step-hold evaluation over sorted sparse keyframes: returns `fallback` before the
+    first keyframe, and holds the latest keyframe value with `k.tick ≤ t`. -/
+def evalStepKeys {τ : Type} (fallback : τ) (keys : List (SparseKey τ)) (t : Nat) : τ :=
+  match keys with
+  | [] => fallback
+  | k :: rest =>
+      if t < k.tick then fallback
+      else evalStepKeys k.value rest t
+
+theorem evalStepKeys_empty {τ : Type} (fallback : τ) (t : Nat) :
+    evalStepKeys fallback [] t = fallback := rfl
+
+theorem evalStepKeys_before_first {τ : Type} (fallback : τ) (k : SparseKey τ)
+    (rest : List (SparseKey τ)) (t : Nat) (hLt : t < k.tick) :
+    evalStepKeys fallback (k :: rest) t = fallback := by
+  simp [evalStepKeys, hLt]
+
+theorem evalStepKeys_singleton_exact {τ : Type} (fallback : τ) (k : SparseKey τ) :
+    evalStepKeys fallback [k] k.tick = k.value := by
+  have hNotLt : ¬ (k.tick < k.tick) := Nat.lt_irrefl k.tick
+  simp [evalStepKeys, hNotLt]
+
+/-- Theorem 6.2 (`evalStepKeys_closed_on_anchors`):
+    Step-hold evaluation of a discrete `.heteromorphic` track ALWAYS returns either the
+    Frame-0 `fallback` or an exact authored keyframe value — never an interpolated hybrid. -/
+theorem evalStepKeys_closed_on_anchors {τ : Type} (fallback : τ)
+    (keys : List (SparseKey τ)) (t : Nat) :
+    evalStepKeys fallback keys t = fallback ∨
+      ∃ k, k ∈ keys ∧ evalStepKeys fallback keys t = k.value := by
+  induction keys generalizing fallback with
+  | nil => exact Or.inl rfl
+  | cons k rest ih =>
+    unfold evalStepKeys
+    by_cases hLt : t < k.tick
+    · rw [if_pos hLt]
+      exact Or.inl rfl
+    · rw [if_neg hLt]
+      cases ih k.value with
+      | inl hEq =>
+        exact Or.inr ⟨k, List.Mem.head rest, hEq⟩
+      | inr hEx =>
+        rcases hEx with ⟨k', hMem, hEq⟩
+        exact Or.inr ⟨k', List.Mem.tail k hMem, hEq⟩
+
 end Mo2dV9

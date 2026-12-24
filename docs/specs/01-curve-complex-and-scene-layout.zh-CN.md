@@ -2,9 +2,9 @@
 type: Design Document
 title: "RFC-001 (v9.0)：CurveComplex 内存布局、归纳 SceneTree、WorldMachine 与三元 Op"
 description: mo2d v9.0 公理一、二、四的底层工程规范——纯二维共边半边 CurveComplex、静态正权 PosWeight > 0、双边色 BilateralColor、内禀无环 SceneTree、WorldMachine 不变量及三元平权 Op（Deform / Edit / Branch）。
-tags: [rfc-001, v9.0, curve-complex, half-edge, scene-tree, world-machine, op, mvcc, arena, zh-CN]
+tags: [rfc-001, v9.1, v9.0, curve-complex, half-edge, scene-tree, world-machine, op, mvcc, arena, sparse-track, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T16:28:00Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -135,10 +135,12 @@ pub struct SceneNode {
     pub clip_face: Option<u32>,     // 仅允许引用已存在的封闭 FaceId
     pub payload: DrawPayload,
     pub children: Vec<SceneNode>,   // 严格归纳无环
+    pub asset_ref: Option<u32>,     // 可选 EncapsulatedAsset 引用（资产直接作为原生 SceneNode）
+    pub sealed: bool,               // 节点级只读封口边界（Capability::Driver 锁）
 }
 ```
 
-可见性、混合模式与裁剪面三者修改严格正交（`setVisible_preserves_clip_blend`、`setBlend_preserves_clip`、`invisible_node_emits_empty`）。
+可见性、混合模式、裁剪面与节点级封口锁 `sealed` 四者修改严格正交（`setVisible_preserves_clip_blend`、`setBlend_preserves_clip`、`invisible_node_emits_empty`）。携带 `asset_ref` 的 `SceneNode` 直接在 `SceneTree` 内承载 `EncapsulatedAsset` 封装边界，无需在场景树之外另起过渡壳；对任意节点封口仅锁定该节点及其子树的钻入与私有写入，父级与兄弟节点仍可自由编辑。
 
 ---
 
@@ -147,5 +149,5 @@ pub struct SceneNode {
 来自人、代码与 AI 的全部修改均归约为三类正交 `Op` 经 `WorldMachine` 统一演进：
 
 1. **`Op::Deform`** —— 相对快照标架的阿贝尔顶点增量（`dx, dy, drho, prev_only`）或 `Matter` / `EncapsulatedAsset` 端口的 `LawfulLens` 写入（`AssetOp`）；满足单位元、可逆、交换律与无损合并（`deform_coalesce`）。
-2. **`Op::Edit`** —— 离散拓扑变更（`SplitEdge`、`JoinEdge`、`BindFace`、`UpdateSceneNode`、`UpsertMatter`、`UpdateWarpDag`），强制校验 `expected_topo_epoch`、`WarpDagAcyclic` 与 `human_protected_safety`。
+2. **`Op::Edit`** —— 离散结构变更（`SplitEdge`、`JoinEdge`、`BindFace`、`UpdateSceneNode` 含节点级 `SetNodeSealed`、`UpsertMatter`、`UpdateWarpDag`，以及按 `(timelineId, targetAddress, tick)` 寻址的稀疏轨道关键帧操作 `SetTrackKeyframe` / `RemoveTrackKeyframe` / `ProtectKeyframe`），强制校验 `expected_topo_epoch`、`WarpDagAcyclic`、`.heteromorphic => Step` 域约束、节点级 `sealed` 封口边界与 `human_protected_safety`（同时覆盖顶点实体与 `HumanProtectionSet` 中钉选的关键帧）。
 3. **`Op::Branch`** —— MVCC 隔离候选分支生命周期（`ForkBranch`、`StepBranch`、`CheckMergeBranch`、`DiscardBranch`）。AI 提案或实验分支零污染主世界（`worldBranch_zero_pollution`），受检三路合并后严格保持全局良构不变量（`worldBranch_merge_preserves_wf`）。

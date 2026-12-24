@@ -14,6 +14,7 @@ import {
   type CurveEdge,
   type EdgeId,
   type FaceId,
+  type NodeId,
   type PortId,
   type RgbaF64,
   type Scalar,
@@ -27,9 +28,11 @@ import {
 } from './illustration_kit.ts';
 import {
   actionTimelineScrubLens,
+  estZOrtho,
   evalSphereCarrierFusionF64,
   evalWeightedDelta,
   frameSelectorLens,
+  rotXYOrtho,
   sphereLens,
   sphereToDualSelectors,
   stage3DCamPosLens,
@@ -87,9 +90,147 @@ export interface WarpFormulaTelemetry {
   readonly dagEdgeSummary: string;
 }
 
+export interface Exact3DVertexDatum {
+  readonly x0: number;
+  readonly y0: number;
+  readonly z0: number;
+  /** Optional smooth unit vector for non-rigid artistic axis deformation testing. */
+  readonly artHx?: number;
+  readonly artHy?: number;
+  readonly artVx?: number;
+  readonly artVy?: number;
+}
+
+export interface Exact3DFaceMeta {
+  readonly faceId: FaceId;
+  readonly group: string;
+  readonly center3D: readonly [number, number, number];
+  readonly normal3D: readonly [number, number, number];
+  readonly cullBackface?: boolean;
+  readonly nodeId?: NodeId;
+}
+
+export interface Exact3DLandmarkSpec {
+  readonly id: string;
+  readonly label: string;
+  readonly vertexId: VertexId;
+}
+
+export interface Exact3DProofRigSpec {
+  readonly yawPort: PortId;
+  readonly pitchPort: PortId;
+  readonly modePort: PortId;
+  readonly artisticPort: PortId;
+  readonly depthModePort: PortId;
+  readonly presetPort: PortId;
+  readonly perspPort: PortId;
+  /** Ground-truth 3D coordinates keyed by CurveComplex VertexId (hidden from estZOrtho!). */
+  readonly vertices3D: Readonly<Record<VertexId, Exact3DVertexDatum>>;
+  /** Optional edge control point 3D coordinates keyed by EdgeId. */
+  readonly edgeCtrls3D: Readonly<Record<EdgeId, Exact3DVertexDatum>>;
+  /** Face metadata for dynamic depth sorting & shading. */
+  readonly faces3D: readonly Exact3DFaceMeta[];
+  /** Wireframe edges (vertex ID pairs) for clean overlay & side-by-side comparison. */
+  readonly wireEdges: readonly (readonly [VertexId, VertexId, string])[];
+  /** Landmark vertices for live theorem witness readout. */
+  readonly landmarks: readonly Exact3DLandmarkSpec[];
+  /** Sample angles (radians) for 2D orthographic H/V keyframe views fed to estZOrtho. */
+  readonly hSampleAnglesRad: readonly number[];
+  readonly vSampleAnglesRad: readonly number[];
+  readonly camDist: number;
+  readonly zNear: number;
+}
+
+export interface Exact3DLandmarkWitness {
+  readonly id: string;
+  readonly label: string;
+  readonly x0: number;
+  readonly y0: number;
+  readonly z0: number;
+  readonly zHat: number;
+  readonly zErr: number;
+  readonly trueXY: readonly [number, number];
+  readonly carrierXY: readonly [number, number];
+  readonly naiveXY: readonly [number, number];
+  readonly carrierErr: number;
+  readonly naiveErr: number;
+  readonly formulaErrY: number;
+  readonly formulaMismatch: number;
+}
+
+export interface Exact3DSweepCell {
+  readonly yawDeg: number;
+  readonly pitchDeg: number;
+  readonly carrierMaxErr: number;
+  readonly naiveMaxErr: number;
+  readonly formulaMismatch: number;
+  readonly boundOk: boolean;
+}
+
+export interface Exact3DSweepReport {
+  readonly yawDegs: readonly number[];
+  readonly pitchDegs: readonly number[];
+  readonly cells: readonly Exact3DSweepCell[];
+  readonly worstCarrierErr: number;
+  readonly meanCarrierErr: number;
+  readonly worstNaiveErr: number;
+  readonly meanNaiveErr: number;
+  readonly worstFormulaMismatch: number;
+  readonly worstBoundRatio: number;
+  readonly allPassed: boolean;
+}
+
+export interface Exact3DLabelAnnotation {
+  readonly worldX: number;
+  readonly worldY: number;
+  readonly text: string;
+  readonly color: string;
+  readonly align?: 'left' | 'center' | 'right';
+  readonly size?: number;
+}
+
+export interface Exact3DArrowAnnotation {
+  readonly x1: number;
+  readonly y1: number;
+  readonly x2: number;
+  readonly y2: number;
+  readonly color: string;
+}
+
+export interface Exact3DProofTelemetry {
+  readonly yawDeg: number;
+  readonly pitchDeg: number;
+  readonly mode: 0 | 1 | 2;
+  readonly depthMode: 0 | 1 | 2;
+  readonly artisticDelta: number;
+  readonly perspStrength: number;
+  readonly vertexCount: number;
+  readonly isometryMaxErrSq: number;
+  readonly estZMaxErr: number;
+  readonly estZDenom: number;
+  readonly estZSampleCount: number;
+  readonly carrierMaxErr: number;
+  readonly carrierMeanErr: number;
+  readonly naiveMaxErr: number;
+  readonly naiveFormulaMaxErr: number;
+  readonly naiveFormulaMismatch: number;
+  readonly axisErrH: number;
+  readonly axisErrV: number;
+  readonly boundLhsSq: number;
+  readonly boundRhsSq: number;
+  readonly boundRatio: number;
+  readonly boundSatisfied: boolean;
+  readonly witness: Exact3DLandmarkWitness | null;
+  readonly landmarks: readonly Exact3DLandmarkWitness[];
+  readonly labels: readonly Exact3DLabelAnnotation[];
+  readonly arrows: readonly Exact3DArrowAnnotation[];
+  readonly rigRef: Exact3DProofRigSpec;
+}
+
 export interface EvaluatedShowcaseStageView extends EvaluatedStageView {
   readonly lighting2D?: LightingScene2D;
   readonly warpFormula?: WarpFormulaTelemetry;
+  readonly exact3DProof?: Exact3DProofTelemetry;
 }
 
 export type StageActionKind =
@@ -122,7 +263,8 @@ export type LiveReadoutKind =
   | 'dual_selector'
   | 'multiverse_timelines'
   | 'cocreate_proposal'
-  | 'warp_dag_and_parity';
+  | 'warp_dag_and_parity'
+  | 'exact_3d_proof';
 
 // ---------------------------------------------------------------------------
 // 2. Declarative Rig Specifications (Data-Driven — Zero Per-ID Code Branches)
@@ -225,6 +367,7 @@ export interface DeclarativeRigSpec {
   readonly multiverseDance?: MultiverseDanceRigSpec;
   readonly knightCoCreate?: CoCreateKnightRigSpec;
   readonly warpDagFormula?: WarpDagFormulaRigSpec;
+  readonly exact3DProof?: Exact3DProofRigSpec;
 }
 
 export interface UnifiedAssetDescriptor {
@@ -468,6 +611,7 @@ export function evaluateDeclarativeStage(
   const lensHandles: InteractiveLensHandle[] = [];
   let lighting2D: LightingScene2D | undefined;
   let warpFormula: WarpFormulaTelemetry | undefined;
+  let exact3DProof: Exact3DProofTelemetry | undefined;
 
   let vertices: Vertex[] = world.complex.vertices.map((v) => ({ ...v }));
   let edges: CurveEdge[] = world.complex.edges.map((e) => ({ ...e }));
@@ -1568,6 +1712,505 @@ export function evaluateDeclarativeStage(
     }
   }
 
+  // -------------------------------------------------------------------------
+  // Module F: Exact 3D SO(3) Carrier + Covariant Artistic Residual Proof
+  // -------------------------------------------------------------------------
+  if (rig.exact3DProof) {
+    const ep = rig.exact3DProof;
+    const yawMilli = Math.max(-1000, Math.min(1000, pv[ep.yawPort] ?? 480));
+    const pitchMilli = Math.max(-1000, Math.min(1000, pv[ep.pitchPort] ?? 420));
+    const rawMode = pv[ep.modePort] ?? 0;
+    const mode = (rawMode === 1 ? 1 : rawMode === 2 ? 2 : 0) as 0 | 1 | 2;
+    const artMilli = Math.max(0, Math.min(1000, pv[ep.artisticPort] ?? 0));
+    const rawDepthMode = pv[ep.depthModePort] ?? 0;
+    const depthMode = (rawDepthMode === 1 ? 1 : rawDepthMode === 2 ? 2 : 0) as 0 | 1 | 2;
+    const perspMilli = Math.max(0, Math.min(1000, pv[ep.perspPort] ?? 0));
+
+    // Gentle living orbit only when playing and pointer is not overriding angles dramatically
+    const yawDeg = (yawMilli / 1000) * 90;
+    const pitchDeg = (pitchMilli / 1000) * 75;
+    const alpha = (yawDeg * Math.PI) / 180;
+    const beta = (pitchDeg * Math.PI) / 180;
+    const artScale = artMilli / 1000;
+    const perspMix = perspMilli / 1000;
+    const camDist = ep.camDist;
+    const zNear = ep.zNear;
+
+    const evalPointProof = (d: Exact3DVertexDatum) =>
+      evaluateExact3DPoint(d, ep, alpha, beta, artScale, depthMode, perspMix, camDist, zNear);
+
+    // Measure live mathematical invariants across ALL ground-truth 3D vertices
+    let isometryMaxErrSq = 0;
+    let estZMaxErr = 0;
+    let estZDenom = 0;
+    let carrierMaxErr = 0;
+    let carrierSumErr = 0;
+    let naiveMaxErr = 0;
+    let naiveFormulaMaxErr = 0;
+    let naiveFormulaMismatch = 0;
+    let axisErrH = 0;
+    let axisErrV = 0;
+    let boundLhsSq = 0;
+    let boundRhsSq = 0;
+    let boundRatio = 0;
+    let boundSatisfied = true;
+
+    const vertEntries = Object.entries(ep.vertices3D);
+    const evaluatedVerts = new Map<VertexId, ReturnType<typeof evalPointProof>>();
+    for (const [k, d] of vertEntries) {
+      const vid = Number(k);
+      const r = evalPointProof(d);
+      evaluatedVerts.set(vid, r);
+
+      isometryMaxErrSq = Math.max(isometryMaxErrSq, r.isoErrSq);
+      estZMaxErr = Math.max(estZMaxErr, r.zErr);
+      estZDenom = Math.max(estZDenom, r.zDenom);
+      carrierMaxErr = Math.max(carrierMaxErr, r.carrierErr);
+      carrierSumErr += r.carrierErr;
+      naiveMaxErr = Math.max(naiveMaxErr, r.naiveErr);
+      naiveFormulaMaxErr = Math.max(naiveFormulaMaxErr, Math.abs(r.formulaErrY));
+      naiveFormulaMismatch = Math.max(naiveFormulaMismatch, r.formulaMismatch);
+      axisErrH = Math.max(axisErrH, r.axisErrH);
+      axisErrV = Math.max(axisErrV, r.axisErrV);
+      if (r.boundRatio > boundRatio) {
+        boundRatio = r.boundRatio;
+        boundLhsSq = r.boundLhsSq;
+        boundRhsSq = r.boundRhsSq;
+      }
+      if (!r.boundOk) boundSatisfied = false;
+    }
+
+    const vertCount = Math.max(1, vertEntries.length);
+    const carrierMeanErr = carrierSumErr / vertCount;
+    const estZSampleCount =
+      depthMode === 0
+        ? ep.hSampleAnglesRad.length + ep.vSampleAnglesRad.length
+        : depthMode === 1
+          ? 1
+          : 0;
+
+    // Layout transform: overlay (mode 0), side-by-side 3-way (mode 1), clean 3D (mode 2)
+    const centerScale = mode === 1 ? 0.56 : 1.0;
+    const centerOx = 0;
+    const truthOx = mode === 1 ? -860 : 0;
+    const naiveOx = mode === 1 ? 860 : 0;
+    const modelOy = mode === 1 ? -40 : -35;
+
+    // Update CurveComplex vertices to exact mo2d Carrier + Covariant Residual projection
+    vertices = vertices.map((v) => {
+      const r = evaluatedVerts.get(v.id);
+      if (!r) return v;
+      return {
+        ...v,
+        x: Math.round(centerOx + r.carrierXY[0] * centerScale),
+        y: Math.round(modelOy + r.carrierXY[1] * centerScale),
+      };
+    });
+
+    edges = edges.map((e) => {
+      const cDatum = ep.edgeCtrls3D[e.id];
+      const v0 = vertices.find((v) => v.id === e.vStart);
+      const v1 = vertices.find((v) => v.id === e.vEnd);
+      if (cDatum) {
+        const r = evalPointProof(cDatum);
+        return {
+          ...e,
+          ctrlX: Math.round(centerOx + r.carrierXY[0] * centerScale),
+          ctrlY: Math.round(modelOy + r.carrierXY[1] * centerScale),
+        };
+      }
+      if (v0 && v1) {
+        return {
+          ...e,
+          ctrlX: Math.round((v0.x + v1.x) * 0.5),
+          ctrlY: Math.round((v0.y + v1.y) * 0.5),
+        };
+      }
+      return e;
+    });
+
+    // Dynamic back-to-front painter's sorting of 3D faces by rotated camera Z depth
+    const sortedFaces = ep.faces3D
+      .map((fm) => {
+        const [, , zRot] = rotXYOrtho(fm.center3D[0], fm.center3D[1], fm.center3D[2], alpha, beta);
+        const [, , nzRot] = rotXYOrtho(fm.normal3D[0], fm.normal3D[1], fm.normal3D[2], alpha, beta);
+        return { fm, zRot, nzRot };
+      })
+      .sort((a, b) => a.zRot - b.zRot);
+
+    // Rebuild SceneNode face order strictly preserving acyclic tree & clipping invariants
+    if (scene.children.length >= 1) {
+      const cubeFaceNodes: SceneNode[] = [];
+      const otherNodes: SceneNode[] = [];
+      const faceIdToNode = new Map<FaceId, SceneNode>();
+      for (const ch of scene.children) {
+        if (ch.payload.kind === 'faces' && ch.payload.faceIds.length === 1) {
+          faceIdToNode.set(ch.payload.faceIds[0], ch);
+        } else {
+          otherNodes.push(ch);
+        }
+      }
+      for (const entry of sortedFaces) {
+        const node = faceIdToNode.get(entry.fm.faceId);
+        if (node) {
+          const isFront = !entry.fm.cullBackface || entry.nzRot >= -0.22;
+          cubeFaceNodes.push({ ...node, visible: isFront });
+        }
+      }
+      scene = {
+        ...scene,
+        children: [...cubeFaceNodes, ...otherNodes],
+      };
+    }
+
+    // Build landmarks witness array (pick worst naive error landmark as headline witness)
+    const landmarks: Exact3DLandmarkWitness[] = [];
+    for (const lm of ep.landmarks) {
+      const d = ep.vertices3D[lm.vertexId];
+      const r = evaluatedVerts.get(lm.vertexId);
+      if (!d || !r) continue;
+      landmarks.push({
+        id: lm.id,
+        label: lm.label,
+        x0: d.x0,
+        y0: d.y0,
+        z0: d.z0,
+        zHat: r.zHat,
+        zErr: r.zErr,
+        trueXY: r.trueXY,
+        carrierXY: r.carrierXY,
+        naiveXY: r.naiveXY,
+        carrierErr: r.carrierErr,
+        naiveErr: r.naiveErr,
+        formulaErrY: r.formulaErrY,
+        formulaMismatch: r.formulaMismatch,
+      });
+    }
+    const witness =
+      landmarks.reduce<Exact3DLandmarkWitness | null>(
+        (best, cur) => (!best || cur.naiveErr > best.naiveErr ? cur : best),
+        null,
+      ) ?? null;
+
+    const labels: Exact3DLabelAnnotation[] = [];
+    const arrows: Exact3DArrowAnnotation[] = [];
+
+    // Helper to draw wireframe comparison geometry in any offset/scale
+    const pushWire = (
+      tag: string,
+      colorHex: string,
+      dashed: boolean,
+      ox: number,
+      oy: number,
+      sc: number,
+      pick: (r: ReturnType<typeof evalPointProof>) => readonly [number, number],
+    ) => {
+      for (const [vA, vB] of ep.wireEdges) {
+        const rA = evaluatedVerts.get(vA);
+        const rB = evaluatedVerts.get(vB);
+        if (!rA || !rB) continue;
+        const pA = pick(rA);
+        const pB = pick(rB);
+        guideLines.push({
+          tag,
+          colorHex,
+          pts: [
+            [Math.round(ox + pA[0] * sc), Math.round(oy + pA[1] * sc)],
+            [Math.round(ox + pB[0] * sc), Math.round(oy + pB[1] * sc)],
+          ],
+          closed: false,
+          dashed,
+        });
+      }
+    };
+
+    if (mode === 0) {
+      // Overlay Error Field: Ground Truth (emerald) + Naive 2D Additive (rose dashed) + exact error arrows
+      pushWire('proof.truth', 'rgba(16, 185, 129, 0.88)', false, centerOx, modelOy, centerScale, (r) => r.trueXY);
+      pushWire('proof.naive', 'rgba(244, 63, 94, 0.82)', true, centerOx, modelOy, centerScale, (r) => r.naiveXY);
+      for (const lm of landmarks) {
+        const r = evaluatedVerts.get(
+          ep.landmarks.find((l) => l.id === lm.id)?.vertexId ?? -1,
+        );
+        if (!r || r.naiveErr < 6) continue;
+        arrows.push({
+          x1: Math.round(centerOx + r.naiveXY[0] * centerScale),
+          y1: Math.round(modelOy + r.naiveXY[1] * centerScale),
+          x2: Math.round(centerOx + r.trueXY[0] * centerScale),
+          y2: Math.round(modelOy + r.trueXY[1] * centerScale),
+          color: '#fb7185',
+        });
+      }
+      // Subtle orthographic 2D witness frames (A_H & A_V) proving depth is lifted from pure 2D!
+      const witScale = 0.25;
+      const witHx = -1040;
+      const witHy = -430;
+      const witVx = 1040;
+      const witVy = -430;
+      for (const [wx, wy, caption] of [
+        [witHx, witHy, '输入 2D 视图 A_H(α, 0)'],
+        [witVx, witVy, '输入 2D 视图 A_V(0, β)'],
+      ] as const) {
+        guideLines.push({
+          tag: 'proof.witness_box',
+          colorHex: 'rgba(148, 163, 184, 0.24)',
+          pts: [
+            [wx - 210, wy - 190],
+            [wx + 210, wy - 190],
+            [wx + 210, wy + 190],
+            [wx - 210, wy + 190],
+          ],
+          closed: true,
+          dashed: true,
+        });
+        labels.push({
+          worldX: wx,
+          worldY: wy - 220,
+          text: caption,
+          color: '#94a3b8',
+          align: 'center',
+          size: 10.5,
+        });
+      }
+      pushWire('proof.witness_h', 'rgba(56, 189, 248, 0.72)', false, witHx, witHy, witScale, (r) => r.axisHXY);
+      pushWire('proof.witness_v', 'rgba(52, 211, 153, 0.72)', false, witVx, witVy, witScale, (r) => r.axisVXY);
+      labels.push({
+        worldX: witHx,
+        worldY: witHy + 225,
+        text: `α = ${yawDeg.toFixed(1)}° · 仅 X/Y`,
+        color: '#38bdf8',
+        align: 'center',
+        size: 10,
+      });
+      labels.push({
+        worldX: witVx,
+        worldY: witVy + 225,
+        text: `β = ${pitchDeg.toFixed(1)}° · 仅 X/Y`,
+        color: '#34d399',
+        align: 'center',
+        size: 10,
+      });
+
+      if (witness && witness.naiveErr >= 6) {
+        labels.push({
+          worldX: Math.round(centerOx + witness.naiveXY[0] * centerScale + 24),
+          worldY: Math.round(modelOy + (witness.naiveXY[1] + witness.trueXY[1]) * 0.5 * centerScale),
+          text: `Δerr = ${witness.naiveErr.toFixed(1)} (理论 ${Math.abs(witness.formulaErrY).toFixed(1)})`,
+          color: '#fda4af',
+          align: 'left',
+          size: 10.5,
+        });
+      }
+    } else if (mode === 1) {
+      // Side-by-Side 3-Way Comparison
+      for (const px of [truthOx, centerOx, naiveOx]) {
+        guideLines.push({
+          tag: 'proof.panel_box',
+          colorHex: 'rgba(148, 163, 184, 0.2)',
+          pts: [
+            [px - 395, modelOy - 410],
+            [px + 395, modelOy - 410],
+            [px + 395, modelOy + 410],
+            [px - 395, modelOy + 410],
+          ],
+          closed: true,
+          dashed: false,
+        });
+      }
+      pushWire('proof.sbs_truth', 'rgba(16, 185, 129, 0.92)', false, truthOx, modelOy, centerScale, (r) => r.trueXY);
+      pushWire('proof.sbs_naive_ref', 'rgba(16, 185, 129, 0.35)', true, naiveOx, modelOy, centerScale, (r) => r.trueXY);
+      pushWire('proof.sbs_naive', 'rgba(244, 63, 94, 0.92)', false, naiveOx, modelOy, centerScale, (r) => r.naiveXY);
+      for (const lm of landmarks) {
+        const r = evaluatedVerts.get(
+          ep.landmarks.find((l) => l.id === lm.id)?.vertexId ?? -1,
+        );
+        if (!r || r.naiveErr < 5) continue;
+        arrows.push({
+          x1: Math.round(naiveOx + r.naiveXY[0] * centerScale),
+          y1: Math.round(modelOy + r.naiveXY[1] * centerScale),
+          x2: Math.round(naiveOx + r.trueXY[0] * centerScale),
+          y2: Math.round(modelOy + r.trueXY[1] * centerScale),
+          color: '#fb7185',
+        });
+      }
+      labels.push({
+        worldX: truthOx,
+        worldY: modelOy - 455,
+        text: '1. 真值 3D: R_x(β) · R_y(α) · P₀',
+        color: '#6ee7b7',
+        align: 'center',
+        size: 12,
+      });
+      labels.push({
+        worldX: truthOx,
+        worldY: modelOy + 462,
+        text: `等距误差 ${isometryMaxErrSq.toExponential(1)}`,
+        color: '#94a3b8',
+        align: 'center',
+        size: 10.5,
+      });
+      labels.push({
+        worldX: centerOx,
+        worldY: modelOy - 455,
+        text: '2. mo2d 刚体载波 ⊕ 协变残差',
+        color: '#38bdf8',
+        align: 'center',
+        size: 12,
+      });
+      labels.push({
+        worldX: centerOx,
+        worldY: modelOy + 462,
+        text:
+          artScale === 0 && perspMix === 0
+            ? `误差 ${carrierMaxErr.toExponential(2)} (零误差还原)`
+            : `vs 真值 ${carrierMaxErr.toFixed(2)} · 轴误差 ${Math.max(axisErrH, axisErrV).toExponential(1)}`,
+        color: carrierMaxErr < 1e-6 ? '#6ee7b7' : '#fbbf24',
+        align: 'center',
+        size: 10.5,
+      });
+      labels.push({
+        worldX: naiveOx,
+        worldY: modelOy - 455,
+        text: '3. 纯 2D 加法: P₀ + Δ_H + Δ_V',
+        color: '#fda4af',
+        align: 'center',
+        size: 12,
+      });
+      labels.push({
+        worldX: naiveOx,
+        worldY: modelOy + 462,
+        text: `最大误差 ${naiveMaxErr.toFixed(1)} (公式 ${naiveFormulaMaxErr.toFixed(1)})`,
+        color: '#fda4af',
+        align: 'center',
+        size: 10.5,
+      });
+    }
+
+    // Draggable 2D LawfulLens Controls: Cyan H track, Emerald V track, Amber 3D Fusion Ball
+    const trackY = 670;
+    const trackHalf = 680;
+    const hx = Math.round((yawMilli / 1000) * trackHalf);
+    guideLines.push({
+      tag: 'proof.track_h',
+      colorHex: 'rgba(56, 189, 248, 0.55)',
+      pts: [
+        [-trackHalf, trackY],
+        [trackHalf, trackY],
+      ],
+      closed: false,
+      dashed: false,
+    });
+    lensHandles.push({
+      id: 'exact3d-h',
+      label: `水平转角 α ${yawDeg.toFixed(0)}°`,
+      worldX: hx,
+      worldY: trackY,
+      portX: ep.yawPort,
+      mapX: { offset: 0, scale: 1000 / trackHalf },
+      accent: 'cyan',
+    });
+
+    const vx = 1090;
+    const vHalf = 410;
+    const vy = Math.round(130 + (pitchMilli / 1000) * vHalf);
+    guideLines.push({
+      tag: 'proof.track_v',
+      colorHex: 'rgba(52, 211, 153, 0.55)',
+      pts: [
+        [vx, 130 - vHalf],
+        [vx, 130 + vHalf],
+      ],
+      closed: false,
+      dashed: false,
+    });
+    lensHandles.push({
+      id: 'exact3d-v',
+      label: `俯仰角 β ${pitchDeg.toFixed(0)}°`,
+      worldX: vx,
+      worldY: vy,
+      portY: ep.pitchPort,
+      mapY: { offset: -130, scale: 1000 / vHalf },
+      accent: 'emerald',
+    });
+
+    const ballOx = -1040;
+    const ballOy = 310;
+    const ballR = 195;
+    const ringPts: [number, number][] = [];
+    for (let i = 0; i <= 32; i++) {
+      const a = (i / 32) * Math.PI * 2;
+      ringPts.push([Math.round(ballOx + Math.cos(a) * ballR), Math.round(ballOy + Math.sin(a) * ballR)]);
+    }
+    guideLines.push({
+      tag: 'proof.sphere_ring',
+      colorHex: 'rgba(245, 158, 11, 0.42)',
+      pts: ringPts,
+      closed: true,
+      dashed: true,
+    });
+    guideLines.push({
+      tag: 'proof.sphere_axes',
+      colorHex: 'rgba(245, 158, 11, 0.25)',
+      pts: [
+        [ballOx - ballR, ballOy],
+        [ballOx + ballR, ballOy],
+      ],
+      closed: false,
+      dashed: false,
+    });
+    guideLines.push({
+      tag: 'proof.sphere_axes_v',
+      colorHex: 'rgba(245, 158, 11, 0.25)',
+      pts: [
+        [ballOx, ballOy - ballR],
+        [ballOx, ballOy + ballR],
+      ],
+      closed: false,
+      dashed: false,
+    });
+    lensHandles.push({
+      id: 'exact3d-ball',
+      label: '3D 融合球',
+      worldX: Math.round(ballOx + (yawMilli / 1000) * ballR),
+      worldY: Math.round(ballOy + (pitchMilli / 1000) * ballR),
+      portX: ep.yawPort,
+      portY: ep.pitchPort,
+      mapX: { offset: -ballOx, scale: 1000 / ballR },
+      mapY: { offset: -ballOy, scale: 1000 / ballR },
+      accent: 'amber',
+    });
+
+    exact3DProof = {
+      yawDeg,
+      pitchDeg,
+      mode,
+      depthMode,
+      artisticDelta: artMilli,
+      perspStrength: perspMilli,
+      vertexCount: vertEntries.length,
+      isometryMaxErrSq,
+      estZMaxErr,
+      estZDenom,
+      estZSampleCount,
+      carrierMaxErr,
+      carrierMeanErr,
+      naiveMaxErr,
+      naiveFormulaMaxErr,
+      naiveFormulaMismatch,
+      axisErrH,
+      axisErrV,
+      boundLhsSq,
+      boundRhsSq,
+      boundRatio,
+      boundSatisfied,
+      witness,
+      landmarks,
+      labels,
+      arrows,
+      rigRef: ep,
+    };
+  }
+
   return {
     renderWorld: {
       ...world,
@@ -1580,6 +2223,268 @@ export function evaluateDeclarativeStage(
     lensHandles,
     lighting2D,
     warpFormula,
+    exact3DProof,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 5. Pure Exact 3D Point Proof Evaluator & 121-Point Grid Sweep Benchmark
+// ---------------------------------------------------------------------------
+
+function artisticOffset(
+  d: Exact3DVertexDatum,
+  angleRad: number,
+  axis: 'h' | 'v',
+  artScale: number,
+): readonly [number, number] {
+  if (artScale <= 0) return [0, 0];
+  const s = Math.sin(angleRad);
+  if (axis === 'h') {
+    const wx = d.artHx ?? 0;
+    const wy = d.artHy ?? 0;
+    // Smooth odd-symmetric squash/bend anchored strictly at 0° (`sin(0) = 0`)
+    const mag = artScale * 96 * s;
+    return [wx * mag, wy * mag];
+  }
+  const wx = d.artVx ?? 0;
+  const wy = d.artVy ?? 0;
+  const mag = artScale * 96 * s;
+  return [wx * mag, wy * mag];
+}
+
+function projectWithOptionalPersp(
+  x: number,
+  y: number,
+  z: number,
+  perspMix: number,
+  camDist: number,
+  zNear: number,
+): readonly [number, number] {
+  if (perspMix <= 0) return [x, y];
+  const pScale = camDist / Math.max(zNear, camDist - z);
+  const s = 1 + (pScale - 1) * perspMix;
+  return [x * s, y * s];
+}
+
+function evaluateExact3DPoint(
+  d: Exact3DVertexDatum,
+  ep: Exact3DProofRigSpec,
+  alpha: number,
+  beta: number,
+  artScale: number,
+  depthMode: 0 | 1 | 2,
+  perspMix: number,
+  camDist: number,
+  zNear: number,
+) {
+  const r0 = rotXYOrtho(d.x0, d.y0, d.z0, alpha, beta);
+  const norm0Sq = d.x0 * d.x0 + d.y0 * d.y0 + d.z0 * d.z0;
+  const normRotSq = r0[0] * r0[0] + r0[1] * r0[1] + r0[2] * r0[2];
+  const isoErrSq = Math.abs(normRotSq - norm0Sq);
+
+  const trueXY = projectWithOptionalPersp(r0[0], r0[1], r0[2], perspMix, camDist, zNear);
+
+  // Build pure 2D orthographic H/V keyframe views (NO z0 passed into estZOrtho!)
+  const hSamples: Array<readonly [number, number, number]> =
+    depthMode === 0
+      ? ep.hSampleAnglesRad.map((a) => {
+          const [hx, hy] = rotXYOrtho(d.x0, d.y0, d.z0, a, 0);
+          return [a, hx, hy] as const;
+        })
+      : depthMode === 1
+        ? (() => {
+            const a = Math.PI / 4;
+            const [hx, hy] = rotXYOrtho(d.x0, d.y0, d.z0, a, 0);
+            return [[a, hx, hy] as const];
+          })()
+        : [];
+  const vSamples: Array<readonly [number, number, number]> =
+    depthMode === 0
+      ? ep.vSampleAnglesRad.map((b) => {
+          const [vx, vy] = rotXYOrtho(d.x0, d.y0, d.z0, 0, b);
+          return [b, vx, vy] as const;
+        })
+      : [];
+
+  let zDenom = 0;
+  for (const [a] of hSamples) zDenom += Math.sin(a) ** 2;
+  for (const [b] of vSamples) zDenom += Math.sin(b) ** 2;
+
+  const zHat = depthMode === 2 ? 0 : estZOrtho(d.x0, d.y0, 0, hSamples, vSamples);
+  const zErr = Math.abs(zHat - d.z0);
+
+  // Pure 2D artistic principal-axis keyframes P_H(α) and P_V(β)
+  const rH = rotXYOrtho(d.x0, d.y0, d.z0, alpha, 0);
+  const rV = rotXYOrtho(d.x0, d.y0, d.z0, 0, beta);
+  const offH = artisticOffset(d, alpha, 'h', artScale);
+  const offV = artisticOffset(d, beta, 'v', artScale);
+  const pH: readonly [number, number] = [rH[0] + offH[0], rH[1] + offH[1]];
+  const pV: readonly [number, number] = [rV[0] + offV[0], rV[1] + offV[1]];
+
+  const axisHXY = projectWithOptionalPersp(pH[0], pH[1], rH[2], perspMix, camDist, zNear);
+  const axisVXY = projectWithOptionalPersp(pV[0], pV[1], rV[2], perspMix, camDist, zNear);
+
+  // Rigid carrier Φ(α, β) constructed ONLY from lifted depth zHat
+  const phiAB = rotXYOrtho(d.x0, d.y0, zHat, alpha, beta);
+  const phiA0 = rotXYOrtho(d.x0, d.y0, zHat, alpha, 0);
+  const phi0B = rotXYOrtho(d.x0, d.y0, zHat, 0, beta);
+
+  const deltaH: readonly [number, number] = [pH[0] - phiA0[0], pH[1] - phiA0[1]];
+  const deltaV: readonly [number, number] = [pV[0] - phi0B[0], pV[1] - phi0B[1]];
+
+  const fusedOrtho = evalSphereCarrierFusionF64(
+    [phiAB[0], phiAB[1]],
+    deltaH,
+    deltaV,
+    alpha,
+    beta,
+  );
+  const carrierXY = projectWithOptionalPersp(
+    fusedOrtho[0],
+    fusedOrtho[1],
+    phiAB[2],
+    perspMix,
+    camDist,
+    zNear,
+  );
+
+  // Naive 2D additive blending: P₀ + (P_H(α) - P₀) + (P_V(β) - P₀)
+  const naiveOrtho: readonly [number, number] = [
+    d.x0 + (pH[0] - d.x0) + (pV[0] - d.x0),
+    d.y0 + (pH[1] - d.y0) + (pV[1] - d.y0),
+  ];
+  const naiveXY = projectWithOptionalPersp(
+    naiveOrtho[0],
+    naiveOrtho[1],
+    r0[2],
+    perspMix,
+    camDist,
+    zNear,
+  );
+
+  // Lean Theorem 5.7 exact algebraic discrepancy: Δy = sin(β) * (sin(α)*x₀ + (1 - cos(α))*z₀)
+  const formulaErrY = Math.sin(beta) * (Math.sin(alpha) * d.x0 + (1 - Math.cos(alpha)) * d.z0);
+  const measuredErrY = r0[1] - (d.y0 + (rH[1] - d.y0) + (rV[1] - d.y0));
+  const formulaMismatch = Math.abs(measuredErrY - formulaErrY);
+
+  const carrierErr = Math.hypot(carrierXY[0] - trueXY[0], carrierXY[1] - trueXY[1]);
+  const naiveErr = Math.hypot(naiveXY[0] - trueXY[0], naiveXY[1] - trueXY[1]);
+
+  // Lean Theorem 5.5 principal-axis exact interpolation checks
+  const fusedH0 = evalSphereCarrierFusionF64([phiA0[0], phiA0[1]], deltaH, [0, 0], alpha, 0);
+  const fused0V = evalSphereCarrierFusionF64([phi0B[0], phi0B[1]], [0, 0], deltaV, 0, beta);
+  const axisErrH = Math.hypot(fusedH0[0] - pH[0], fusedH0[1] - pH[1]);
+  const axisErrV = Math.hypot(fused0V[0] - pV[0], fused0V[1] - pV[1]);
+
+  // Lean Theorem 5.6 diagonal residual bound: ‖P - Φ‖² ≤ 2 (‖δH‖² + ‖δV‖²)
+  const boundLhsSq = (fusedOrtho[0] - phiAB[0]) ** 2 + (fusedOrtho[1] - phiAB[1]) ** 2;
+  const boundRhsSq = 2 * (deltaH[0] ** 2 + deltaH[1] ** 2 + deltaV[0] ** 2 + deltaV[1] ** 2);
+  const boundOk = boundLhsSq <= boundRhsSq + 1e-6;
+  const boundRatio = boundRhsSq > 1e-9 ? boundLhsSq / boundRhsSq : 0;
+
+  return {
+    trueXY,
+    carrierXY,
+    naiveXY,
+    axisHXY,
+    axisVXY,
+    zHat,
+    zErr,
+    zDenom,
+    isoErrSq,
+    carrierErr,
+    naiveErr,
+    formulaErrY,
+    formulaMismatch,
+    axisErrH,
+    axisErrV,
+    boundLhsSq,
+    boundRhsSq,
+    boundOk,
+    boundRatio,
+  };
+}
+
+/** Run an exhaustive 121-point (11 × 11) (α, β) sweep proving accuracy across the whole hemisphere. */
+export function runExact3DGridSweep(
+  ep: Exact3DProofRigSpec,
+  depthMode: 0 | 1 | 2 = 0,
+  artisticDelta = 0,
+  perspStrength = 0,
+): Exact3DSweepReport {
+  const yawDegs = [-75, -60, -45, -30, -15, 0, 15, 30, 45, 60, 75] as const;
+  const pitchDegs = [-60, -48, -36, -24, -12, 0, 12, 24, 36, 48, 60] as const;
+  const artScale = Math.max(0, Math.min(1000, artisticDelta)) / 1000;
+  const perspMix = Math.max(0, Math.min(1000, perspStrength)) / 1000;
+  const verts = Object.values(ep.vertices3D);
+
+  const cells: Exact3DSweepCell[] = [];
+  let worstCarrierErr = 0;
+  let sumCarrierErr = 0;
+  let worstNaiveErr = 0;
+  let sumNaiveErr = 0;
+  let worstFormulaMismatch = 0;
+  let worstBoundRatio = 0;
+  let allPassed = true;
+
+  for (const pitchDeg of pitchDegs) {
+    const beta = (pitchDeg * Math.PI) / 180;
+    for (const yawDeg of yawDegs) {
+      const alpha = (yawDeg * Math.PI) / 180;
+      let cellCarrierMax = 0;
+      let cellNaiveMax = 0;
+      let cellMismatchMax = 0;
+      let cellBoundOk = true;
+      for (const d of verts) {
+        const r = evaluateExact3DPoint(
+          d,
+          ep,
+          alpha,
+          beta,
+          artScale,
+          depthMode,
+          perspMix,
+          ep.camDist,
+          ep.zNear,
+        );
+        if (r.carrierErr > cellCarrierMax) cellCarrierMax = r.carrierErr;
+        if (r.naiveErr > cellNaiveMax) cellNaiveMax = r.naiveErr;
+        if (r.formulaMismatch > cellMismatchMax) cellMismatchMax = r.formulaMismatch;
+        if (r.boundRatio > worstBoundRatio) worstBoundRatio = r.boundRatio;
+        if (!r.boundOk) cellBoundOk = false;
+      }
+      if (!cellBoundOk) allPassed = false;
+      if (depthMode !== 2 && artScale === 0 && perspMix === 0 && cellCarrierMax > 1e-6) {
+        allPassed = false;
+      }
+      worstCarrierErr = Math.max(worstCarrierErr, cellCarrierMax);
+      sumCarrierErr += cellCarrierMax;
+      worstNaiveErr = Math.max(worstNaiveErr, cellNaiveMax);
+      sumNaiveErr += cellNaiveMax;
+      worstFormulaMismatch = Math.max(worstFormulaMismatch, cellMismatchMax);
+      cells.push({
+        yawDeg,
+        pitchDeg,
+        carrierMaxErr: cellCarrierMax,
+        naiveMaxErr: cellNaiveMax,
+        formulaMismatch: cellMismatchMax,
+        boundOk: cellBoundOk,
+      });
+    }
+  }
+
+  const n = Math.max(1, cells.length);
+  return {
+    yawDegs,
+    pitchDegs,
+    cells,
+    worstCarrierErr,
+    meanCarrierErr: sumCarrierErr / n,
+    worstNaiveErr,
+    meanNaiveErr: sumNaiveErr / n,
+    worstFormulaMismatch,
+    worstBoundRatio,
+    allPassed,
   };
 }
 

@@ -9,21 +9,32 @@
  *   - Code-driven rigs & timelines project directly as draggable 2D control lines.
  * - On-demand Collaboration Review drawer with 3 focused truth views:
  *   1. AI 审阅 (MVCC Branch review + Human SemanticDiff stream)
- *   2. 代码契约 (PublicInterface ports + Builder/Driver & v1→v2 compatibility checks + .mo2d export)
+ *   2. 代码契约 (PublicInterface ports + Boundary Seal & v1→v2 compatibility checks + .mo2d export)
  *   3. 结构真值 (SceneTree visibility/blend/clip + vertex lock/split + collapsible RFC-004 shared digest)
  */
 
 import {
+  evalSparseTrackAt,
+  findSceneNode,
   FLAGSHIP_ASSETS,
+  isKeyframeHumanProtected,
   isVertexHumanProtected,
+  runExact3DGridSweep,
   StageControllerV9,
   STD_ASSETS,
+  trackTargetCanonicalKey,
   type AiProposalKind,
   type BlendMode,
   type EvaluatedComplex,
   type EvaluatedShowcaseStageView,
+  type Exact3DProofTelemetry,
   type InteractiveLensHandle,
+  type KeyframeAddress,
+  type SceneNode,
+  type SparseTrack,
   type StageAssetId,
+  type TrackEasing,
+  type ZoomScope,
 } from '../../mo2d-ts/src/index.ts';
 import {
   canvasToWorldMilli,
@@ -32,13 +43,14 @@ import {
   worldMilliToCanvas,
 } from './stage_renderer.ts';
 
-type ReviewTab = 'ai' | 'code' | 'tree';
+type ReviewTab = 'proof' | 'ai' | 'code' | 'tree';
 
 const controller = new StageControllerV9('showcase/crimson_gallery');
 
 // DOM Elements
 const canvas = document.getElementById('stage') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
+const proofHud = document.getElementById('proof-hud') as HTMLDivElement;
 const feedbackBar = document.getElementById('feedback-bar') as HTMLDivElement;
 const proposalStrip = document.getElementById('proposal-strip') as HTMLDivElement;
 const proposalStripText = document.getElementById('proposal-strip-text') as HTMLSpanElement;
@@ -48,15 +60,23 @@ const assetSelect = document.getElementById('asset-select') as HTMLSelectElement
 const btnReset = document.getElementById('btn-reset') as HTMLButtonElement;
 const btnPlay = document.getElementById('btn-play') as HTMLButtonElement;
 const btnGuides = document.getElementById('btn-guides') as HTMLButtonElement;
-const capBuilderBtn = document.getElementById('cap-builder') as HTMLButtonElement;
-const capDriverBtn = document.getElementById('cap-driver') as HTMLButtonElement;
+const btnInteriorToggle = document.getElementById('btn-interior-toggle') as HTMLButtonElement;
+const btnSealLock = document.getElementById('btn-seal-lock') as HTMLButtonElement;
+const navProof = document.getElementById('nav-proof') as HTMLButtonElement;
+const navTimeline = document.getElementById('nav-timeline') as HTMLButtonElement;
 const navAi = document.getElementById('nav-ai') as HTMLButtonElement;
 const navCode = document.getElementById('nav-code') as HTMLButtonElement;
 const navTree = document.getElementById('nav-tree') as HTMLButtonElement;
+const zoomBreadcrumb = document.getElementById('zoom-breadcrumb') as HTMLElement;
+const btnZoomEsc = document.getElementById('btn-zoom-esc') as HTMLButtonElement;
+const timelineTray = document.getElementById('timeline-tray') as HTMLElement;
 const drawerEl = document.getElementById('studio-drawer') as HTMLElement;
 const drawerTitle = document.getElementById('drawer-title') as HTMLHeadingElement;
 const drawerBody = document.getElementById('drawer-body') as HTMLDivElement;
 const btnCloseDrawer = document.getElementById('btn-close-drawer') as HTMLButtonElement;
+
+// Collapsible SceneTree group node state (UI-only fold/unfold; root asset node starts expanded in panel)
+const expandedSceneGroups = new Set<number>([controller.rootAssetNodeId]);
 
 // UI State — Drawer collapsed by default so the stage owns 100% of the viewport
 let showVisualGuides = controller.descriptor.defaultShowGuides;
@@ -183,14 +203,383 @@ function syncPortControlsInPlace(): void {
   });
 }
 
+interface CrumbMenuOption {
+  readonly label: string;
+  readonly tag?: string;
+  readonly tagClass?: 'locked' | 'asset';
+  readonly active?: boolean;
+  readonly disabled?: boolean;
+  readonly onSelect: () => void;
+}
+
+interface CrumbMenuSection {
+  readonly heading: string;
+  readonly items: readonly CrumbMenuOption[];
+}
+
+let openCrumbMenuEl: HTMLDivElement | null = null;
+let openCrumbMenuIdx: number | null = null;
+
+function closeCrumbMenu(restoreBtnClass = true): void {
+  if (openCrumbMenuEl) {
+    openCrumbMenuEl.remove();
+    openCrumbMenuEl = null;
+  }
+  openCrumbMenuIdx = null;
+  if (restoreBtnClass) {
+    zoomBreadcrumb.querySelectorAll('.crumb-caret.open').forEach((el) => {
+      el.classList.remove('open');
+    });
+  }
+}
+
+function applyCrumbNavigation(expandNodeId?: number): void {
+  if (expandNodeId !== undefined) {
+    expandedSceneGroups.add(expandNodeId);
+  }
+  closeCrumbMenu();
+  syncFeedbackIfChanged(true);
+  needsRedraw = true;
+  updateChrome();
+  renderTimelineTray();
+  renderDrawer();
+}
+
+function describeNodeBadge(node: SceneNode): { text: string; cls?: 'locked' | 'asset' } {
+  const sealedSelf = Boolean(node.sealed);
+  const sealedInherited = !sealedSelf && controller.isNodeSealed(node.id);
+  if (sealedSelf) return { text: '已封口', cls: 'locked' };
+  if (sealedInherited) return { text: '继承封口', cls: 'locked' };
+  if (node.assetRef !== undefined) return { text: `资产#${node.assetRef}`, cls: 'asset' };
+  if (!node.visible) return { text: '隐藏' };
+  if (node.payload.kind === 'empty') return { text: `${node.children.length} 子项` };
+  if (node.payload.kind === 'faces') return { text: `${node.payload.faceIds.length} 面` };
+  if (node.payload.kind === 'edges') return { text: `${node.payload.edgeIds.length} 线` };
+  return { text: `M#${node.payload.matterId}` };
+}
+
+function buildCrumbMenuSections(scope: ZoomScope, idx: number): CrumbMenuSection[] {
+  const stack = controller.zoomStack;
+  const nextScope = stack[idx + 1];
+  const sections: CrumbMenuSection[] = [];
+
+  if (scope.domain === 'world') {
+    const root = controller.world.scene;
+    const rootBadge = describeNodeBadge(root);
+    const rootSealed = controller.isNodeSealed(root.id);
+    sections.push({
+      heading: '场景根（钻入内部）',
+      items: [
+        {
+          label: controller.describeSceneNode(root),
+          tag: rootBadge.text,
+          tagClass: rootBadge.cls,
+          active: nextScope?.domain === 'sceneNode' && nextScope.nodeId === root.id,
+          disabled: rootSealed,
+          onSelect: () => {
+            controller.diveInto({
+              domain: 'sceneNode',
+              nodeId: root.id,
+              assetRef: root.assetRef,
+              label: controller.describeSceneNode(root),
+            });
+            applyCrumbNavigation(root.id);
+          },
+        },
+      ],
+    });
+
+    const tls = controller.getActionTimelines();
+    if (tls.length > 0) {
+      sections.push({
+        heading: '时间线（直达 L1）',
+        items: tls.map((tl) => ({
+          label: tl.name,
+          tag: rootSealed ? '已封口' : `${tl.tracks?.length ?? 0} 轨`,
+          tagClass: rootSealed ? ('locked' as const) : undefined,
+          active: nextScope?.domain === 'timeline' && nextScope.timelineId === tl.id,
+          disabled: rootSealed,
+          onSelect: () => {
+            controller.openTimelineLevel(tl.id, 1);
+            applyCrumbNavigation(root.id);
+          },
+        })),
+      });
+    }
+    return sections;
+  }
+
+  if (scope.domain === 'sceneNode') {
+    const node = findSceneNode(controller.world.scene, scope.nodeId);
+    if (!node) return sections;
+    const childItems: CrumbMenuOption[] = node.children.map((child) => {
+      const badge = describeNodeBadge(child);
+      const locked = controller.isNodeSealed(child.id);
+      return {
+        label: controller.describeSceneNode(child),
+        tag: badge.text,
+        tagClass: badge.cls,
+        active: nextScope?.domain === 'sceneNode' && nextScope.nodeId === child.id,
+        disabled: locked,
+        onSelect: () => {
+          controller.diveInto({
+            domain: 'sceneNode',
+            nodeId: child.id,
+            assetRef: child.assetRef,
+            label: controller.describeSceneNode(child),
+          });
+          applyCrumbNavigation(child.id);
+        },
+      };
+    });
+    if (childItems.length > 0) {
+      sections.push({ heading: `子节点（${childItems.length}）`, items: childItems });
+    }
+
+    const tls = controller.getActionTimelines();
+    if (tls.length > 0 && node.id === controller.rootAssetNodeId) {
+      const rootSealed = controller.isNodeSealed(node.id);
+      sections.push({
+        heading: '时间线（直达 L1）',
+        items: tls.map((tl) => ({
+          label: tl.name,
+          tag: rootSealed ? '已封口' : `${tl.tracks?.length ?? 0} 轨`,
+          tagClass: rootSealed ? ('locked' as const) : undefined,
+          active: nextScope?.domain === 'timeline' && nextScope.timelineId === tl.id,
+          disabled: rootSealed,
+          onSelect: () => {
+            controller.openTimelineLevel(tl.id, 1);
+            applyCrumbNavigation(node.id);
+          },
+        })),
+      });
+    }
+    return sections;
+  }
+
+  if (scope.domain === 'timeline') {
+    const tls = controller.getActionTimelines();
+    const activeTl = tls.find((t) => t.id === scope.timelineId) ?? null;
+
+    if (scope.level === 1 && tls.length > 0) {
+      sections.push({
+        heading: '切换时间线（L1）',
+        items: tls.map((tl) => ({
+          label: tl.name,
+          tag: tl.id === scope.timelineId ? '当前' : `${tl.tracks?.length ?? 0} 轨`,
+          active: tl.id === scope.timelineId,
+          onSelect: () => {
+            controller.openTimelineLevel(tl.id, 1);
+            applyCrumbNavigation();
+          },
+        })),
+      });
+    }
+
+    const tracks = activeTl?.tracks ?? [];
+    if (activeTl && tracks.length > 0) {
+      sections.push({
+        heading: scope.level === 2 ? '切换轨道（L2）' : '展开轨道曲线（L2）',
+        items: tracks.map((tr) => {
+          const key = trackTargetCanonicalKey(tr.target);
+          return {
+            label: key,
+            tag: tr.domain === 'isomorphic' ? '连续' : '离散',
+            active:
+              (scope.level === 2 && scope.trackTargetKey === key) ||
+              (nextScope?.domain === 'timeline' &&
+                nextScope.level === 2 &&
+                nextScope.trackTargetKey === key),
+            onSelect: () => {
+              controller.openTimelineLevel(activeTl.id, 2, key);
+              applyCrumbNavigation();
+            },
+          };
+        }),
+      });
+    }
+    return sections;
+  }
+
+  return sections;
+}
+
+function toggleCrumbMenu(anchor: HTMLElement, scope: ZoomScope, idx: number): void {
+  if (openCrumbMenuIdx === idx) {
+    closeCrumbMenu();
+    return;
+  }
+  closeCrumbMenu();
+
+  const sections = buildCrumbMenuSections(scope, idx);
+  const totalItems = sections.reduce((sum, s) => sum + s.items.length, 0);
+
+  const menu = document.createElement('div');
+  menu.className = 'crumb-menu';
+  menu.setAttribute('role', 'menu');
+
+  const list = document.createElement('div');
+  list.className = 'crumb-menu-list';
+
+  const renderList = (query: string): void => {
+    list.innerHTML = '';
+    const q = query.trim().toLowerCase();
+    let renderedSections = 0;
+
+    for (const sec of sections) {
+      const filtered = q
+        ? sec.items.filter(
+            (it) =>
+              it.label.toLowerCase().includes(q) ||
+              (it.tag ? it.tag.toLowerCase().includes(q) : false),
+          )
+        : sec.items;
+      if (filtered.length === 0) continue;
+
+      if (renderedSections > 0) {
+        const sep = document.createElement('div');
+        sep.className = 'crumb-menu-sep';
+        list.appendChild(sep);
+      }
+      renderedSections += 1;
+
+      const heading = document.createElement('div');
+      heading.className = 'crumb-menu-heading';
+      heading.textContent = sec.heading;
+      list.appendChild(heading);
+
+      for (const item of filtered) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `crumb-menu-item${item.active ? ' active' : ''}`;
+        btn.disabled = Boolean(item.disabled);
+        btn.setAttribute('role', 'menuitem');
+
+        const lbl = document.createElement('span');
+        lbl.className = 'crumb-menu-label';
+        lbl.textContent = item.label;
+        btn.appendChild(lbl);
+
+        if (item.tag) {
+          const tag = document.createElement('span');
+          tag.className = `crumb-menu-tag${item.tagClass ? ` ${item.tagClass}` : ''}`;
+          tag.textContent = item.tag;
+          btn.appendChild(tag);
+        }
+
+        btn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          item.onSelect();
+        });
+        list.appendChild(btn);
+      }
+    }
+
+    if (renderedSections === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'crumb-menu-empty';
+      empty.textContent = totalItems === 0 ? '无下级可选项' : '无匹配项';
+      list.appendChild(empty);
+    }
+  };
+
+  let filterInput: HTMLInputElement | null = null;
+  if (totalItems > 6) {
+    filterInput = document.createElement('input');
+    filterInput.type = 'search';
+    filterInput.className = 'crumb-menu-filter';
+    filterInput.placeholder = '筛选节点 / 轨道…';
+    filterInput.addEventListener('input', () => renderList(filterInput!.value));
+    filterInput.addEventListener('click', (ev) => ev.stopPropagation());
+    menu.appendChild(filterInput);
+  }
+
+  renderList('');
+  menu.appendChild(list);
+  document.body.appendChild(menu);
+
+  const rect = anchor.getBoundingClientRect();
+  const menuW = Math.min(320, Math.max(228, menu.offsetWidth));
+  const left = Math.max(8, Math.min(window.innerWidth - menuW - 8, rect.left));
+  menu.style.left = `${left}px`;
+  menu.style.top = `${rect.bottom + 6}px`;
+
+  anchor.classList.add('open');
+  openCrumbMenuEl = menu;
+  openCrumbMenuIdx = idx;
+
+  if (filterInput) {
+    requestAnimationFrame(() => filterInput?.focus());
+  }
+}
+
+function renderBreadcrumb(): void {
+  closeCrumbMenu();
+  zoomBreadcrumb.innerHTML = '';
+  const stack = controller.zoomStack;
+  stack.forEach((scope, idx) => {
+    if (idx > 0) {
+      const sep = document.createElement('span');
+      sep.className = 'crumb-sep';
+      sep.textContent = '/';
+      zoomBreadcrumb.appendChild(sep);
+    }
+    const seg = document.createElement('span');
+    seg.className = 'crumb-seg';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `crumb-btn${idx === stack.length - 1 ? ' current' : ''}`;
+    btn.textContent = scope.label;
+    btn.title = `${scope.domain}: ${scope.label}`;
+    if (idx < stack.length - 1) {
+      btn.addEventListener('click', () => {
+        controller.jumpToBreadcrumb(idx);
+        applyCrumbNavigation();
+      });
+    }
+    seg.appendChild(btn);
+
+    const hasMenu = buildCrumbMenuSections(scope, idx).some((s) => s.items.length > 0);
+    if (hasMenu) {
+      const caret = document.createElement('button');
+      caret.type = 'button';
+      caret.className = 'crumb-caret';
+      caret.textContent = '▾';
+      caret.title = `选择「${scope.label}」下的目标`;
+      caret.setAttribute('aria-haspopup', 'menu');
+      caret.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        toggleCrumbMenu(caret, scope, idx);
+      });
+      seg.appendChild(caret);
+    }
+
+    zoomBreadcrumb.appendChild(seg);
+  });
+  btnZoomEsc.classList.toggle('hidden', stack.length <= 1);
+}
+
 function updateChrome(): void {
+  const hasProof = controller.descriptor.liveReadout === 'exact_3d_proof';
+  const hasTimelines = controller.getActionTimelines().length > 0;
+  navProof.classList.toggle('hidden', !hasProof);
+  navProof.classList.toggle('active', activeTab === 'proof');
+  navTimeline.classList.toggle('hidden', !hasTimelines);
+  navTimeline.classList.toggle('active', controller.timelineExpandLevel > 0);
   navAi.classList.toggle('active', activeTab === 'ai');
   navCode.classList.toggle('active', activeTab === 'code');
   navTree.classList.toggle('active', activeTab === 'tree');
+  if (!hasProof && activeTab === 'proof') {
+    activeTab = null;
+  }
 
   btnGuides.classList.toggle('active', showVisualGuides);
-  capBuilderBtn.classList.toggle('active', controller.capability === 'builder');
-  capDriverBtn.classList.toggle('active', controller.capability === 'driver');
+  const inside = controller.isInsideAsset;
+  btnInteriorToggle.textContent = inside ? '退回外部' : '展开内部';
+  btnInteriorToggle.classList.toggle('active', inside);
+  btnSealLock.textContent = controller.assetSealed ? '已封口' : '未封口';
+  btnSealLock.classList.toggle('btn-amber-outline', controller.assetSealed);
   btnPlay.textContent = playing ? '暂停' : '播放';
 
   if (assetSelect.value !== controller.currentAssetId) {
@@ -202,23 +591,39 @@ function updateChrome(): void {
   } else {
     drawerEl.classList.remove('hidden');
     drawerTitle.textContent =
-      activeTab === 'ai' ? 'AI 审阅' : activeTab === 'code' ? '代码契约' : '结构真值';
+      activeTab === 'proof'
+        ? '精确 3D 理论与实证'
+        : activeTab === 'ai'
+          ? 'AI 审阅'
+          : activeTab === 'code'
+            ? '代码契约'
+            : '结构真值';
   }
 
+  timelineTray.classList.toggle('hidden', controller.timelineExpandLevel === 0);
+  renderBreadcrumb();
   syncProposalStrip();
 }
 
 function selectStageAsset(id: StageAssetId): void {
   controller.selectAsset(id);
+  expandedSceneGroups.clear();
+  expandedSceneGroups.add(controller.rootAssetNodeId);
   lastNotifiedText = controller.lastFeedback.message;
   feedbackBar.classList.add('hidden');
   const desc = controller.descriptor;
   playing = desc.autoAnimate;
   showVisualGuides = desc.defaultShowGuides;
+  if (desc.liveReadout === 'exact_3d_proof') {
+    activeTab = 'proof';
+  } else if (activeTab === 'proof') {
+    activeTab = null;
+  }
   animTick = 0;
   zoom = 1.0;
   needsRedraw = true;
   updateChrome();
+  renderTimelineTray();
   renderDrawer();
 }
 
@@ -226,13 +631,363 @@ function renderDrawer(): void {
   if (activeTab === null) return;
   drawerBody.innerHTML = '';
 
-  if (activeTab === 'ai') {
+  if (activeTab === 'proof') {
+    renderExact3DProofPanel();
+  } else if (activeTab === 'ai') {
     renderAiReviewPanel();
   } else if (activeTab === 'code') {
     renderCodeContractPanel();
   } else {
     renderStructureTruthPanel();
   }
+}
+
+// ---------------------------------------------------------------------------
+// Tab 0: 精确 3D 理论与实证 (Live Proof Ledger, Presets & 121-Point Sweep)
+// ---------------------------------------------------------------------------
+
+function fmtErr(n: number): string {
+  if (!Number.isFinite(n)) return 'NaN';
+  if (n === 0) return '0.000';
+  if (Math.abs(n) < 1e-4) return n.toExponential(2);
+  return n.toFixed(3);
+}
+
+function syncProofHud(proof: Exact3DProofTelemetry | undefined): void {
+  if (!proof) {
+    proofHud.classList.add('hidden');
+    return;
+  }
+  proofHud.classList.remove('hidden');
+  const isRigidExact = proof.depthMode !== 2 && proof.artisticDelta === 0 && proof.perspStrength === 0;
+  const carrierCls =
+    proof.carrierMaxErr < 1e-5 ? 'ok' : isRigidExact ? 'err' : 'warn';
+  const zCls = proof.estZMaxErr < 1e-5 ? 'ok' : proof.depthMode === 2 ? 'err' : 'warn';
+  const boundCls = proof.boundSatisfied ? 'ok' : 'err';
+
+  proofHud.innerHTML = `
+    <div class="proof-hud-head">
+      <span class="proof-hud-title">实时误差对表（${proof.vertexCount} 顶点）</span>
+      <span class="proof-hud-angles">α ${proof.yawDeg.toFixed(1)}° · β ${proof.pitchDeg.toFixed(1)}°</span>
+    </div>
+    <div class="proof-hud-row">
+      <span class="proof-hud-label">estZ 闭式提深误差</span>
+      <span class="proof-hud-val ${zCls}">${fmtErr(proof.estZMaxErr)}${proof.depthMode === 2 ? ' (未提深)' : ''}</span>
+    </div>
+    <div class="proof-hud-row">
+      <span class="proof-hud-label">mo2d 载波融合误差</span>
+      <span class="proof-hud-val ${carrierCls}">${fmtErr(proof.carrierMaxErr)}${proof.carrierMaxErr < 1e-5 ? ' ✓ 精确' : ''}</span>
+    </div>
+    <div class="proof-hud-row">
+      <span class="proof-hud-label">纯 2D 加法实测误差</span>
+      <span class="proof-hud-val ${proof.naiveMaxErr > 5 ? 'err' : 'ok'}">${fmtErr(proof.naiveMaxErr)}</span>
+    </div>
+    <div class="proof-hud-row">
+      <span class="proof-hud-label">定理 5.7 公式预测误差</span>
+      <span class="proof-hud-val">${fmtErr(proof.naiveFormulaMaxErr)}</span>
+    </div>
+    <div class="proof-hud-row">
+      <span class="proof-hud-label">主轴忠实 / 有界不等式</span>
+      <span class="proof-hud-val ${boundCls}">${fmtErr(Math.max(proof.axisErrH, proof.axisErrV))} · ${proof.boundSatisfied ? '≤ 上界 ✓' : '越界'}</span>
+    </div>
+    <div class="proof-hud-foot">绿线=真值3D · 实体=mo2d · 红虚线=纯加法</div>
+  `;
+}
+
+function applyExact3DPreset(presetIdx: 0 | 1 | 2): void {
+  controller.drivePort(6, presetIdx);
+  if (presetIdx === 0) {
+    // Precision Orrery Cube — clean overlay proving zero rigid error
+    controller.drivePort(1, 520);
+    controller.drivePort(2, 480);
+    controller.drivePort(3, 0);
+    controller.drivePort(4, 0);
+    controller.drivePort(5, 0);
+    controller.drivePort(7, 0);
+  } else if (presetIdx === 1) {
+    // Extreme oblique cross-term angle — side-by-side 3-way proof
+    controller.drivePort(1, 740);
+    controller.drivePort(2, 760);
+    controller.drivePort(3, 1);
+    controller.drivePort(4, 0);
+    controller.drivePort(5, 0);
+    controller.drivePort(7, 0);
+  } else {
+    // Non-rigid hand-drawn artistic deviation — proves Thm 5.5 & 5.6
+    controller.drivePort(1, 520);
+    controller.drivePort(2, 480);
+    controller.drivePort(3, 0);
+    controller.drivePort(4, 720);
+    controller.drivePort(5, 0);
+    controller.drivePort(7, 0);
+  }
+  needsRedraw = true;
+  renderDrawer();
+}
+
+function renderSweepHeatmapSvg(
+  cells: ReturnType<typeof runExact3DGridSweep>['cells'],
+  yawDegs: readonly number[],
+  pitchDegs: readonly number[],
+  pick: 'carrier' | 'naive',
+  maxScale: number,
+  activeYawDeg: number,
+  activePitchDeg: number,
+): string {
+  const cols = yawDegs.length;
+  const rows = pitchDegs.length;
+  const cellW = 14;
+  const cellH = 11;
+  const W = cols * cellW;
+  const H = rows * cellH;
+  const rects: string[] = [];
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cell = cells[r * cols + c];
+      const val = pick === 'carrier' ? cell.carrierMaxErr : cell.naiveMaxErr;
+      const t = Math.max(0, Math.min(1, val / Math.max(1e-6, maxScale)));
+      let fill: string;
+      if (val < 1e-4) {
+        fill = '#065f46'; // exact zero: deep emerald
+      } else if (pick === 'carrier') {
+        const lum = Math.round(52 + t * 140);
+        fill = `rgba(245, 158, 11, ${(0.28 + t * 0.68).toFixed(2)})`;
+        void lum;
+      } else {
+        fill = `rgba(244, 63, 94, ${(0.18 + t * 0.8).toFixed(2)})`;
+      }
+      const isCur =
+        Math.abs(cell.yawDeg - activeYawDeg) < 7.6 &&
+        Math.abs(cell.pitchDeg - activePitchDeg) < 6.1;
+      const stroke = isCur ? ' stroke="#f8fafc" stroke-width="1.3"' : '';
+      const tip = `α=${cell.yawDeg}°, β=${cell.pitchDeg}°: ${fmtErr(val)}`;
+      rects.push(
+        `<rect class="sweep-cell" data-yaw="${cell.yawDeg}" data-pitch="${cell.pitchDeg}" x="${c * cellW}" y="${r * cellH}" width="${cellW - 1}" height="${cellH - 1}" rx="1.5" fill="${fill}"${stroke}><title>${tip}</title></rect>`,
+      );
+    }
+  }
+  return `<svg class="sweep-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${pick === 'carrier' ? 'mo2d 载波误差热力图' : '纯加法误差热力图'}">${rects.join('')}</svg>`;
+}
+
+function renderExact3DProofPanel(): void {
+  const frame = lastRenderedView;
+  const proof = frame?.exact3DProof;
+  if (!proof) {
+    drawerBody.innerHTML = `<p class="section-hint">请切换到「06. 精确3D · 理论与实证」场景以查看实时数学证明与扫测对比。</p>`;
+    return;
+  }
+
+  const pv = controller.world.portValues;
+  const activePreset = pv[6] ?? 0;
+
+  // Section 1: Practical Cases & Live Controls
+  const ctrlSec = document.createElement('div');
+  ctrlSec.className = 'panel-section';
+  ctrlSec.innerHTML = `
+    <div class="section-head">
+      <h3 class="section-title">实证案例与对照控制</h3>
+      <span class="section-meta">${proof.vertexCount} 顶点</span>
+    </div>
+    <p class="section-hint">仅输入纯 2D 正交视图 A_H(α,0) 与 A_V(0,β)，不直接向算法传入 z₀；对比真值 3D、mo2d 载波融合与纯 2D 加法混合。</p>
+    <div class="segmented" role="group" aria-label="实证案例预设">
+      <button type="button" class="seg-btn${activePreset === 0 ? ' active' : ''}" data-preset="0">精密星仪</button>
+      <button type="button" class="seg-btn${activePreset === 1 ? ' active' : ''}" data-preset="1">斜角极值</button>
+      <button type="button" class="seg-btn${activePreset === 2 ? ' active' : ''}" data-preset="2">手绘非刚体</button>
+    </div>
+    <div class="port-list">
+      <div class="port-row">
+        <div class="port-label-row"><span class="port-name">画布对照模式</span><span class="port-value">${proof.mode === 0 ? '叠合' : proof.mode === 1 ? '三方并排' : '纯享'}</span></div>
+        <div class="segmented">
+          <button type="button" class="seg-btn${proof.mode === 0 ? ' active' : ''}" data-pmode="0">叠合误差场</button>
+          <button type="button" class="seg-btn${proof.mode === 1 ? ' active' : ''}" data-pmode="1">并排三方对照</button>
+          <button type="button" class="seg-btn${proof.mode === 2 ? ' active' : ''}" data-pmode="2">纯享3D</button>
+        </div>
+      </div>
+      <div class="port-row">
+        <div class="port-label-row"><span class="port-name">深度来源（验证 estZ 反解）</span><span class="port-value">${proof.estZSampleCount} 视图</span></div>
+        <div class="segmented">
+          <button type="button" class="seg-btn${proof.depthMode === 0 ? ' active' : ''}" data-dmode="0">最小二乘 estZ</button>
+          <button type="button" class="seg-btn${proof.depthMode === 1 ? ' active' : ''}" data-dmode="1">单角 H 提深</button>
+          <button type="button" class="seg-btn${proof.depthMode === 2 ? ' active' : ''}" data-dmode="2">扁平 zRef=0</button>
+        </div>
+      </div>
+      <div class="port-row">
+        <div class="port-label-row"><span class="port-name">水平转角 α</span><span class="port-value" data-p-readout="yaw">${proof.yawDeg.toFixed(1)}°</span></div>
+        <input type="range" class="port-slider" min="-1000" max="1000" step="1" value="${pv[1] ?? 520}" data-p-port="1" />
+      </div>
+      <div class="port-row">
+        <div class="port-label-row"><span class="port-name">俯仰转角 β</span><span class="port-value" data-p-readout="pitch">${proof.pitchDeg.toFixed(1)}°</span></div>
+        <input type="range" class="port-slider" min="-1000" max="1000" step="1" value="${pv[2] ?? 480}" data-p-port="2" />
+      </div>
+      <div class="port-row">
+        <div class="port-label-row"><span class="port-name">手绘非刚体艺术形变 (δ)</span><span class="port-value" data-p-readout="art">${proof.artisticDelta}</span></div>
+        <input type="range" class="port-slider" min="0" max="1000" step="10" value="${pv[4] ?? 0}" data-p-port="4" />
+      </div>
+      <div class="port-row">
+        <div class="port-label-row"><span class="port-name">Stage3D 透视强度</span><span class="port-value" data-p-readout="persp">${proof.perspStrength}</span></div>
+        <input type="range" class="port-slider" min="0" max="1000" step="10" value="${pv[7] ?? 0}" data-p-port="7" />
+      </div>
+    </div>
+  `;
+  drawerBody.appendChild(ctrlSec);
+
+  ctrlSec.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => {
+    b.addEventListener('click', () => applyExact3DPreset(Number(b.dataset.preset) as 0 | 1 | 2));
+  });
+  ctrlSec.querySelectorAll<HTMLButtonElement>('[data-pmode]').forEach((b) => {
+    b.addEventListener('click', () => {
+      controller.drivePort(3, Number(b.dataset.pmode));
+      needsRedraw = true;
+      window.requestAnimationFrame(() => renderDrawer());
+    });
+  });
+  ctrlSec.querySelectorAll<HTMLButtonElement>('[data-dmode]').forEach((b) => {
+    b.addEventListener('click', () => {
+      controller.drivePort(5, Number(b.dataset.dmode));
+      needsRedraw = true;
+      window.requestAnimationFrame(() => renderDrawer());
+    });
+  });
+  ctrlSec.querySelectorAll<HTMLInputElement>('input[data-p-port]').forEach((input) => {
+    input.addEventListener('input', () => {
+      const pid = Number(input.dataset.pPort);
+      const val = Number(input.value);
+      controller.drivePort(pid, val);
+      const roYaw = ctrlSec.querySelector('[data-p-readout="yaw"]');
+      const roPitch = ctrlSec.querySelector('[data-p-readout="pitch"]');
+      const roArt = ctrlSec.querySelector('[data-p-readout="art"]');
+      const roPersp = ctrlSec.querySelector('[data-p-readout="persp"]');
+      if (pid === 1 && roYaw) roYaw.textContent = `${((val / 1000) * 90).toFixed(1)}°`;
+      if (pid === 2 && roPitch) roPitch.textContent = `${((val / 1000) * 75).toFixed(1)}°`;
+      if (pid === 4 && roArt) roArt.textContent = String(val);
+      if (pid === 7 && roPersp) roPersp.textContent = String(val);
+      needsRedraw = true;
+    });
+    input.addEventListener('change', () => renderDrawer());
+  });
+
+  // Section 2: Worst-Case Landmark Witness Table
+  if (proof.witness) {
+    const w = proof.witness;
+    const witSec = document.createElement('div');
+    witSec.className = 'panel-section';
+    witSec.innerHTML = `
+      <div class="section-head">
+        <h3 class="section-title">最劣误差特征点现场举证</h3>
+        <span class="section-meta">${escapeHtml(w.label)}</span>
+      </div>
+      <table class="witness-table">
+        <tr><th>真值 P₀ = (x₀, y₀, z₀)</th><td>(${w.x0.toFixed(0)}, ${w.y0.toFixed(0)}, ${w.z0.toFixed(0)})</td></tr>
+        <tr><th>纯 2D 反解 ẑ（误差）</th><td style="color:${w.zErr < 1e-4 ? '#6ee7b7' : '#fda4af'}">${w.zHat.toFixed(2)} (${fmtErr(w.zErr)})</td></tr>
+        <tr><th>真值 3D 投影</th><td>(${w.trueXY[0].toFixed(1)}, ${w.trueXY[1].toFixed(1)})</td></tr>
+        <tr><th>mo2d 载波融合（误差）</th><td style="color:${w.carrierErr < 1e-4 ? '#6ee7b7' : '#fcd34d'}">(${w.carrierXY[0].toFixed(1)}, ${w.carrierXY[1].toFixed(1)}) · ${fmtErr(w.carrierErr)}</td></tr>
+        <tr><th>纯 2D 加法（误差）</th><td style="color:${w.naiveErr > 2 ? '#fda4af' : '#6ee7b7'}">(${w.naiveXY[0].toFixed(1)}, ${w.naiveXY[1].toFixed(1)}) · ${fmtErr(w.naiveErr)}</td></tr>
+        <tr><th>定理 5.7 预测 Δy</th><td>${w.formulaErrY.toFixed(2)} (吻合差 ${fmtErr(w.formulaMismatch)})</td></tr>
+      </table>
+    `;
+    drawerBody.appendChild(witSec);
+  }
+
+  // Section 3: Constructive Lean 4.14.0 Theoretical Proof Ledger
+  const thmSec = document.createElement('div');
+  thmSec.className = 'panel-section';
+  const rigidMode = proof.depthMode !== 2 && proof.artisticDelta === 0 && proof.perspStrength === 0;
+  thmSec.innerHTML = `
+    <div class="section-head">
+      <h3 class="section-title">形式化理论证明账本</h3>
+      <span class="section-meta">Lean 4.14.0 · 0 sorry</span>
+    </div>
+    <pre class="proof-formula">P(α,β) = Φ(α,β) + diag(1,cos β)·δ_H(α) + diag(cos α,1)·δ_V(β)
+Φ(α,β) = proj(R_x(β)·R_y(α)·(x₀, y₀, ẑ))
+ẑ = [Σ sin α(x_H - x₀cos α) - Σ sin β(y_V - y₀cos β)] / (Σ sin²α + Σ sin²β)</pre>
+    <div class="theorem-list">
+      <div class="theorem-item">
+        <div class="theorem-head">
+          <span class="theorem-name">5.1 刚体旋转等距律 <span class="theorem-id">rotXYF_isometry</span></span>
+          <span class="theorem-val ok">差 ${proof.isometryMaxErrSq.toExponential(1)}</span>
+        </div>
+        <div class="theorem-eq">‖R_x(β)·R_y(α)·P₀‖² = ‖P₀‖²（任意 α, β 无缩放漂移）</div>
+      </div>
+      <div class="theorem-item">
+        <div class="theorem-head">
+          <span class="theorem-name">5.2/5.3 闭式深度反解 <span class="theorem-id">least_squares_depth_exact</span></span>
+          <span class="theorem-val ${proof.estZMaxErr < 1e-4 ? 'ok' : proof.depthMode === 2 ? 'err' : 'warn'}">max|ẑ-z₀| = ${fmtErr(proof.estZMaxErr)}</span>
+        </div>
+        <div class="theorem-eq">仅凭 2D 正交视图 H/V（分母 Σsin² = ${proof.estZDenom.toFixed(2)}）唯一还原隐藏深度 z₀。</div>
+      </div>
+      <div class="theorem-item">
+        <div class="theorem-head">
+          <span class="theorem-name">5.4 刚体零误差还原 <span class="theorem-id">carrier_exact_on_rigid_projections</span></span>
+          <span class="theorem-val ${proof.carrierMaxErr < 1e-4 ? 'ok' : rigidMode ? 'err' : 'warn'}">err = ${fmtErr(proof.carrierMaxErr)}</span>
+        </div>
+        <div class="theorem-eq">刚体投影输入下 δ_H = δ_V = 0 ⇒ 对所有 (α, β) 恒有 P(α,β) ≡ Φ(α,β)。</div>
+      </div>
+      <div class="theorem-item">
+        <div class="theorem-head">
+          <span class="theorem-name">5.5 双主轴忠实插值 <span class="theorem-id">carrier_interpolates_artistic_axes</span></span>
+          <span class="theorem-val ok">轴差 ${fmtErr(Math.max(proof.axisErrH, proof.axisErrV))}</span>
+        </div>
+        <div class="theorem-eq">即便含非刚体手绘形变 δ &gt; 0，仍保证 P(α,0) = P_H(α) 且 P(0,β) = P_V(β)。</div>
+      </div>
+      <div class="theorem-item">
+        <div class="theorem-head">
+          <span class="theorem-name">5.6 斜角偏差严格有界 <span class="theorem-id">carrier_diagonal_residual_bound_sq</span></span>
+          <span class="theorem-val ${proof.boundSatisfied ? 'ok' : 'err'}">比值 ${proof.boundRatio.toFixed(3)} ≤ 1</span>
+        </div>
+        <div class="theorem-eq">‖P - Φ‖² (${proof.boundLhsSq.toFixed(1)}) ≤ 2(‖δ_H‖² + ‖δ_V‖²) (${proof.boundRhsSq.toFixed(1)})，与物体半径无关。</div>
+      </div>
+      <div class="theorem-item">
+        <div class="theorem-head">
+          <span class="theorem-name">5.7 纯加法失真闭式解 <span class="theorem-id">naive_additive_exact_error</span></span>
+          <span class="theorem-val ok">吻合 ${fmtErr(proof.naiveFormulaMismatch)}</span>
+        </div>
+        <div class="theorem-eq">Δ_err = (0, sin β·(sin α·x₀ + (1-cos α)·z₀))，精准解释红线斜角漂移。</div>
+      </div>
+    </div>
+  `;
+  drawerBody.appendChild(thmSec);
+
+  // Section 4: Live 121-Point Grid Sweep Dual Heatmap (Click any cell to jump!)
+  const sweep = runExact3DGridSweep(
+    proof.rigRef,
+    proof.depthMode,
+    proof.artisticDelta,
+    proof.perspStrength,
+  );
+  const heatScale = Math.max(10, sweep.worstNaiveErr, sweep.worstCarrierErr);
+  const sweepSec = document.createElement('div');
+  sweepSec.className = 'panel-section';
+  sweepSec.innerHTML = `
+    <div class="section-head">
+      <h3 class="section-title">121 点半球扫测热力图</h3>
+      <span class="section-meta" style="color:${sweep.allPassed ? '#6ee7b7' : '#fcd34d'}">${sweep.allPassed ? '全部定理通过 ✓' : '有偏置/非正交'}</span>
+    </div>
+    <p class="section-hint">遍历 α ∈ [-75°, +75°] × β ∈ [-60°, +60°] 共 121 组视角 × ${proof.vertexCount} 顶点。点击任意色块直接跳转该角度：</p>
+    <div class="sweep-pair">
+      <div class="sweep-box">
+        <div class="sweep-cap"><span>mo2d 载波融合</span><span>max ${fmtErr(sweep.worstCarrierErr)}</span></div>
+        ${renderSweepHeatmapSvg(sweep.cells, sweep.yawDegs, sweep.pitchDegs, 'carrier', heatScale, proof.yawDeg, proof.pitchDeg)}
+      </div>
+      <div class="sweep-box">
+        <div class="sweep-cap"><span>纯 2D 加法混合</span><span>max ${fmtErr(sweep.worstNaiveErr)}</span></div>
+        ${renderSweepHeatmapSvg(sweep.cells, sweep.yawDegs, sweep.pitchDegs, 'naive', heatScale, proof.yawDeg, proof.pitchDeg)}
+      </div>
+    </div>
+    <div class="meta-line">平均误差：mo2d ${fmtErr(sweep.meanCarrierErr)} vs 纯加法 ${fmtErr(sweep.meanNaiveErr)} · 公式最大偏差 ${fmtErr(sweep.worstFormulaMismatch)}</div>
+  `;
+  drawerBody.appendChild(sweepSec);
+
+  sweepSec.querySelectorAll<SVGRectElement>('.sweep-cell').forEach((rect) => {
+    rect.addEventListener('click', () => {
+      const yDeg = Number(rect.dataset.yaw);
+      const pDeg = Number(rect.dataset.pitch);
+      controller.drivePort(1, Math.round((yDeg / 90) * 1000));
+      controller.drivePort(2, Math.round((pDeg / 75) * 1000));
+      needsRedraw = true;
+      window.requestAnimationFrame(() => renderDrawer());
+    });
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -310,7 +1065,7 @@ function renderAiReviewPanel(): void {
       ? `<div class="diff-list">${controller.semanticDiffLog
           .map((rec) => `<div class="diff-row">#${rec.seq} ${escapeHtml(rec.summary)}</div>`)
           .join('')}</div>`
-      : '<p class="section-hint">在 Builder 模式下直接拖拽画布顶点，手修结果会自动折叠为净增量并锁定保护，供 AI 准确读取。</p>';
+      : '<p class="section-hint">双击展开资产内部后直接拖拽画布顶点，手修结果会自动折叠为净增量并锁定保护，供 AI 准确读取。</p>';
   diffSec.innerHTML = `
     <div class="section-head">
       <h3 class="section-title">给 AI 的人类手修增量（SemanticDiff）</h3>
@@ -400,9 +1155,9 @@ function renderCodeContractPanel(): void {
     <div class="section-head">
       <h3 class="section-title">契约与权限验证</h3>
     </div>
-    <p class="section-hint">核对驱动代码无法越权修改私有几何、循环依赖会被拦截，以及美术升级后旧脚本零报错。</p>
+    <p class="section-hint">核对封口资产边界后外部只读（不可钻入或篡改私有几何）、循环依赖会被拦截，以及美术升级后旧脚本零报错。</p>
     <div class="btn-row">
-      <button type="button" class="btn-subtle btn-danger-outline" id="btn-test-driver">测试 Driver 越权拦截</button>
+      <button type="button" class="btn-subtle btn-danger-outline" id="btn-test-driver">测试封口边界拦截</button>
       <button type="button" class="btn-subtle" id="btn-test-cycle">测试循环依赖拦截</button>
       ${
         hasUpgradeV2
@@ -416,7 +1171,7 @@ function renderCodeContractPanel(): void {
   drawerBody.appendChild(verifySec);
 
   verifySec.querySelector('#btn-test-driver')?.addEventListener('click', () => {
-    controller.setCapability('driver');
+    controller.setAssetSealed(true);
     const v0 = controller.world.complex.vertices[0]?.id ?? 1;
     controller.beginVertexDrag(v0);
     controller.stepVertexDrag(40, -25);
@@ -424,6 +1179,7 @@ function renderCodeContractPanel(): void {
     syncFeedbackIfChanged();
     needsRedraw = true;
     updateChrome();
+    renderTimelineTray();
     renderDrawer();
   });
 
@@ -499,63 +1255,124 @@ function renderStructureTruthPanel(): void {
   `;
 
   const sceneList = treeSec.querySelector('#scene-list') as HTMLDivElement;
-  for (const node of world.scene.children) {
-    const label =
-      node.payload.kind === 'faces'
-        ? `Faces (${node.payload.faceIds.length})`
-        : node.payload.kind === 'edges'
-          ? `Strokes (${node.payload.edgeIds.length})`
-          : node.payload.kind === 'matterVisual'
-            ? `Matter #${node.payload.matterId}`
-            : `Group #${node.id} (${node.children.length})`;
+  const appendSceneRows = (
+    nodes: readonly SceneNode[],
+    depth: number,
+    ancestorSealed: boolean,
+  ): void => {
+    for (const node of nodes) {
+      const hasChildren = node.children.length > 0;
+      const isExpanded = expandedSceneGroups.has(node.id);
+      const isSelected = controller.selectedNodeId === node.id;
+      const selfSealed = Boolean(node.sealed);
+      const effectiveSealed = ancestorSealed || selfSealed;
+      const baseLabel = controller.describeSceneNode(node);
+      const label = node.assetRef !== undefined ? `[资产] ${baseLabel}` : baseLabel;
 
-    const row = document.createElement('div');
-    row.className = 'scene-row';
-    row.innerHTML = `
-      <input type="checkbox" ${node.visible ? 'checked' : ''} aria-label="可见性 ${label}" />
-      <span class="scene-name">${escapeHtml(label)}</span>
-      <select data-role="blend" aria-label="混合模式 ${label}">
-        ${(['normal', 'multiply', 'screen', 'add'] as const)
-          .map((m) => `<option value="${m}"${node.blend === m ? ' selected' : ''}>${m}</option>`)
-          .join('')}
-      </select>
-      <select data-role="clip" aria-label="裁剪面 ${label}">
-        <option value=""${node.clipFace === null ? ' selected' : ''}>无裁剪</option>
-        ${world.complex.faces
-          .slice(0, 16)
-          .map(
-            (f) =>
-              `<option value="${f.id}"${node.clipFace === f.id ? ' selected' : ''}>clip f${f.id}</option>`,
-          )
-          .join('')}
-      </select>
-    `;
+      const row = document.createElement('div');
+      row.className = `scene-row${isSelected ? ' selected' : ''}`;
+      row.style.paddingLeft = `${depth * 14}px`;
+      row.innerHTML = `
+        <div style="display:inline-flex;align-items:center;gap:4px;">
+          ${
+            hasChildren
+              ? `<button type="button" class="scene-fold-btn" data-fold="${node.id}" aria-label="折叠或展开子节点">${isExpanded ? '▾' : '▸'}</button>`
+              : '<span style="display:inline-block;width:18px;"></span>'
+          }
+          <input type="checkbox" ${node.visible ? 'checked' : ''} ${effectiveSealed ? 'disabled' : ''} aria-label="可见性 ${escapeHtml(label)}" />
+        </div>
+        <span class="scene-name" title="单击选中同步轨道 · 双击钻入该节点内部">${escapeHtml(label)}</span>
+        <button type="button" class="scene-seal-btn${effectiveSealed ? ' sealed' : ''}" data-seal="${node.id}" ${ancestorSealed ? 'disabled' : ''} title="${
+          ancestorSealed
+            ? '父级节点已封口，该子节点继承只读边界'
+            : selfSealed
+              ? '点击解封该节点边界，允许双击进入内部编辑'
+              : '点击封口该节点边界（仅该子树只读，父级与兄弟节点仍可编辑）'
+        }">${ancestorSealed ? '继承封口' : selfSealed ? '已封口' : '封口'}</button>
+        <select data-role="blend" ${effectiveSealed ? 'disabled' : ''} aria-label="混合模式 ${escapeHtml(label)}">
+          ${(['normal', 'multiply', 'screen', 'add'] as const)
+            .map((m) => `<option value="${m}"${node.blend === m ? ' selected' : ''}>${m}</option>`)
+            .join('')}
+        </select>
+        <select data-role="clip" ${effectiveSealed ? 'disabled' : ''} aria-label="裁剪面 ${escapeHtml(label)}">
+          <option value=""${node.clipFace === null ? ' selected' : ''}>无裁剪</option>
+          ${world.complex.faces
+            .slice(0, 16)
+            .map(
+              (f) =>
+                `<option value="${f.id}"${node.clipFace === f.id ? ' selected' : ''}>clip f${f.id}</option>`,
+            )
+            .join('')}
+        </select>
+      `;
 
-    const chk = row.querySelector('input[type="checkbox"]') as HTMLInputElement;
-    const blendSel = row.querySelector('select[data-role="blend"]') as HTMLSelectElement;
-    const clipSel = row.querySelector('select[data-role="clip"]') as HTMLSelectElement;
+      row.querySelector<HTMLButtonElement>('[data-fold]')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (expandedSceneGroups.has(node.id)) expandedSceneGroups.delete(node.id);
+        else expandedSceneGroups.add(node.id);
+        renderDrawer();
+      });
 
-    chk.addEventListener('change', () => {
-      const res = controller.setSceneNodeVisible(node.id, chk.checked);
-      if (res.kind !== 'ok') chk.checked = node.visible;
-      syncFeedbackIfChanged();
-      needsRedraw = true;
-    });
-    blendSel.addEventListener('change', () => {
-      const res = controller.setSceneNodeBlend(node.id, blendSel.value as BlendMode);
-      if (res.kind !== 'ok') blendSel.value = node.blend;
-      syncFeedbackIfChanged();
-      needsRedraw = true;
-    });
-    clipSel.addEventListener('change', () => {
-      const fid = clipSel.value === '' ? null : Number(clipSel.value);
-      const res = controller.setSceneNodeClip(node.id, fid);
-      if (res.kind !== 'ok') clipSel.value = node.clipFace === null ? '' : String(node.clipFace);
-      syncFeedbackIfChanged();
-      needsRedraw = true;
-    });
-    sceneList.appendChild(row);
-  }
+      row.querySelector<HTMLButtonElement>('[data-seal]')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        controller.setNodeSealed(node.id, !selfSealed);
+        syncFeedbackIfChanged(true);
+        needsRedraw = true;
+        updateChrome();
+        renderTimelineTray();
+        renderDrawer();
+      });
+
+      const nameSpan = row.querySelector('.scene-name') as HTMLSpanElement;
+      nameSpan.addEventListener('click', () => {
+        controller.selectSceneNode(node.id);
+        renderDrawer();
+        renderTimelineTray();
+      });
+      nameSpan.addEventListener('dblclick', () => {
+        const res = controller.diveInto({
+          domain: 'sceneNode',
+          nodeId: node.id,
+          assetRef: node.assetRef,
+          label: baseLabel,
+        });
+        if (res.ok && hasChildren) expandedSceneGroups.add(node.id);
+        syncFeedbackIfChanged(true);
+        updateChrome();
+        renderDrawer();
+        renderTimelineTray();
+      });
+
+      const chk = row.querySelector('input[type="checkbox"]') as HTMLInputElement;
+      const blendSel = row.querySelector('select[data-role="blend"]') as HTMLSelectElement;
+      const clipSel = row.querySelector('select[data-role="clip"]') as HTMLSelectElement;
+
+      chk.addEventListener('change', () => {
+        const res = controller.setSceneNodeVisible(node.id, chk.checked);
+        if (res.kind !== 'ok') chk.checked = node.visible;
+        syncFeedbackIfChanged();
+        needsRedraw = true;
+      });
+      blendSel.addEventListener('change', () => {
+        const res = controller.setSceneNodeBlend(node.id, blendSel.value as BlendMode);
+        if (res.kind !== 'ok') blendSel.value = node.blend;
+        syncFeedbackIfChanged();
+        needsRedraw = true;
+      });
+      clipSel.addEventListener('change', () => {
+        const fid = clipSel.value === '' ? null : Number(clipSel.value);
+        const res = controller.setSceneNodeClip(node.id, fid);
+        if (res.kind !== 'ok') clipSel.value = node.clipFace === null ? '' : String(node.clipFace);
+        syncFeedbackIfChanged();
+        needsRedraw = true;
+      });
+      sceneList.appendChild(row);
+      if (hasChildren && isExpanded) {
+        appendSceneRows(node.children, depth + 1, effectiveSealed);
+      }
+    }
+  };
+  appendSceneRows([world.scene], 0, false);
   drawerBody.appendChild(treeSec);
 
   treeSec.querySelector('#btn-toggle-lock')?.addEventListener('click', () => {
@@ -610,6 +1427,521 @@ function escapeHtml(str: string): string {
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
+}
+
+// ---------------------------------------------------------------------------
+// Progressive ActionTimeline Drawer: Level 1 (Sparse Dope Sheet) & Level 2 (Bezier / Step Bar)
+// ---------------------------------------------------------------------------
+
+function formatTrackValueShort(tr: SparseTrack, tick: number): string {
+  const val = evalSparseTrackAt(tr, tick);
+  if (!val) return '—';
+  if (val.kind === 'bool') return val.value ? 'ON' : 'OFF';
+  if (val.kind === 'scalar') return String(val.value);
+  return `(${val.dx}, ${val.dy})`;
+}
+
+function renderTimelineTray(): void {
+  if (controller.timelineExpandLevel === 0) {
+    timelineTray.classList.add('hidden');
+    timelineTray.innerHTML = '';
+    return;
+  }
+  const tls = controller.getActionTimelines();
+  const activeTl = controller.getActiveTimeline();
+  if (!activeTl) {
+    timelineTray.classList.add('hidden');
+    timelineTray.innerHTML = '';
+    return;
+  }
+  timelineTray.classList.remove('hidden');
+  const duration = Math.max(1, activeTl.durationTicks);
+  const clampedCursor = Math.min(duration, Math.max(0, activeTl.cursorTick));
+  const activeTrack = controller.getActiveTrack();
+  const level = controller.timelineExpandLevel;
+
+  timelineTray.innerHTML = `
+    <div class="tl-head">
+      <div class="tl-head-left">
+        <select class="select-input" id="tl-select" style="padding:3px 8px;font-size:11.5px;max-width:170px;" aria-label="选择动作时间轴">
+          ${tls
+            .map(
+              (t) =>
+                `<option value="${t.id}"${t.id === activeTl.id ? ' selected' : ''}>${escapeHtml(t.name)} (${t.tracks?.length ?? 0})</option>`,
+            )
+            .join('')}
+        </select>
+        <div class="segmented" role="group" aria-label="时间轴展开层级">
+          <button type="button" class="seg-btn${level === 1 ? ' active' : ''}" id="tl-lvl-1">L1 轨道表</button>
+          <button type="button" class="seg-btn${level === 2 ? ' active' : ''}" id="tl-lvl-2"${activeTrack ? '' : ' disabled'}>L2 曲线/阶跃</button>
+        </div>
+        <button type="button" class="btn-subtle${controller.filterTracksBySelection ? ' active' : ''}" id="tl-filter-btn" style="padding:4px 8px;font-size:11px;">${
+          controller.filterTracksBySelection ? '仅选中项' : '全部轨道'
+        }</button>
+      </div>
+      <div class="tl-head-right">
+        <span class="tl-tick-readout" id="tl-tick-readout">tick ${clampedCursor} / ${duration}</span>
+        <input type="range" class="tl-scrubber" id="tl-scrubber" min="0" max="${duration}" step="1" value="${clampedCursor}" aria-label="拖动时间轴游标" />
+        <button type="button" class="btn-subtle" id="tl-test-ai-kf" style="padding:4px 8px;font-size:11px;">测 AI 锁帧</button>
+        <button type="button" class="drawer-close" id="tl-close-btn" aria-label="收起时间轴">&times;</button>
+      </div>
+    </div>
+    <div class="tl-body" id="tl-body"></div>
+  `;
+
+  timelineTray.querySelector('#tl-select')?.addEventListener('change', (ev) => {
+    const nextId = Number((ev.target as HTMLSelectElement).value);
+    controller.openTimelineLevel(nextId, 1);
+    updateChrome();
+    renderTimelineTray();
+  });
+
+  timelineTray.querySelector('#tl-lvl-1')?.addEventListener('click', () => {
+    controller.openTimelineLevel(activeTl.id, 1);
+    updateChrome();
+    renderTimelineTray();
+  });
+
+  timelineTray.querySelector('#tl-lvl-2')?.addEventListener('click', () => {
+    if (!activeTrack) return;
+    controller.openTimelineLevel(activeTl.id, 2, trackTargetCanonicalKey(activeTrack.target));
+    updateChrome();
+    renderTimelineTray();
+  });
+
+  timelineTray.querySelector('#tl-filter-btn')?.addEventListener('click', () => {
+    controller.filterTracksBySelection = !controller.filterTracksBySelection;
+    renderTimelineTray();
+  });
+
+  timelineTray.querySelector('#tl-scrubber')?.addEventListener('input', (ev) => {
+    const t = Number((ev.target as HTMLInputElement).value);
+    playing = false;
+    controller.scrubTimeline(activeTl.id, t);
+    const ro = timelineTray.querySelector('#tl-tick-readout');
+    if (ro) ro.textContent = `tick ${t} / ${duration}`;
+    syncPortControlsInPlace();
+    needsRedraw = true;
+    // Move playhead lines in place without tearing down drag state
+    const pct = `${(t / duration) * 100}%`;
+    timelineTray.querySelectorAll<HTMLDivElement>('.tl-playhead-line').forEach((el) => {
+      el.style.left = pct;
+    });
+  });
+
+  timelineTray.querySelector('#tl-test-ai-kf')?.addEventListener('click', () => {
+    controller.testAiOverwriteProtectedKeyframe();
+    syncFeedbackIfChanged(true);
+    renderTimelineTray();
+  });
+
+  timelineTray.querySelector('#tl-close-btn')?.addEventListener('click', () => {
+    controller.openTimelineLevel(activeTl.id, 0);
+    updateChrome();
+    renderTimelineTray();
+    needsRedraw = true;
+  });
+
+  const body = timelineTray.querySelector('#tl-body') as HTMLDivElement;
+  if (level === 2 && activeTrack) {
+    renderTimelineLevel2(body, activeTl.id, duration, clampedCursor, activeTrack);
+  } else {
+    renderTimelineLevel1(body, activeTl.id, duration, clampedCursor);
+  }
+}
+
+function renderTimelineLevel1(
+  body: HTMLDivElement,
+  timelineId: number,
+  duration: number,
+  cursorTick: number,
+): void {
+  const tracks = controller.getVisibleTracksForActiveTimeline();
+  if (tracks.length === 0) {
+    body.innerHTML = `<p class="section-hint">该时间轴当前没有稀疏轨道。可在下方快速创建端口或节点关键帧轨道，遵循“无关键帧不展开轨道”原则。</p>`;
+    const addRow = document.createElement('div');
+    addRow.className = 'btn-row';
+    const firstPort = controller.world.publicPorts[0];
+    if (firstPort) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn-subtle btn-accent-outline';
+      btn.textContent = `+ 为 ${firstPort.name} 打首个关键帧`;
+      btn.addEventListener('click', () => {
+        const curVal = controller.world.portValues[firstPort.portId] ?? firstPort.minVal;
+        controller.setTrackKeyframe(
+          timelineId,
+          { kind: 'portValue', portId: firstPort.name },
+          'isomorphic',
+          { tick: cursorTick, value: { kind: 'scalar', value: curVal }, easing: { kind: 'linear' } },
+        );
+        syncFeedbackIfChanged();
+        renderTimelineTray();
+      });
+      addRow.appendChild(btn);
+    }
+    body.appendChild(addRow);
+    return;
+  }
+
+  for (const tr of tracks) {
+    const tk = trackTargetCanonicalKey(tr.target);
+    const isSelTrack = tk === controller.selectedTrackKey;
+    const isHetero = tr.domain === 'heteromorphic';
+    const curValText = formatTrackValueShort(tr, cursorTick);
+
+    const row = document.createElement('div');
+    row.className = `tl-track-row${isSelTrack ? ' selected' : ''}`;
+    row.innerHTML = `
+      <div class="tl-track-name" title="${escapeHtml(tk)} · 双击进入曲线/阶跃编辑器">${escapeHtml(tk)} <span style="color:var(--accent);">· ${escapeHtml(curValText)}</span></div>
+      <div class="tl-track-domain${isHetero ? ' hetero' : ''}">${isHetero ? '离散 · step' : '连续 · iso'}</div>
+      <div class="tl-lane">
+        <div class="tl-playhead-line" style="left:${(cursorTick / duration) * 100}%"></div>
+      </div>
+      <div class="btn-row" style="gap:5px;flex-wrap:nowrap;">
+        <button type="button" class="btn-subtle" data-act="add" style="padding:3px 7px;font-size:11px;">+ 帧</button>
+        <button type="button" class="btn-subtle" data-act="l2" style="padding:3px 7px;font-size:11px;">${isHetero ? '阶跃 ▸' : '曲线 ▸'}</button>
+      </div>
+    `;
+
+    const lane = row.querySelector('.tl-lane') as HTMLDivElement;
+    for (const k of tr.keys) {
+      const addr: KeyframeAddress = { timelineId, targetKey: tk, tick: k.tick };
+      const locked = isKeyframeHumanProtected(controller.world, addr);
+      const isSelKey = isSelTrack && controller.selectedKeyframeTick === k.tick;
+      const kb = document.createElement('button');
+      kb.type = 'button';
+      kb.className = `tl-key-btn${isHetero || k.easing.kind === 'step' ? ' step-key' : ''}${
+        isSelKey ? ' selected' : ''
+      }${locked ? ' locked' : ''}`;
+      kb.style.left = `${(k.tick / duration) * 100}%`;
+      kb.title = `tick ${k.tick} · ${k.easing.kind}${locked ? ' · 已钉住锁定' : ''}`;
+      kb.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        controller.selectedTrackKey = tk;
+        controller.selectedKeyframeTick = k.tick;
+        playing = false;
+        controller.scrubTimeline(timelineId, k.tick);
+        needsRedraw = true;
+        renderTimelineTray();
+      });
+      lane.appendChild(kb);
+    }
+
+    row.addEventListener('click', () => {
+      controller.selectedTrackKey = tk;
+      if (tr.keys.length > 0) controller.selectedKeyframeTick = tr.keys[0].tick;
+      renderTimelineTray();
+    });
+    row.addEventListener('dblclick', () => {
+      controller.openTimelineLevel(timelineId, 2, tk);
+      updateChrome();
+      renderTimelineTray();
+    });
+
+    row.querySelector('[data-act="add"]')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const curEval = evalSparseTrackAt(tr, cursorTick);
+      const value =
+        curEval ??
+        (isHetero
+          ? { kind: 'bool' as const, value: true }
+          : { kind: 'scalar' as const, value: 0 });
+      controller.setTrackKeyframe(timelineId, tr.target, tr.domain, {
+        tick: cursorTick,
+        value,
+        easing: isHetero ? { kind: 'step' } : { kind: 'cubicBezier', x1: 420, y1: 0, x2: 580, y2: 1000 },
+      });
+      syncFeedbackIfChanged();
+      renderTimelineTray();
+    });
+
+    row.querySelector('[data-act="l2"]')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      controller.openTimelineLevel(timelineId, 2, tk);
+      updateChrome();
+      renderTimelineTray();
+    });
+
+    body.appendChild(row);
+  }
+}
+
+function renderTimelineLevel2(
+  body: HTMLDivElement,
+  timelineId: number,
+  duration: number,
+  cursorTick: number,
+  track: SparseTrack,
+): void {
+  const tk = trackTargetCanonicalKey(track.target);
+  const selectedKey =
+    track.keys.find((k) => k.tick === controller.selectedKeyframeTick) ?? track.keys[0];
+
+  if (!selectedKey) {
+    body.innerHTML = '<p class="section-hint">该轨道暂无关键帧。</p>';
+    return;
+  }
+
+  const addr: KeyframeAddress = { timelineId, targetKey: tk, tick: selectedKey.tick };
+  const isLocked = isKeyframeHumanProtected(controller.world, addr);
+
+  if (track.domain === 'heteromorphic') {
+    const wrap = document.createElement('div');
+    wrap.className = 'step-bar-wrap';
+    wrap.innerHTML = `
+      <div class="section-head">
+        <span class="tl-track-name">${escapeHtml(tk)} · 离散阶跃条（Step Bar）</span>
+        <span class="tl-track-domain hetero">异构域 · 仅允许阶跃切换（禁止连续插值）</span>
+      </div>
+      <div class="step-bar" id="step-bar">
+        <div class="tl-playhead-line" style="left:${(cursorTick / duration) * 100}%"></div>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn-subtle btn-emerald-outline" id="step-write-on">tick ${cursorTick} 写入显示 ON</button>
+        <button type="button" class="btn-subtle" id="step-write-off">tick ${cursorTick} 写入隐藏 OFF</button>
+        <button type="button" class="btn-subtle${isLocked ? ' active' : ''}" id="l2-pin-kf">${
+          isLocked ? `解除钉住 @ ${selectedKey.tick}` : `钉住关键帧 @ ${selectedKey.tick}`
+        }</button>
+        <button type="button" class="btn-subtle btn-danger-outline" id="step-test-reject">测试连续插值拦截</button>
+      </div>
+    `;
+    const bar = wrap.querySelector('#step-bar') as HTMLDivElement;
+    for (let i = 0; i < track.keys.length; i++) {
+      const k = track.keys[i];
+      const nextTick = i + 1 < track.keys.length ? track.keys[i + 1].tick : duration;
+      const isOn = k.value.kind === 'bool' ? k.value.value : true;
+      const seg = document.createElement('div');
+      seg.className = `step-seg ${isOn ? 'on' : 'off'}`;
+      seg.style.left = `${(k.tick / duration) * 100}%`;
+      seg.style.width = `${Math.max(2, ((nextTick - k.tick) / duration) * 100)}%`;
+      seg.textContent = `${isOn ? 'ON' : 'OFF'} (${k.tick})`;
+      seg.addEventListener('click', () => {
+        controller.selectedKeyframeTick = k.tick;
+        controller.scrubTimeline(timelineId, k.tick);
+        needsRedraw = true;
+        renderTimelineTray();
+      });
+      bar.appendChild(seg);
+    }
+
+    wrap.querySelector('#step-write-on')?.addEventListener('click', () => {
+      controller.setTrackKeyframe(timelineId, track.target, 'heteromorphic', {
+        tick: cursorTick,
+        value: { kind: 'bool', value: true },
+        easing: { kind: 'step' },
+      });
+      controller.scrubTimeline(timelineId, cursorTick);
+      syncFeedbackIfChanged();
+      needsRedraw = true;
+      renderTimelineTray();
+    });
+    wrap.querySelector('#step-write-off')?.addEventListener('click', () => {
+      controller.setTrackKeyframe(timelineId, track.target, 'heteromorphic', {
+        tick: cursorTick,
+        value: { kind: 'bool', value: false },
+        easing: { kind: 'step' },
+      });
+      controller.scrubTimeline(timelineId, cursorTick);
+      syncFeedbackIfChanged();
+      needsRedraw = true;
+      renderTimelineTray();
+    });
+    wrap.querySelector('#l2-pin-kf')?.addEventListener('click', () => {
+      controller.toggleProtectKeyframe(addr);
+      syncFeedbackIfChanged(true);
+      renderTimelineTray();
+    });
+    wrap.querySelector('#step-test-reject')?.addEventListener('click', () => {
+      controller.setTrackKeyframe(timelineId, track.target, 'heteromorphic', {
+        tick: selectedKey.tick,
+        value: selectedKey.value,
+        easing: { kind: 'linear' },
+      });
+      syncFeedbackIfChanged(true);
+    });
+    body.appendChild(wrap);
+    return;
+  }
+
+  // Continuous `.isomorphic` track — Level 2 Interactive Cubic Bézier Curve Editor
+  const easing: TrackEasing = selectedKey.easing;
+  const bz =
+    easing.kind === 'cubicBezier'
+      ? { x1: easing.x1, y1: easing.y1, x2: easing.x2, y2: easing.y2 }
+      : easing.kind === 'linear'
+        ? { x1: 333, y1: 333, x2: 667, y2: 667 }
+        : { x1: 0, y1: 0, x2: 0, y2: 0 };
+
+  const W = 240;
+  const H = 156;
+  const PAD = 20;
+  const plotW = W - PAD * 2;
+  const plotH = H - PAD * 2;
+  const toSvgX = (x: number): number => PAD + (x / 1000) * plotW;
+  const toSvgY = (y: number): number => PAD + (1 - y / 1000) * plotH;
+
+  const p0x = toSvgX(0);
+  const p0y = toSvgY(0);
+  const p3x = toSvgX(1000);
+  const p3y = toSvgY(1000);
+  const p1x = toSvgX(bz.x1);
+  const p1y = toSvgY(bz.y1);
+  const p2x = toSvgX(bz.x2);
+  const p2y = toSvgY(bz.y2);
+
+  const curvePath =
+    easing.kind === 'step'
+      ? `M ${p0x} ${p0y} L ${p3x} ${p0y} L ${p3x} ${p3y}`
+      : `M ${p0x} ${p0y} C ${p1x} ${p1y}, ${p2x} ${p2y}, ${p3x} ${p3y}`;
+
+  const grid = document.createElement('div');
+  grid.className = 'tl-level2-grid';
+  grid.innerHTML = `
+    <svg class="bezier-svg" id="bezier-svg" viewBox="0 0 ${W} ${H}" aria-label="贝塞尔缓动曲线编辑器">
+      <rect x="${PAD}" y="${PAD}" width="${plotW}" height="${plotH}" fill="none" stroke="#1e293b" stroke-width="1" />
+      <line x1="${p0x}" y1="${p0y}" x2="${p3x}" y2="${p3y}" stroke="#334155" stroke-dasharray="4 3" stroke-width="1" />
+      ${
+        easing.kind !== 'step'
+          ? `<line x1="${p0x}" y1="${p0y}" x2="${p1x}" y2="${p1y}" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.2" />
+             <line x1="${p3x}" y1="${p3y}" x2="${p2x}" y2="${p2y}" stroke="#10b981" stroke-opacity="0.55" stroke-width="1.2" />`
+          : ''
+      }
+      <path d="${curvePath}" fill="none" stroke="#38bdf8" stroke-width="2.2" />
+      ${
+        easing.kind !== 'step'
+          ? `<circle data-handle="p1" cx="${p1x}" cy="${p1y}" r="6" fill="#38bdf8" stroke="#0a0f19" stroke-width="1.8" style="cursor:grab;" />
+             <circle data-handle="p2" cx="${p2x}" cy="${p2y}" r="6" fill="#10b981" stroke="#0a0f19" stroke-width="1.8" style="cursor:grab;" />`
+          : ''
+      }
+    </svg>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <div class="section-head">
+        <span class="tl-track-name">${escapeHtml(tk)} @ tick ${selectedKey.tick}</span>
+        <span class="section-meta">${
+          easing.kind === 'cubicBezier'
+            ? `P1(${easing.x1},${easing.y1}) · P2(${easing.x2},${easing.y2})`
+            : easing.kind
+        }</span>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn-subtle${easing.kind === 'linear' ? ' active' : ''}" data-preset="linear">Linear</button>
+        <button type="button" class="btn-subtle" data-preset="easeInOut">Ease In-Out</button>
+        <button type="button" class="btn-subtle" data-preset="easeOut">Ease Out</button>
+        <button type="button" class="btn-subtle${easing.kind === 'step' ? ' active' : ''}" data-preset="step">Step</button>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn-subtle${isLocked ? ' active' : ''}" id="l2-pin-kf">${
+          isLocked ? '已钉住（解锁）' : '钉住关键帧'
+        }</button>
+        <button type="button" class="btn-subtle btn-danger-outline" id="l2-del-kf"${
+          track.keys.length <= 1 ? ' disabled' : ''
+        }>删除关键帧</button>
+      </div>
+      <div class="meta-line">拖拽青/绿切线手柄调整缓动曲线；按 Esc 返回 Level 1 轨道表。</div>
+    </div>
+  `;
+
+  const svg = grid.querySelector('#bezier-svg') as SVGSVGElement;
+  const bzState = { x1: bz.x1, y1: bz.y1, x2: bz.x2, y2: bz.y2 };
+  const pathEl = svg.querySelector('path');
+  const lines = svg.querySelectorAll('line');
+  const p1Line = lines[1];
+  const p2Line = lines[2];
+  const p1Circle = svg.querySelector('circle[data-handle="p1"]');
+  const p2Circle = svg.querySelector('circle[data-handle="p2"]');
+  const metaEl = grid.querySelector('.section-meta');
+  let draggingHandle: 'p1' | 'p2' | null = null;
+  svg.addEventListener('pointerdown', (ev) => {
+    const target = ev.target as Element;
+    const h = target.getAttribute('data-handle');
+    if (h === 'p1' || h === 'p2') {
+      draggingHandle = h;
+      svg.setPointerCapture(ev.pointerId);
+    }
+  });
+  svg.addEventListener('pointermove', (ev) => {
+    if (!draggingHandle) return;
+    const rect = svg.getBoundingClientRect();
+    const sx = ((ev.clientX - rect.left) / rect.width) * W;
+    const sy = ((ev.clientY - rect.top) / rect.height) * H;
+    const nx = Math.max(0, Math.min(1000, Math.round(((sx - PAD) / plotW) * 1000)));
+    const ny = Math.max(-250, Math.min(1250, Math.round((1 - (sy - PAD) / plotH) * 1000)));
+    if (draggingHandle === 'p1') {
+      bzState.x1 = nx;
+      bzState.y1 = ny;
+    } else {
+      bzState.x2 = nx;
+      bzState.y2 = ny;
+    }
+    const nextEasing: TrackEasing = {
+      kind: 'cubicBezier',
+      x1: bzState.x1,
+      y1: bzState.y1,
+      x2: bzState.x2,
+      y2: bzState.y2,
+    };
+    controller.updateSelectedKeyframeEasing(nextEasing);
+    controller.scrubTimeline(timelineId, cursorTick);
+    needsRedraw = true;
+
+    const c1x = toSvgX(bzState.x1);
+    const c1y = toSvgY(bzState.y1);
+    const c2x = toSvgX(bzState.x2);
+    const c2y = toSvgY(bzState.y2);
+    pathEl?.setAttribute('d', `M ${p0x} ${p0y} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p3x} ${p3y}`);
+    p1Line?.setAttribute('x2', String(c1x));
+    p1Line?.setAttribute('y2', String(c1y));
+    p2Line?.setAttribute('x2', String(c2x));
+    p2Line?.setAttribute('y2', String(c2y));
+    p1Circle?.setAttribute('cx', String(c1x));
+    p1Circle?.setAttribute('cy', String(c1y));
+    p2Circle?.setAttribute('cx', String(c2x));
+    p2Circle?.setAttribute('cy', String(c2y));
+    if (metaEl) {
+      metaEl.textContent = `P1(${bzState.x1},${bzState.y1}) · P2(${bzState.x2},${bzState.y2})`;
+    }
+  });
+  svg.addEventListener('pointerup', () => {
+    if (draggingHandle) {
+      draggingHandle = null;
+      renderTimelineTray();
+    }
+  });
+
+  grid.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = btn.dataset.preset;
+      const nextEasing: TrackEasing =
+        p === 'linear'
+          ? { kind: 'linear' }
+          : p === 'step'
+            ? { kind: 'step' }
+            : p === 'easeOut'
+              ? { kind: 'cubicBezier', x1: 200, y1: 0, x2: 200, y2: 1000 }
+              : { kind: 'cubicBezier', x1: 420, y1: 0, x2: 580, y2: 1000 };
+      controller.updateSelectedKeyframeEasing(nextEasing);
+      controller.scrubTimeline(timelineId, cursorTick);
+      syncFeedbackIfChanged();
+      needsRedraw = true;
+      renderTimelineTray();
+    });
+  });
+
+  grid.querySelector('#l2-pin-kf')?.addEventListener('click', () => {
+    controller.toggleProtectKeyframe(addr);
+    syncFeedbackIfChanged(true);
+    renderTimelineTray();
+  });
+
+  grid.querySelector('#l2-del-kf')?.addEventListener('click', () => {
+    controller.removeTrackKeyframe(timelineId, tk, selectedKey.tick);
+    syncFeedbackIfChanged(true);
+    needsRedraw = true;
+    renderTimelineTray();
+  });
+
+  body.appendChild(grid);
 }
 
 // ---------------------------------------------------------------------------
@@ -846,7 +2178,43 @@ function drawFrame(): void {
     }
   }
 
-  // 3. CurveComplex Vertex & Shared-Edge Handles (Builder Sculpting)
+  // 3. Exact 3D Proof Arrows, World-Space Annotations & Live HUD Sync
+  const proofData = frame.view.exact3DProof;
+  syncProofHud(proofData);
+  if (proofData && showVisualGuides) {
+    for (const ar of proofData.arrows) {
+      const [x1, y1] = worldMilliToCanvas(ar.x1, ar.y1, cssW, cssH, pxPerUnit);
+      const [x2, y2] = worldMilliToCanvas(ar.x2, ar.y2, cssW, cssH, pxPerUnit);
+      const ang = Math.atan2(y2 - y1, x2 - x1);
+      const head = 7;
+      ctx.save();
+      ctx.strokeStyle = ar.color;
+      ctx.fillStyle = ar.color;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - head * Math.cos(ang - 0.45), y2 - head * Math.sin(ang - 0.45));
+      ctx.lineTo(x2 - head * Math.cos(ang + 0.45), y2 - head * Math.sin(ang + 0.45));
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    for (const lb of proofData.labels) {
+      const [lx, ly] = worldMilliToCanvas(lb.worldX, lb.worldY, cssW, cssH, pxPerUnit);
+      ctx.save();
+      ctx.font = `600 ${lb.size ?? 11}px "IBM Plex Mono", "Plus Jakarta Sans", monospace`;
+      ctx.fillStyle = lb.color;
+      ctx.textAlign = lb.align ?? 'center';
+      ctx.fillText(lb.text, lx, ly);
+      ctx.restore();
+    }
+  }
+
+  // 4. CurveComplex Vertex & Shared-Edge Handles (Builder Sculpting)
   if (showVisualGuides && (controller.capability === 'builder' || Boolean(desc.showVerticesInDriver))) {
     drawComplexOverlay(frame.view, frame.evalC, {
       strokeStyle:
@@ -991,6 +2359,9 @@ function finishPointerDrag(): void {
   }
   if (prevMode !== 'none') {
     needsRedraw = true;
+    if (prevMode === 'lens' && activeTab === 'proof') {
+      window.requestAnimationFrame(() => renderDrawer());
+    }
   }
 }
 
@@ -1009,10 +2380,95 @@ canvas.addEventListener(
   { passive: false },
 );
 
-canvas.addEventListener('dblclick', () => {
+// Canvas-First Four-Domain Semantic Zoom: Double-Click Dive (Handle/Timeline -> L1, Vertex -> CurveComplex, Empty -> Zoom Reset)
+canvas.addEventListener('dblclick', (ev) => {
+  if (lastRenderedView && lastRenderedEvalC) {
+    const rect = canvas.getBoundingClientRect();
+    const px = ev.clientX - rect.left;
+    const py = ev.clientY - rect.top;
+    const { cssW, cssH, pxPerUnit } = getStageMetrics();
+
+    // 1. Double-clicking near a LensHandle or Timeline guide dives into ActionTimeline Level 1
+    for (const h of lastRenderedView.lensHandles) {
+      const [hx, hy] = worldMilliToCanvas(h.worldX, h.worldY, cssW, cssH, pxPerUnit);
+      if (Math.hypot(px - hx, py - hy) <= 24) {
+        const tl = controller.getActiveTimeline();
+        if (tl) {
+          controller.openTimelineLevel(tl.id, 1);
+          syncFeedbackIfChanged(true);
+          updateChrome();
+          renderTimelineTray();
+          needsRedraw = true;
+          return;
+        }
+      }
+    }
+
+    // 2. Double-clicking near a CurveComplex vertex dives into CurveComplex anatomy
+    const vPos = getWarpedVertexScreenPositions(lastRenderedView, lastRenderedEvalC);
+    for (const [vid, [vx, vy]] of vPos.entries()) {
+      if (Math.hypot(px - vx, py - vy) <= 20) {
+        const res = controller.diveInto({
+          domain: 'curveComplex',
+          edgeId: controller.selectedEdgeId,
+          vertexId: vid,
+          label: `CurveComplex · v${vid}`,
+        });
+        if (res.ok) {
+          showVisualGuides = true;
+          activeTab = 'tree';
+        }
+        syncFeedbackIfChanged(true);
+        updateChrome();
+        renderDrawer();
+        needsRedraw = true;
+        return;
+      }
+    }
+    // 3. Double-clicking anywhere while outside the asset boundary expands cleanly into its interior
+    if (!controller.isInsideAsset) {
+      const res = controller.expandAssetInterior();
+      if (res.ok) {
+        showVisualGuides = true;
+      }
+      syncFeedbackIfChanged(true);
+      updateChrome();
+      renderTimelineTray();
+      renderDrawer();
+      needsRedraw = true;
+      return;
+    }
+  }
+
   if (zoom !== 1.0) {
     zoom = 1.0;
     needsRedraw = true;
+  }
+});
+
+// Uniform `Esc` Collapse across all Four Domains (open menu → Level 2 → Level 1 → Level 0 / parent)
+window.addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape') return;
+  if (openCrumbMenuEl) {
+    closeCrumbMenu();
+    return;
+  }
+  if (controller.collapseZoom()) {
+    syncFeedbackIfChanged(true);
+    updateChrome();
+    renderTimelineTray();
+    renderDrawer();
+    needsRedraw = true;
+  } else if (activeTab !== null) {
+    activeTab = null;
+    updateChrome();
+    needsRedraw = true;
+  }
+});
+
+window.addEventListener('click', (ev) => {
+  if (openCrumbMenuEl && !openCrumbMenuEl.contains(ev.target as Node)) {
+    closeCrumbMenu();
   }
 });
 
@@ -1027,6 +2483,31 @@ function toggleDrawerTab(tab: ReviewTab): void {
   renderDrawer();
 }
 
+navTimeline.addEventListener('click', () => {
+  const tl = controller.getActiveTimeline();
+  if (!tl) return;
+  if (controller.timelineExpandLevel === 0) {
+    controller.openTimelineLevel(tl.id, 1);
+  } else {
+    controller.openTimelineLevel(tl.id, 0);
+  }
+  syncFeedbackIfChanged(true);
+  updateChrome();
+  renderTimelineTray();
+  needsRedraw = true;
+});
+
+btnZoomEsc.addEventListener('click', () => {
+  if (controller.collapseZoom()) {
+    syncFeedbackIfChanged(true);
+    updateChrome();
+    renderTimelineTray();
+    renderDrawer();
+    needsRedraw = true;
+  }
+});
+
+navProof.addEventListener('click', () => toggleDrawerTab('proof'));
 navAi.addEventListener('click', () => toggleDrawerTab('ai'));
 navCode.addEventListener('click', () => toggleDrawerTab('code'));
 navTree.addEventListener('click', () => toggleDrawerTab('tree'));
@@ -1070,28 +2551,43 @@ assetSelect.addEventListener('change', () => {
 
 btnReset.addEventListener('click', () => {
   controller.resetCurrentAsset();
+  expandedSceneGroups.clear();
+  expandedSceneGroups.add(controller.rootAssetNodeId);
   lastNotifiedText = controller.lastFeedback.message;
   zoom = 1.0;
   needsRedraw = true;
   updateChrome();
+  renderTimelineTray();
   renderDrawer();
 });
 
-capBuilderBtn.addEventListener('click', () => {
-  controller.setCapability('builder');
+btnInteriorToggle.addEventListener('click', () => {
+  if (controller.isInsideAsset) {
+    controller.collapseToAssetBoundary();
+  } else {
+    const res = controller.expandAssetInterior();
+    if (res.ok) {
+      showVisualGuides = true;
+    }
+  }
+  syncFeedbackIfChanged(true);
   needsRedraw = true;
   updateChrome();
-  if (activeTab === 'tree') renderDrawer();
+  renderTimelineTray();
+  if (activeTab === 'tree' || activeTab === 'code') renderDrawer();
 });
 
-capDriverBtn.addEventListener('click', () => {
-  controller.setCapability('driver');
+btnSealLock.addEventListener('click', () => {
+  controller.setAssetSealed(!controller.assetSealed);
+  syncFeedbackIfChanged(true);
   needsRedraw = true;
   updateChrome();
-  if (activeTab === 'tree') renderDrawer();
+  renderTimelineTray();
+  if (activeTab === 'tree' || activeTab === 'code') renderDrawer();
 });
 
 window.addEventListener('resize', () => {
+  closeCrumbMenu();
   needsRedraw = true;
 });
 
@@ -1111,7 +2607,8 @@ function tick(): void {
   requestAnimationFrame(tick);
 }
 
-// Initial bootstrap (drawer starts collapsed — stage owns 100% viewport)
+// Initial bootstrap (drawer & timeline tray start collapsed at Level 0 — stage owns 100% viewport)
 updateChrome();
+renderTimelineTray();
 drawFrame();
 requestAnimationFrame(tick);

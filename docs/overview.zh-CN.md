@@ -2,9 +2,9 @@
 type: Reference
 title: "mo2d v9.1 产品全景、愿景与核心亮点"
 description: mo2d v9.1 统一产品愿景、定位与场景矩阵——涵盖视觉一元论/本体正交论原则、v9.1 多元宇宙动作时间线与双帧选择器 180° 球面转头、14 项核心宣传卖点、formal/Mo2dV9/ Lean 4 定理溯源与诚实技术边界。
-tags: [overview, vision, highlights, scenarios, positioning, v9.1, visual-monism, ontological-orthogonality, live2d, cocreation, video-retargeting, builder-driver, gpu-isomorphism, 2d-raytracing, action-timeline, frame-selector, zh-CN]
+tags: [overview, vision, highlights, scenarios, positioning, v9.1, visual-monism, ontological-orthogonality, live2d, cocreation, video-retargeting, builder-driver, gpu-isomorphism, 2d-raytracing, action-timeline, frame-selector, sparse-track, semantic-zoom, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T04:10:52Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T14:23:25Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -38,7 +38,7 @@ sources:
 ### 2. v9.1 第一性原理与三元平权公民
 
 mo2d v9.1 用一条核心法则破局[^whitepaper-v9]：
-- **视觉一元论（`Visualizable`）**：画布上的一切——描边、共边填色、扩散曲线、3D 转头参考球、骨骼、3D 相机视锥、多元宇宙 `ActionTimeline` 轨道与一等 `FrameSelector` 帧选择器线——都干净地投射为**二维线条**（零多余 UI 代理废骨）。人类直接在画布上绘线与推拉，AI 直接读写紧凑的线条与端口语义差分。
+- **视觉一元论（`Visualizable`）与四域语义缩放**：画布上的一切——描边、共边填色、扩散曲线、3D 转头参考球、骨骼、3D 相机视锥、多元宇宙 `ActionTimeline` 线轨与一等 `FrameSelector` 帧选择器线——都干净地投射为**二维线条**（零多余 UI 代理废骨）。舞台摒弃常驻杂乱面板，创作者仅凭统一的**双击下钻 / `Esc` 退层 + 顶层面包屑**，按需展开 `EncapsulatedAsset`、`SceneTree`、`CurveComplex` 与 `ActionTimeline`（一维线轨 → 稀疏 `Track<τ>` 关键帧 → 二维缓动曲线/阶跃条）。
 - **本体正交论（五条公理）**：在统一的视觉投影之下，几何真值（`CurveComplex`）、合成层级（`SceneTree`）、无形高维驱动体（`Matter` / `LawfulLens` / `BlendSpace` / `WarpDAG`）与协同事务（`Op` / `Capability`）严格解耦，每一条离散不变量均在 Lean 4.14.0（`formal/Mo2dV9/`）中完成构造性机证。
 
 在这套统一真值层上，**三元平权公民**各司其职：
@@ -92,7 +92,7 @@ mo2d v9.1 用一条核心法则破局[^whitepaper-v9]：
 
 | # | 宣传卖点 | 核心用户价值 | 对应公理与机证支撑 |
 |---|---|---|---|
-| **9** | **编辑态即运行态 & 多元宇宙动作时间线** | 主时间线本身即默认全局 `ActionTimeline`，所有动作皆从 0 帧（$\mathcal{W}_0$）分叉构成多元宇宙并经 `FrameSelector` 线非破坏性采样叠加，动画制作与 120Hz 互动运行零损耗合一。 | 公理 3（`ActionTimeline`、`FrameSelector`、`WarpDAG`）、公理 4（`WorldOp`） |
+| **9** | **编辑态即运行态、多元宇宙时间线与稀疏轨道** | 主时间线本身即默认全局 `ActionTimeline`，所有动作皆从 0 帧（$\mathcal{W}_0$）分叉构成多元宇宙，内部仅存稀疏 `Track<τ>` 关键帧（连续 `.isomorphic` 贝塞尔缓动 vs 离散 `.heteromorphic` 如 `SceneNode.visible` 阶跃切换）并经 `FrameSelector` 线非破坏性采样叠加，动画制作与 120Hz 互动运行零损耗合一。 | 公理 3（`ActionTimeline`、`Track<τ>`、`FrameSelector`、`WarpDAG`）、公理 4（`WorldOp`） |
 | **10** | **用 2D 直觉驾驭 3D 表现（零 3D 建模门槛）** | 不学复杂 3D 建模软件、无需多余代理骨骼，直接在纯 2D 画布上拽 3D 参考球与双帧选择器线、3D 相机视锥与景深焦面，做出 180°/360° 自由转头与电影景深运镜。 | 公理 2（`Visualizable`）、公理 3（`SphereRigMatter`、`FrameSelector`、`Stage3DMatter`、`projectPositiveWeight_exact`） |
 | **11** | **大弯折永不拧断 & 共边零裂口** | 肢体 $\pm 210^\circ$ 剧烈弯折永不出现“糖果纸拧断/自交破面”（$\min \det(J) > 0$），相邻色块无论如何拉扯绝无白缝。 | 公理 1（`shared_edge_deform_zero_gap`）、B 层门禁（`verify/falsify_continuous.ts` SVF RK4 验证） |
 | **12** | **美术重绘升级，旧动画与游戏脚本零报废** | 画师把角色从草图/v1 彻底重绘升级到 v2，只要 `publicPorts` 端口不变，既有时间轴动画、舞蹈与游戏逻辑一键继承、零报错。 | 公理 4（`upgrade_preserves_driver_script`）、`WorldMachine.lean`（`worldUpgrade_preserves_driver_script`） |

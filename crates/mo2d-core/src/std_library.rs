@@ -1021,6 +1021,7 @@ pub fn create_starter_asset(id: &str) -> Result<EncapsulatedAsset, String> {
                         duration_ticks: 1000,
                         looping: false,
                         topo_epoch: 1,
+                        tracks: Vec::new(),
                     }),
                     Matter::ActionTimeline(ActionTimelineMatter {
                         id: 12,
@@ -1031,6 +1032,7 @@ pub fn create_starter_asset(id: &str) -> Result<EncapsulatedAsset, String> {
                         duration_ticks: 1000,
                         looping: false,
                         topo_epoch: 1,
+                        tracks: Vec::new(),
                     }),
                     Matter::FrameSelector(FrameSelectorMatter {
                         id: 13,
@@ -1166,6 +1168,7 @@ pub fn create_starter_asset(id: &str) -> Result<EncapsulatedAsset, String> {
                         duration_ticks: TICKS_PER_SECOND,
                         looping: true,
                         topo_epoch: 1,
+                        tracks: Vec::new(),
                     }),
                     Matter::ActionTimeline(ActionTimelineMatter {
                         id: 41,
@@ -1176,6 +1179,7 @@ pub fn create_starter_asset(id: &str) -> Result<EncapsulatedAsset, String> {
                         duration_ticks: TICKS_PER_SECOND,
                         looping: true,
                         topo_epoch: 1,
+                        tracks: Vec::new(),
                     }),
                     Matter::ActionTimeline(ActionTimelineMatter {
                         id: 42,
@@ -1186,6 +1190,7 @@ pub fn create_starter_asset(id: &str) -> Result<EncapsulatedAsset, String> {
                         duration_ticks: TICKS_PER_SECOND,
                         looping: false,
                         topo_epoch: 1,
+                        tracks: Vec::new(),
                     }),
                     Matter::FrameSelector(FrameSelectorMatter {
                         id: 43,

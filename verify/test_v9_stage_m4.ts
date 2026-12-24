@@ -20,6 +20,7 @@ import assert from 'node:assert/strict';
 import {
   findVertex,
   isVertexHumanProtected,
+  runExact3DGridSweep,
   StageControllerV9,
   STD_STARTER_IDS,
   worldFromJsonString,
@@ -186,6 +187,7 @@ test('M4.7 All 5 unified high-density flagship showcases pass well-formedness, s
     'showcase/multiverse_dance',
     'showcase/aegis_cocreate',
     'showcase/harmonic_wings',
+    'showcase/exact_3d_proof',
   ] as const) {
     ctrl.selectAsset(id);
     const d = ctrl.getDigest();
@@ -254,4 +256,212 @@ test('M4.7 All 5 unified high-density flagship showcases pass well-formedness, s
   assert.ok(probe.parity.rateWithinTol >= 0.99, `expected >= 99% parity, got ${probe.parity.rateWithinTol}`);
 });
 
-console.log(`=== M4 Gate Complete: ${passed}/${passed} checks PASSED ===`);
+test('M6.1 Fractal SceneNode Semantic Zoom, Per-Node Boundary Seal, 3-Level ActionTimeline Expansion & Keyframe Protection', () => {
+  const ctrl = new StageControllerV9('showcase/sphere_doll');
+
+  // EncapsulatedAsset is natively unified as a SceneNode in SceneTree
+  assert.ok(ctrl.world.scene.assetRef !== undefined, 'root asset must be a native SceneNode with assetRef');
+
+  // Starts at World outside an unsealed root asset SceneNode (clean external driving view; zero mode switch needed)
+  assert.equal(ctrl.assetSealed, false);
+  assert.equal(ctrl.isInsideAsset, false);
+  assert.equal(ctrl.capability, 'driver');
+  assert.equal(ctrl.timelineExpandLevel, 0);
+  assert.equal(ctrl.zoomStack.length, 1);
+  assert.equal(ctrl.currentZoomScope.domain, 'world');
+
+  // Direct dive from World into Level 1 (HeadTurn_360 Sparse Dope Sheet) auto-enters [World, RootAssetNode, Timeline L1]
+  assert.equal(ctrl.openTimelineLevel(11, 1).ok, true);
+  assert.equal(ctrl.isInsideAsset, true);
+  assert.equal(ctrl.capability, 'builder');
+  assert.equal(ctrl.timelineExpandLevel, 1);
+  assert.equal(ctrl.zoomStack.length, 3);
+  assert.equal(ctrl.zoomStack[1].domain, 'sceneNode');
+  const activeTl = ctrl.getActiveTimeline();
+  assert.ok(activeTl && activeTl.id === 11);
+  assert.equal(activeTl.tracks?.length, 3, 'HeadTurn_360 must expose 1 isomorphic + 2 heteromorphic tracks');
+
+  // Dive Level 1 -> Level 2 (Cubic Bézier Curve Editor on portValue:head.yaw)
+  assert.equal(ctrl.openTimelineLevel(11, 2, 'portValue:head.yaw').ok, true);
+  assert.equal(ctrl.timelineExpandLevel, 2);
+  assert.equal(ctrl.zoomStack.length, 4);
+  assert.equal(ctrl.getActiveTrack()?.domain, 'isomorphic');
+
+  // Esc Collapse cleanly pops Level 2 -> Level 1 -> Root Asset SceneNode -> World (clean driving view)
+  assert.equal(ctrl.collapseZoom(), true);
+  assert.equal(ctrl.timelineExpandLevel, 1);
+  assert.equal(ctrl.zoomStack.length, 3);
+  assert.equal(ctrl.collapseZoom(), true);
+  assert.equal(ctrl.timelineExpandLevel, 0);
+  assert.equal(ctrl.zoomStack.length, 2);
+  assert.equal(ctrl.currentZoomScope.domain, 'sceneNode');
+  assert.equal(ctrl.isInsideAsset, true);
+  assert.equal(ctrl.capability, 'builder');
+  assert.equal(ctrl.collapseZoom(), true);
+  assert.equal(ctrl.zoomStack.length, 1);
+  assert.equal(ctrl.currentZoomScope.domain, 'world');
+  assert.equal(ctrl.isInsideAsset, false);
+  assert.equal(ctrl.capability, 'driver');
+
+  // Direct double-click interior expand & Esc collapse to World
+  assert.equal(ctrl.expandAssetInterior().ok, true);
+  assert.equal(ctrl.isInsideAsset, true);
+  assert.equal(ctrl.capability, 'builder');
+  assert.equal(ctrl.zoomStack.length, 2);
+
+  // Fractal SceneNode dive & per-node child boundary seal
+  assert.ok(ctrl.world.scene.children.length >= 2, 'sphere_doll must have at least 2 child SceneNodes');
+  const childA = ctrl.world.scene.children[0];
+  const childB = ctrl.world.scene.children[1];
+  assert.equal(
+    ctrl.diveInto({ domain: 'sceneNode', nodeId: childA.id, label: `SceneNode #${childA.id}` }).ok,
+    true,
+  );
+  assert.equal(ctrl.zoomStack.length, 3);
+  assert.equal(ctrl.currentZoomScope.domain, 'sceneNode');
+  if (ctrl.currentZoomScope.domain === 'sceneNode') {
+    assert.equal(ctrl.currentZoomScope.nodeId, childA.id);
+  }
+
+  // Sealing childA collapses zoom right outside childA (back to RootAssetNode), keeps parent in builder mode,
+  // blocks childA dive/mutation, while keeping sibling childB freely mutable, and round-trips via .mo2d/v9.0 JSON
+  assert.equal(ctrl.setNodeSealed(childA.id, true).kind, 'ok');
+  assert.equal(ctrl.isNodeSealed(childA.id), true);
+  assert.equal(ctrl.assetSealed, false);
+  assert.equal(ctrl.isInsideAsset, true);
+  assert.equal(ctrl.capability, 'builder');
+  assert.equal(ctrl.zoomStack.length, 2);
+  assert.equal(
+    ctrl.diveInto({ domain: 'sceneNode', nodeId: childA.id, label: `SceneNode #${childA.id}` }).ok,
+    false,
+    'sealed child SceneNode must block diving in',
+  );
+  assert.equal(
+    ctrl.setSceneNodeVisible(childA.id, !childA.visible).kind,
+    'rejectedCapability',
+    'sealed child SceneNode must reject direct mutations',
+  );
+  const origBVisible = childB.visible;
+  assert.equal(
+    ctrl.setSceneNodeVisible(childB.id, !origBVisible).kind,
+    'ok',
+    'unsealed sibling SceneNode must remain editable',
+  );
+  assert.equal(ctrl.setSceneNodeVisible(childB.id, origBVisible).kind, 'ok');
+
+  const sealedJson = ctrl.exportMo2dJson();
+  const parsedSealed = worldFromJsonString(sealedJson);
+  assert.equal(parsedSealed.world.scene.assetRef, ctrl.world.scene.assetRef);
+  assert.equal(parsedSealed.world.scene.children[0].sealed, true);
+  assert.equal(parsedSealed.world.scene.children[1].sealed, undefined);
+
+  // Unsealing childA restores diving cleanly
+  assert.equal(ctrl.setNodeSealed(childA.id, false).kind, 'ok');
+  assert.equal(ctrl.isNodeSealed(childA.id), false);
+  assert.equal(
+    ctrl.diveInto({ domain: 'sceneNode', nodeId: childA.id, label: `SceneNode #${childA.id}` }).ok,
+    true,
+  );
+  ctrl.collapseToAssetBoundary();
+  assert.equal(ctrl.isInsideAsset, false);
+
+  // Scrubbing HeadTurn_360 live-evaluates continuous port + discrete front/back visibility tracks
+  ctrl.openTimelineLevel(11, 1);
+  const visTracks = (ctrl.getActiveTimeline()?.tracks ?? []).filter((t) => t.target.kind === 'sceneVisible');
+  assert.equal(visTracks.length, 2);
+  const frontNodeId = visTracks[0].target.kind === 'sceneVisible' ? visTracks[0].target.nodeId : -1;
+  const backNodeId = visTracks[1].target.kind === 'sceneVisible' ? visTracks[1].target.nodeId : -1;
+
+  ctrl.scrubTimeline(11, 100);
+  const findSceneVisible = (node: typeof ctrl.world.scene, targetId: number): boolean | undefined => {
+    if (node.id === targetId) return node.visible;
+    for (const c of node.children) {
+      const hit = findSceneVisible(c, targetId);
+      if (hit !== undefined) return hit;
+    }
+    return undefined;
+  };
+  assert.equal(findSceneVisible(ctrl.world.scene, frontNodeId), false, 'tick 100 (back 180°) hides front face');
+  assert.equal(findSceneVisible(ctrl.world.scene, backNodeId), true, 'tick 100 (back 180°) shows back head');
+
+  ctrl.scrubTimeline(11, 500);
+  assert.equal(findSceneVisible(ctrl.world.scene, frontNodeId), true, 'tick 500 (front 180°) shows front face');
+  assert.equal(findSceneVisible(ctrl.world.scene, backNodeId), false, 'tick 500 (front 180°) hides back head');
+
+  // Keyframe protection blocks AI overwrite
+  const pinRes = ctrl.toggleProtectKeyframe({
+    timelineId: 11,
+    targetKey: 'portValue:head.yaw',
+    tick: 500,
+  });
+  assert.equal(pinRes.kind, 'ok');
+  ctrl.selectedTrackKey = 'portValue:head.yaw';
+  ctrl.selectedKeyframeTick = 500;
+  const aiRes = ctrl.testAiOverwriteProtectedKeyframe();
+  assert.equal(aiRes.kind, 'rejectedProtectedKeyframe');
+
+  // Sealing the root asset SceneNode boundary collapses back to World and deterministically blocks all interior drill-ins
+  ctrl.setAssetSealed(true);
+  assert.equal(ctrl.assetSealed, true);
+  assert.equal(ctrl.isInsideAsset, false);
+  assert.equal(ctrl.capability, 'driver');
+  assert.equal(ctrl.zoomStack.length, 1);
+  assert.equal(ctrl.expandAssetInterior().ok, false);
+  assert.equal(
+    ctrl.diveInto({ domain: 'timeline', timelineId: 11, level: 1, trackTargetKey: null, label: 'HeadTurn_360' }).ok,
+    false,
+  );
+  assert.equal(ctrl.drivePort(1, 320).kind, 'ok', 'sealed asset still allows driving public ports');
+});
+
+test('M4.8 Exact 3D proof showcase satisfies Lean Theorems 5.1-5.7 across 121-point hemisphere sweep', () => {
+  const ctrl = new StageControllerV9('showcase/exact_3d_proof');
+
+  // 1) Rigid oblique angle (default ~46.8°, ~36.0°) — exact depth lifting & zero carrier error
+  const fRigid = ctrl.evaluateInteractiveFrame(640, 480, 120, 0);
+  const pRigid = fRigid.view.exact3DProof;
+  assert.ok(pRigid, 'exact3DProof telemetry must be populated');
+  assert.ok(pRigid.vertexCount >= 60, `expected >= 60 tracked 3D vertices, got ${pRigid.vertexCount}`);
+  assert.ok(pRigid.isometryMaxErrSq < 1e-6, `Thm 5.1 isometry err too high: ${pRigid.isometryMaxErrSq}`);
+  assert.ok(pRigid.estZMaxErr < 1e-9, `Thm 5.3 estZ max err too high: ${pRigid.estZMaxErr}`);
+  assert.ok(pRigid.carrierMaxErr < 1e-9, `Thm 5.4 carrier max err too high: ${pRigid.carrierMaxErr}`);
+  assert.ok(pRigid.naiveMaxErr > 100, `naive 2D additive must exhibit large oblique error, got ${pRigid.naiveMaxErr}`);
+  assert.ok(pRigid.naiveFormulaMismatch < 1e-9, `Thm 5.7 formula mismatch too high: ${pRigid.naiveFormulaMismatch}`);
+  assert.ok(pRigid.boundSatisfied, 'Thm 5.6 bound must hold');
+
+  // 2) Full 121-point rigid hemisphere sweep (both least-squares estZ and minimal H-only lift)
+  const sweepRigid = runExact3DGridSweep(pRigid.rigRef, 0, 0, 0);
+  assert.equal(sweepRigid.cells.length, 121);
+  assert.equal(sweepRigid.allPassed, true, 'all 121 rigid cells must pass');
+  assert.ok(sweepRigid.worstCarrierErr < 1e-9, `worst rigid carrier err across 121 angles: ${sweepRigid.worstCarrierErr}`);
+  assert.ok(sweepRigid.worstNaiveErr > 200, `worst naive additive err across 121 angles: ${sweepRigid.worstNaiveErr}`);
+  assert.ok(sweepRigid.worstFormulaMismatch < 1e-9);
+
+  const sweepSingleH = runExact3DGridSweep(pRigid.rigRef, 1, 0, 0);
+  assert.equal(sweepSingleH.allPassed, true, 'Thm 5.2 single-H 2-view lift must pass all 121 angles');
+  assert.ok(sweepSingleH.worstCarrierErr < 1e-9);
+
+  // 3) Flat prior zRef=0 collapses depth & proves why depth lifting is essential
+  const sweepFlat = runExact3DGridSweep(pRigid.rigRef, 2, 0, 0);
+  assert.ok(sweepFlat.worstCarrierErr > 100, 'flat zRef=0 must deviate sharply from true 3D');
+
+  // 4) Non-rigid artistic deformation (delta = 720) — exact axis interpolation (Thm 5.5) & strict bound (Thm 5.6)
+  ctrl.drivePort(4, 720);
+  const fArt = ctrl.evaluateInteractiveFrame(640, 480, 120, 0);
+  const pArt = fArt.view.exact3DProof!;
+  assert.ok(pArt.axisErrH < 1e-9, `Thm 5.5 H-axis exactness broken: ${pArt.axisErrH}`);
+  assert.ok(pArt.axisErrV < 1e-9, `Thm 5.5 V-axis exactness broken: ${pArt.axisErrV}`);
+  assert.ok(pArt.boundSatisfied && pArt.boundRatio <= 1.000001, `Thm 5.6 bound broken: ratio=${pArt.boundRatio}`);
+  const sweepArt = runExact3DGridSweep(pRigid.rigRef, 0, 720, 0);
+  assert.equal(sweepArt.allPassed, true, 'all 121 artistic cells must satisfy Thm 5.6 bound');
+  assert.ok(sweepArt.worstBoundRatio <= 1.000001);
+
+  // 5) Side-by-side 3-way comparison mode produces panel labels & arrows
+  ctrl.drivePort(3, 1);
+  ctrl.drivePort(4, 0);
+  const fSbs = ctrl.evaluateInteractiveFrame(640, 480, 120, 0);
+  assert.ok((fSbs.view.exact3DProof?.labels.length ?? 0) >= 6);
+  assert.ok((fSbs.view.exact3DProof?.arrows.length ?? 0) >= 1);
+});
+
+console.log(`=== M4+M6 Gate Complete: ${passed}/${passed} checks PASSED ===`);

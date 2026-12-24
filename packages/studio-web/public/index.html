@@ -4,9 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>mo2d — v9.1 五公理高密矢量共创舞台</title>
-  <meta name="description" content="mo2d v9.1 生产级交互舞台：5 大高密矢量旗舰综合示例（绯夜画廊光追插画、穹顶人偶 180° 球面转头、多元舞律分叉时间轴、苍穹骑士人机共创与 v2 换装、谐波羽翼 WarpDAG 与同构压测）及 RFC-003 标准原件库。" />
+  <meta name="description" content="mo2d v9.1 生产级交互舞台：6 大高密矢量旗舰综合示例（绯夜画廊光追插画、穹顶人偶 360° 球面转头、多元舞律分叉时间轴、苍穹骑士人机共创、谐波羽翼 WarpDAG 与精确 3D 理论实证）及 RFC-003 标准原件库。" />
   <meta property="og:title" content="mo2d — v9.1 五公理高密矢量共创舞台" />
-  <meta property="og:description" content="mo2d v9.1 生产级交互舞台：5 大高密矢量旗舰综合示例与人/代码/AI 协作审查工作台。" />
+  <meta property="og:description" content="mo2d v9.1 生产级交互舞台：6 大高密矢量旗舰综合示例、精确 3D 刚体载波形式化实证与人/代码/AI 协作审查工作台。" />
   <meta property="og:url" content="https://mo2d.com/" />
   <link rel="canonical" href="https://mo2d.com/" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -73,6 +73,14 @@
       z-index: 20;
     }
 
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
     .brand {
       font-size: 15px;
       font-weight: 700;
@@ -82,11 +90,223 @@
       flex-shrink: 0;
     }
 
+    .breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      overflow: hidden;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .crumb-sep {
+      color: var(--text-dim);
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .crumb-btn {
+      appearance: none;
+      background: none;
+      border: none;
+      padding: 3px 5px;
+      border-radius: 4px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 170px;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    .crumb-btn:hover {
+      color: var(--text);
+      background: var(--bg-hover);
+    }
+
+    .crumb-btn.current {
+      color: var(--text);
+      font-weight: 500;
+      cursor: default;
+    }
+
+    .crumb-seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 0;
+      min-width: 0;
+    }
+
+    .crumb-caret {
+      appearance: none;
+      background: none;
+      border: none;
+      padding: 3px 3px;
+      border-radius: 4px;
+      color: var(--text-dim);
+      font-size: 9px;
+      line-height: 1;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    .crumb-caret:hover,
+    .crumb-caret.open {
+      color: var(--accent);
+      background: var(--bg-hover);
+    }
+
+    .crumb-menu {
+      position: fixed;
+      z-index: 60;
+      min-width: 228px;
+      max-width: 320px;
+      max-height: 340px;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+      font-family: var(--font-sans);
+    }
+
+    .crumb-menu-filter {
+      appearance: none;
+      width: 100%;
+      padding: 7px 10px;
+      border: none;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .crumb-menu-filter::placeholder {
+      color: var(--text-dim);
+    }
+
+    .crumb-menu-filter:focus {
+      outline: none;
+      background: #141c2c;
+    }
+
+    .crumb-menu-list {
+      overflow-y: auto;
+      padding: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .crumb-menu-heading {
+      padding: 6px 8px 3px;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    .crumb-menu-sep {
+      height: 1px;
+      margin: 4px 6px;
+      background: var(--border);
+    }
+
+    .crumb-menu-item {
+      appearance: none;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 8px;
+      border: none;
+      border-radius: 4px;
+      background: none;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+
+    .crumb-menu-item:hover:not(:disabled) {
+      background: var(--bg-hover);
+      color: var(--text);
+    }
+
+    .crumb-menu-item.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .crumb-menu-item:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    .crumb-menu-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .crumb-menu-tag {
+      font-size: 10px;
+      color: var(--text-dim);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .crumb-menu-tag.locked {
+      color: var(--amber);
+    }
+
+    .crumb-menu-tag.asset {
+      color: var(--accent);
+    }
+
+    .crumb-menu-empty {
+      padding: 10px 8px;
+      font-size: 11px;
+      color: var(--text-dim);
+      text-align: center;
+    }
+
+    .crumb-esc {
+      appearance: none;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      padding: 2px 7px;
+      margin-left: 4px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .crumb-esc:hover { color: var(--text); border-color: var(--accent); }
+    .crumb-esc.hidden { display: none; }
+
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 28px;
+      gap: 24px;
       min-width: 0;
+      flex-shrink: 0;
     }
 
     .nav-link {
@@ -110,6 +330,7 @@
       color: var(--text);
       border-bottom-color: var(--accent);
     }
+    .nav-link.hidden { display: none; }
 
     .btn-primary {
       appearance: none;
@@ -128,12 +349,21 @@
     }
     .btn-primary:hover { opacity: 0.9; }
 
-    /* Full-Viewport Stage Workspace */
+    /* Full-Viewport Stage Workspace (Flex Column inside Main-Stage Area for Progressive Timeline Tray) */
     .workspace {
       display: flex;
       width: 100%;
       height: calc(100vh - var(--header-h));
       position: relative;
+      overflow: hidden;
+    }
+
+    .stage-column {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      height: 100%;
       overflow: hidden;
     }
 
@@ -143,6 +373,7 @@
       background: var(--bg-canvas);
       overflow: hidden;
       min-width: 0;
+      min-height: 180px;
     }
 
     #stage {
@@ -152,6 +383,209 @@
       cursor: crosshair;
       touch-action: none;
     }
+
+    /* On-Demand Progressive Timeline Tray (Hidden at Level 0; Expands at Level 1 & Level 2) */
+    .timeline-tray {
+      flex: 0 0 auto;
+      height: 236px;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 14;
+    }
+
+    .timeline-tray.hidden { display: none; }
+
+    .tl-head {
+      height: 38px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .tl-head-left,
+    .tl-head-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .tl-tick-readout {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .tl-scrubber {
+      width: 160px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .tl-body {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .tl-track-row {
+      display: grid;
+      grid-template-columns: 188px 92px 1fr auto;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 4px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .tl-track-row:last-child { border-bottom: none; }
+    .tl-track-row.selected { background: rgba(56, 189, 248, 0.06); }
+
+    .tl-track-name {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tl-track-domain {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .tl-track-domain.hetero { color: var(--amber); }
+
+    .tl-lane {
+      position: relative;
+      height: 24px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .tl-playhead-line {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1.5px;
+      background: var(--accent);
+      pointer-events: none;
+    }
+
+    .tl-key-btn {
+      position: absolute;
+      top: 50%;
+      width: 10px;
+      height: 10px;
+      padding: 0;
+      border: 1.5px solid var(--bg-canvas);
+      background: var(--accent);
+      transform: translate(-50%, -50%) rotate(45deg);
+      cursor: pointer;
+    }
+    .tl-key-btn.step-key {
+      transform: translate(-50%, -50%);
+      border-radius: 2px;
+      background: var(--amber);
+    }
+    .tl-key-btn.selected {
+      background: #f8fafc;
+      border-color: var(--accent);
+    }
+    .tl-key-btn.locked {
+      box-shadow: 0 0 0 2px var(--amber);
+    }
+
+    .tl-level2-grid {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      gap: 16px;
+      align-items: start;
+      height: 100%;
+    }
+
+    .bezier-svg {
+      width: 240px;
+      height: 156px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      display: block;
+      touch-action: none;
+      user-select: none;
+    }
+
+    .step-bar-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .step-bar {
+      position: relative;
+      height: 36px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    .step-seg {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .step-seg.on {
+      background: rgba(16, 185, 129, 0.22);
+      border-top: 2px solid var(--emerald);
+      color: #6ee7b7;
+    }
+    .step-seg.off {
+      background: rgba(100, 116, 139, 0.14);
+      border-top: 2px solid var(--text-dim);
+      color: var(--text-muted);
+    }
+
+    .scene-row.selected {
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .scene-fold-btn {
+      appearance: none;
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      width: 18px;
+      padding: 0;
+      cursor: pointer;
+    }
+    .scene-fold-btn:hover { color: var(--text); }
 
     /* Transient Event Feedback (Hidden by Default — Only Shown on Real Rejection / Action) */
     .feedback-bar {
@@ -314,7 +748,13 @@
       color: #6ee7b7;
     }
 
-    /* Segmented Capability Toggle (Builder | Driver) */
+    .btn-amber-outline {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fcd34d;
+    }
+
+    /* Segmented Control (DiscreteFin Ports) */
     .segmented {
       display: inline-flex;
       background: var(--bg-canvas);
@@ -545,9 +985,9 @@
 
     .scene-row {
       display: grid;
-      grid-template-columns: auto 1fr auto auto;
+      grid-template-columns: auto 1fr auto auto auto;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
       padding: 8px 0;
       border-bottom: 1px solid var(--border);
       font-size: 12px;
@@ -559,9 +999,35 @@
       color: var(--text);
       border: 1px solid var(--border-strong);
       border-radius: 4px;
-      padding: 3px 6px;
+      padding: 3px 5px;
       font-family: var(--font-mono);
       font-size: 11px;
+    }
+
+    .scene-seal-btn {
+      appearance: none;
+      background: var(--bg-canvas);
+      color: var(--text-muted);
+      border: 1px solid var(--border-strong);
+      border-radius: 4px;
+      padding: 3px 6px;
+      font-family: var(--font-sans);
+      font-size: 10.5px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .scene-seal-btn:hover:not(:disabled) {
+      color: var(--text);
+      border-color: var(--accent);
+    }
+    .scene-seal-btn.sealed {
+      background: var(--amber-soft);
+      border-color: rgba(245, 158, 11, 0.55);
+      color: #fcd34d;
+    }
+    .scene-seal-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
     }
 
     .scene-name {
@@ -571,6 +1037,7 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+      cursor: pointer;
     }
 
     /* Collapsible Shared Truth Summary */
@@ -611,6 +1078,198 @@
       font-variant-numeric: tabular-nums;
     }
 
+    /* Compact On-Stage Exact 3D Proof Telemetry HUD (Visible only on showcase/exact_3d_proof) */
+    .proof-hud {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      width: 268px;
+      padding: 12px 14px;
+      background: rgba(10, 15, 25, 0.88);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      backdrop-filter: blur(10px);
+      z-index: 9;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      pointer-events: none;
+    }
+    .proof-hud.hidden { display: none; }
+
+    .proof-hud-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .proof-hud-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .proof-hud-angles {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .proof-hud-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+    }
+    .proof-hud-label {
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .proof-hud-val {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .proof-hud-val.ok { color: #6ee7b7; }
+    .proof-hud-val.warn { color: #fcd34d; }
+    .proof-hud-val.err { color: #fda4af; }
+
+    .proof-hud-foot {
+      padding-top: 5px;
+      border-top: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-dim);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Theorem Ledger & 121-Point Sweep Heatmap inside Drawer */
+    .proof-formula {
+      margin: 0;
+      padding: 8px 10px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      font-family: var(--font-mono);
+      font-size: 10.8px;
+      line-height: 1.5;
+      color: #cbd5e1;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .theorem-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+    .theorem-item {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .theorem-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .theorem-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .theorem-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .theorem-id {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-dim);
+    }
+    .theorem-val {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .theorem-val.ok { color: #6ee7b7; }
+    .theorem-val.warn { color: #fcd34d; }
+    .theorem-val.err { color: #fda4af; }
+
+    .theorem-eq {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: #94a3b8;
+      line-height: 1.45;
+      word-break: break-word;
+    }
+
+    .witness-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-size: 10.8px;
+      font-variant-numeric: tabular-nums;
+    }
+    .witness-table th,
+    .witness-table td {
+      padding: 5px 4px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    .witness-table th {
+      color: var(--text-muted);
+      font-weight: 500;
+      width: 40%;
+    }
+    .witness-table td {
+      color: var(--text);
+      text-align: right;
+    }
+    .witness-table tr:last-child th,
+    .witness-table tr:last-child td { border-bottom: none; }
+
+    .sweep-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .sweep-box {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .sweep-cap {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      font-variant-numeric: tabular-nums;
+    }
+    .sweep-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+    }
+    .sweep-cell {
+      cursor: pointer;
+    }
+    .sweep-cell:hover {
+      stroke: #f8fafc;
+      stroke-width: 1.2;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { transition-duration: 0.01ms !important; }
     }
@@ -634,8 +1293,14 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">mo2d</div>
+    <div class="topbar-left">
+      <div class="brand">mo2d</div>
+      <nav class="breadcrumb" id="zoom-breadcrumb" aria-label="语义缩放导航"></nav>
+      <button type="button" class="crumb-esc hidden" id="btn-zoom-esc">Esc 退层</button>
+    </div>
     <nav class="nav-links" aria-label="协作审查">
+      <button type="button" class="nav-link hidden" id="nav-proof">理论实证</button>
+      <button type="button" class="nav-link" id="nav-timeline">轨道表</button>
       <button type="button" class="nav-link" id="nav-ai">AI 审阅</button>
       <button type="button" class="nav-link" id="nav-code">代码契约</button>
       <button type="button" class="nav-link" id="nav-tree">结构真值</button>
@@ -644,30 +1309,34 @@
   </header>
 
   <main class="workspace">
-    <section class="stage-wrap">
-      <canvas id="stage" aria-label="mo2d 交互式 2D 矢量舞台"></canvas>
+    <div class="stage-column">
+      <section class="stage-wrap">
+        <canvas id="stage" aria-label="mo2d 交互式 2D 矢量舞台"></canvas>
 
-      <div class="feedback-bar hidden" id="feedback-bar" data-kind="info" role="status" aria-live="polite"></div>
+        <div class="proof-hud hidden" id="proof-hud" aria-label="精确 3D 实时数学指标"></div>
 
-      <div class="proposal-strip hidden" id="proposal-strip" data-state="ready">
-        <span class="proposal-strip-text" id="proposal-strip-text"></span>
-        <button type="button" class="btn-subtle btn-emerald-outline" id="btn-stage-merge">合入</button>
-        <button type="button" class="btn-subtle" id="btn-stage-discard">丢弃</button>
-      </div>
+        <div class="feedback-bar hidden" id="feedback-bar" data-kind="info" role="status" aria-live="polite"></div>
 
-      <div class="toolbar-left">
-        <select class="select-input" id="asset-select" aria-label="切换场景"></select>
-        <button type="button" class="btn-subtle" id="btn-reset">重置</button>
-      </div>
-
-      <div class="toolbar-right">
-        <div class="segmented" role="group" aria-label="造车与开车权限切换">
-          <button type="button" class="seg-btn active" id="cap-builder">Builder</button>
-          <button type="button" class="seg-btn" id="cap-driver">Driver</button>
+        <div class="proposal-strip hidden" id="proposal-strip" data-state="ready">
+          <span class="proposal-strip-text" id="proposal-strip-text"></span>
+          <button type="button" class="btn-subtle btn-emerald-outline" id="btn-stage-merge">合入</button>
+          <button type="button" class="btn-subtle" id="btn-stage-discard">丢弃</button>
         </div>
-        <button type="button" class="btn-subtle active" id="btn-guides">控制线</button>
-      </div>
-    </section>
+
+        <div class="toolbar-left">
+          <select class="select-input" id="asset-select" aria-label="切换场景"></select>
+          <button type="button" class="btn-subtle" id="btn-reset">重置</button>
+        </div>
+
+        <div class="toolbar-right">
+          <button type="button" class="btn-subtle" id="btn-interior-toggle" title="双击画布亦可展开内部，按 Esc 退回资产外部">展开内部</button>
+          <button type="button" class="btn-subtle" id="btn-seal-lock" title="封口资产边界后外部只读，仅可驱动公开端口">未封口</button>
+          <button type="button" class="btn-subtle active" id="btn-guides">控制线</button>
+        </div>
+      </section>
+
+      <section class="timeline-tray hidden" id="timeline-tray" aria-label="稀疏关键帧轨道与曲线编辑器"></section>
+    </div>
 
     <aside class="drawer hidden" id="studio-drawer" aria-label="协作审查面板">
       <div class="drawer-header">

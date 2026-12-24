@@ -42,17 +42,31 @@ import {
   type VertexId,
 } from './curve_complex.ts';
 import {
+  compareKeyframeAddress,
+  keyframeAddressEquals,
+  removeSparseTrackKey,
+  trackTargetCanonicalKey,
+  upsertSparseTrackKey,
   validateAndToposortWarpDag,
   validateMatter,
+  validateTrackEasing,
+  validateTrackKeyValue,
+  type KeyframeAddress,
   type Matter,
+  type SparseKeyframe,
+  type SparseTrack,
+  type TrackDomain,
+  type TrackTarget,
   type WarpEdge,
 } from './matter_lens.ts';
 import {
   emptySceneRoot,
+  isSceneNodeSealed,
   rewriteSceneForSplit,
   sceneNodeSize,
   setSceneBlend,
   setSceneClip,
+  setSceneSealed,
   setSceneVisible,
   validateSceneRefs,
   type BlendMode,
@@ -71,6 +85,7 @@ export interface WorldStateV9 {
   readonly vertexTopoEpoch: Readonly<Record<number, Epoch>>;
   readonly edgeTopoEpoch: Readonly<Record<number, Epoch>>;
   readonly humanProtected: readonly VertexId[];
+  readonly humanProtectedKeyframes?: readonly KeyframeAddress[];
   readonly opLog: readonly WorldOp[];
 }
 
@@ -115,6 +130,12 @@ export function getEdgeEpoch(w: WorldStateV9, eid: EdgeId): Epoch {
 
 export function isVertexHumanProtected(w: WorldStateV9, vid: VertexId): boolean {
   return w.humanProtected.includes(vid);
+}
+
+export function isKeyframeHumanProtected(w: WorldStateV9, addr: KeyframeAddress): boolean {
+  const list = w.humanProtectedKeyframes;
+  if (!list || list.length === 0) return false;
+  return list.some((a) => keyframeAddressEquals(a, addr));
 }
 
 /** Validate global `WorldWellFormed` across all 4 axiom layers. */
@@ -183,6 +204,16 @@ export function validateWorldWellFormed(w: WorldStateV9): void {
     }
     assetIds.add(a.assetId);
   }
+
+  const checkSceneAssetRefs = (node: SceneNode): void => {
+    if (node.assetRef !== undefined && !assetIds.has(node.assetRef)) {
+      throw new Error(`SceneNode ${node.id} assetRef ${node.assetRef} does not reference an EncapsulatedAsset`);
+    }
+    for (const child of node.children) {
+      checkSceneAssetRefs(child);
+    }
+  };
+  checkSceneAssetRefs(w.scene);
 }
 
 export type WorldOp =
@@ -216,9 +247,31 @@ export type WorldOp =
   | { readonly kind: 'setNodeVisible'; readonly nodeId: NodeId; readonly visible: boolean }
   | { readonly kind: 'setNodeBlend'; readonly nodeId: NodeId; readonly blend: BlendMode }
   | { readonly kind: 'setNodeClip'; readonly nodeId: NodeId; readonly clipFace: FaceId | null }
+  | { readonly kind: 'setNodeSealed'; readonly nodeId: NodeId; readonly sealed: boolean }
   | { readonly kind: 'addWarpEdge'; readonly edge: WarpEdge }
   | { readonly kind: 'protectVertex'; readonly vertexId: VertexId }
-  | { readonly kind: 'unprotectVertex'; readonly author: AgentKind; readonly vertexId: VertexId };
+  | { readonly kind: 'unprotectVertex'; readonly author: AgentKind; readonly vertexId: VertexId }
+  | {
+      readonly kind: 'setTrackKeyframe';
+      readonly author: AgentKind;
+      readonly timelineId: MatterId;
+      readonly target: TrackTarget;
+      readonly domain: TrackDomain;
+      readonly keyframe: SparseKeyframe;
+    }
+  | {
+      readonly kind: 'removeTrackKeyframe';
+      readonly author: AgentKind;
+      readonly timelineId: MatterId;
+      readonly targetKey: string;
+      readonly tick: number;
+    }
+  | {
+      readonly kind: 'protectKeyframe';
+      readonly author: AgentKind;
+      readonly address: KeyframeAddress;
+      readonly protected: boolean;
+    };
 
 export type WorldStepResult =
   | { readonly kind: 'ok'; readonly world: WorldStateV9 }
@@ -233,6 +286,8 @@ export type WorldStepResult =
     }
   | { readonly kind: 'rejectedUnknownAsset'; readonly assetId: number }
   | { readonly kind: 'rejectedProtected'; readonly vertexId: VertexId }
+  | { readonly kind: 'rejectedProtectedKeyframe'; readonly address: KeyframeAddress }
+  | { readonly kind: 'rejectedInvalidTrack'; readonly reason: string }
   | {
       readonly kind: 'rejectedStaleTopology';
       readonly id: number;
@@ -380,7 +435,9 @@ export function worldStep(
       };
     }
     case 'setNodeVisible': {
-      if (cap !== 'builder') return { kind: 'rejectedCapability' };
+      if (cap !== 'builder' || isSceneNodeSealed(w.scene, op.nodeId)) {
+        return { kind: 'rejectedCapability' };
+      }
       return {
         kind: 'ok',
         world: {
@@ -391,7 +448,9 @@ export function worldStep(
       };
     }
     case 'setNodeBlend': {
-      if (cap !== 'builder') return { kind: 'rejectedCapability' };
+      if (cap !== 'builder' || isSceneNodeSealed(w.scene, op.nodeId)) {
+        return { kind: 'rejectedCapability' };
+      }
       return {
         kind: 'ok',
         world: {
@@ -402,7 +461,9 @@ export function worldStep(
       };
     }
     case 'setNodeClip': {
-      if (cap !== 'builder') return { kind: 'rejectedCapability' };
+      if (cap !== 'builder' || isSceneNodeSealed(w.scene, op.nodeId)) {
+        return { kind: 'rejectedCapability' };
+      }
       if (op.clipFace !== null && !findFace(w.complex, op.clipFace)) {
         return { kind: 'rejectedInvalidClipFace', faceId: op.clipFace };
       }
@@ -411,6 +472,17 @@ export function worldStep(
         world: {
           ...w,
           scene: setSceneClip(w.scene, op.nodeId, op.clipFace),
+          opLog: [...w.opLog, op],
+        },
+      };
+    }
+    case 'setNodeSealed': {
+      if (cap !== 'builder') return { kind: 'rejectedCapability' };
+      return {
+        kind: 'ok',
+        world: {
+          ...w,
+          scene: setSceneSealed(w.scene, op.nodeId, op.sealed),
           opLog: [...w.opLog, op],
         },
       };
@@ -457,6 +529,159 @@ export function worldStep(
           humanProtected: w.humanProtected.filter((v) => v !== op.vertexId),
           opLog: [...w.opLog, op],
         },
+      };
+    }
+    case 'setTrackKeyframe': {
+      if (cap !== 'builder') return { kind: 'rejectedCapability' };
+      try {
+        validateTrackEasing(op.keyframe.easing, op.domain);
+        validateTrackKeyValue(op.target, op.domain, op.keyframe.value);
+        if (!Number.isSafeInteger(op.keyframe.tick) || op.keyframe.tick < 0) {
+          throw new Error(`keyframe tick must be integer >= 0, got ${op.keyframe.tick}`);
+        }
+      } catch (err) {
+        return {
+          kind: 'rejectedInvalidTrack',
+          reason: err instanceof Error ? err.message : String(err),
+        };
+      }
+      const targetKey = trackTargetCanonicalKey(op.target);
+      const addr: KeyframeAddress = {
+        timelineId: op.timelineId,
+        targetKey,
+        tick: op.keyframe.tick,
+      };
+      if (op.author === 'ai' && isKeyframeHumanProtected(w, addr)) {
+        return { kind: 'rejectedProtectedKeyframe', address: addr };
+      }
+      const mIdx = w.matters.findIndex(
+        (m) => m.kind === 'actionTimeline' && m.id === op.timelineId,
+      );
+      if (mIdx < 0) {
+        return {
+          kind: 'rejectedInvalidTrack',
+          reason: `ActionTimeline ${op.timelineId} not found`,
+        };
+      }
+      const tl = w.matters[mIdx];
+      if (tl.kind !== 'actionTimeline') {
+        return {
+          kind: 'rejectedInvalidTrack',
+          reason: `Matter ${op.timelineId} is not an ActionTimeline`,
+        };
+      }
+      const existingTracks = tl.tracks ?? [];
+      const tIdx = existingTracks.findIndex(
+        (tr) => trackTargetCanonicalKey(tr.target) === targetKey,
+      );
+      let nextTracks: SparseTrack[];
+      if (tIdx >= 0) {
+        if (existingTracks[tIdx].domain !== op.domain) {
+          return {
+            kind: 'rejectedInvalidTrack',
+            reason: `Track '${targetKey}' domain mismatch (${existingTracks[tIdx].domain} vs ${op.domain})`,
+          };
+        }
+        nextTracks = [...existingTracks];
+        nextTracks[tIdx] = upsertSparseTrackKey(existingTracks[tIdx], op.keyframe);
+      } else {
+        const created: SparseTrack = {
+          target: op.target,
+          domain: op.domain,
+          keys: [op.keyframe],
+        };
+        nextTracks = [...existingTracks, created].sort((a, b) => {
+          const ka = trackTargetCanonicalKey(a.target);
+          const kb = trackTargetCanonicalKey(b.target);
+          return ka < kb ? -1 : ka > kb ? 1 : 0;
+        });
+      }
+      const nextMatters = [...w.matters];
+      nextMatters[mIdx] = { ...tl, tracks: nextTracks };
+      return {
+        kind: 'ok',
+        world: {
+          ...w,
+          matters: nextMatters,
+          opLog: [...w.opLog, op],
+        },
+      };
+    }
+    case 'removeTrackKeyframe': {
+      if (cap !== 'builder') return { kind: 'rejectedCapability' };
+      const addr: KeyframeAddress = {
+        timelineId: op.timelineId,
+        targetKey: op.targetKey,
+        tick: op.tick,
+      };
+      if (op.author === 'ai' && isKeyframeHumanProtected(w, addr)) {
+        return { kind: 'rejectedProtectedKeyframe', address: addr };
+      }
+      const mIdx = w.matters.findIndex(
+        (m) => m.kind === 'actionTimeline' && m.id === op.timelineId,
+      );
+      if (mIdx < 0) {
+        return {
+          kind: 'rejectedInvalidTrack',
+          reason: `ActionTimeline ${op.timelineId} not found`,
+        };
+      }
+      const tl = w.matters[mIdx];
+      if (tl.kind !== 'actionTimeline') {
+        return {
+          kind: 'rejectedInvalidTrack',
+          reason: `Matter ${op.timelineId} is not an ActionTimeline`,
+        };
+      }
+      const existingTracks = tl.tracks ?? [];
+      const nextTracks = existingTracks
+        .map((tr) =>
+          trackTargetCanonicalKey(tr.target) === op.targetKey
+            ? removeSparseTrackKey(tr, op.tick)
+            : tr,
+        )
+        .filter((tr) => tr.keys.length > 0);
+      const nextMatters = [...w.matters];
+      nextMatters[mIdx] = { ...tl, tracks: nextTracks };
+      return {
+        kind: 'ok',
+        world: {
+          ...w,
+          matters: nextMatters,
+          opLog: [...w.opLog, op],
+        },
+      };
+    }
+    case 'protectKeyframe': {
+      if (cap !== 'builder') return { kind: 'rejectedCapability' };
+      if (op.author === 'ai' && !op.protected && isKeyframeHumanProtected(w, op.address)) {
+        return { kind: 'rejectedProtectedKeyframe', address: op.address };
+      }
+      const existing = w.humanProtectedKeyframes ?? [];
+      let nextProtected: KeyframeAddress[];
+      if (op.protected) {
+        const deduped = existing.filter((a) => !keyframeAddressEquals(a, op.address));
+        nextProtected = [...deduped, op.address].sort(compareKeyframeAddress);
+      } else {
+        nextProtected = existing.filter((a) => !keyframeAddressEquals(a, op.address));
+      }
+      const nextWorld: WorldStateV9 = {
+        ...w,
+        opLog: [...w.opLog, op],
+      };
+      if (nextProtected.length > 0) {
+        return {
+          kind: 'ok',
+          world: {
+            ...nextWorld,
+            humanProtectedKeyframes: nextProtected,
+          },
+        };
+      }
+      const { humanProtectedKeyframes: _omitted, ...withoutKeyframes } = nextWorld;
+      return {
+        kind: 'ok',
+        world: withoutKeyframes,
       };
     }
   }

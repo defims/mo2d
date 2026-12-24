@@ -1,17 +1,20 @@
 ---
 type: Design Document
 title: "RFC-004 (v9.0)：人机往复共创、舞台交互、SemanticDiff、MVCC 分支与造车/开车端口协议"
-description: mo2d v9.0 公理四的人机协同、舞台交互与 AI 协议规范——紧凑拓扑摘要、Visualizable 直接画布操控、无损拖拽折叠 SemanticDiff、不相交自动 Rebase、human_protected_safety、topoEpoch 过期拦截、MVCC Branch 叠层及造车/开车 PublicInterface 能力隔离。
-tags: [rfc-004, v9.0, ai-protocol, ai-interaction, cocreation, semantic-diff, mvcc, capabilities, builder-driver, encapsulated-asset, ux, zh-CN]
+description: mo2d v9.1 公理四的人机协同、舞台交互、语义缩放展开与 AI 协议规范——紧凑拓扑摘要、Visualizable 直接画布操控、四正交域语义缩放（EncapsulatedAsset/SceneTree/CurveComplex/ActionTimeline+WarpDAG）、无损拖拽折叠 SemanticDiff、不相交自动 Rebase、human_protected_safety、topoEpoch 过期拦截、MVCC Branch 叠层及造车/开车 PublicInterface 能力隔离。
+tags: [rfc-004, v9.1, v9.0, ai-protocol, ai-interaction, cocreation, semantic-diff, semantic-zoom, mvcc, capabilities, builder-driver, encapsulated-asset, ux, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T16:28:00Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
-    title: "本 bundle:技术白皮书 v9.0"
+    title: "本 bundle:技术白皮书 v9.1"
   - id: rfc-001
     resource: /specs/01-curve-complex-and-scene-layout.zh-CN.md
     title: "本 bundle:RFC-001 (v9.0)"
+  - id: rfc-003
+    resource: /specs/03-matter-library-and-blendspace.zh-CN.md
+    title: "本 bundle:RFC-003 (v9.1)"
 ---
 
 [English](04-cocreate-diff-and-asset-protocol.md) | **简体中文**
@@ -57,9 +60,9 @@ AI 代理无需心算密集贝塞尔细分、屏幕像素或矩阵求逆；运�
 
 ---
 
-## 4. 造车 vs 开车（Builder vs. Driver）`EncapsulatedAsset` 封装协议
+## 4. `EncapsulatedAsset` 即 `SceneNode` 与节点级只读封口（`Capability`）协议
 
-工业动画团队、数字人绑定师与游戏管线必须清晰隔离资产建造者（**Builder / 造车者**）与动画师/中之人/游戏代码/导演 AI（**Driver / 开车者**）：
+mo2d 既不在交互层割裂出两套“造车模式 / 开车模式”，也不在 `SceneTree` 之外另造一层过渡外壳——每个 **`EncapsulatedAsset` 本身就是归纳 `SceneTree` 中的一个原生 `SceneNode`**（携带 `assetRef` 与节点级 `sealed` 封口属性）。**Builder 与 Driver 只是当前焦点相对任意节点边界的「在内 / 在外」关系**：站在节点 `N` 外部（`World` 或祖先节点）时，你对 `N` 是 **Driver** 关系（驱动 `N` 的 `publicPorts`）；双击进入未封口节点 `N` 内部后，你对 `N` 成为 **Builder** 关系（编辑 `N` 的子节点、`CurveComplex`、`Matter` 与稀疏轨道，同时对 `N` 内嵌套的子资产 `M` 依然保持 Driver 关系，直到继续双击进入 `M`）。内核层面以节点级封口锁（`SceneNode.sealed` → `Capability::Driver`）为外部脚本、运行时与受限导演 AI 提供数学隔离：
 
 ```rust
 pub enum Capability { Builder, Driver }
@@ -85,16 +88,36 @@ pub struct EncapsulatedAsset {
 
 ---
 
-## 5. 舞台交互模型与双角色工作模式
+## 5. 舞台交互模型、四域语义缩放与资产边界封口
 
-mo2d v9.0 以二维画布本身作为人与 AI 共享的主界面，上述底层协议直接呈现为极简的舞台交互工作流：
+mo2d 以二维画布本身作为人与 AI 共享的主界面。系统中的“展开 / 收起”既不是四面常驻的面板堆砌，也不需要独立的全局“造车 / 开车”身份切换，而是覆盖四个正交本体的统一**语义缩放（Semantic Zoom）**[^rfc-003]：
 
-1. **端到端舞台共创闭环**：
-   - **AI 在隔离 `Branch` 起草提案**：AI 读取紧凑的 v9.0 场景摘要，在 MVCC 隔离分支中生成草图或局部精修（`worldBranch_zero_pollution`），人类直接在舞台预览而绝不污染已提交画稿。
-   - **人类在画布直接推拉精修**：合入所需部分后，人类直接推拉曲线、调节共边扩散曲线色彩，或拖拽 `Visualizable` `LawfulLens` 控制线（`SphereRigMatter` 经纬球、`SkeletonMatter` IK 骨尖、`TimelineMatter` 时间导轨）。
-   - **无损回传与安全续写**：连续拖拽帧经 `Coalesce → SemanticDiff` 折叠回传 AI；不相交编辑自动 Rebase，人类精修实体受 `human_protected_safety` 保护，拓扑切分递增 `topoEpoch` 拦截过期提案并引导重锚。
-2. **双角色工作模式（造车 vs 开车）**：
-   - **造车模式（`Capability::Builder`）**：开放全部 `CurveComplex` 拓扑、`BilateralColor` 扩散边界、`SceneTree` 裁剪与混合模式、内部 `Matter` 绑定与 `WarpDAG` 连线，用于构建并封装 `EncapsulatedAsset`。
-   - **开车模式（`Capability::Driver`）**：极简演出与动画舞台，仅暴露命名 `PublicInterface` 端口（`head.yaw`、`mouth.open`、`body.pose_variant`、`timeline.tick`），让动画师、中之人、游戏代码与导演 AI 放心驱动资产。
-3. **零脚本膨胀的内生安全**：
-   - 显式排除通用有状态宿主脚本语言，AI 与外部工具只能经由强类型 `Op`（`Deform`/`Edit`/`Branch`）与 `AssetOp` 端口流操作世界，天然杜绝脚本注入与隐式副作用，确保 100% 可撤销与确定性重放。
+### 5.1 分形场景树展开与正交细节域（零场景树外过渡壳）
+舞台中每一类可展开结构均直接落于归纳 `SceneTree`（原生承载 `EncapsulatedAsset` 节点）及其正交叶子细节域：
+
+1. **原生承载 `EncapsulatedAsset` 的 `SceneTree`（分形「外部 ↔ 内部」递归展开）**：
+   - **收起（站在节点边界外）**：无论从 `World` 看顶层角色资产，还是在 `头部` 内部看嵌套子资产 `眼睛`，站在节点 `N` 外部时均仅呈现干净轮廓、合成属性（`visible`、`opacity`、`blend`、`clipFace`）与 `PublicInterface` 公开端口，天然具备 `Capability::Driver` 级防误触与零锚点噪音。
+   - **展开（钻入节点内部）**：双击任意未封口节点 `N`，即将焦点沿分形树路径推入 `N` 内部（如 `World > 角色资产 > 头部 > 眼睛`），自动获得 `N` 内部子树、几何与时间线的 `Capability::Builder` 写权限并支持继续递归下钻；按 `Esc` 沿树逐层退回父节点直至 `World`。
+   - **节点级边界封口锁（`SceneNode.sealed`）**：挂载在具体 `SceneNode` 上的正交只读锁（而非全舞台一把大锁）。对节点 `N` 封口（如在编辑 `头部` 时将引用的 `@std/eye` 眼睛子节点封口为只读）会自动把焦点退回 `N` 外部并确定性拦截 `N` 子树内的一切钻入与私有写入（`driver_preserves_private_rig`），同时父级与兄弟节点照常可编辑，且支持嵌套子资产各自独立 v1 → v2 升级零报错（`upgrade_preserves_driver_script`）。
+   - **职责红线**：`SceneTree` 只管层次、遮挡顺序、裁剪、混合、显隐与资产封口边界，绝不混入骨骼驱动关系或时间线轨道。
+2. **`CurveComplex`（曲线复形 —— 几何精度展开）**：
+   - **收起**：干净的画面轮廓与着色面，零锚点手柄噪音。
+   - **展开**：在当前未封口节点作用域内显露共享半边 `HalfEdge`、顶点、二次有理贝塞尔手柄、对数线宽包络 `rho` 与 `BilateralColor` 双边扩散边界。
+3. **`ActionTimeline` 与 `WarpDAG`（时间与因果展开）** *（辅以公理 4 的 `Branch` 叠层审阅）*：
+   - **`ActionTimeline`**：按三级渐进展开（RFC-003 §2.5）——**第 0 层**折叠 1D 时间线 + `FrameSelector` → **第 1 层**稀疏已 K 帧轨道列表（按 `Matter`/端口、`SceneTree`、`CurveComplex` 分组）→ **第 2 层**可直拽的 2D 贝塞尔缓动曲线（`.isomorphic`）或离散阶跃色条（`.heteromorphic`，如 `visible`）。
+   - **`WarpDAG`**：默认折叠为顶层操控柄；展开时直接在画布叠加轻量有向驱动连线（`Main → SphereRig → Selectors → Timelines → Stage3D/Physics`），点中任意中游节点再显露对应 `Matter` 参考线。
+   - **MVCC `Branch`**：默认收起为主干真值；展开时在画布并排或半透明叠影对比 AI/实验分支 Diff，确认后原子合入或丢弃。
+
+### 5.2 第一性交互准则
+1. **画布优先，按需渐进揭露（Canvas-First）**：二维画布占据绝对主视口，90% 的创作与表演通过直接拖拽画布上的 `Visualizable` `LawfulLens` 二维线完成；场景树与稀疏轨道区默认收起，仅在需要调遮挡、切显隐或拉时间错峰时按需唤出，摒弃四面常驻的臃肿停靠面板。
+2. **全系统统一分形「双击下钻 / `Esc` 退层」+ 顶层面包屑**：场景树与叶子细节域共享同一套肌肉记忆——单击选中当前层并浮现直控 `LawfulLens` 线；双击沿 `SceneTree` 递归深入下一层（如 `World > 穹顶人偶 > 头部 > HeadTurn_360`）；按 `Esc` 或点击面包屑任意祖先节点（含 `World`）一键逐层退回。无论嵌套多深，画师当下直面的认知复杂度恒为 $O(1)$。
+3. **「所选即所展」的稀疏双向联动（画布 ↔ `SceneTree` ↔ `Track<τ>`）**：场景树默认仅展开通往当前选中对象的路径，`ActionTimeline` 仅展开实际 K 过帧的稀疏轨道。在画布点中左眼，场景树自动定位并高亮左眼节点、底部轨道自动过滤出左眼的稀疏轨（如 `Blink`、`visible`）；反之在轨道点中某个关键帧，画布自动跳帧并高亮对应元素。
+4. **无全局双模式切换 —— 节点级封口边界与单一 `Op` 真值流**：
+   - **相对内外的自然 Builder / Driver 关系**：站在节点 `A` 内部时，你对 `A` 是 Builder、对 `A` 内的嵌套子资产 `B` 仍是 Driver；再双击进入 `B` 才成为 `B` 的 Builder；按 `Esc` 逐层退回外部。
+   - **节点级边界封口（`SceneNode.sealed` / `Capability::Driver`）**：封口任意 `SceneNode` 即可锁定该子树的钻入与私有写入，适用于成品交付、嵌套子资产引用、运行时回放与受限导演 AI，同时保持父级与兄弟节点照常可编辑、`PublicInterface` 100% 可驱动及独立 v1 → v2 升级零报废。
+   - 无论画师在画布直接拽线还是在展开的稀疏轨道里修改关键帧，底层均发射同一套强类型 `Op`（`Deform`/`Edit`/`Branch`）与 `AssetOp` 端口流——彻底排除宿主脚本注入风险，确保 100% 可撤销、无损 `Coalesce → SemanticDiff` 回传 AI 与确定性重放。
+
+### 5.3 端到端舞台共创闭环
+1. **AI 在隔离 `Branch` 起草提案**：AI 读取紧凑的场景摘要，在 MVCC 隔离分支中生成草图或局部精修（`worldBranch_zero_pollution`），人类直接在舞台预览而绝不污染已提交画稿。
+2. **人类在画布或展开的稀疏轨道中精修**：合入所需部分后，人类直接推拉曲线、调节 `BilateralColor` 扩散色、拖拽 `Visualizable` `LawfulLens` 控制线，或展开某条 `ActionTimeline` 的稀疏轨道微调时间错峰与 `visible` 显隐切点。
+3. **无损回传与安全续写**：连续拖拽帧经 `Coalesce → SemanticDiff` 折叠回传 AI；不相交编辑自动 Rebase，人类精修实体与钉选关键帧受 `human_protected_safety` 保护，拓扑切分递增 `topoEpoch` 拦截过期提案并引导重锚。

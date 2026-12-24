@@ -2,9 +2,9 @@
 type: Reference
 title: "mo2d v9.0 创作者白话指南与术语表（EN / 中文）"
 description: 融合零术语创作者白话指南（日常画室语言 + 新手六步循环）、五条正交公理权威中英术语表与旧代术语映射速查表。
-tags: [glossary, vernacular, creator-guide, ux, v9.0, terminology, reference, zh-CN]
+tags: [glossary, vernacular, creator-guide, ux, v9.1, v9.0, terminology, reference, sparse-track, semantic-zoom, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-22T14:38:06Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T16:28:00Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -30,10 +30,12 @@ mo2d 把复杂数学锁进了 Lean 4 证明里，为的就是让创作者**完�
 | 把眼睛裁剪在脸框内，或叠正片叠底阴影 / 发光高光 | **分组与遮罩** | 无环 `SceneTree`、`clipFace` 遮罩、四态混合（正常/正片叠底/滤色/叠加发光） |
 | 只画左右、上下两条简单转头动作，零假骨骼融合出 180°/360° 自由转头 | **帧选择器线与 3D 球参考** | `ActionTimeline`（左转右 + 上转下）+ `FrameSelector` 线 + `SphereRigMatter`（`evalSphereDualSelector`） |
 | 复用动作、把转头/表情/口型多路并发融合，并在舞台上归类操控整套角色 | **多元宇宙时间线** | 从 0 帧分叉的多条 `ActionTimeline` 经 `FrameSelector` 与无环 `WarpDAG` 并发融合；舞台上的控制线归类与显隐原生归入 `SceneTree`（`matterVisual`），整包复用归入 `EncapsulatedAsset` |
+| 在某段动作里精修具体某一帧的时机、缓动速度，或前后 180° 瞬间显隐切换 | **稀疏关键帧轨道** | `ActionTimeline` 内部的 `Track<τ>`（连续 `.isomorphic` 贝塞尔曲线 vs 离散 `.heteromorphic` 阶跃开关如 `SceneNode.visible`，与连续 `opacity` 正交） |
+| 保持画布清爽，仅在需要深挖绑定、分组、锚点或曲线时按需展开 | **双击下钻 / `Esc` 退层** | 四域**语义缩放**（`EncapsulatedAsset`、`SceneTree`、`CurveComplex`、`ActionTimeline`/`WarpDAG`）+ 顶层面包屑导航 |
 | 直接在画布上拖拉 3D 参考球、时间线、帧选择器或骨骼调姿势 | **活的参考线** | `Visualizable` 二维控制线 + 双向 `LawfulLens`（`frameSelectorLens`、`sphereLens`） |
 | 手肘弯曲 180° 依然圆润饱满，不折瘪、不拧糖果纸 | **柔顺弯折** | 无环 `WarpDAG` 上的 16 步 RK4 $SE(2)$ SVF 流动变形 |
 | 让 AI 打草稿、你亲手修几笔，再让 AI 顺着你的手笔继续画 | **安全往复共绘** | `Coalesce → SemanticDiff`、MVCC 隔离预览、`human_protected_safety` 防覆盖 |
-| 把绑好的角色交给动画师或游戏程序，又不怕他们把绑定弄坏 | **造车 vs 开车** | `EncapsulatedAsset` + 公开仪表盘 `PublicInterface`（`Builder` vs `Driver`） |
+| 把绑好的角色或嵌套子部件交给动画师/游戏程序，或只锁住局部子部件防误触 | **资产节点与节点级封口锁** | `EncapsulatedAsset` 直接作为 `SceneNode`（带 `assetRef` 与节点级 `sealed`）：节点外驱动端口，双击进入该节点内部编辑（`Builder`），节点封口后锁定该子树只读（`Capability::Driver`） |
 
 ### 新手六步创作循环
 
@@ -59,7 +61,7 @@ mo2d 把复杂数学锁进了 Lean 4 证明里，为的就是让创作者**完�
 
 ## 2. 公理二 —— `SceneTree`（合成树与视觉投影）
 
-- **`SceneTree` / `SceneNode`（归纳无环场景树）**：代数归纳树结构，在类型系统层面令父子环不可表达。
+- **`SceneTree` / `SceneNode`（归纳无环场景树）**：代数归纳树结构，在类型系统层面令父子环不可表达；可选携带 `assetRef` 与节点级 `sealed`，原生承载 `EncapsulatedAsset` 封装边界。
 - **`clipFace`（正交裁剪面）**：`Option FaceId`，严格引用封闭 `Face`，不与开放边或物理碰撞墙耦合。
 - **`BlendMode`（极简四态混合模式）**：`Normal | Multiply | Screen | Add`。
 - **`Visualizable`（视觉一元论投影）**：将几何、骨骼、参考球、3D 相机、动作时间线与帧选择器统一投射为二维线条的类型类，同时保持底层本体严格正交。
@@ -68,6 +70,7 @@ mo2d 把复杂数学锁进了 Lean 4 证明里，为的就是让创作者**完�
 
 - **`Matter`（无形高维驱动体）**：`TimelineMatter`/`ActionTimeline` + `FrameSelector`、`SphereRigMatter`、`SkeletonMatter`、`Stage3DMatter`、`ParticleMatter`、`BitmapMatter` 及诚实解耦的有状态 `PhysicsStep`。
 - **`ActionTimeline`（多元宇宙动作时间线）**：以 0 帧（$\mathcal{W}_0$）或父时间线分叉点为原点生长的原子平行时间线——一条时间线即一个宇宙。**主时间线**只是默认绑定在全局时钟上的主动作（`isMainDefault = true`）；其余时间线沿 `WarpDAG` 非破坏性实时加权叠加，其舞台控制线投影直接挂入 `SceneTree`（`matterVisual`）统一排布与显隐，整包复用则由 `EncapsulatedAsset` 封装，无需额外新增中间概念。
+- **`Track<τ>`（稀疏关键帧轨道）**：`ActionTimeline` 内部面向单一目标的泛型稀疏关键帧函数 `(target: Address<τ>, keys: SortedMap<Tick, Key<τ>>)`。连续 `.isomorphic` 轨道以贝塞尔缓动曲线插值；离散 `.heteromorphic` 轨道（如前后 180° 切换用的 `SceneNode.visible`，与连续 `opacity` 正交）静态锁定为 Step / `oneHotSimplex` 阶跃切换。以 `(timelineId, targetAddress, tick)` 唯一寻址支持 `Op` 编辑与 `HumanProtectionSet` 钉选，本体上与只读外部媒体块（`BitmapMatter` / 音频）严格分离。
 - **`FrameSelector`（一级帧选择器线）**：一级二维控制线（`frameSelectorLens : LawfulLens FrameSelector (Nat × Nat)`），直接选取目标 `ActionTimeline` 的 `(frameTick, weight)`，零多余假骨骼；将水平/垂直双选择器线结合 `SphereRigMatter`（`evalSphereDualSelector`）即可融合 180° 自由转头（`sphereDualSelector_axis_exact`、`sphereDualSelector_commute`）。
 - **`LawfulLens M V`（可复合双向透镜）**：满足 `GetPut`/`PutGet`/`PutPut` 三大回写律的 `(get, put)` 对（取代不存在的场伪逆 $\Pi^\dagger$），支持 `LawfulLens.compose` 层级复合。
 - **`SimplexWeights k` / `BlendDomain k`（大一统单形混合空间）**：统一连续 `.isomorphic` 姿态/加权差值混合与离散 `.heteromorphic` 拓扑切换（`oneHotSimplex`），确保 100% 比特精确锚点复现（`anchor_reproduction_exact`）。
@@ -78,7 +81,8 @@ mo2d 把复杂数学锁进了 Lean 4 证明里，为的就是让创作者**完�
 - **三元平权 `Op`**：`Deform`（快照标架阿贝尔群）、`Edit`（逐实体 `topoEpoch` 与降序多切合流）与 `Branch`（MVCC 隔离叠层与受检三路合并）。
 - **`Coalesce → SemanticDiff`（无损折叠语义差分）**：将数百帧手绘拖拽无损折叠为单条精确净增量供 AI 理解（`coalesce_deform_exact`）。
 - **`human_protected_safety`（人类精修防覆盖保护）**：形式化保证 AI 分支合并绝不能静默覆盖人类编辑或钉选实体。
-- **`EncapsulatedAsset` 与 `Capability`（封装资产与造车/开车隔离）**：隔离私有 `privateComplex`/`privateMatters`（`Capability::Builder`）与稳定公开端口 `PublicInterface`（`Capability::Driver`），机证 `worldDriver_preserves_rig` 与 `worldUpgrade_preserves_driver_script`。
+- **`EncapsulatedAsset` 与节点级封口（`Capability`）**：直接挂载于 `SceneTree` 的原生 `SceneNode` 边界（`assetRef` + `sealed`），将私有 `privateComplex`/`privateMatters` 封装在稳定公开端口 `PublicInterface` 之后。站在节点外驱动端口（`Driver`），双击未封口节点进入其内部编辑（`Builder`，且内部嵌套子资产仍保持外部 `Driver` 关系直至继续双击进入）；对任意节点封口即将该子树锁定为只读（`Capability::Driver`），机证 `worldDriver_preserves_rig` 与 `worldUpgrade_preserves_driver_script`。
+- **分形语义缩放（Fractal Semantic Zoom 展开/收起）**：画布优先的渐进式展开/收起交互，沿原生承载 `EncapsulatedAsset` 的 `SceneTree` 递归下钻至叶子 `CurveComplex` 解剖与三级 `ActionTimeline` / `WarpDAG` 视图，统一由**双击下钻 / `Esc` 退层**与顶层面包屑导航驱动。
 
 ## 5. 旧代术语 → v9.0 映射对照表（查阅历史档案与 `log.md` 用）
 
