@@ -97,7 +97,7 @@ mo2d v9.1 用一条核心法则破局[^whitepaper-v9]：
 | **11** | **大弯折永不拧断 & 共边零裂口** | 肢体 $\pm 210^\circ$ 剧烈弯折永不出现“糖果纸拧断/自交破面”（$\min \det(J) > 0$），相邻色块无论如何拉扯绝无白缝。 | 公理 1（`shared_edge_deform_zero_gap`）、B 层门禁（`verify/falsify_continuous.ts` SVF RK4 验证） |
 | **12** | **美术重绘升级，旧动画与游戏脚本零报废** | 画师把角色从草图/v1 彻底重绘升级到 v2，只要 `publicPorts` 端口不变，既有时间轴动画、舞蹈与游戏逻辑一键继承、零报错。 | 公理 4（`upgrade_preserves_driver_script`）、`WorldMachine.lean`（`worldUpgrade_preserves_driver_script`） |
 | **13** | **Git 级多分支零污染试错（MVCC 创作分支）** | 告别线性 Ctrl+Z：可在隔离分支里让 AI 并行试多种画风与动作，对主画布零污染，选中后经三路冲突检查原子合入。 | 公理 4（`worldBranch_zero_pollution`、`worldBranch_merge_preserves_wf`、`versioned_merge_catches_split`） |
-| **14** | **极致轻量、无限分辨率 & 数学机证开源内核** | 矢量文件极小、4K/8K 任意放大锐利（并兼容 PSD 位图混排）；底层 5 公理状态机经 **Lean 4.14.0 零 `sorry` / 零 `Classical.choice` 构造性机证**，采用 **MIT OR Apache-2.0** 宽松开源。 | 公理 5（`formal/Mo2dV9/` 5 模块 34+ 定理）、`legal-risks.zh-CN.md` R8[^legal-risks-doc] |
+| **14** | **极致轻量、无限分辨率 & 数学机证开源内核** | 矢量文件极小、4K/8K 任意放大锐利（并兼容 PSD 位图混排）；底层 5 公理状态机经 **Lean 4.14.0 零 `sorry` / 零 `Classical.choice` 构造性机证**，采用 **MIT OR Apache-2.0** 宽松开源。 | 公理 5（`formal/Mo2dV9/` 6 模块 50+ 定理）、`legal-risks.zh-CN.md` R8[^legal-risks-doc] |
 
 ---
 

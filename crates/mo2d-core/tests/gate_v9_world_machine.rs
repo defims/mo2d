@@ -46,7 +46,7 @@ use mo2d_core::scene_tree::{
 };
 use mo2d_core::world_machine::{
     build_scene_digest, split_edge_multi_descending, world_run, world_step, MultiSplitRequest,
-    MvccWorld, WorldOp, WorldState, WorldStepResult,
+    MvccWorld, ProtectedResidual, WorldOp, WorldState, WorldStepResult,
 };
 
 fn sample_bilateral() -> BilateralColor {
@@ -126,6 +126,8 @@ fn make_shared_edge_world() -> WorldState {
                 clip_face: Some(0),
                 payload: DrawPayload::Faces(vec![0, 1]),
                 children: vec![],
+                asset_ref: None,
+                sealed: false,
             },
             SceneNode {
                 id: 2,
@@ -135,8 +137,12 @@ fn make_shared_edge_world() -> WorldState {
                 clip_face: None,
                 payload: DrawPayload::Edges(vec![0, 2, 4]),
                 children: vec![],
+                asset_ref: None,
+                sealed: false,
             },
         ],
+        asset_ref: None,
+        sealed: false,
     };
 
     let mut warp_rank = BTreeMap::new();
@@ -212,6 +218,7 @@ fn make_shared_edge_world() -> WorldState {
         edge_topo_epoch: BTreeMap::new(),
         human_protected: Default::default(),
         human_protected_keyframes: Default::default(),
+        exact_3d_residuals: Default::default(),
         op_log: Vec::new(),
     };
     w.sync_epochs_from_complex();
@@ -668,7 +675,8 @@ fn v9_format_determinism_dual_containers_and_load_gates() {
     let base_text = std::str::from_utf8(&json_bytes_1).unwrap();
 
     // Gate A: PosWeight <= 0 rejected
-    let bad_weight = base_text.replace("\"posWeight\": 1.0", "\"posWeight\": 0.0");
+    let bad_weight = base_text.replace("\"posWeight\": 1", "\"posWeight\": 0");
+    assert_ne!(bad_weight, base_text, "Gate A mutation must apply");
     assert!(world_from_json_str(&bad_weight).is_err(), "posWeight <= 0 must be rejected");
 
     // Gate B: Open (unclosed) face rejected (`StrictFaceClosed`)
@@ -981,5 +989,52 @@ fn v9_1_m6_sparse_tracks_and_keyframe_protection() {
     let bytes = world_to_json_bytes(&w, &[]).unwrap();
     let (reparsed, _) = world_from_json_str(std::str::from_utf8(&bytes).unwrap()).unwrap();
     assert_eq!(reparsed, w);
+    assert_eq!(world_to_json_bytes(&reparsed, &[]).unwrap(), bytes);
+}
+
+#[test]
+fn v9_1_exact_3d_residuals_roundtrip_and_canonical_order() {
+    let mut w = make_shared_edge_world();
+
+    // Empty residuals must be omitted for 100% backward byte compatibility
+    let empty_bytes = world_to_json_bytes(&w, &[]).unwrap();
+    let empty_str = std::str::from_utf8(&empty_bytes).unwrap();
+    assert!(!empty_str.contains("exact3DResiduals"));
+
+    // Insert non-zero global + angle-anchored entries out of order plus a (0, 0) entry
+    w.exact_3d_residuals
+        .insert(12, ProtectedResidual::anchored(48, -36, -30, 15));
+    w.exact_3d_residuals
+        .insert(2, ProtectedResidual::global(-15, 22));
+    w.exact_3d_residuals
+        .insert(7, ProtectedResidual::global(0, 0));
+
+    let bytes = world_to_json_bytes(&w, &[]).unwrap();
+    let s = std::str::from_utf8(&bytes).unwrap();
+
+    let compact: String = s.chars().filter(|c| !c.is_whitespace()).collect();
+
+    // Must match canonical TS worldToJsonString ordering (sorted ascending by vertexId, zero dropped)
+    let expected_fragment =
+        r#""exact3DResiduals":[{"vertexId":2,"dx":-15,"dy":22},{"vertexId":12,"dx":48,"dy":-36,"yawDeg":-30,"pitchDeg":15}]"#;
+    assert!(
+        compact.contains(expected_fragment),
+        "expected canonical fragment `{}` inside `{}`",
+        expected_fragment,
+        s
+    );
+
+    // Round-trip restores exact non-zero entries and produces identical bytes
+    let (reparsed, _) = world_from_json_str(s).unwrap();
+    assert_eq!(reparsed.exact_3d_residuals.len(), 2);
+    assert_eq!(
+        reparsed.exact_3d_residuals.get(&2),
+        Some(&ProtectedResidual::global(-15, 22))
+    );
+    assert_eq!(
+        reparsed.exact_3d_residuals.get(&12),
+        Some(&ProtectedResidual::anchored(48, -36, -30, 15))
+    );
+    assert_eq!(reparsed.exact_3d_residuals.get(&7), None);
     assert_eq!(world_to_json_bytes(&reparsed, &[]).unwrap(), bytes);
 }

@@ -124,6 +124,8 @@ fn make_shared_seam_world() -> WorldState {
         clip_face: None,
         payload: DrawPayload::Faces(vec![0, 1]),
         children: vec![],
+        asset_ref: None,
+        sealed: false,
     };
     w.sync_epochs_from_complex();
     w
@@ -172,6 +174,8 @@ fn make_diffusion_square_world() -> WorldState {
         clip_face: None,
         payload: DrawPayload::Faces(vec![0]),
         children: vec![],
+        asset_ref: None,
+        sealed: false,
     };
     w.sync_epochs_from_complex();
     w
@@ -321,6 +325,8 @@ fn gate_m2_stage2_rational_conic_and_canal_surface_clamp() {
         clip_face: None,
         payload: DrawPayload::Edges(vec![0]),
         children: vec![],
+        asset_ref: None,
+        sealed: false,
     };
     world.sync_epochs_from_complex();
 
@@ -396,6 +402,8 @@ fn gate_m2_stage2_gradient_stroke_and_mvc_diffusion() {
         clip_face: None,
         payload: DrawPayload::Edges(vec![0]),
         children: vec![],
+        asset_ref: None,
+        sealed: false,
     };
     ws.sync_epochs_from_complex();
     let img_s = render_world_cpu(&ws, &RenderOptsV9::new(128, 100)).unwrap();
@@ -534,7 +542,11 @@ fn gate_m2_stage3_clip_face_and_4_blend_modes() {
             clip_face: None,
             payload: DrawPayload::Faces(vec![0]),
             children: vec![],
+            asset_ref: None,
+            sealed: false,
         }],
+        asset_ref: None,
+        sealed: false,
     };
     w.sync_epochs_from_complex();
 
@@ -582,6 +594,8 @@ fn gate_m2_stage3_damage_64x32_idle_zero_and_byte_identical() {
         clip_face: None,
         payload: DrawPayload::Faces(vec![0]),
         children: vec![],
+        asset_ref: None,
+        sealed: false,
     };
     w.sync_epochs_from_complex();
 

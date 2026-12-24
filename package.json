@@ -15,7 +15,9 @@
     "verify:m2": "node verify/test_v9_render_m2.ts",
     "verify:m3": "node verify/test_v9_std_library_m3.ts",
     "verify:m4": "node verify/test_v9_stage_m4.ts",
-    "verify": "lake -d formal build && node verify/check_spec_sync.ts && node verify/falsify_continuous.ts && node verify/test_v9_runtime.ts && node verify/test_v9_render_m2.ts && node verify/test_v9_std_library_m3.ts && node verify/test_v9_stage_m4.ts"
+    "verify:v91": "node verify/test_v91_invariants.ts",
+    "verify:parity": "node verify/test_cross_runtime_parity.ts",
+    "verify": "lake -d formal build && node verify/check_spec_sync.ts && node verify/falsify_continuous.ts && node verify/test_v9_runtime.ts && node verify/test_v9_render_m2.ts && node verify/test_v9_std_library_m3.ts && node verify/test_v9_stage_m4.ts && node verify/test_v91_invariants.ts && node verify/test_cross_runtime_parity.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

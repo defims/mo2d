@@ -35,7 +35,7 @@ npm run dev
 # 4. OKF v0.2 双语文档库校验
 python3 docs/check-okf.py
 
-# 5. Rust Workspace 全量测试（mo2d-core、mo2d-gpu 与归档 Era 1 mo2d-legacy）
+# 5. Rust Workspace 全量测试（现役 v9.0：mo2d-core、mo2d-gpu）
 cargo test --workspace
 ```
 
@@ -43,9 +43,9 @@ cargo test --workspace
 
 ## 顶层架构宪法与核心规格
 
-* [`docs/whitepaper-v9.zh-CN.md`](docs/whitepaper-v9.zh-CN.md) —— **《mo2d 技术白皮书 v9.1》**：五公理正交架构总纲、多元宇宙 `ActionTimeline`、一等 `FrameSelector` 线与完整 Lean 4 定理总表（34+ 定理）
+* [`docs/whitepaper-v9.zh-CN.md`](docs/whitepaper-v9.zh-CN.md) —— **《mo2d 技术白皮书 v9.1》**：五公理正交架构总纲、多元宇宙 `ActionTimeline`、一等 `FrameSelector` 线与完整 Lean 4 定理总表（50+ 定理）
 * [`docs/overview.zh-CN.md`](docs/overview.zh-CN.md) —— **产品全景、愿景与核心亮点（v9.1）**：视觉一元论/本体正交论原则及 14 项旗舰卖点（复杂矢量渐变笔触人物、Live2D 双帧选择器 180° 数字人、跳舞视频动作迁移、人机往复共创、造车/开车分工、代码自定义线联动、CPU/GPU 同构加速、2D 实时光追与全局光照等），逐项溯源至定理并明晰技术边界
-* [`formal/Mo2dV9/`](formal/Mo2dV9/) —— **Lean 4.14.0 构造性形式化内核**：`CurveComplex.lean`、`SceneTree.lean`、`MatterLens.lean`、`CoCreateAndCaps.lean`、`WorldMachine.lean`
+* [`formal/Mo2dV9/`](formal/Mo2dV9/) —— **Lean 4.14.0 构造性形式化内核**：`CurveComplex.lean`、`SceneTree.lean`、`MatterLens.lean`、`CoCreateAndCaps.lean`、`WorldMachine.lean`、`V91Invariants.lean`
 * [`docs/specs/01-curve-complex-and-scene-layout.zh-CN.md`](docs/specs/01-curve-complex-and-scene-layout.zh-CN.md) —— **RFC-001 (v9.0)**：`CurveComplex` 内存布局、`SceneTree`、`WorldMachine` 与三元 `Op`
 * [`docs/specs/02-diffusion-render-and-warp-gpu.zh-CN.md`](docs/specs/02-diffusion-render-and-warp-gpu.zh-CN.md) —— **RFC-002 (v9.0)**：双边扩散曲线 / SDF 渲染、四态 `BlendMode`、`clipFace` 与 16 步 RK4 $SE(2)$ SVF `WarpDAG` GPU 管线
 * [`docs/specs/03-matter-library-and-blendspace.zh-CN.md`](docs/specs/03-matter-library-and-blendspace.zh-CN.md) —— **RFC-003 (v9.1)**：标准 `Matter` 库（`SphereRig`/`Skeleton`/`Stage3D`/多元宇宙 `ActionTimeline` + `FrameSelector` 线/`Particle`/`Bitmap`/`PhysicsStep`）、可复合 `LawfulLens`、统一 `BlendSpace` 与 `@std/*` 开箱预置资产
@@ -56,7 +56,7 @@ cargo test --workspace
 * [`crates/mo2d-gpu/`](crates/mo2d-gpu/) —— **v9.0 WGSL / `wgpu` GPU 加速器**：扩散曲线与 RK4 $SE(2)$ SVF GPU 管线及像素一致性门禁
 * [`packages/mo2d-ts/`](packages/mo2d-ts/) —— **v9.0 同构 TypeScript 运行时**：零 DOM 依赖纯 TS 内核与 `StageControllerV9`
 * [`packages/studio-web/`](packages/studio-web/) —— **交互式 Web 共创舞台**：原生 v9.0 人机共创与造车/开车工作台（端口 3000）
-* [`crates/mo2d-legacy/`](crates/mo2d-legacy/README.md) —— 已归档的 Era 1 Rust 无头确定性原型引擎与冻结哈希门（[`crates/mo2d-legacy/demo/frozen.json`](crates/mo2d-legacy/demo/frozen.json)）
+* [`crates/mo2d-legacy/`](crates/mo2d-legacy/README.md) —— 已归档的 Era 1 Rust 无头确定性原型引擎与冻结哈希门（已移出默认 Cargo workspace，可独立执行 `cargo test --manifest-path crates/mo2d-legacy/Cargo.toml`，[`crates/mo2d-legacy/demo/frozen.json`](crates/mo2d-legacy/demo/frozen.json)）
 
 ---
 

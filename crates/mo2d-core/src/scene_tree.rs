@@ -101,6 +101,10 @@ pub struct SceneNode {
     pub clip_face: Option<FaceId>,
     pub payload: DrawPayload,
     pub children: Vec<SceneNode>,
+    /// Optional reference to an encapsulated asset ID (omitted in canonical JSON when `None`).
+    pub asset_ref: Option<u32>,
+    /// Optional per-node boundary seal lock (omitted in canonical JSON when `false`).
+    pub sealed: bool,
 }
 
 impl SceneNode {
@@ -113,6 +117,8 @@ impl SceneNode {
             clip_face: None,
             payload: DrawPayload::Empty,
             children: Vec::new(),
+            asset_ref: None,
+            sealed: false,
         }
     }
 
@@ -137,6 +143,8 @@ impl SceneNode {
             clip_face: self.clip_face,
             payload: self.payload.clone(),
             children: self.children.iter().map(|c| c.set_visible(target, vis)).collect(),
+            asset_ref: self.asset_ref,
+            sealed: self.sealed,
         }
     }
 
@@ -151,6 +159,8 @@ impl SceneNode {
             clip_face: self.clip_face,
             payload: self.payload.clone(),
             children: self.children.iter().map(|c| c.set_blend(target, new_blend)).collect(),
+            asset_ref: self.asset_ref,
+            sealed: self.sealed,
         }
     }
 
@@ -164,6 +174,8 @@ impl SceneNode {
             clip_face: if self.id == target { new_clip } else { self.clip_face },
             payload: self.payload.clone(),
             children: self.children.iter().map(|c| c.set_clip(target, new_clip)).collect(),
+            asset_ref: self.asset_ref,
+            sealed: self.sealed,
         }
     }
 
@@ -181,6 +193,8 @@ impl SceneNode {
                 .iter()
                 .map(|c| c.rewrite_for_split(target_id, e1_id, e2_id))
                 .collect(),
+            asset_ref: self.asset_ref,
+            sealed: self.sealed,
         }
     }
 

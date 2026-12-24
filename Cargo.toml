@@ -4,6 +4,11 @@ resolver = "2"
 members = [
     "crates/mo2d-core",
     "crates/mo2d-gpu",
+]
+default-members = [
+    "crates/mo2d-core",
+]
+exclude = [
     "crates/mo2d-legacy",
 ]
 

@@ -198,12 +198,56 @@ test('M4.7 All 5 unified high-density flagship showcases pass well-formedness, s
     assert.ok(frame.evalC.edges.length >= 45, `${id} should evaluate edges cleanly`);
   }
 
-  // Verify semantic 2D lighting role resolution (zero hardcoded face IDs) on Showcase 01
+  // Verify semantic 2D lighting role resolution + mother-curve tear + .heteromorphic step visibility on Showcase 01
   ctrl.selectAsset('showcase/crimson_gallery');
   const f1 = ctrl.evaluateInteractiveFrame(320, 240, 80, 0);
   assert.ok(f1.view.lighting2D?.enabled === true, 'crimson_gallery must enable analytical 2D lighting');
   assert.ok((f1.view.lighting2D?.occluderFaceIds.length ?? 0) >= 3, 'occluder faces resolved semantically');
   assert.ok((f1.view.lighting2D?.characterFaceIds.length ?? 0) >= 6, '2.5D receiver faces resolved semantically');
+  const baseTopoVerts = ctrl.world.complex.vertices.length;
+  const baseTopoEdges = ctrl.world.complex.edges.length;
+  const baseRevealTl = ctrl.world.matters.find((m) => m.kind === 'actionTimeline' && m.id === 50);
+  assert.ok(baseRevealTl && baseRevealTl.kind === 'actionTimeline' && baseRevealTl.topoEpoch === 0, 'crimson_gallery reveal timeline starts at topoEpoch=0');
+  const findHiddenFracture = (node: typeof ctrl.world.scene): boolean | undefined => {
+    if (node.visible === false) return false;
+    for (const c of node.children) {
+      const hit = findHiddenFracture(c);
+      if (hit !== undefined) return hit;
+    }
+    return undefined;
+  };
+  assert.equal(findHiddenFracture(f1.view.renderWorld.scene), false, 'fracture node hidden before reveal threshold');
+  assert.ok(f1.view.guideLines.some((g) => g.tag === 'tear.shared_seam'), 'gap=0 must project single shared mother curve seam');
+
+  ctrl.drivePort(8, 720); // Separate view bindings T_L(c) / T_R(c) without mutating stored world.complex
+  ctrl.drivePort(9, 750); // Cross .heteromorphic step threshold (>= 500)
+  const f1Open = ctrl.evaluateInteractiveFrame(320, 240, 80, 0);
+  assert.equal(ctrl.world.complex.vertices.length, baseTopoVerts, 'stored world.complex must never clone vertices during tear');
+  assert.equal(ctrl.world.complex.edges.length, baseTopoEdges, 'stored world.complex must never clone edges during tear');
+  assert.ok(f1Open.view.guideLines.some((g) => g.tag === 'tear.lip_left'), 'gap>0 must emit T_L(c) lip');
+  assert.ok(f1Open.view.guideLines.some((g) => g.tag === 'tear.lip_right'), 'gap>0 must emit T_R(c) lip');
+  assert.ok(f1Open.view.guideLines.some((g) => g.tag === 'tear.heteromorphic_revealed'), 'tick>=500 must reveal step-hidden fracture stroke');
+  const afterRevealTl = ctrl.world.matters.find((m) => m.kind === 'actionTimeline' && m.id === 50);
+  assert.ok(afterRevealTl && afterRevealTl.kind === 'actionTimeline' && afterRevealTl.topoEpoch === 0, 'timeline_topo_invariant: topoEpoch stays strictly 0');
+  assert.equal(afterRevealTl.cursorTick, 750, 'LawfulLens must sync reveal timeline cursorTick');
+  ctrl.drivePort(8, 0);
+  ctrl.drivePort(9, 240);
+
+  // Verify real SkeletonMatter 2-bone IK/FK lines & oneHotSimplex activeVariant sync on Showcase 03
+  ctrl.selectAsset('showcase/multiverse_dance');
+  const skel0 = ctrl.world.matters.find((m) => m.kind === 'skeleton');
+  assert.ok(skel0 && skel0.kind === 'skeleton', 'multiverse_dance must mount a real SkeletonMatter');
+  assert.equal(skel0.activeVariant, 0, 'default clip port 0 maps to SkeletonMatter activeVariant=0');
+  ctrl.drivePort(3, 2); // Switch mutually exclusive bone/action variant to v2
+  const skel2 = ctrl.world.matters.find((m) => m.kind === 'skeleton');
+  assert.ok(skel2 && skel2.kind === 'skeleton' && skel2.activeVariant === 2, 'clip port 2 must sync SkeletonMatter activeVariant=2');
+  const danceSel = ctrl.world.matters.find((m) => m.kind === 'frameSelector' && m.id === 44);
+  assert.ok(danceSel && danceSel.kind === 'frameSelector' && danceSel.targetTimeline === 43, 'clip port 2 must sync Dance_Selector targetTimeline to 43');
+  const f3 = ctrl.evaluateInteractiveFrame(320, 240, 80, 10);
+  assert.ok(f3.view.guideLines.some((g) => g.tag === 'skeleton.spine'), 'must project skeleton spine 2D line');
+  assert.ok(f3.view.guideLines.some((g) => g.tag === 'skeleton.arm.L') && f3.view.guideLines.some((g) => g.tag === 'skeleton.arm.R'), 'must project 2-bone IK arm lines');
+  assert.ok(f3.view.guideLines.some((g) => g.tag === 'skeleton.leg.L') && f3.view.guideLines.some((g) => g.tag === 'skeleton.leg.R'), 'must project 2-bone IK leg lines');
+  ctrl.drivePort(3, 0);
 
   // Verify RFC-003 §2.4 orthogonal ActionTimeline architecture on Showcase 02:
   // 1 root Main_Idle + 7 orthogonal 1D continuous manifolds (TurnH S^1, TurnV, BrowMood, Blink, MouthSmile, JawOpen, LipShape)
@@ -428,6 +472,21 @@ test('M4.8 Exact 3D proof showcase satisfies Lean Theorems 5.1-5.7 across 121-po
   assert.ok(pRigid.naiveMaxErr > 100, `naive 2D additive must exhibit large oblique error, got ${pRigid.naiveMaxErr}`);
   assert.ok(pRigid.naiveFormulaMismatch < 1e-9, `Thm 5.7 formula mismatch too high: ${pRigid.naiveFormulaMismatch}`);
   assert.ok(pRigid.boundSatisfied, 'Thm 5.6 bound must hold');
+  // Multi-timeline fusion authenticity: synchronized OrthoView_H/V + Selector_H/V + filmstrip + WarpDAG beams
+  assert.equal(pRigid.timelines.length, 2, 'mode 0 must expose both OrthoView_H and OrthoView_V timelines');
+  assert.equal(pRigid.flowBeams.length, 2, 'mode 0 must expose both WarpDAG fusion flow beams');
+  assert.equal(pRigid.timelines[0].filmFrames.length, 3, 'OrthoView_H must expose 3 orthographic filmstrip frames');
+  assert.equal(pRigid.timelines[1].filmFrames.length, 3, 'OrthoView_V must expose 3 orthographic filmstrip frames');
+  assert.equal(pRigid.timelines[0].sampleTicks.length, 4, 'least-squares estZ must mark 4 H sample keyframes');
+  assert.equal(pRigid.timelines[1].sampleTicks.length, 2, 'least-squares estZ must mark 2 V sample keyframes');
+  const tlH = fRigid.view.renderWorld.matters.find((m) => m.kind === 'actionTimeline' && m.id === 11);
+  const tlV = fRigid.view.renderWorld.matters.find((m) => m.kind === 'actionTimeline' && m.id === 12);
+  const selH = fRigid.view.renderWorld.matters.find((m) => m.kind === 'frameSelector' && m.id === 21);
+  const selV = fRigid.view.renderWorld.matters.find((m) => m.kind === 'frameSelector' && m.id === 22);
+  assert.equal(tlH?.kind === 'actionTimeline' ? tlH.cursorTick : -1, pRigid.timelines[0].tick);
+  assert.equal(selH?.kind === 'frameSelector' ? selH.frameTick : -1, pRigid.timelines[0].tick);
+  assert.equal(tlV?.kind === 'actionTimeline' ? tlV.cursorTick : -1, pRigid.timelines[1].tick);
+  assert.equal(selV?.kind === 'frameSelector' ? selV.frameTick : -1, pRigid.timelines[1].tick);
 
   // 2) Full 121-point rigid hemisphere sweep (both least-squares estZ and minimal H-only lift)
   const sweepRigid = runExact3DGridSweep(pRigid.rigRef, 0, 0, 0);
@@ -456,12 +515,91 @@ test('M4.8 Exact 3D proof showcase satisfies Lean Theorems 5.1-5.7 across 121-po
   assert.equal(sweepArt.allPassed, true, 'all 121 artistic cells must satisfy Thm 5.6 bound');
   assert.ok(sweepArt.worstBoundRatio <= 1.000001);
 
-  // 5) Side-by-side 3-way comparison mode produces panel labels & arrows
+  // 5) Side-by-side 3-way comparison mode produces panel labels, arrows & paired timeline scrubbers
   ctrl.drivePort(3, 1);
   ctrl.drivePort(4, 0);
   const fSbs = ctrl.evaluateInteractiveFrame(640, 480, 120, 0);
   assert.ok((fSbs.view.exact3DProof?.labels.length ?? 0) >= 6);
   assert.ok((fSbs.view.exact3DProof?.arrows.length ?? 0) >= 1);
+  assert.equal(fSbs.view.exact3DProof?.timelines.length, 2);
+});
+
+test('M4.9 Undo/Redo history stack: drag coalescing, splitEdge, residuals, batching & undoable reset', () => {
+  const ctrl = new StageControllerV9('showcase/crimson_gallery');
+  assert.equal(ctrl.canUndo, false);
+  assert.equal(ctrl.canRedo, false);
+
+  // Silent playback / port drive outside batch must not pollute history
+  ctrl.drivePort(8, 500);
+  assert.equal(ctrl.undoCount, 0);
+
+  // Discrete multi-port batch records exactly 1 undo step
+  const beforeBatchPort = ctrl.world.portValues[8] ?? 0;
+  ctrl.runHistoryBatch('撕开母线', () => {
+    ctrl.drivePort(8, 720);
+    ctrl.drivePort(9, 750);
+  });
+  assert.equal(ctrl.undoCount, 1);
+  assert.equal(ctrl.world.portValues[8], 720);
+  assert.equal(ctrl.undo(), true);
+  assert.equal(ctrl.world.portValues[8] ?? 0, beforeBatchPort);
+  assert.equal(ctrl.canRedo, true);
+  assert.equal(ctrl.redo(), true);
+  assert.equal(ctrl.world.portValues[8], 720);
+
+  // Multi-frame vertex drag coalesces into 1 single Undo step
+  const v0 = ctrl.world.complex.vertices[0];
+  const origX = v0.x;
+  const origY = v0.y;
+  ctrl.beginVertexDrag(v0.id);
+  ctrl.stepVertexDrag(100, -50);
+  ctrl.stepVertexDrag(200, 30);
+  ctrl.stepVertexDrag(-40, 20);
+  ctrl.endVertexDrag();
+  assert.equal(ctrl.undoCount, 2);
+  const movedV = ctrl.world.complex.vertices.find((v) => v.id === v0.id)!;
+  assert.equal(movedV.x, origX + 260);
+  assert.equal(movedV.y, origY);
+
+  // Split edge pushes 1 step and restores topology on undo
+  const prevEdgeCount = ctrl.world.complex.edges.length;
+  const splitRes = ctrl.splitEdge(ctrl.world.complex.edges[0].id, 0.5);
+  assert.equal(splitRes.kind, 'ok');
+  assert.equal(ctrl.world.complex.edges.length, prevEdgeCount + 1);
+  assert.equal(ctrl.undoCount, 3);
+  assert.equal(ctrl.undo(), true);
+  assert.equal(ctrl.world.complex.edges.length, prevEdgeCount);
+
+  // Undo drag restores exact vertex coordinates
+  assert.equal(ctrl.undo(), true);
+  const revertedV = ctrl.world.complex.vertices.find((v) => v.id === v0.id)!;
+  assert.equal(revertedV.x, origX);
+  assert.equal(revertedV.y, origY);
+
+  // New mutation clears redo stack
+  assert.equal(ctrl.canRedo, true);
+  ctrl.toggleProtectVertex(v0.id);
+  assert.equal(ctrl.canRedo, false);
+
+  // Accidental reset is undoable
+  ctrl.resetCurrentAsset();
+  assert.equal(ctrl.canUndo, true);
+  assert.equal(ctrl.undo(), true);
+
+  // Switching assets clears history cleanly
+  ctrl.selectAsset('showcase/exact_3d_proof');
+  assert.equal(ctrl.canUndo, false);
+  assert.equal(ctrl.canRedo, false);
+
+  // Workflow B anchored residuals round-trip through undo/redo
+  const proofV0 = ctrl.world.complex.vertices[0].id;
+  ctrl.pinExact3DResidual(proofV0, 48, -36, { yawDeg: 30, pitchDeg: -15 });
+  assert.equal(ctrl.getExact3DResiduals().size, 1);
+  assert.equal(ctrl.undo(), true);
+  assert.equal(ctrl.getExact3DResiduals().size, 0);
+  assert.equal(ctrl.redo(), true);
+  const restored = ctrl.getExact3DResiduals().get(proofV0);
+  assert.ok(restored && restored.dx === 48 && restored.dy === -36 && restored.yawDeg === 30 && restored.pitchDeg === -15);
 });
 
 console.log(`=== M4+M6 Gate Complete: ${passed}/${passed} checks PASSED ===`);

@@ -85,7 +85,7 @@ Every architectural or runtime change passes four orthogonal gates:
 
 - [x] Audit v8.1 SF in Lean 4.14.0 (historical `WhitepaperAudit.lean` in git history, 9 structural counterexamples).
 - [x] Publish [Whitepaper v9.0](whitepaper-v9.md) establishing the Five Orthogonal Axioms.
-- [x] Prove all 5 modules in `formal/Mo2dV9/` (`CurveComplex`, `SceneTree`, `MatterLens`, `CoCreateAndCaps`, `WorldMachine`) with **0 `sorryAx`, 0 `Classical.choice`, 0 custom axioms**.
+- [x] Prove all 6 modules in `formal/Mo2dV9/` (`CurveComplex`, `SceneTree`, `MatterLens`, `CoCreateAndCaps`, `WorldMachine`, plus v9.1 §6.4 `V91Invariants`) with **0 `sorryAx`, 0 `Classical.choice`, 0 custom axioms**.
 - [x] Land Layer B continuous numerical falsification gate (`verify/falsify_continuous.ts`) and cross-spec governance gate (`verify/check_spec_sync.ts`).
 - [x] Reconcile and consolidate the OKF v0.2 bilingual knowledge base (`docs/specs/` RFC-001..004, `architecture`, `file-format`, `overview`, `glossary`, `research/`, `archive/`).
 

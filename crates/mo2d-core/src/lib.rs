@@ -20,4 +20,5 @@ pub mod matter_lens;
 pub mod render_v9;
 pub mod scene_tree;
 pub mod std_library;
+pub mod v91_invariants;
 pub mod world_machine;

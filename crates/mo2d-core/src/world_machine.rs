@@ -26,6 +26,25 @@ use super::matter_lens::{
 };
 use super::scene_tree::{BlendMode, SceneNode};
 
+/// Optional human-protected 2D residual offset anchored to a 3D view angle `(yaw_deg, pitch_deg)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProtectedResidual {
+    pub dx: Scalar,
+    pub dy: Scalar,
+    pub yaw_deg: Option<Scalar>,
+    pub pitch_deg: Option<Scalar>,
+}
+
+impl ProtectedResidual {
+    pub fn global(dx: Scalar, dy: Scalar) -> Self {
+        Self { dx, dy, yaw_deg: None, pitch_deg: None }
+    }
+
+    pub fn anchored(dx: Scalar, dy: Scalar, yaw_deg: Scalar, pitch_deg: Scalar) -> Self {
+        Self { dx, dy, yaw_deg: Some(yaw_deg), pitch_deg: Some(pitch_deg) }
+    }
+}
+
 /// Complete unified mo2d v9.0 World uniting all 4 orthogonal axiom layers.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorldState {
@@ -41,6 +60,7 @@ pub struct WorldState {
     pub edge_topo_epoch: BTreeMap<EdgeId, Epoch>,
     pub human_protected: BTreeSet<VertexId>,
     pub human_protected_keyframes: BTreeSet<KeyframeAddress>,
+    pub exact_3d_residuals: BTreeMap<VertexId, ProtectedResidual>,
     pub op_log: Vec<WorldOp>,
 }
 
@@ -59,6 +79,7 @@ impl WorldState {
             edge_topo_epoch: BTreeMap::new(),
             human_protected: BTreeSet::new(),
             human_protected_keyframes: BTreeSet::new(),
+            exact_3d_residuals: BTreeMap::new(),
             op_log: Vec::new(),
         }
     }

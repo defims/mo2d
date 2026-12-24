@@ -55,6 +55,7 @@ import {
 import {
   syncEpochsFromComplex,
   validateWorldWellFormed,
+  type ProtectedResidualEntry,
   type WorldOp,
   type WorldStateV9,
 } from './world_machine.ts';
@@ -495,6 +496,19 @@ export function worldToJsonObject(
     root.humanProtectedKeyframes = [...world.humanProtectedKeyframes]
       .sort(compareKeyframeAddress)
       .map(serializeKeyframeAddress);
+  }
+  if (world.exact3DResiduals && world.exact3DResiduals.length > 0) {
+    root.exact3DResiduals = [...world.exact3DResiduals]
+      .filter((r) => r.dx !== 0 || r.dy !== 0)
+      .sort((a, b) => a.vertexId - b.vertexId)
+      .map((r) => ({
+        vertexId: r.vertexId,
+        dx: r.dx,
+        dy: r.dy,
+        ...(r.yawDeg !== undefined && r.pitchDeg !== undefined
+          ? { yawDeg: r.yawDeg, pitchDeg: r.pitchDeg }
+          : {}),
+      }));
   }
   root.opLog = world.opLog.map(serializeOp);
 
@@ -1134,6 +1148,7 @@ const KNOWN_ENVELOPE_KEYS = new Set([
   'assets',
   'humanProtected',
   'humanProtectedKeyframes',
+  'exact3DResiduals',
   'opLog',
 ]);
 
@@ -1188,6 +1203,29 @@ export function worldFromJsonString(text: string): {
     }
     humanProtectedKeyframes.sort(compareKeyframeAddress);
   }
+  const exact3DResiduals: ProtectedResidualEntry[] = [];
+  if (Array.isArray(o.exact3DResiduals)) {
+    const seen = new Map<number, ProtectedResidualEntry>();
+    for (let i = 0; i < o.exact3DResiduals.length; i++) {
+      const ro = asObj(o.exact3DResiduals[i], `exact3DResiduals[${i}]`);
+      const vertexId = asUInt(ro.vertexId, `exact3DResiduals[${i}].vertexId`);
+      const dx = asInt(ro.dx, `exact3DResiduals[${i}].dx`);
+      const dy = asInt(ro.dy, `exact3DResiduals[${i}].dy`);
+      const hasYaw = ro.yawDeg !== undefined;
+      const hasPitch = ro.pitchDeg !== undefined;
+      const yawDeg = hasYaw ? asInt(ro.yawDeg, `exact3DResiduals[${i}].yawDeg`) : undefined;
+      const pitchDeg = hasPitch ? asInt(ro.pitchDeg, `exact3DResiduals[${i}].pitchDeg`) : undefined;
+      if (dx !== 0 || dy !== 0) {
+        seen.set(vertexId, {
+          vertexId,
+          dx,
+          dy,
+          ...(yawDeg !== undefined && pitchDeg !== undefined ? { yawDeg, pitchDeg } : {}),
+        });
+      }
+    }
+    exact3DResiduals.push(...[...seen.values()].sort((a, b) => a.vertexId - b.vertexId));
+  }
   const opLog = Array.isArray(o.opLog)
     ? o.opLog.map((op, i) => parseOp(op, `opLog[${i}]`))
     : [];
@@ -1205,6 +1243,7 @@ export function worldFromJsonString(text: string): {
     edgeTopoEpoch: {},
     humanProtected,
     ...(humanProtectedKeyframes.length > 0 ? { humanProtectedKeyframes } : {}),
+    ...(exact3DResiduals.length > 0 ? { exact3DResiduals } : {}),
     opLog,
   });
   validateWorldWellFormed(world);

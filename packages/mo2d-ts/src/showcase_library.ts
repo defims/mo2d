@@ -619,6 +619,31 @@ function buildCrimsonGallery(): { world: WorldStateV9; rigSpec: DeclarativeRigSp
     { group: 'char.hair.bangs', depthZ: 0.82 },
   );
 
+  // Whitepaper v9.1 §2.5: `.heteromorphic` step-hidden fracture/crest stroke.
+  // Exists from Frame 0 (`topoEpoch` stays 0 forever); hidden on [0, 500) and snaps visible at t_k = 500.
+  const fractureStrokes = [
+    ...b.addTaperedStroke(
+      [
+        { x: -115, y: 495, rho: 42, c: rgba('#fda4af', 0.92) },
+        { x: -32, y: 556, rho: 62, c: rgba('#fef08a', 0.96) },
+        { x: 0, y: 632, rho: 78, c: rgba('#fb7185', 0.98) },
+        { x: 36, y: 562, rho: 60, c: rgba('#fef08a', 0.95) },
+        { x: 115, y: 500, rho: 42, c: rgba('#f43f5e', 0.9) },
+      ],
+      { group: 'char.fracture.step', depthZ: 0.16, emissive: true },
+    ),
+    ...b.addTaperedStroke(
+      [
+        { x: 0, y: 632, rho: 58, c: rgba('#fde047', 0.95) },
+        { x: -18, y: 745, rho: 46, c: rgba('#fb7185', 0.92) },
+        { x: 14, y: 865, rho: 34, c: rgba('#f43f5e', 0.85) },
+      ],
+      { group: 'char.fracture.step', depthZ: 0.16, emissive: true },
+    ),
+  ];
+  const fractureNode = b.edgeNode(fractureStrokes, { blend: 'screen', opacity: 920 });
+  const hiddenFractureNode = { ...fractureNode, visible: false };
+
   // Build SceneTree in clean back-to-front visual hierarchy
   const scene = b.groupNode([
     b.faceNode([backdrop, archWindow]),
@@ -629,6 +654,7 @@ function buildCrimsonGallery(): { world: WorldStateV9; rigSpec: DeclarativeRigSp
     b.faceNode([backHair, sideLockL1, sideLockR1]),
     b.faceNode([coat.faceLeft, coat.faceRight, innerScarf]),
     b.edgeNode(goldTrim),
+    hiddenFractureNode,
     b.faceNode([neck]),
     b.faceNode([neckShadow], { blend: 'multiply', opacity: 780 }),
     b.faceNode([earL, earR, face.faceLeft, face.faceRight]),
@@ -651,6 +677,8 @@ function buildCrimsonGallery(): { world: WorldStateV9; rigSpec: DeclarativeRigSp
     portFin(5, 'scene.mood', 3),
     portCont(6, 'stroke.rho', -140, 200),
     portCont(7, 'diffusion.softness', 150, 1000),
+    portCont(8, 'tear.gap', 0, 1000),
+    portCont(9, 'topo.reveal_tick', 0, 1000),
   ];
 
   const defaultPorts: Record<PortId, Scalar> = {
@@ -661,9 +689,42 @@ function buildCrimsonGallery(): { world: WorldStateV9; rigSpec: DeclarativeRigSp
     5: 0,
     6: 35,
     7: 620,
+    8: 0,
+    9: 240,
   };
 
-  const world = finalizeFlagshipWorld('showcase/crimson_gallery', b, scene, publicPorts, defaultPorts);
+  const revealTimeline: Matter = {
+    kind: 'actionTimeline',
+    id: 50,
+    name: 'Crimson_TopoReveal',
+    isMainDefault: true,
+    parentOrigin: null,
+    cursorTick: 240,
+    durationTicks: 1000,
+    looping: false,
+    topoEpoch: 0,
+    tracks: [
+      {
+        target: { kind: 'sceneVisible', nodeId: hiddenFractureNode.id },
+        domain: 'heteromorphic',
+        keys: [
+          { tick: 0, value: { kind: 'bool', value: false }, easing: { kind: 'step' } },
+          { tick: 500, value: { kind: 'bool', value: true }, easing: { kind: 'step' } },
+        ],
+      },
+    ],
+  };
+
+  const world = finalizeFlagshipWorld(
+    'showcase/crimson_gallery',
+    b,
+    scene,
+    publicPorts,
+    defaultPorts,
+    [revealTimeline],
+    [],
+    { 50: 0 },
+  );
 
   const rigSpec: DeclarativeRigSpec = {
     tags: b.buildTags(),
@@ -680,6 +741,17 @@ function buildCrimsonGallery(): { world: WorldStateV9; rigSpec: DeclarativeRigSp
       giBounceStrength: 0.42,
       breathGroups: ['char.coat', 'char.neck', 'char.face', 'char.head', 'char.eye', 'char.hair.bangs', 'char.hair.back'],
       swayGroups: ['char.hair.sway', 'char.hair.back'],
+      tear: {
+        tearPort: 8,
+        revealTickPort: 9,
+        revealThresholdTick: 500,
+        leftFaceId: coat.faceLeft,
+        rightFaceId: coat.faceRight,
+        seamVertexIds: coat.seamVertexIds,
+        seamEdgeIds: coat.seamEdgeIds,
+        revealNodeId: hiddenFractureNode.id,
+        revealTimelineId: 50,
+      },
       moods: [
         {
           // 0: 雨夜绯廊
@@ -2014,14 +2086,24 @@ function buildMultiverseDance(): { world: WorldStateV9; rigSpec: DeclarativeRigS
     { kind: 'actionTimeline', id: 42, name: 'Spin_Sleeves', isMainDefault: false, parentOrigin: [40, 0], cursorTick: 140, durationTicks: 1000, looping: true, topoEpoch: 0 },
     { kind: 'actionTimeline', id: 43, name: 'Camera_HitBeat', isMainDefault: false, parentOrigin: [40, 0], cursorTick: 140, durationTicks: 1000, looping: true, topoEpoch: 0 },
     { kind: 'frameSelector', id: 44, name: 'Dance_Selector', targetTimeline: 41, frameTick: 140, minTick: 0, maxTick: 1000, weight: 900 },
+    {
+      kind: 'skeleton',
+      id: 45,
+      numVariants: 3,
+      activeVariant: 0,
+      jointAngles: [0, 0, 0, 0],
+      boneRadii: [215, 205, 225, 225],
+      bendSigns: [true, false, true, false],
+    },
   ];
   const warpEdges: WarpEdge[] = [
     { driver: 40, target: 41 },
     { driver: 40, target: 42 },
     { driver: 40, target: 43 },
     { driver: 44, target: 41 },
+    { driver: 44, target: 45 },
   ];
-  const warpRank: Record<number, number> = { 40: 0, 44: 0, 41: 1, 42: 1, 43: 1 };
+  const warpRank: Record<number, number> = { 40: 0, 44: 0, 41: 1, 42: 1, 43: 1, 45: 2 };
 
   const world = finalizeFlagshipWorld(
     'showcase/multiverse_dance',
@@ -2042,6 +2124,7 @@ function buildMultiverseDance(): { world: WorldStateV9; rigSpec: DeclarativeRigS
       clipPort: 3,
       blendWeightPort: 4,
       camFollowPort: 5,
+      skeletonMatterId: 45,
     },
   };
 
@@ -2939,10 +3022,10 @@ export const FLAGSHIP_ASSETS: readonly UnifiedAssetDescriptor[] = [
     index: '01',
     title: '绯夜画廊：高密笔触与 2D 光追',
     shortTitle: '绯夜画廊 · 笔触光追',
-    subtitle: '百边共边扩散人物 + 裁剪双瞳 + 实时 2D 软阴影与 2.5D 明暗交界线',
-    axiomProof: '公理 1 + 公理 2 · shared_edge_deform_zero_gap & 2D 解析光追',
+    subtitle: '百边共边扩散人物 + 统一 2D 风格化光影汇流 + 单一母线撕裂 (+c/-c ↔ T_L/T_R) + 阶跃显隐不改拓扑',
+    axiomProof: '公理 1 + 公理 2 · shared_edge_deform_zero_gap / timeline_topo_invariant / 统一 2D 光追汇流',
     guideHint:
-      '直接拖拽画布上的暖色主光源与青色边缘光手柄，观察拱柱软阴影与角色面颊 2.5D 立体受光；切换透视态可直拽面部或领口共边验证零白缝。',
+      '拖拽画布暖色主光与青色边缘光手柄观察 2D 软阴影与 2.5D 受光；调节「母线撕裂开合」观察同一条衣襟母线由共边 (+c/-c) 分离为互补双唇 (T_L/T_R)；拖动「阶跃显隐采样」越过 500 观察裂纹线瞬间显隐而 topoEpoch 恒定。',
     defaultCapability: 'builder',
     autoAnimate: true,
     defaultShowGuides: false,
@@ -2955,6 +3038,8 @@ export const FLAGSHIP_ASSETS: readonly UnifiedAssetDescriptor[] = [
       5: '光影画风预设',
       6: '笔触粗细 (ρ)',
       7: '扩散柔度',
+      8: '母线撕裂开合 (T_L/T_R)',
+      9: '阶跃显隐采样 (topo 不变)',
     },
     discreteLabels: {
       5: ['雨夜绯廊', '琥珀剧场', '冷月青墨'],
@@ -3011,12 +3096,12 @@ export const FLAGSHIP_ASSETS: readonly UnifiedAssetDescriptor[] = [
     id: 'showcase/multiverse_dance',
     category: 'flagship',
     index: '03',
-    title: '多元舞律：分叉时间线与帧精修',
-    shortTitle: '多元舞律 · 分叉宇宙',
-    subtitle: '0 帧分叉动作时间线加权融合 + RK4 SVF 大弯折零拧断 + 暂停手修当前帧',
-    axiomProof: '公理 3 · evalWeightedDelta & 16-step RK4 SE(2) SVF (det J > 0)',
+    title: '多元舞律：骨骼线条表达与分叉时间线',
+    shortTitle: '多元舞律 · 骨骼与分叉',
+    subtitle: '真实 SkeletonMatter 2D 线条 + 双骨解析 IK + 互斥变体 (oneHotSimplex) + 0 帧分叉融合 + RK4 SVF 大弯折',
+    axiomProof: '公理 2 + 公理 3 · SkeletonMatter 线条投影 / evalSkeletonPose IK / oneHotSimplex / RK4 SE(2) SVF',
     guideHint:
-      '拖动底部舞步帧选择器线或调节权重观察 0 帧分叉时间线融合；随时点击「暂停并手修当前帧」，直接拽动裙摆或手臂精修后继续播放。',
+      '画布展示由真实 SkeletonMatter 投影的脊柱与双骨解析 IK（肘/膝折向由 bendSigns 决定）；切换分叉舞步观察互斥变体 activeVariant 与帧选择器同步；随时点击「暂停并手修当前帧」。',
     defaultCapability: 'builder',
     autoAnimate: true,
     defaultShowGuides: true,
@@ -3024,12 +3109,12 @@ export const FLAGSHIP_ASSETS: readonly UnifiedAssetDescriptor[] = [
     portLabels: {
       1: '时间线采样帧',
       2: '律动幅度',
-      3: '分叉舞步时间线',
+      3: '骨骼变体 / 分叉舞步',
       4: '选择器融合权重 (w)',
       5: 'Stage3D 运镜跟随',
     },
     discreteLabels: {
-      3: ['律动热身', '旋身甩袖', '推镜卡点'],
+      3: ['v0 律动热身', 'v1 旋身甩袖', 'v2 推镜卡点'],
     },
     actions: [
       { kind: 'pause_sculpt', label: '暂停并手修当前帧', altLabel: '继续播放舞蹈', tone: 'amber' },
@@ -3126,12 +3211,12 @@ export const FLAGSHIP_ASSETS: readonly UnifiedAssetDescriptor[] = [
     index: '06',
     title: '精确 3D：刚体载波 ⊕ 协变残差（理论与实证）',
     shortTitle: '精确3D · 理论与实证',
-    subtitle: '纯 2D 视图闭式提深 estZ + 零误差还原 SO(3) + 实测对比纯加法斜角失真公式（Lean 4 定理 5.1–5.7）',
+    subtitle: '纯 2D 时间线 OrthoView_H / V 实时采样融合 + 闭式提深 estZ + 零误差还原 SO(3)（Lean 4 定理 5.1–5.7）',
     axiomProof: '公理 3 · rotXYF_isometry / least_squares_depth_exact / carrier_exact_on_rigid_projections / naive_additive_exact_error',
     guideHint:
-      '拖动琥珀色 3D 融合球或青/绿单轴滑轨观察实时对比：翡翠绿线为真值 3D，实体扩散面为 mo2d 载波融合（误差 ≈ 0），玫瑰红虚线为纯 2D 加法混合（斜角产生精确匹配定理 5.7 的交叉误差）。打开右上角「理论实证」查看完整证明账本与 121 点网格扫测热力图。',
+      '两侧实时播放两条纯 2D 时间线 OrthoView_H 与 OrthoView_V（含关键帧缩略胶片与 estZ 采样菱形标），游标 Selector_H / Selector_V 通过 WarpDAG 连线汇入中央 3D。暂停后可直接拖动任意时间线游标，或切换右上角「理论实证」查看完整证明与热力图。',
     defaultCapability: 'driver',
-    autoAnimate: false,
+    autoAnimate: true,
     defaultShowGuides: true,
     alwaysShowHandles: true,
     portLabels: {

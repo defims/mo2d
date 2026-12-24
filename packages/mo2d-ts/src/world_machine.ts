@@ -73,6 +73,14 @@ import {
   type SceneNode,
 } from './scene_tree.ts';
 
+export interface ProtectedResidualEntry {
+  readonly vertexId: VertexId;
+  readonly dx: Scalar;
+  readonly dy: Scalar;
+  readonly yawDeg?: Scalar;
+  readonly pitchDeg?: Scalar;
+}
+
 export interface WorldStateV9 {
   readonly complex: CurveComplex;
   readonly scene: SceneNode;
@@ -86,6 +94,7 @@ export interface WorldStateV9 {
   readonly edgeTopoEpoch: Readonly<Record<number, Epoch>>;
   readonly humanProtected: readonly VertexId[];
   readonly humanProtectedKeyframes?: readonly KeyframeAddress[];
+  readonly exact3DResiduals?: readonly ProtectedResidualEntry[];
   readonly opLog: readonly WorldOp[];
 }
 

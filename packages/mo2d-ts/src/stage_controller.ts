@@ -26,7 +26,7 @@ import {
   type Scalar,
   type VertexId,
 } from './curve_complex.ts';
-import { worldToJsonString } from './format_v9.ts';
+import { worldFromJsonString, worldToJsonString } from './format_v9.ts';
 import {
   evalSparseTrackAt,
   trackTargetCanonicalKey,
@@ -162,6 +162,25 @@ export interface CpuGpuParityProbeResult {
   readonly parity: ParityReportV9;
 }
 
+interface HistorySnapshot {
+  readonly label: string;
+  readonly world: WorldStateV9;
+  readonly rigSpec: DeclarativeRigSpec | undefined;
+  readonly upgradedV2: boolean;
+  readonly exact3DResiduals: readonly [
+    VertexId,
+    { dx: number; dy: number; yawDeg?: number; pitchDeg?: number },
+  ][];
+  readonly selectedVertexId: VertexId | null;
+  readonly selectedEdgeId: EdgeId | null;
+  readonly selectedNodeId: NodeId | null;
+  readonly selectedTimelineId: MatterId | null;
+  readonly selectedTrackKey: string | null;
+  readonly selectedKeyframeTick: number | null;
+}
+
+const MAX_HISTORY_ENTRIES = 100;
+
 export class StageControllerV9 {
   public currentAssetId: StageAssetId;
   public mvcc: MvccWorld;
@@ -182,6 +201,7 @@ export class StageControllerV9 {
 
   private activeDesc: UnifiedAssetDescriptor;
   private activeRigSpec: DeclarativeRigSpec | undefined;
+  private exact3DResiduals = new Map<VertexId, { dx: number; dy: number; yawDeg?: number; pitchDeg?: number }>();
 
   private nextBranchId = 1;
   private nextVertexId = 200;
@@ -196,6 +216,10 @@ export class StageControllerV9 {
 
   private activeDragVertex: VertexId | null = null;
   private dragBuffer: DeformEvent[] = [];
+  private dragStartSnapshot: HistorySnapshot | null = null;
+  private undoStack: HistorySnapshot[] = [];
+  private redoStack: HistorySnapshot[] = [];
+  private historyBatchDepth = 0;
   private diffSeq = 0;
   public semanticDiffLog: SemanticLogRecord[] = [];
   private damageRenderer = new DamageRenderer64x32();
@@ -325,6 +349,270 @@ export class StageControllerV9 {
     return buildSceneDigest(this.mvcc.committed);
   }
 
+  public getActiveRigSpec(): DeclarativeRigSpec | undefined {
+    return this.activeRigSpec;
+  }
+
+  public getExact3DResiduals(): ReadonlyMap<
+    VertexId,
+    { readonly dx: number; readonly dy: number; readonly yawDeg?: number; readonly pitchDeg?: number }
+  > {
+    return this.exact3DResiduals;
+  }
+
+  private syncExact3DResidualsToWorld(world: WorldStateV9): WorldStateV9 {
+    const entries = [...this.exact3DResiduals.entries()]
+      .filter(([, v]) => v.dx !== 0 || v.dy !== 0)
+      .sort(([a], [b]) => a - b)
+      .map(([vertexId, v]) => ({
+        vertexId,
+        dx: v.dx,
+        dy: v.dy,
+        ...(v.yawDeg !== undefined && v.pitchDeg !== undefined
+          ? { yawDeg: v.yawDeg, pitchDeg: v.pitchDeg }
+          : {}),
+      }));
+    if (entries.length > 0) {
+      return { ...world, exact3DResiduals: entries };
+    }
+    const { exact3DResiduals: _omitted, ...rest } = world;
+    return rest;
+  }
+
+  // -------------------------------------------------------------------------
+  // Immutable Undo / Redo History Stack (WorldStateV9 + selection + residuals)
+  // -------------------------------------------------------------------------
+
+  public get canUndo(): boolean {
+    return this.undoStack.length > 0;
+  }
+
+  public get canRedo(): boolean {
+    return this.redoStack.length > 0;
+  }
+
+  public get undoCount(): number {
+    return this.undoStack.length;
+  }
+
+  public get redoCount(): number {
+    return this.redoStack.length;
+  }
+
+  public get nextUndoLabel(): string | null {
+    return this.undoStack.length > 0 ? this.undoStack[this.undoStack.length - 1].label : null;
+  }
+
+  public get nextRedoLabel(): string | null {
+    return this.redoStack.length > 0 ? this.redoStack[this.redoStack.length - 1].label : null;
+  }
+
+  private captureHistorySnapshot(label: string): HistorySnapshot {
+    const residuals: [
+      VertexId,
+      { dx: number; dy: number; yawDeg?: number; pitchDeg?: number },
+    ][] = [];
+    for (const [vid, entry] of this.exact3DResiduals.entries()) {
+      residuals.push([vid, { ...entry }]);
+    }
+    return {
+      label,
+      world: this.mvcc.committed,
+      rigSpec: this.activeRigSpec,
+      upgradedV2: this.upgradedV2,
+      exact3DResiduals: residuals,
+      selectedVertexId: this.selectedVertexId,
+      selectedEdgeId: this.selectedEdgeId,
+      selectedNodeId: this.selectedNodeId,
+      selectedTimelineId: this.selectedTimelineId,
+      selectedTrackKey: this.selectedTrackKey,
+      selectedKeyframeTick: this.selectedKeyframeTick,
+    };
+  }
+
+  private pushHistorySnapshot(snap: HistorySnapshot): void {
+    if (this.historyBatchDepth > 0) return;
+    this.undoStack.push(snap);
+    if (this.undoStack.length > MAX_HISTORY_ENTRIES) {
+      this.undoStack.shift();
+    }
+    this.redoStack = [];
+  }
+
+  private clearHistory(): void {
+    this.undoStack = [];
+    this.redoStack = [];
+    this.dragStartSnapshot = null;
+  }
+
+  private restoreHistorySnapshot(snap: HistorySnapshot): void {
+    this.mvcc.committed = snap.world;
+    this.activeRigSpec = snap.rigSpec;
+    this.upgradedV2 = snap.upgradedV2;
+    this.exact3DResiduals.clear();
+    for (const [vid, entry] of snap.exact3DResiduals) {
+      this.exact3DResiduals.set(vid, { ...entry });
+    }
+    this.activeBranch = null;
+    this.activeDragVertex = null;
+    this.dragBuffer = [];
+    this.dragStartSnapshot = null;
+    this.selectedVertexId = snap.selectedVertexId;
+    this.selectedEdgeId = snap.selectedEdgeId;
+    this.selectedNodeId = snap.selectedNodeId;
+    this.selectedTimelineId = snap.selectedTimelineId;
+    this.selectedTrackKey = snap.selectedTrackKey;
+    this.selectedKeyframeTick = snap.selectedKeyframeTick;
+    // Clamp zoom stack if a restored SceneNode no longer exists or became sealed
+    const validStack: ZoomScope[] = [{ domain: 'world', label: 'World' }];
+    for (let i = 1; i < this.zoomStack.length; i++) {
+      const s = this.zoomStack[i];
+      if (s.domain === 'sceneNode') {
+        if (
+          findSceneNodePath(snap.world.scene, s.nodeId) &&
+          !isSceneNodeSealed(snap.world.scene, s.nodeId)
+        ) {
+          validStack.push(s);
+        } else {
+          break;
+        }
+      } else {
+        validStack.push(s);
+      }
+    }
+    this.zoomStack = validStack;
+    this.damageRenderer = new DamageRenderer64x32();
+    this.syncIdCounters();
+  }
+
+  /** Group one or more discrete mutations (e.g. preset port writes) into a single Undo step. */
+  public runHistoryBatch<T>(label: string, fn: () => T): T {
+    const isOuter = this.historyBatchDepth === 0;
+    const before = isOuter ? this.captureHistorySnapshot(label) : null;
+    this.historyBatchDepth += 1;
+    try {
+      return fn();
+    } finally {
+      this.historyBatchDepth -= 1;
+      if (
+        isOuter &&
+        before &&
+        (this.mvcc.committed !== before.world ||
+          this.upgradedV2 !== before.upgradedV2 ||
+          this.exact3DResiduals.size !== before.exact3DResiduals.length)
+      ) {
+        this.pushHistorySnapshot(before);
+      }
+    }
+  }
+
+  public undo(): boolean {
+    const snap = this.undoStack.pop();
+    if (!snap) return false;
+    const current = this.captureHistorySnapshot(snap.label);
+    this.redoStack.push(current);
+    this.restoreHistorySnapshot(snap);
+    this.lastFeedback = {
+      kind: 'info',
+      message: `已撤销：${snap.label}（可撤销 ${this.undoStack.length} 步）`,
+    };
+    return true;
+  }
+
+  public redo(): boolean {
+    const snap = this.redoStack.pop();
+    if (!snap) return false;
+    const current = this.captureHistorySnapshot(snap.label);
+    this.undoStack.push(current);
+    this.restoreHistorySnapshot(snap);
+    this.lastFeedback = {
+      kind: 'info',
+      message: `已重做：${snap.label}（可重做 ${this.redoStack.length} 步）`,
+    };
+    return true;
+  }
+
+  /**
+   * Pin an explicit human-protected residual correction `(dx, dy)` on top of the 3D carrier (Workflow B).
+   * When `anchor` (`{ yawDeg, pitchDeg }`) is provided, the residual smoothly falls off via a Gaussian
+   * kernel around that view angle; when omitted, it acts globally across all angles.
+   */
+  public pinExact3DResidual(
+    vid: VertexId,
+    dx: Scalar,
+    dy: Scalar,
+    anchor?: { readonly yawDeg: number; readonly pitchDeg: number },
+  ): WorldStepResult {
+    const before = this.captureHistorySnapshot(`锁定 3D 精修残差 v${vid}`);
+    const rdx = Math.round(dx);
+    const rdy = Math.round(dy);
+    const cur = this.exact3DResiduals.get(vid) ?? { dx: 0, dy: 0 };
+    const nextEntry = anchor
+      ? {
+          dx: cur.dx + rdx,
+          dy: cur.dy + rdy,
+          yawDeg: Math.round(anchor.yawDeg),
+          pitchDeg: Math.round(anchor.pitchDeg),
+        }
+      : {
+          dx: cur.dx + rdx,
+          dy: cur.dy + rdy,
+          ...(cur.yawDeg !== undefined && cur.pitchDeg !== undefined
+            ? { yawDeg: cur.yawDeg, pitchDeg: cur.pitchDeg }
+            : {}),
+        };
+    this.exact3DResiduals.set(vid, nextEntry);
+    let next = this.mvcc.committed;
+    if (!isVertexHumanProtected(next, vid)) {
+      const pRes = worldStep('builder', next, { kind: 'protectVertex', vertexId: vid });
+      if (pRes.kind === 'ok') next = pRes.world;
+    }
+    next = this.syncExact3DResidualsToWorld(next);
+    this.mvcc.committed = next;
+    this.pushHistorySnapshot(before);
+    const anchorNote =
+      nextEntry.yawDeg !== undefined && nextEntry.pitchDeg !== undefined
+        ? ` @ (${nextEntry.yawDeg}°, ${nextEntry.pitchDeg}°)`
+        : ' (全局)';
+    this.lastFeedback = {
+      kind: 'ok',
+      message: `已为 v${vid} 锁定保护精修残差 (${nextEntry.dx >= 0 ? '+' : ''}${nextEntry.dx}, ${nextEntry.dy >= 0 ? '+' : ''}${nextEntry.dy})${anchorNote}，拖动 H/V 时间线不会覆盖。`,
+    };
+    return { kind: 'ok', world: next };
+  }
+
+  public clearExact3DResiduals(): void {
+    if (this.exact3DResiduals.size > 0) {
+      this.pushHistorySnapshot(this.captureHistorySnapshot('清除 3D 精修残差'));
+    }
+    this.exact3DResiduals.clear();
+    this.mvcc.committed = this.syncExact3DResidualsToWorld(this.mvcc.committed);
+    this.lastFeedback = { kind: 'info', message: '已清除所有 3D 载波保护精修残差，恢复纯载波求值。' };
+  }
+
+  /** Flip elbow/knee `bendSigns` on the active `SkeletonMatter` to demonstrate live 2-bone analytic IK. */
+  public flipSkeletonBendSigns(matterId?: number): WorldStepResult {
+    const target = this.mvcc.committed.matters.find(
+      (m) => m.kind === 'skeleton' && (matterId === undefined || m.id === matterId),
+    );
+    if (!target || target.kind !== 'skeleton') {
+      return { kind: 'rejectedInvalidMatter', message: '当前场景未挂载 SkeletonMatter。' } as unknown as WorldStepResult;
+    }
+    const before = this.captureHistorySnapshot(`翻转骨骼 #${target.id} IK 折向`);
+    const nextSigns = target.bendSigns.map((b) => !b);
+    const nextMatters = this.mvcc.committed.matters.map((m) =>
+      m.kind === 'skeleton' && m.id === target.id ? { ...m, bendSigns: nextSigns } : m,
+    );
+    const next = { ...this.mvcc.committed, matters: nextMatters };
+    this.mvcc.committed = next;
+    this.pushHistorySnapshot(before);
+    this.lastFeedback = {
+      kind: 'ok',
+      message: `已翻转骨骼 #${target.id} 肘/膝 IK 折向：bendSigns = [${nextSigns.map((s) => (s ? '+' : '-')).join(', ')}]`,
+    };
+    return { kind: 'ok', world: next };
+  }
+
   public selectAsset(id: StageAssetId): void {
     const desc = getUnifiedAssetDescriptor(id);
     const mat = desc.materialize(0);
@@ -335,6 +623,8 @@ export class StageControllerV9 {
     this.activeBranch = null;
     this.activeDragVertex = null;
     this.dragBuffer = [];
+    this.clearHistory();
+    this.exact3DResiduals.clear();
     this.semanticDiffLog = [];
     this.upgradedV2 = false;
     this.selectedVertexId = mat.world.complex.vertices[0]?.id ?? null;
@@ -353,8 +643,12 @@ export class StageControllerV9 {
   }
 
   public resetCurrentAsset(): void {
+    const prevUndo = this.undoStack;
+    const before = this.captureHistorySnapshot('重置场景');
     this.selectAsset(this.currentAssetId);
-    this.lastFeedback = { kind: 'info', message: '已重置当前场景至初始状态。' };
+    this.undoStack = [...prevUndo, before].slice(-MAX_HISTORY_ENTRIES);
+    this.redoStack = [];
+    this.lastFeedback = { kind: 'info', message: '已重置当前场景至初始状态（可撤销恢复）。' };
   }
 
   /**
@@ -375,6 +669,9 @@ export class StageControllerV9 {
       return { kind: 'rejectedCapability' };
     }
 
+    const before = this.captureHistorySnapshot(
+      `${sealed ? '封口' : '解封'}节点 ${this.describeSceneNode(target)}`,
+    );
     const res = worldStep('builder', this.mvcc.committed, {
       kind: 'setNodeSealed',
       nodeId,
@@ -386,6 +683,7 @@ export class StageControllerV9 {
     }
 
     this.mvcc.committed = res.world;
+    this.pushHistorySnapshot(before);
     this.activeDragVertex = null;
     this.dragBuffer = [];
 
@@ -506,6 +804,7 @@ export class StageControllerV9 {
     this.selectedVertexId = vid;
     this.activeDragVertex = vid;
     this.dragBuffer = [];
+    this.dragStartSnapshot = this.captureHistorySnapshot(`拖拽顶点 v${vid}`);
   }
 
   /** Stream incremental vertex drag delta; records raw DeformEvents for lossless coalescing. */
@@ -548,6 +847,13 @@ export class StageControllerV9 {
       const pRes = worldStep('builder', next, { kind: 'protectVertex', vertexId: vid });
       if (pRes.kind === 'ok') next = pRes.world;
     }
+    if (this.activeRigSpec?.exact3DProof) {
+      const prev = this.exact3DResiduals.get(vid) ?? { dx: 0, dy: 0 };
+      const yawDeg = Math.round(((next.portValues[1] ?? 0) / 1000) * 90);
+      const pitchDeg = Math.round(((next.portValues[2] ?? 0) / 1000) * 75);
+      this.exact3DResiduals.set(vid, { dx: prev.dx + rdx, dy: prev.dy + rdy, yawDeg, pitchDeg });
+      next = this.syncExact3DResidualsToWorld(next);
+    }
     this.mvcc.committed = next;
     this.dragBuffer.push({
       author: 'human',
@@ -561,9 +867,14 @@ export class StageControllerV9 {
   /** Finish drag and coalesce continuous stream into a single lossless SemanticDiff entry. */
   public endVertexDrag(): SemanticDiff | null {
     const events = this.dragBuffer;
+    const startSnap = this.dragStartSnapshot;
     this.activeDragVertex = null;
     this.dragBuffer = [];
+    this.dragStartSnapshot = null;
     if (events.length === 0) return null;
+    if (startSnap) {
+      this.pushHistorySnapshot(startSnap);
+    }
 
     const diff = coalesceToSemanticDiff(
       events,
@@ -585,12 +896,14 @@ export class StageControllerV9 {
 
   public toggleProtectVertex(vid: VertexId): WorldStepResult {
     const isProt = isVertexHumanProtected(this.mvcc.committed, vid);
+    const before = this.captureHistorySnapshot(`${isProt ? '解除锁定' : '锁定'}顶点 v${vid}`);
     const op: WorldOp = isProt
       ? { kind: 'unprotectVertex', author: 'human', vertexId: vid }
       : { kind: 'protectVertex', vertexId: vid };
     const res = worldStep(this.capability, this.mvcc.committed, op);
     if (res.kind === 'ok') {
       this.mvcc.committed = res.world;
+      this.pushHistorySnapshot(before);
       this.lastFeedback = {
         kind: 'ok',
         message: isProt ? `已解除顶点 v${vid} 的人类保护锁。` : `已锁定顶点 v${vid}（受 human_protected_safety 守护）。`,
@@ -606,6 +919,7 @@ export class StageControllerV9 {
     if (targetId === undefined || !findEdge(this.mvcc.committed.complex, targetId)) {
       return { kind: 'rejectedInvalidSplit', reason: 'no valid edge selected' };
     }
+    const before = this.captureHistorySnapshot(`切分曲线边 e${targetId}`);
     const vMidId = this.nextVertexId++;
     const e1Id = this.nextEdgeId++;
     const e2Id = this.nextEdgeId++;
@@ -624,6 +938,7 @@ export class StageControllerV9 {
     });
     if (res.kind === 'ok') {
       this.mvcc.committed = res.world;
+      this.pushHistorySnapshot(before);
       this.selectedVertexId = vMidId;
       this.selectedEdgeId = e1Id;
       this.lastFeedback = {
@@ -645,6 +960,7 @@ export class StageControllerV9 {
   }
 
   public setSceneNodeVisible(nodeId: NodeId, visible: boolean): WorldStepResult {
+    const before = this.captureHistorySnapshot(`${visible ? '显示' : '隐藏'}节点 #${nodeId}`);
     const res = worldStep(this.capability, this.mvcc.committed, {
       kind: 'setNodeVisible',
       nodeId,
@@ -652,6 +968,7 @@ export class StageControllerV9 {
     });
     if (res.kind === 'ok') {
       this.mvcc.committed = res.world;
+      this.pushHistorySnapshot(before);
     } else {
       this.lastFeedback = { kind: 'rejected', message: `场景树编辑被拒绝: ${res.kind}。` };
     }
@@ -659,6 +976,7 @@ export class StageControllerV9 {
   }
 
   public setSceneNodeBlend(nodeId: NodeId, blend: BlendMode): WorldStepResult {
+    const before = this.captureHistorySnapshot(`切换节点 #${nodeId} 混合模式为 ${blend}`);
     const res = worldStep(this.capability, this.mvcc.committed, {
       kind: 'setNodeBlend',
       nodeId,
@@ -666,6 +984,7 @@ export class StageControllerV9 {
     });
     if (res.kind === 'ok') {
       this.mvcc.committed = res.world;
+      this.pushHistorySnapshot(before);
     } else {
       this.lastFeedback = { kind: 'rejected', message: `混合模式修改被拒绝: ${res.kind}。` };
     }
@@ -673,6 +992,7 @@ export class StageControllerV9 {
   }
 
   public setSceneNodeClip(nodeId: NodeId, clipFace: FaceId | null): WorldStepResult {
+    const before = this.captureHistorySnapshot(`修改节点 #${nodeId} 裁剪面`);
     const res = worldStep(this.capability, this.mvcc.committed, {
       kind: 'setNodeClip',
       nodeId,
@@ -680,6 +1000,7 @@ export class StageControllerV9 {
     });
     if (res.kind === 'ok') {
       this.mvcc.committed = res.world;
+      this.pushHistorySnapshot(before);
     } else {
       this.lastFeedback = { kind: 'rejected', message: `裁剪面修改被拒绝: ${res.kind}。` };
     }
@@ -1005,6 +1326,8 @@ export class StageControllerV9 {
     domain: TrackDomain,
     keyframe: SparseKeyframe,
   ): WorldStepResult {
+    const targetKey = trackTargetCanonicalKey(target);
+    const before = this.captureHistorySnapshot(`写入关键帧 ${targetKey} @ ${keyframe.tick}`);
     const res = worldStep(this.capability, this.mvcc.committed, {
       kind: 'setTrackKeyframe',
       author: 'human',
@@ -1015,8 +1338,9 @@ export class StageControllerV9 {
     });
     if (res.kind === 'ok') {
       this.mvcc.committed = res.world;
+      this.pushHistorySnapshot(before);
       this.selectedTimelineId = timelineId;
-      this.selectedTrackKey = trackTargetCanonicalKey(target);
+      this.selectedTrackKey = targetKey;
       this.selectedKeyframeTick = keyframe.tick;
       this.lastFeedback = {
         kind: 'ok',
@@ -1035,6 +1359,7 @@ export class StageControllerV9 {
     targetKey: string,
     tick: number,
   ): WorldStepResult {
+    const before = this.captureHistorySnapshot(`删除关键帧 ${targetKey} @ ${tick}`);
     const res = worldStep(this.capability, this.mvcc.committed, {
       kind: 'removeTrackKeyframe',
       author: 'human',
@@ -1044,6 +1369,7 @@ export class StageControllerV9 {
     });
     if (res.kind === 'ok') {
       this.mvcc.committed = res.world;
+      this.pushHistorySnapshot(before);
       if (this.selectedKeyframeTick === tick) this.selectedKeyframeTick = null;
       this.lastFeedback = {
         kind: 'ok',
@@ -1057,6 +1383,9 @@ export class StageControllerV9 {
 
   public toggleProtectKeyframe(address: KeyframeAddress): WorldStepResult {
     const currentlyProtected = isKeyframeHumanProtected(this.mvcc.committed, address);
+    const before = this.captureHistorySnapshot(
+      `${currentlyProtected ? '解锁' : '钉住'}关键帧 ${address.targetKey} @ ${address.tick}`,
+    );
     const res = worldStep(this.capability, this.mvcc.committed, {
       kind: 'protectKeyframe',
       author: 'human',
@@ -1065,6 +1394,7 @@ export class StageControllerV9 {
     });
     if (res.kind === 'ok') {
       this.mvcc.committed = res.world;
+      this.pushHistorySnapshot(before);
       this.lastFeedback = {
         kind: 'ok',
         message: currentlyProtected
@@ -1219,8 +1549,10 @@ export class StageControllerV9 {
       return { kind: 'ok', world: this.mvcc.committed };
     }
     const { branchId, label } = this.activeBranch;
+    const before = this.captureHistorySnapshot(`合入 AI 分支 #${branchId}（${label}）`);
     const res = this.mvcc.checkMergeBranch('builder', branchId);
     if (res.kind === 'ok') {
+      this.pushHistorySnapshot(before);
       this.activeBranch = null;
       this.lastFeedback = {
         kind: 'ok',
@@ -1295,7 +1627,9 @@ export class StageControllerV9 {
         JSON.stringify(r1.portValues) === JSON.stringify(r2.portValues);
     }
 
+    const before = this.captureHistorySnapshot('原地升级 v1 → v2');
     this.mvcc.committed = nextWorld;
+    this.pushHistorySnapshot(before);
     this.upgradedV2 = true;
     this.selectedVertexId = nextWorld.complex.vertices[0]?.id ?? null;
     this.selectedEdgeId = nextWorld.complex.edges[0]?.id ?? null;
@@ -1380,10 +1714,53 @@ export class StageControllerV9 {
     return worldToJsonString(this.mvcc.committed);
   }
 
+  public importMo2dJson(text: string): { readonly ok: boolean; readonly message: string } {
+    try {
+      const { world } = worldFromJsonString(text);
+      const before = this.captureHistorySnapshot('导入 .mo2d.json');
+      this.mvcc = new MvccWorld(world);
+      this.pushHistorySnapshot(before);
+      this.activeBranch = null;
+      this.activeDragVertex = null;
+      this.dragBuffer = [];
+      this.exact3DResiduals.clear();
+      for (const r of world.exact3DResiduals ?? []) {
+        if (r.dx !== 0 || r.dy !== 0) {
+          this.exact3DResiduals.set(r.vertexId, {
+            dx: r.dx,
+            dy: r.dy,
+            ...(r.yawDeg !== undefined && r.pitchDeg !== undefined
+              ? { yawDeg: r.yawDeg, pitchDeg: r.pitchDeg }
+              : {}),
+          });
+        }
+      }
+      this.damageRenderer = new DamageRenderer64x32();
+      this.syncIdCounters();
+      const resCount = this.exact3DResiduals.size;
+      const msg =
+        resCount > 0
+          ? `已导入 .mo2d/v9.0 工程，并恢复 ${resCount} 个保护精修残差。`
+          : '已导入 .mo2d/v9.0 工程并通过全部不变量校验。';
+      this.lastFeedback = { kind: 'ok', message: msg };
+      return { ok: true, message: msg };
+    } catch (err) {
+      const msg = `导入失败：${err instanceof Error ? err.message : String(err)}`;
+      this.lastFeedback = { kind: 'rejected', message: msg };
+      return { ok: false, message: msg };
+    }
+  }
+
   /** Single unified evaluation dispatch — zero `isShowcaseId` branches. */
   private evaluateActiveView(w: WorldStateV9, animTick: number): EvaluatedShowcaseStageView {
     if (this.activeRigSpec) {
-      return evaluateDeclarativeStage(w, this.activeRigSpec, animTick, this.upgradedV2);
+      return evaluateDeclarativeStage(
+        w,
+        this.activeRigSpec,
+        animTick,
+        this.upgradedV2,
+        this.exact3DResiduals.size > 0 ? this.exact3DResiduals : undefined,
+      );
     }
     if (this.activeDesc.evaluateCustom) {
       return this.activeDesc.evaluateCustom(w, animTick, this.upgradedV2);

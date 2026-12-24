@@ -43,4 +43,4 @@
 - `lake -d formal build`（Lean 4.14.0 `formal/Mo2dV9/` 构造性证明：0 错误、0 `sorry`、0 `Classical.choice`、0 自定义 `axiom`）；
 - `npm run verify`（`verify/falsify_continuous.ts` 连续数值反例门禁 + `verify/check_spec_sync.ts` 跨规格治理门禁）；
 - `python3 docs/check-okf.py` 必须 0 errors（OKF v0.2 双语完整性）；
-- `cargo test --workspace` 保持全绿，同时守护 `crates/mo2d-core`、`crates/mo2d-gpu` 与归档 Era 1 `crates/mo2d-legacy` 冻结哈希门（[crates/mo2d-legacy/demo/frozen.json](crates/mo2d-legacy/demo/frozen.json)）——绝不绕过确定性门禁，直修根因。
+- `cargo test` 默认只运行零外部依赖的 `default-members`（`crates/mo2d-core`，秒级完成）；`cargo test --workspace` 保持全绿，守护现役 v9.0 crate（`crates/mo2d-core`、`crates/mo2d-gpu`）——绝不绕过确定性门禁，直修根因。已归档的 Era 1 `crates/mo2d-legacy` 已移出默认 workspace 并保留在磁盘独立运行（`cargo test --manifest-path crates/mo2d-legacy/Cargo.toml`，冻结哈希门 [crates/mo2d-legacy/demo/frozen.json](crates/mo2d-legacy/demo/frozen.json)）。

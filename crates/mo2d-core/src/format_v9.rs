@@ -44,7 +44,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
 use super::cocreate_caps::{AgentKind, EncapsulatedAsset, PortDomain, PortSpec};
 use super::curve_complex::{
     BilateralColor, CurveComplex, CurveEdge, Face, FillStyle, HalfEdge, PosWeight, Vertex,
-    VertexDelta,
+    VertexDelta, VertexId,
 };
 use super::matter_lens::{
     ActionTimelineMatter, BitmapMatter, BlendDomain, FrameSelectorMatter, KeyframeAddress, Matter,
@@ -53,7 +53,7 @@ use super::matter_lens::{
     TrackTarget, WarpEdge,
 };
 use super::scene_tree::{BlendMode, DrawPayload, SceneNode};
-use super::world_machine::{WorldOp, WorldState};
+use super::world_machine::{ProtectedResidual, WorldOp, WorldState};
 
 pub const SCHEMA_V9: &str = "mo2d/v9.0";
 pub const TIME_UNIT_V9: &str = "ticks_254016000000_per_sec";
@@ -143,15 +143,24 @@ fn parse_rgba_f64(v: &Value, ctx: &str) -> Result<[f64; 4], String> {
     ])
 }
 
+/// Emit integral JS-safe finite floats as `Value::Int` to match `JSON.stringify` byte-for-byte.
+fn f64_to_canonical_value(x: f64) -> Value {
+    if x.is_finite() && x.fract() == 0.0 && x.abs() <= 9_007_199_254_740_991.0 {
+        Value::Int(if x == 0.0 { 0 } else { x as i64 })
+    } else {
+        Value::Num(x)
+    }
+}
+
 fn rgba_to_value(c: [f64; 4]) -> Value {
-    Value::Arr(c.iter().map(|&x| Value::Num(x)).collect())
+    Value::Arr(c.iter().map(|&x| f64_to_canonical_value(x)).collect())
 }
 
 fn bilateral_to_value(c: &BilateralColor) -> Value {
     let mut o = Value::obj();
     o.set("left", rgba_to_value(c.left));
     o.set("right", rgba_to_value(c.right));
-    o.set("softness", Value::Num(c.softness));
+    o.set("softness", f64_to_canonical_value(c.softness));
     o
 }
 
@@ -235,7 +244,7 @@ fn edge_to_value(e: &CurveEdge) -> Value {
             Value::Int(e.ctrl_rho),
         ]),
     );
-    o.set("posWeight", Value::Num(e.pos_weight.value()));
+    o.set("posWeight", f64_to_canonical_value(e.pos_weight.value()));
     o.set("topoEpoch", Value::Int(e.topo_epoch as i64));
     o.set("colorStart", bilateral_to_value(&e.color_start));
     o.set("colorEnd", bilateral_to_value(&e.color_end));
@@ -502,6 +511,12 @@ fn scene_to_value(n: &SceneNode) -> Value {
     );
     o.set("payload", payload_to_value(&n.payload));
     o.set("children", Value::Arr(n.children.iter().map(scene_to_value).collect()));
+    if let Some(asset_ref) = n.asset_ref {
+        o.set("assetRef", Value::Int(asset_ref as i64));
+    }
+    if n.sealed {
+        o.set("sealed", Value::Bool(true));
+    }
     o
 }
 
@@ -545,6 +560,16 @@ fn scene_from_value(v: &Value, ctx: &str) -> Result<SceneNode, String> {
     for (i, cv) in children_arr.iter().enumerate() {
         children.push(scene_from_value(cv, &format!("{}.children[{}]", ctx, i))?);
     }
+    let asset_ref = match v.get("assetRef") {
+        None | Some(Value::Null) => None,
+        Some(ar) => Some(parse_u32(ar, &format!("{}.assetRef", ctx))?),
+    };
+    let sealed = match v.get("sealed") {
+        None | Some(Value::Null) => false,
+        Some(sv) => sv
+            .as_bool()
+            .ok_or_else(|| format!("{}: 'sealed' must be bool", ctx))?,
+    };
     Ok(SceneNode {
         id,
         visible,
@@ -553,6 +578,8 @@ fn scene_from_value(v: &Value, ctx: &str) -> Result<SceneNode, String> {
         clip_face,
         payload,
         children,
+        asset_ref,
+        sealed,
     })
 }
 
@@ -686,7 +713,7 @@ fn matter_to_value(m: &Matter) -> Value {
             o.set("id", Value::Int(p.id as i64));
             o.set("seed", Value::Int(p.seed as i64));
             o.set("capacity", Value::Int(p.capacity as i64));
-            o.set("rate", Value::Num(p.rate));
+            o.set("rate", f64_to_canonical_value(p.rate));
         }
         Matter::Bitmap(b) => {
             o.set("kind", Value::Str("bitmap".into()));
@@ -698,7 +725,7 @@ fn matter_to_value(m: &Matter) -> Value {
         Matter::PhysicsStep(p) => {
             o.set("kind", Value::Str("physicsStep".into()));
             o.set("id", Value::Int(p.id as i64));
-            o.set("damping", Value::Num(p.damping));
+            o.set("damping", f64_to_canonical_value(p.damping));
             o.set("checkpointTick", Value::Int(p.checkpoint_tick));
         }
     }
@@ -1049,8 +1076,8 @@ fn op_to_value(op: &WorldOp) -> Value {
             o.set("e2Id", Value::Int(*e2_id as i64));
             o.set("ctrl1", Value::Arr(ctrl1.iter().map(|&x| Value::Int(x)).collect()));
             o.set("ctrl2", Value::Arr(ctrl2.iter().map(|&x| Value::Int(x)).collect()));
-            o.set("w1", Value::Num(w1.value()));
-            o.set("w2", Value::Num(w2.value()));
+            o.set("w1", f64_to_canonical_value(w1.value()));
+            o.set("w2", f64_to_canonical_value(w2.value()));
             o.set("cMid", bilateral_to_value(c_mid));
         }
         WorldOp::SetNodeVisible { node_id, visible } => {
@@ -1522,6 +1549,25 @@ pub fn world_to_value(world: &WorldState, unknown: &[(String, Value)]) -> Result
             ),
         );
     }
+    let res_items: Vec<Value> = world
+        .exact_3d_residuals
+        .iter()
+        .filter(|(_, r)| r.dx != 0 || r.dy != 0)
+        .map(|(&vid, r)| {
+            let mut o = Value::obj();
+            o.set("vertexId", Value::Int(vid as i64));
+            o.set("dx", Value::Int(r.dx));
+            o.set("dy", Value::Int(r.dy));
+            if let (Some(yaw), Some(pitch)) = (r.yaw_deg, r.pitch_deg) {
+                o.set("yawDeg", Value::Int(yaw));
+                o.set("pitchDeg", Value::Int(pitch));
+            }
+            o
+        })
+        .collect();
+    if !res_items.is_empty() {
+        root.set("exact3DResiduals", Value::Arr(res_items));
+    }
     root.set(
         "opLog",
         Value::Arr(world.op_log.iter().map(op_to_value).collect()),
@@ -1617,6 +1663,46 @@ pub fn world_from_value(v: &Value) -> Result<(WorldState, Vec<(String, Value)>),
         }
     }
 
+    let mut exact_3d_residuals: BTreeMap<VertexId, ProtectedResidual> = BTreeMap::new();
+    if let Some(res_arr) = v.get("exact3DResiduals").and_then(|x| x.as_arr()) {
+        for (i, item) in res_arr.iter().enumerate() {
+            let ctx = format!("exact3DResiduals[{}]", i);
+            let vid = parse_u32(
+                item.get("vertexId")
+                    .ok_or_else(|| format!("{}: missing vertexId", ctx))?,
+                &ctx,
+            )?;
+            let dx = parse_i64(
+                item.get("dx")
+                    .ok_or_else(|| format!("{}: missing dx", ctx))?,
+                &ctx,
+            )?;
+            let dy = parse_i64(
+                item.get("dy")
+                    .ok_or_else(|| format!("{}: missing dy", ctx))?,
+                &ctx,
+            )?;
+            let yaw_deg = match item.get("yawDeg") {
+                Some(yv) => Some(parse_i64(yv, &ctx)?),
+                None => None,
+            };
+            let pitch_deg = match item.get("pitchDeg") {
+                Some(pv) => Some(parse_i64(pv, &ctx)?),
+                None => None,
+            };
+            let (yaw_deg, pitch_deg) = match (yaw_deg, pitch_deg) {
+                (Some(y), Some(p)) => (Some(y), Some(p)),
+                _ => (None, None),
+            };
+            if dx != 0 || dy != 0 {
+                exact_3d_residuals.insert(
+                    vid,
+                    ProtectedResidual { dx, dy, yaw_deg, pitch_deg },
+                );
+            }
+        }
+    }
+
     let mut op_log = Vec::new();
     if let Some(op_arr) = v.get("opLog").and_then(|x| x.as_arr()) {
         for (i, ov) in op_arr.iter().enumerate() {
@@ -1637,6 +1723,7 @@ pub fn world_from_value(v: &Value) -> Result<(WorldState, Vec<(String, Value)>),
         edge_topo_epoch: BTreeMap::new(),
         human_protected,
         human_protected_keyframes,
+        exact_3d_residuals,
         op_log,
     };
     world.sync_epochs_from_complex();
@@ -1657,6 +1744,7 @@ pub fn world_from_value(v: &Value) -> Result<(WorldState, Vec<(String, Value)>),
             "assets",
             "humanProtected",
             "humanProtectedKeyframes",
+            "exact3DResiduals",
             "opLog",
         ],
     );

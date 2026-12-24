@@ -33,17 +33,21 @@ import {
   evalWeightedDelta,
   frameSelectorLens,
   rotXYOrtho,
+  skeletonAnglesLens,
+  skeletonVariantLens,
   sphereLens,
   sphereToDualSelectors,
   stage3DCamPosLens,
   type ActionTimelineMatter,
   type FrameSelectorMatter,
   type Matter,
+  type SkeletonMatter,
 } from './matter_lens.ts';
 import { createSvfHandle, type BitmapTextureV9, type SvfHandle } from './render_v9.ts';
 import { type SceneNode } from './scene_tree.ts';
 import {
   evalParticlesSeeded,
+  evalSkeletonPose,
   evalStage3DProjection,
   PhysicsRibbonState,
   projectMatterVisuals,
@@ -197,6 +201,57 @@ export interface Exact3DArrowAnnotation {
   readonly color: string;
 }
 
+export interface Exact3DFilmFrame {
+  readonly tick: number;
+  readonly deg: number;
+  readonly segments: readonly (readonly [number, number, number, number])[];
+}
+
+export interface Exact3DTimelineStrip {
+  readonly id: 'H' | 'V';
+  readonly name: 'OrthoView_H' | 'OrthoView_V';
+  readonly selectorName: 'Selector_H' | 'Selector_V';
+  readonly color: string;
+  readonly tick: number;
+  readonly deg: number;
+  readonly minDeg: number;
+  readonly maxDeg: number;
+  readonly sampleTicks: readonly number[];
+  readonly xLeft: number;
+  readonly xRight: number;
+  readonly yTrack: number;
+  readonly boxCenterX: number;
+  readonly boxCenterY: number;
+  readonly boxHalfW: number;
+  readonly boxHalfH: number;
+  readonly filmY: number;
+  readonly filmFrames: readonly Exact3DFilmFrame[];
+}
+
+export interface Exact3DFlowBeam {
+  readonly id: 'H' | 'V';
+  readonly fromX: number;
+  readonly fromY: number;
+  readonly ctrl1X: number;
+  readonly ctrl1Y: number;
+  readonly ctrl2X: number;
+  readonly ctrl2Y: number;
+  readonly toX: number;
+  readonly toY: number;
+  readonly color: string;
+  readonly label: string;
+}
+
+export interface Exact3DProtectedResidualInfo {
+  readonly vertexId: VertexId;
+  readonly label: string;
+  readonly dx: number;
+  readonly dy: number;
+  readonly yawDeg?: number;
+  readonly pitchDeg?: number;
+  readonly weightPct: number;
+}
+
 export interface Exact3DProofTelemetry {
   readonly yawDeg: number;
   readonly pitchDeg: number;
@@ -224,13 +279,25 @@ export interface Exact3DProofTelemetry {
   readonly landmarks: readonly Exact3DLandmarkWitness[];
   readonly labels: readonly Exact3DLabelAnnotation[];
   readonly arrows: readonly Exact3DArrowAnnotation[];
+  readonly timelines: readonly Exact3DTimelineStrip[];
+  readonly flowBeams: readonly Exact3DFlowBeam[];
+  readonly protectedResiduals: readonly Exact3DProtectedResidualInfo[];
   readonly rigRef: Exact3DProofRigSpec;
+}
+
+export interface MotherCurveTearViewInfo {
+  readonly seamMidVertexId: VertexId;
+  readonly seamVertexIds: readonly VertexId[];
+  readonly motherMidPt: readonly [number, number];
+  readonly gapFrac: number;
+  readonly isRevealed: boolean;
 }
 
 export interface EvaluatedShowcaseStageView extends EvaluatedStageView {
   readonly lighting2D?: LightingScene2D;
   readonly warpFormula?: WarpFormulaTelemetry;
   readonly exact3DProof?: Exact3DProofTelemetry;
+  readonly tearInfo?: MotherCurveTearViewInfo;
 }
 
 export type StageActionKind =
@@ -277,6 +344,18 @@ export interface LightMoodPreset {
   readonly gradeKind: 'neutral' | 'warmSunset' | 'coolInk';
 }
 
+export interface MotherCurveTearRigSpec {
+  readonly tearPort: PortId;
+  readonly revealTickPort: PortId;
+  readonly revealThresholdTick: number;
+  readonly leftFaceId: FaceId;
+  readonly rightFaceId: FaceId;
+  readonly seamVertexIds: readonly VertexId[];
+  readonly seamEdgeIds: readonly EdgeId[];
+  readonly revealNodeId: NodeId;
+  readonly revealTimelineId: number;
+}
+
 export interface Lighting2DRigSpec {
   readonly keyXPort: PortId;
   readonly keyYPort: PortId;
@@ -291,6 +370,7 @@ export interface Lighting2DRigSpec {
   readonly moods: readonly LightMoodPreset[];
   readonly breathGroups: readonly string[];
   readonly swayGroups: readonly string[];
+  readonly tear?: MotherCurveTearRigSpec;
 }
 
 export interface Stage3DHeadTurnRigSpec {
@@ -338,6 +418,7 @@ export interface MultiverseDanceRigSpec {
   readonly clipPort: PortId;
   readonly blendWeightPort: PortId;
   readonly camFollowPort: PortId;
+  readonly skeletonMatterId?: number;
 }
 
 export interface CoCreateKnightRigSpec {
@@ -528,8 +609,49 @@ export function syncMattersFromPorts(
   rig: DeclarativeRigSpec | undefined,
   animTick = 0,
 ): WorldStateV9 {
+  if (world.matters.length === 0) return world;
+
+  // Showcase 01: keep `.heteromorphic` step-visibility timeline cursor synced (topoEpoch stays untouched)
+  if (rig?.lighting2D?.tear) {
+    const tear = rig.lighting2D.tear;
+    const tick = Math.max(0, Math.min(1000, world.portValues[tear.revealTickPort] ?? 0));
+    const matters = world.matters.map((m): Matter =>
+      m.kind === 'actionTimeline' && m.id === tear.revealTimelineId
+        ? actionTimelineScrubLens.put(m, tick)
+        : m,
+    );
+    return { ...world, matters };
+  }
+
+  // Showcase 03: keep SkeletonMatter variant (`oneHotSimplex`), FrameSelector & ActionTimelines synced via LawfulLens
+  if (rig?.multiverseDance) {
+    const md = rig.multiverseDance;
+    const pv = world.portValues;
+    const tick = Math.max(0, Math.min(1000, pv[md.tickPort] ?? 140));
+    const clip = Math.max(0, Math.min(2, pv[md.clipPort] ?? 0));
+    const blendW = Math.max(0, Math.min(1000, pv[md.blendWeightPort] ?? 900));
+    const activeTlId = 41 + clip;
+    const matters = world.matters.map((m): Matter => {
+      if (m.kind === 'skeleton' && (md.skeletonMatterId === undefined || m.id === md.skeletonMatterId)) {
+        const clamped = Math.max(0, Math.min(m.numVariants - 1, clip));
+        return skeletonVariantLens.put(m, clamped);
+      }
+      if (m.kind === 'frameSelector' && m.id === 44) {
+        return { ...frameSelectorLens.put(m, [tick, blendW]), targetTimeline: activeTlId };
+      }
+      if (m.kind === 'actionTimeline') {
+        if (m.isMainDefault) {
+          return actionTimelineScrubLens.put(m, (tick + animTick * 4) % Math.max(1, m.durationTicks));
+        }
+        return actionTimelineScrubLens.put(m, tick);
+      }
+      return m;
+    });
+    return { ...world, matters };
+  }
+
   const sp = rig?.stage3DHeadTurn;
-  if (!sp || world.matters.length === 0) return world;
+  if (!sp) return world;
 
   const pv = world.portValues;
   const yawMilli = pv[sp.yawPort] ?? 0;
@@ -603,6 +725,10 @@ export function evaluateDeclarativeStage(
   rig: DeclarativeRigSpec,
   animTick: number,
   upgradedV2: boolean,
+  exact3DResiduals?: ReadonlyMap<
+    VertexId,
+    { readonly dx: number; readonly dy: number; readonly yawDeg?: number; readonly pitchDeg?: number }
+  >,
 ): EvaluatedShowcaseStageView {
   const pv = world.portValues;
   const svfHandles: SvfHandle[] = [];
@@ -612,10 +738,13 @@ export function evaluateDeclarativeStage(
   let lighting2D: LightingScene2D | undefined;
   let warpFormula: WarpFormulaTelemetry | undefined;
   let exact3DProof: Exact3DProofTelemetry | undefined;
+  let tearInfo: MotherCurveTearViewInfo | undefined;
 
   let vertices: Vertex[] = world.complex.vertices.map((v) => ({ ...v }));
   let edges: CurveEdge[] = world.complex.edges.map((e) => ({ ...e }));
+  let faces = world.complex.faces.map((f) => ({ ...f, halfEdges: [...f.halfEdges] }));
   let scene: SceneNode = world.scene;
+  let matters: readonly Matter[] = world.matters;
 
   const tSec = animTick / 60;
   const mem = buildVertexGroupMembership(rig.tags);
@@ -626,6 +755,9 @@ export function evaluateDeclarativeStage(
       rig.stage3DHeadTurn &&
       (m.kind === 'sphereRig' || m.kind === 'stage3D' || m.kind === 'frameSelector')
     ) {
+      continue;
+    }
+    if (rig.multiverseDance && m.kind === 'skeleton') {
       continue;
     }
     guideLines.push(...projectMatterVisuals(m, pv, animTick));
@@ -748,6 +880,238 @@ export function evaluateDeclarativeStage(
         accent: 'cyan',
       },
     );
+
+    // Whitepaper v9.1 §2.5: Single mother-curve view bindings (+c/-c vs T_L(c)/T_R(c))
+    // and `.heteromorphic` step-hidden fracture stroke (`timeline_topo_invariant`).
+    if (spec.tear) {
+      const tear = spec.tear;
+      const gapFrac = Math.max(0, Math.min(1, (pv[tear.tearPort] ?? 0) / 1000));
+      const revealTick = Math.max(0, Math.min(1000, pv[tear.revealTickPort] ?? 0));
+      const isRevealed = revealTick >= tear.revealThresholdTick;
+
+      // Sync `.heteromorphic` step-visibility SceneNode without changing topoEpoch
+      const patchReveal = (n: SceneNode): SceneNode =>
+        n.id === tear.revealNodeId
+          ? { ...n, visible: isRevealed }
+          : { ...n, children: n.children.map(patchReveal) };
+      scene = patchReveal(scene);
+
+      matters = matters.map((m) =>
+        m.kind === 'actionTimeline' && m.id === tear.revealTimelineId
+          ? actionTimelineScrubLens.put(m, revealTick)
+          : m,
+      );
+
+      // Record canonical mother curve c points before render-time T_L / T_R separation
+      const vById = new Map<VertexId, Vertex>();
+      for (const v of vertices) vById.set(v.id, v);
+      const seamSetV = new Set<VertexId>(tear.seamVertexIds);
+      const seamSetE = new Set<EdgeId>(tear.seamEdgeIds);
+      const motherPts: [number, number][] = [];
+      for (const vid of tear.seamVertexIds) {
+        const sv = vById.get(vid);
+        if (sv) motherPts.push([sv.x, sv.y]);
+      }
+
+      if (gapFrac > 0.001) {
+        const seamYs = motherPts.map((p) => p[1]);
+        const yTop = seamYs.length > 0 ? Math.min(...seamYs) : 460;
+        const yBot = seamYs.length > 0 ? Math.max(...seamYs) : 980;
+        const ySpan = Math.max(1, yBot - yTop);
+        const maxShift = gapFrac * 145;
+        const shiftAtY = (y: number): number => {
+          const u = Math.max(0, Math.min(1, (y - yTop) / ySpan));
+          return Math.round(maxShift * (0.28 + 0.72 * u));
+        };
+
+        // Allocate transient render-time vertex & edge IDs ONLY for the right view binding T_R(c)
+        let nextVid = vertices.reduce((acc, v) => Math.max(acc, v.id), 0) + 1001;
+        let nextEid = edges.reduce((acc, e) => Math.max(acc, e.id), 0) + 1001;
+
+        const rightFace = faces.find((f) => f.id === tear.rightFaceId);
+        const leftFace = faces.find((f) => f.id === tear.leftFaceId);
+
+        if (rightFace && leftFace) {
+          const rightVMap = new Map<VertexId, VertexId>();
+          const rightEMap = new Map<EdgeId, EdgeId>();
+
+          // 1) Create T_R(v) shifted right; keep left seam vertices as T_L(v) shifted left
+          const addedVerts: Vertex[] = [];
+          const addedEdges: CurveEdge[] = [];
+          const seamLeftPts: [number, number][] = [];
+          const seamRightPts: [number, number][] = [];
+
+          for (const vid of tear.seamVertexIds) {
+            const orig = vById.get(vid);
+            if (!orig) continue;
+            const dx = shiftAtY(orig.y);
+            const clonedVid = nextVid++;
+            rightVMap.set(vid, clonedVid);
+            addedVerts.push({
+              ...orig,
+              id: clonedVid,
+              x: orig.x + dx,
+              prevX: orig.prevX + dx,
+            });
+            seamLeftPts.push([orig.x - dx, orig.y]);
+            seamRightPts.push([orig.x + dx, orig.y]);
+          }
+
+          // Collect exterior vertices exclusive to left/right faces for smooth parting
+          const leftFaceVids = new Set<VertexId>();
+          const rightFaceVids = new Set<VertexId>();
+          const eById = new Map<EdgeId, CurveEdge>();
+          for (const e of edges) eById.set(e.id, e);
+          for (const he of leftFace.halfEdges) {
+            const e = eById.get(he.edge);
+            if (e) {
+              leftFaceVids.add(e.vStart);
+              leftFaceVids.add(e.vEnd);
+            }
+          }
+          for (const he of rightFace.halfEdges) {
+            const e = eById.get(he.edge);
+            if (e) {
+              rightFaceVids.add(e.vStart);
+              rightFaceVids.add(e.vEnd);
+            }
+          }
+
+          // Shift left seam & left-only vertices by -dx; shift right-only vertices by +dx
+          vertices = [
+            ...vertices.map((v) => {
+              if (seamSetV.has(v.id)) {
+                const dx = shiftAtY(v.y);
+                return { ...v, x: v.x - dx, prevX: v.prevX - dx };
+              }
+              if (leftFaceVids.has(v.id) && !rightFaceVids.has(v.id)) {
+                const dx = Math.round(shiftAtY(v.y) * 0.52);
+                return { ...v, x: v.x - dx, prevX: v.prevX - dx };
+              }
+              if (rightFaceVids.has(v.id) && !leftFaceVids.has(v.id)) {
+                const dx = Math.round(shiftAtY(v.y) * 0.52);
+                return { ...v, x: v.x + dx, prevX: v.prevX + dx };
+              }
+              return v;
+            }),
+            ...addedVerts,
+          ];
+
+          // Clone shared seam edges as T_R(c) view binding; shift T_L(c) ctrlX left
+          const leftFaceEids = new Set(leftFace.halfEdges.map((h) => h.edge));
+          const rightFaceEids = new Set(rightFace.halfEdges.map((h) => h.edge));
+
+          for (const eid of tear.seamEdgeIds) {
+            const orig = eById.get(eid);
+            if (!orig) continue;
+            const dx = shiftAtY(orig.ctrlY);
+            const clonedEid = nextEid++;
+            rightEMap.set(eid, clonedEid);
+            addedEdges.push({
+              ...orig,
+              id: clonedEid,
+              vStart: rightVMap.get(orig.vStart) ?? orig.vStart,
+              vEnd: rightVMap.get(orig.vEnd) ?? orig.vEnd,
+              ctrlX: orig.ctrlX + dx,
+            });
+          }
+
+          edges = [
+            ...edges.map((e) => {
+              if (seamSetE.has(e.id)) {
+                const dx = shiftAtY(e.ctrlY);
+                return { ...e, ctrlX: e.ctrlX - dx };
+              }
+              if (rightFaceEids.has(e.id) && !leftFaceEids.has(e.id)) {
+                const dx = Math.round(shiftAtY(e.ctrlY) * 0.52);
+                return {
+                  ...e,
+                  vStart: rightVMap.get(e.vStart) ?? e.vStart,
+                  vEnd: rightVMap.get(e.vEnd) ?? e.vEnd,
+                  ctrlX: e.ctrlX + dx,
+                };
+              }
+              if (leftFaceEids.has(e.id) && !rightFaceEids.has(e.id)) {
+                const dx = Math.round(shiftAtY(e.ctrlY) * 0.52);
+                return { ...e, ctrlX: e.ctrlX - dx };
+              }
+              return e;
+            }),
+            ...addedEdges,
+          ];
+
+          // Rewrite rightFace halfEdges to bind T_R(c) (world.complex stays zero-twin!)
+          faces = faces.map((f) =>
+            f.id === tear.rightFaceId
+              ? {
+                  ...f,
+                  halfEdges: f.halfEdges.map((he) => ({
+                    ...he,
+                    edge: rightEMap.get(he.edge) ?? he.edge,
+                  })),
+                }
+              : f,
+          );
+
+          guideLines.push(
+            { tag: 'tear.mother_curve', colorHex: 'rgba(148,163,184,0.85)', pts: motherPts, closed: false, dashed: true },
+            { tag: 'tear.lip_left', colorHex: '#38bdf8', pts: seamLeftPts, closed: false, dashed: false },
+            { tag: 'tear.lip_right', colorHex: '#fbbf24', pts: seamRightPts, closed: false, dashed: false },
+          );
+          if (motherPts.length >= 1) {
+            const midIdx = Math.floor(motherPts.length / 2);
+            const [mx, my] = motherPts[midIdx];
+            guideLines.push({
+              tag: 'tear.mother_knot',
+              colorHex: '#f8fafc',
+              pts: [
+                [mx, my - 22],
+                [mx + 22, my],
+                [mx, my + 22],
+                [mx - 22, my],
+              ],
+              closed: true,
+              dashed: false,
+            });
+          }
+        }
+      } else if (motherPts.length >= 2) {
+        guideLines.push({
+          tag: 'tear.shared_seam',
+          colorHex: 'rgba(52,211,153,0.88)',
+          pts: motherPts,
+          closed: false,
+          dashed: true,
+        });
+      }
+
+      if (tear.seamVertexIds.length >= 1 && motherPts.length >= 1) {
+        const midIdx = Math.floor(tear.seamVertexIds.length / 2);
+        tearInfo = {
+          seamMidVertexId: tear.seamVertexIds[midIdx],
+          seamVertexIds: tear.seamVertexIds,
+          motherMidPt: motherPts[Math.min(midIdx, motherPts.length - 1)],
+          gapFrac,
+          isRevealed,
+        };
+      }
+
+      if (isRevealed) {
+        guideLines.push({
+          tag: 'tear.heteromorphic_revealed',
+          colorHex: 'rgba(244,63,94,0.85)',
+          pts: [
+            [-95, 515],
+            [-28, 565],
+            [0, 620],
+            [34, 570],
+            [95, 518],
+          ],
+          closed: false,
+          dashed: false,
+        });
+      }
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -1463,26 +1827,124 @@ export function evaluateDeclarativeStage(
       ctrlY: Math.round(e.ctrlY * camZoom),
     }));
 
-    // Live skeleton + timeline playhead visual projection
+    // Real SkeletonMatter (`kind: 'skeleton'`) projected purely as 2D lines + 2-bone analytic IK!
+    const skelMatter = world.matters.find(
+      (m): m is SkeletonMatter =>
+        m.kind === 'skeleton' && (md.skeletonMatterId === undefined || m.id === md.skeletonMatterId),
+    );
+    const activeVariant = skelMatter
+      ? Math.max(0, Math.min(skelMatter.numVariants - 1, clip))
+      : clip;
+    const activeBendSigns = skelMatter?.bendSigns ?? [true, false, true, false];
+    const baseLengths: readonly [number, number] = [215, 205];
+    const legLengths: readonly [number, number] = [225, 225];
+
+    const projPt = (p: readonly [number, number]): [number, number] => [
+      p[0] * camZoom + camPanX,
+      p[1] * camZoom,
+    ];
+
     const sHead: [number, number] = [hipX * 0.9, -540 + bounceY];
     const sNeck: [number, number] = [hipX * 0.85, -310 + bounceY];
+    const sChest: [number, number] = [hipX * 0.92, -130 + bounceY * 0.85];
     const sPelvis: [number, number] = [hipX, 180 + bounceY * 0.6];
-    const sHandL: [number, number] = [-540 + hipX, -120 - Math.sin(beat2) * 240 * amp * wFrac + bounceY];
-    const sHandR: [number, number] = [540 + hipX, -120 + Math.cos(beat2) * 240 * amp * wFrac + bounceY];
-    const sFootL: [number, number] = [-190 - Math.sin(theta) * 95 * amp * wFrac, 820];
-    const sFootR: [number, number] = [190 + Math.sin(theta) * 95 * amp * wFrac, 820];
+    const sShoulderL: [number, number] = [-190 + hipX * 0.88, -280 + bounceY];
+    const sShoulderR: [number, number] = [190 + hipX * 0.88, -280 + bounceY];
+    const sHipL: [number, number] = [-105 + hipX, 180 + bounceY * 0.6];
+    const sHipR: [number, number] = [105 + hipX, 180 + bounceY * 0.6];
+
+    const targetHandL: [number, number] = [
+      -520 + hipX + Math.cos(theta) * 55 * amp * wFrac,
+      -120 - Math.sin(beat2) * 240 * amp * wFrac + bounceY,
+    ];
+    const targetHandR: [number, number] = [
+      520 + hipX - Math.cos(theta) * 55 * amp * wFrac,
+      -120 + Math.cos(beat2) * 240 * amp * wFrac + bounceY,
+    ];
+    const targetFootL: [number, number] = [-195 - Math.sin(theta) * 115 * amp * wFrac, 600 + bounceY * 0.15];
+    const targetFootR: [number, number] = [195 + Math.sin(theta) * 115 * amp * wFrac, 600 - bounceY * 0.15];
+
+    const mkSkel = (bend: boolean): SkeletonMatter => ({
+      kind: 'skeleton',
+      id: skelMatter?.id ?? 45,
+      numVariants: skelMatter?.numVariants ?? 3,
+      activeVariant,
+      jointAngles: skelMatter?.jointAngles ?? [0, 0, 0, 0],
+      boneRadii: skelMatter?.boneRadii ?? [215, 205, 225, 225],
+      bendSigns: [bend],
+    });
+
+    const armLPose = evalSkeletonPose(mkSkel(activeBendSigns[0] ?? true), sShoulderL, baseLengths, targetHandL);
+    const armRPose = evalSkeletonPose(mkSkel(activeBendSigns[1] ?? false), sShoulderR, baseLengths, targetHandR);
+    const legLPose = evalSkeletonPose(mkSkel(activeBendSigns[2] ?? true), sHipL, legLengths, targetFootL);
+    const legRPose = evalSkeletonPose(mkSkel(activeBendSigns[3] ?? false), sHipR, legLengths, targetFootR);
+
+    // Sync live SkeletonMatter (`activeVariant` + integer millidegree `jointAngles`) into renderWorld.matters
+    const liveAngles = [
+      Math.round(torsoLean * 1000),
+      Math.round(armLAng * 1000),
+      Math.round(armRAng * 1000),
+      Math.round(legKick * 1000),
+    ];
+    matters = matters.map((m): Matter => {
+      if (m.kind === 'skeleton' && (md.skeletonMatterId === undefined || m.id === md.skeletonMatterId)) {
+        const vSynced = skeletonVariantLens.put(m, Math.max(0, Math.min(m.numVariants - 1, activeVariant)));
+        return skeletonAnglesLens.put(vSynced, liveAngles);
+      }
+      return m;
+    });
+
+    const addJointRing = (tag: string, p: readonly [number, number], r: number, colorHex: string): void => {
+      const [cx, cy] = projPt(p);
+      const pts: [number, number][] = [];
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+      }
+      guideLines.push({ tag, colorHex, pts, closed: true, dashed: false });
+    };
+
+    const addIkCross = (p: readonly [number, number], colorHex: string): void => {
+      const [cx, cy] = projPt(p);
+      const d = 24;
+      guideLines.push(
+        { tag: 'skeleton.ik_target', colorHex, pts: [[cx - d, cy], [cx + d, cy]], closed: false, dashed: true },
+        { tag: 'skeleton.ik_target', colorHex, pts: [[cx, cy - d], [cx, cy + d]], closed: false, dashed: true },
+      );
+    };
+
     const railY = 940;
     const px = -840 + phaseNorm * 1680;
+    const armLProj = armLPose.joints.map(projPt);
+    const armRProj = armRPose.joints.map(projPt);
+    const legLProj = legLPose.joints.map(projPt);
+    const legRProj = legRPose.joints.map(projPt);
 
     guideLines.push(
-      { tag: 'dance.spine', colorHex: 'rgba(56,189,248,0.75)', pts: [sHead, sNeck, sPelvis], closed: false, dashed: true },
-      { tag: 'dance.arms', colorHex: 'rgba(251,191,36,0.78)', pts: [sHandL, sNeck, sHandR], closed: false, dashed: false },
-      { tag: 'dance.legs', colorHex: 'rgba(56,189,248,0.68)', pts: [sFootL, sPelvis, sFootR], closed: false, dashed: false },
+      { tag: 'skeleton.spine', colorHex: '#38bdf8', pts: [sHead, sNeck, sChest, sPelvis].map(projPt), closed: false, dashed: false },
+      { tag: 'skeleton.clavicle', colorHex: 'rgba(56,189,248,0.82)', pts: [sShoulderL, sNeck, sShoulderR].map(projPt), closed: false, dashed: true },
+      { tag: 'skeleton.pelvis', colorHex: 'rgba(52,211,153,0.82)', pts: [sHipL, sPelvis, sHipR].map(projPt), closed: false, dashed: true },
+      { tag: 'skeleton.arm.L', colorHex: '#fbbf24', pts: armLProj, closed: false, dashed: false },
+      { tag: 'skeleton.arm.R', colorHex: '#fbbf24', pts: armRProj, closed: false, dashed: false },
+      { tag: 'skeleton.leg.L', colorHex: '#34d399', pts: legLProj, closed: false, dashed: false },
+      { tag: 'skeleton.leg.R', colorHex: '#34d399', pts: legRProj, closed: false, dashed: false },
       { tag: 'timeline.playhead', colorHex: '#f59e0b', pts: [[px, railY - 56], [px, railY + 56]], closed: false, dashed: false },
     );
+    addJointRing('skeleton.joint', sHead, 22, '#38bdf8');
+    addJointRing('skeleton.joint', sNeck, 16, '#38bdf8');
+    addJointRing('skeleton.joint', sPelvis, 18, '#38bdf8');
+    for (const jp of armLPose.joints) addJointRing('skeleton.joint', jp, 14, '#fbbf24');
+    for (const jp of armRPose.joints) addJointRing('skeleton.joint', jp, 14, '#fbbf24');
+    for (const jp of legLPose.joints) addJointRing('skeleton.joint', jp, 14, '#34d399');
+    for (const jp of legRPose.joints) addJointRing('skeleton.joint', jp, 14, '#34d399');
+    addIkCross(targetHandL, 'rgba(251,191,36,0.75)');
+    addIkCross(targetHandR, 'rgba(251,191,36,0.75)');
+    addIkCross(targetFootL, 'rgba(52,211,153,0.7)');
+    addIkCross(targetFootR, 'rgba(52,211,153,0.7)');
+
     lensHandles.push({
       id: 'timeline-playhead',
-      label: `多元动作帧选择器 w=${blendW}`,
+      label: `骨骼变体 v${activeVariant} (one-hot) · w=${blendW}`,
       worldX: px,
       worldY: railY,
       portX: md.tickPort,
@@ -1797,13 +2259,32 @@ export function evaluateDeclarativeStage(
     const modelOy = mode === 1 ? -40 : -35;
 
     // Update CurveComplex vertices to exact mo2d Carrier + Covariant Residual projection
+    const protectedResidualsList: Exact3DProtectedResidualInfo[] = [];
+    const residualByVid = exact3DResiduals;
+    const residualWeight = (r: { readonly yawDeg?: number; readonly pitchDeg?: number }): number => {
+      if (r.yawDeg === undefined || r.pitchDeg === undefined) return 1.0;
+      const dYaw = yawDeg - r.yawDeg;
+      const dPitch = pitchDeg - r.pitchDeg;
+      const sigma = 45;
+      return Math.exp(-(dYaw * dYaw + dPitch * dPitch) / (2 * sigma * sigma));
+    };
+    const getRes = (vid: VertexId): { dx: number; dy: number; weight: number } => {
+      const r = residualByVid?.get(vid);
+      if (!r) return { dx: 0, dy: 0, weight: 0 };
+      const w = residualWeight(r);
+      return { dx: Math.round(r.dx * w), dy: Math.round(r.dy * w), weight: w };
+    };
+
     vertices = vertices.map((v) => {
       const r = evaluatedVerts.get(v.id);
       if (!r) return v;
+      const res = getRes(v.id);
+      const cx = Math.round(centerOx + r.carrierXY[0] * centerScale);
+      const cy = Math.round(modelOy + r.carrierXY[1] * centerScale);
       return {
         ...v,
-        x: Math.round(centerOx + r.carrierXY[0] * centerScale),
-        y: Math.round(modelOy + r.carrierXY[1] * centerScale),
+        x: cx + res.dx,
+        y: cy + res.dy,
       };
     });
 
@@ -1924,6 +2405,69 @@ export function evaluateDeclarativeStage(
       }
     };
 
+    const tickH = Math.round(((yawMilli + 1000) / 2000) * 1000);
+    const tickV = Math.round(((pitchMilli + 1000) / 2000) * 1000);
+    // Keep underlying ActionTimeline & FrameSelector Matter nodes strictly synchronized
+    matters = world.matters.map((m) => {
+      if (m.kind === 'actionTimeline' && m.id === 11) {
+        return { ...m, cursorTick: tickH };
+      }
+      if (m.kind === 'actionTimeline' && m.id === 12) {
+        return { ...m, cursorTick: tickV };
+      }
+      if (m.kind === 'frameSelector' && m.id === 21) {
+        return { ...m, frameTick: tickH };
+      }
+      if (m.kind === 'frameSelector' && m.id === 22) {
+        return { ...m, frameTick: tickV };
+      }
+      return m;
+    });
+
+    const degToTickH = (deg: number) => Math.max(0, Math.min(1000, Math.round(((deg / 90) + 1) * 500)));
+    const degToTickV = (deg: number) => Math.max(0, Math.min(1000, Math.round(((deg / 75) + 1) * 500)));
+    const sampleTicksH: number[] =
+      depthMode === 0
+        ? ep.hSampleAnglesRad.map((rad) => degToTickH((rad * 180) / Math.PI))
+        : depthMode === 1
+          ? [degToTickH(45)]
+          : [];
+    const sampleTicksV: number[] =
+      depthMode === 0
+        ? ep.vSampleAnglesRad.map((rad) => degToTickV((rad * 180) / Math.PI))
+        : [];
+
+    const buildFilmFrames = (
+      axis: 'H' | 'V',
+      degs: readonly number[],
+    ): Exact3DFilmFrame[] =>
+      degs.map((deg) => {
+        const rad = (deg * Math.PI) / 180;
+        const segments: (readonly [number, number, number, number])[] = [];
+        for (const [vA, vB] of ep.wireEdges) {
+          const dA = ep.vertices3D[vA];
+          const dB = ep.vertices3D[vB];
+          if (!dA || !dB) continue;
+          const [ax, ay] =
+            axis === 'H'
+              ? rotXYOrtho(dA.x0, dA.y0, dA.z0, rad, 0)
+              : rotXYOrtho(dA.x0, dA.y0, dA.z0, 0, rad);
+          const [bx, by] =
+            axis === 'H'
+              ? rotXYOrtho(dB.x0, dB.y0, dB.z0, rad, 0)
+              : rotXYOrtho(dB.x0, dB.y0, dB.z0, 0, rad);
+          segments.push([ax, ay, bx, by]);
+        }
+        return {
+          tick: axis === 'H' ? degToTickH(deg) : degToTickV(deg),
+          deg,
+          segments,
+        };
+      });
+
+    const timelines: Exact3DTimelineStrip[] = [];
+    const flowBeams: Exact3DFlowBeam[] = [];
+
     if (mode === 0) {
       // Overlay Error Field: Ground Truth (emerald) + Naive 2D Additive (rose dashed) + exact error arrows
       pushWire('proof.truth', 'rgba(16, 185, 129, 0.88)', false, centerOx, modelOy, centerScale, (r) => r.trueXY);
@@ -1941,54 +2485,215 @@ export function evaluateDeclarativeStage(
           color: '#fb7185',
         });
       }
-      // Subtle orthographic 2D witness frames (A_H & A_V) proving depth is lifted from pure 2D!
-      const witScale = 0.25;
-      const witHx = -1040;
-      const witHy = -430;
-      const witVx = 1040;
-      const witVy = -430;
-      for (const [wx, wy, caption] of [
-        [witHx, witHy, '输入 2D 视图 A_H(α, 0)'],
-        [witVx, witVy, '输入 2D 视图 A_V(0, β)'],
+
+      // Live dual 2D ActionTimeline cards with authentic filmstrip keyframes + Selector playheads
+      const witScale = 0.255;
+      const witHx = -1030;
+      const witHy = -375;
+      const witVx = 1030;
+      const witVy = -375;
+      const boxHalfW = 215;
+      const boxHalfH = 185;
+      const stripHalf = 215;
+      const filmY = -125;
+      const trackY = -15;
+
+      for (const [wx, wy, caption, borderHex] of [
+        [witHx, witHy, '时间线 1 · OrthoView_H (纯 2D X/Y)', 'rgba(56, 189, 248, 0.42)'],
+        [witVx, witVy, '时间线 2 · OrthoView_V (纯 2D X/Y)', 'rgba(52, 211, 153, 0.42)'],
       ] as const) {
         guideLines.push({
           tag: 'proof.witness_box',
-          colorHex: 'rgba(148, 163, 184, 0.24)',
+          colorHex: borderHex,
           pts: [
-            [wx - 210, wy - 190],
-            [wx + 210, wy - 190],
-            [wx + 210, wy + 190],
-            [wx - 210, wy + 190],
+            [wx - boxHalfW, wy - boxHalfH],
+            [wx + boxHalfW, wy - boxHalfH],
+            [wx + boxHalfW, wy + boxHalfH],
+            [wx - boxHalfW, wy + boxHalfH],
           ],
           closed: true,
-          dashed: true,
+          dashed: false,
         });
         labels.push({
           worldX: wx,
-          worldY: wy - 220,
+          worldY: wy - boxHalfH - 28,
           text: caption,
-          color: '#94a3b8',
+          color: '#cbd5e1',
           align: 'center',
           size: 10.5,
         });
       }
-      pushWire('proof.witness_h', 'rgba(56, 189, 248, 0.72)', false, witHx, witHy, witScale, (r) => r.axisHXY);
-      pushWire('proof.witness_v', 'rgba(52, 211, 153, 0.72)', false, witVx, witVy, witScale, (r) => r.axisVXY);
+
+      pushWire('proof.witness_h', 'rgba(56, 189, 248, 0.88)', false, witHx, witHy, witScale, (r) => r.axisHXY);
+      pushWire('proof.witness_v', 'rgba(52, 211, 153, 0.88)', false, witVx, witVy, witScale, (r) => r.axisVXY);
+
+      const hLeft = witHx - stripHalf;
+      const hRight = witHx + stripHalf;
+      const vLeft = witVx - stripHalf;
+      const vRight = witVx + stripHalf;
+      const playheadHx = Math.round(hLeft + (tickH / 1000) * (hRight - hLeft));
+      const playheadVx = Math.round(vLeft + (tickV / 1000) * (vRight - vLeft));
+
+      timelines.push({
+        id: 'H',
+        name: 'OrthoView_H',
+        selectorName: 'Selector_H',
+        color: '#38bdf8',
+        tick: tickH,
+        deg: yawDeg,
+        minDeg: -90,
+        maxDeg: 90,
+        sampleTicks: sampleTicksH,
+        xLeft: hLeft,
+        xRight: hRight,
+        yTrack: trackY,
+        boxCenterX: witHx,
+        boxCenterY: witHy,
+        boxHalfW,
+        boxHalfH,
+        filmY,
+        filmFrames: buildFilmFrames('H', [-60, 0, 60]),
+      });
+      timelines.push({
+        id: 'V',
+        name: 'OrthoView_V',
+        selectorName: 'Selector_V',
+        color: '#34d399',
+        tick: tickV,
+        deg: pitchDeg,
+        minDeg: -75,
+        maxDeg: 75,
+        sampleTicks: sampleTicksV,
+        xLeft: vLeft,
+        xRight: vRight,
+        yTrack: trackY,
+        boxCenterX: witVx,
+        boxCenterY: witVy,
+        boxHalfW,
+        boxHalfH,
+        filmY,
+        filmFrames: buildFilmFrames('V', [-45, 0, 45]),
+      });
+
+      // WarpDAG fusion beams directly linking each timeline's active Selector playhead into the center 3D model
+      flowBeams.push({
+        id: 'H',
+        fromX: playheadHx,
+        fromY: trackY + 12,
+        ctrl1X: playheadHx + 110,
+        ctrl1Y: trackY + 150,
+        ctrl2X: -430,
+        ctrl2Y: 145,
+        toX: -225,
+        toY: 25,
+        color: '#38bdf8',
+        label: `Selector_H(${tickH})`,
+      });
+      flowBeams.push({
+        id: 'V',
+        fromX: playheadVx,
+        fromY: trackY + 12,
+        ctrl1X: playheadVx - 110,
+        ctrl1Y: trackY + 150,
+        ctrl2X: 430,
+        ctrl2Y: 145,
+        toX: 225,
+        toY: 25,
+        color: '#34d399',
+        label: `Selector_V(${tickV})`,
+      });
+
+      // Draggable Selector_H & Selector_V playhead handles directly mounted on the timeline rails
+      lensHandles.push({
+        id: 'exact3d-h',
+        label: `Selector_H · α ${yawDeg.toFixed(0)}°`,
+        worldX: playheadHx,
+        worldY: trackY,
+        portX: ep.yawPort,
+        mapX: { offset: -witHx, scale: 1000 / stripHalf },
+        accent: 'cyan',
+      });
+      lensHandles.push({
+        id: 'exact3d-v',
+        label: `Selector_V · β ${pitchDeg.toFixed(0)}°`,
+        worldX: playheadVx,
+        worldY: trackY,
+        portX: ep.pitchPort,
+        mapX: { offset: -witVx, scale: 1000 / stripHalf },
+        accent: 'emerald',
+      });
+
       labels.push({
         worldX: witHx,
-        worldY: witHy + 225,
-        text: `α = ${yawDeg.toFixed(1)}° · 仅 X/Y`,
+        worldY: trackY + 48,
+        text: `tick ${tickH}/1000 · α = ${yawDeg.toFixed(1)}°`,
         color: '#38bdf8',
         align: 'center',
         size: 10,
       });
       labels.push({
         worldX: witVx,
-        worldY: witVy + 225,
-        text: `β = ${pitchDeg.toFixed(1)}° · 仅 X/Y`,
+        worldY: trackY + 48,
+        text: `tick ${tickV}/1000 · β = ${pitchDeg.toFixed(1)}°`,
         color: '#34d399',
         align: 'center',
         size: 10,
+      });
+      labels.push({
+        worldX: 0,
+        worldY: 590,
+        text: '中央 3D = WarpDAG 实时采样融合 OrthoView_H(tick_H) ⊕ OrthoView_V(tick_V)',
+        color: '#94a3b8',
+        align: 'center',
+        size: 10.5,
+      });
+
+      // Secondary combined 3D fusion ball tucked neatly in the lower-left
+      const ballOx = -1030;
+      const ballOy = 365;
+      const ballR = 160;
+      const ringPts: [number, number][] = [];
+      for (let i = 0; i <= 32; i++) {
+        const a = (i / 32) * Math.PI * 2;
+        ringPts.push([Math.round(ballOx + Math.cos(a) * ballR), Math.round(ballOy + Math.sin(a) * ballR)]);
+      }
+      guideLines.push({
+        tag: 'proof.sphere_ring',
+        colorHex: 'rgba(245, 158, 11, 0.36)',
+        pts: ringPts,
+        closed: true,
+        dashed: true,
+      });
+      guideLines.push({
+        tag: 'proof.sphere_axes',
+        colorHex: 'rgba(245, 158, 11, 0.2)',
+        pts: [
+          [ballOx - ballR, ballOy],
+          [ballOx + ballR, ballOy],
+        ],
+        closed: false,
+        dashed: false,
+      });
+      guideLines.push({
+        tag: 'proof.sphere_axes_v',
+        colorHex: 'rgba(245, 158, 11, 0.2)',
+        pts: [
+          [ballOx, ballOy - ballR],
+          [ballOx, ballOy + ballR],
+        ],
+        closed: false,
+        dashed: false,
+      });
+      lensHandles.push({
+        id: 'exact3d-ball',
+        label: '联动双轴',
+        worldX: Math.round(ballOx + (yawMilli / 1000) * ballR),
+        worldY: Math.round(ballOy + (pitchMilli / 1000) * ballR),
+        portX: ep.yawPort,
+        portY: ep.pitchPort,
+        mapX: { offset: -ballOx, scale: 1000 / ballR },
+        mapY: { offset: -ballOy, scale: 1000 / ballR },
+        accent: 'amber',
       });
 
       if (witness && witness.naiveErr >= 6) {
@@ -2084,101 +2789,147 @@ export function evaluateDeclarativeStage(
         align: 'center',
         size: 10.5,
       });
+
+      // Paired compact timeline scrubbers directly beneath the 3-way comparison
+      const sbsTrackY = 580;
+      const hCx = -520;
+      const vCx = 520;
+      const sbsHalf = 360;
+      const hLeft = hCx - sbsHalf;
+      const hRight = hCx + sbsHalf;
+      const vLeft = vCx - sbsHalf;
+      const vRight = vCx + sbsHalf;
+
+      timelines.push({
+        id: 'H',
+        name: 'OrthoView_H',
+        selectorName: 'Selector_H',
+        color: '#38bdf8',
+        tick: tickH,
+        deg: yawDeg,
+        minDeg: -90,
+        maxDeg: 90,
+        sampleTicks: sampleTicksH,
+        xLeft: hLeft,
+        xRight: hRight,
+        yTrack: sbsTrackY,
+        boxCenterX: hCx,
+        boxCenterY: sbsTrackY,
+        boxHalfW: 0,
+        boxHalfH: 0,
+        filmY: sbsTrackY,
+        filmFrames: [],
+      });
+      timelines.push({
+        id: 'V',
+        name: 'OrthoView_V',
+        selectorName: 'Selector_V',
+        color: '#34d399',
+        tick: tickV,
+        deg: pitchDeg,
+        minDeg: -75,
+        maxDeg: 75,
+        sampleTicks: sampleTicksV,
+        xLeft: vLeft,
+        xRight: vRight,
+        yTrack: sbsTrackY,
+        boxCenterX: vCx,
+        boxCenterY: sbsTrackY,
+        boxHalfW: 0,
+        boxHalfH: 0,
+        filmY: sbsTrackY,
+        filmFrames: [],
+      });
+      lensHandles.push({
+        id: 'exact3d-h',
+        label: `Selector_H · α ${yawDeg.toFixed(0)}°`,
+        worldX: Math.round(hLeft + (tickH / 1000) * (hRight - hLeft)),
+        worldY: sbsTrackY,
+        portX: ep.yawPort,
+        mapX: { offset: -hCx, scale: 1000 / sbsHalf },
+        accent: 'cyan',
+      });
+      lensHandles.push({
+        id: 'exact3d-v',
+        label: `Selector_V · β ${pitchDeg.toFixed(0)}°`,
+        worldX: Math.round(vLeft + (tickV / 1000) * (vRight - vLeft)),
+        worldY: sbsTrackY,
+        portX: ep.pitchPort,
+        mapX: { offset: -vCx, scale: 1000 / sbsHalf },
+        accent: 'emerald',
+      });
+      labels.push({
+        worldX: hCx,
+        worldY: sbsTrackY + 46,
+        text: `OrthoView_H · tick ${tickH}/1000`,
+        color: '#38bdf8',
+        align: 'center',
+        size: 10,
+      });
+      labels.push({
+        worldX: vCx,
+        worldY: sbsTrackY + 46,
+        text: `OrthoView_V · tick ${tickV}/1000`,
+        color: '#34d399',
+        align: 'center',
+        size: 10,
+      });
     }
 
-    // Draggable 2D LawfulLens Controls: Cyan H track, Emerald V track, Amber 3D Fusion Ball
-    const trackY = 670;
-    const trackHalf = 680;
-    const hx = Math.round((yawMilli / 1000) * trackHalf);
-    guideLines.push({
-      tag: 'proof.track_h',
-      colorHex: 'rgba(56, 189, 248, 0.55)',
-      pts: [
-        [-trackHalf, trackY],
-        [trackHalf, trackY],
-      ],
-      closed: false,
-      dashed: false,
-    });
-    lensHandles.push({
-      id: 'exact3d-h',
-      label: `水平转角 α ${yawDeg.toFixed(0)}°`,
-      worldX: hx,
-      worldY: trackY,
-      portX: ep.yawPort,
-      mapX: { offset: 0, scale: 1000 / trackHalf },
-      accent: 'cyan',
-    });
-
-    const vx = 1090;
-    const vHalf = 410;
-    const vy = Math.round(130 + (pitchMilli / 1000) * vHalf);
-    guideLines.push({
-      tag: 'proof.track_v',
-      colorHex: 'rgba(52, 211, 153, 0.55)',
-      pts: [
-        [vx, 130 - vHalf],
-        [vx, 130 + vHalf],
-      ],
-      closed: false,
-      dashed: false,
-    });
-    lensHandles.push({
-      id: 'exact3d-v',
-      label: `俯仰角 β ${pitchDeg.toFixed(0)}°`,
-      worldX: vx,
-      worldY: vy,
-      portY: ep.pitchPort,
-      mapY: { offset: -130, scale: 1000 / vHalf },
-      accent: 'emerald',
-    });
-
-    const ballOx = -1040;
-    const ballOy = 310;
-    const ballR = 195;
-    const ringPts: [number, number][] = [];
-    for (let i = 0; i <= 32; i++) {
-      const a = (i / 32) * Math.PI * 2;
-      ringPts.push([Math.round(ballOx + Math.cos(a) * ballR), Math.round(ballOy + Math.sin(a) * ballR)]);
+    // Workflow B: visualize human-protected residual refinements surviving H/V carrier motion
+    if (residualByVid && residualByVid.size > 0) {
+      const lmByVid = new Map<VertexId, string>();
+      for (const lm of ep.landmarks) lmByVid.set(lm.vertexId, lm.label);
+      for (const [vid, res] of residualByVid.entries()) {
+        if (Math.hypot(res.dx, res.dy) < 1) continue;
+        const r = evaluatedVerts.get(vid);
+        if (!r) continue;
+        const cx = Math.round(centerOx + r.carrierXY[0] * centerScale);
+        const cy = Math.round(modelOy + r.carrierXY[1] * centerScale);
+        const w = residualWeight(res);
+        const effDx = Math.round(res.dx * w);
+        const effDy = Math.round(res.dy * w);
+        const weightPct = Math.round(w * 100);
+        const rx = cx + effDx;
+        const ry = cy + effDy;
+        const label = lmByVid.get(vid) ?? `v${vid}`;
+        protectedResidualsList.push({
+          vertexId: vid,
+          label,
+          dx: res.dx,
+          dy: res.dy,
+          ...(res.yawDeg !== undefined && res.pitchDeg !== undefined
+            ? { yawDeg: res.yawDeg, pitchDeg: res.pitchDeg }
+            : {}),
+          weightPct,
+        });
+        arrows.push({ x1: cx, y1: cy, x2: rx, y2: ry, color: '#f59e0b' });
+        guideLines.push({
+          tag: 'proof.protected_residual',
+          colorHex: '#f59e0b',
+          pts: [
+            [rx, ry - 26],
+            [rx + 26, ry],
+            [rx, ry + 26],
+            [rx - 26, ry],
+          ],
+          closed: true,
+          dashed: false,
+        });
+        const anchorTag =
+          res.yawDeg !== undefined && res.pitchDeg !== undefined
+            ? ` @${res.yawDeg}°/${res.pitchDeg}° · ${weightPct}%`
+            : '';
+        labels.push({
+          worldX: rx,
+          worldY: ry - 42,
+          text: `🔒 ${label} (${effDx >= 0 ? '+' : ''}${effDx},${effDy >= 0 ? '+' : ''}${effDy})${anchorTag}`,
+          color: '#fcd34d',
+          align: 'center',
+          size: 9.5,
+        });
+      }
     }
-    guideLines.push({
-      tag: 'proof.sphere_ring',
-      colorHex: 'rgba(245, 158, 11, 0.42)',
-      pts: ringPts,
-      closed: true,
-      dashed: true,
-    });
-    guideLines.push({
-      tag: 'proof.sphere_axes',
-      colorHex: 'rgba(245, 158, 11, 0.25)',
-      pts: [
-        [ballOx - ballR, ballOy],
-        [ballOx + ballR, ballOy],
-      ],
-      closed: false,
-      dashed: false,
-    });
-    guideLines.push({
-      tag: 'proof.sphere_axes_v',
-      colorHex: 'rgba(245, 158, 11, 0.25)',
-      pts: [
-        [ballOx, ballOy - ballR],
-        [ballOx, ballOy + ballR],
-      ],
-      closed: false,
-      dashed: false,
-    });
-    lensHandles.push({
-      id: 'exact3d-ball',
-      label: '3D 融合球',
-      worldX: Math.round(ballOx + (yawMilli / 1000) * ballR),
-      worldY: Math.round(ballOy + (pitchMilli / 1000) * ballR),
-      portX: ep.yawPort,
-      portY: ep.pitchPort,
-      mapX: { offset: -ballOx, scale: 1000 / ballR },
-      mapY: { offset: -ballOy, scale: 1000 / ballR },
-      accent: 'amber',
-    });
 
     exact3DProof = {
       yawDeg,
@@ -2207,6 +2958,9 @@ export function evaluateDeclarativeStage(
       landmarks,
       labels,
       arrows,
+      timelines,
+      flowBeams,
+      protectedResiduals: protectedResidualsList,
       rigRef: ep,
     };
   }
@@ -2214,8 +2968,9 @@ export function evaluateDeclarativeStage(
   return {
     renderWorld: {
       ...world,
-      complex: { ...world.complex, vertices, edges },
+      complex: { ...world.complex, vertices, edges, faces },
       scene,
+      matters,
     },
     guideLines,
     svfHandles,
@@ -2224,6 +2979,7 @@ export function evaluateDeclarativeStage(
     lighting2D,
     warpFormula,
     exact3DProof,
+    tearInfo,
   };
 }
 

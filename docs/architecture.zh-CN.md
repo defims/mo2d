@@ -85,7 +85,7 @@ mo2d v9.0 采用**“规范先行、双层机证”的运行时架构**[^whitepa
 
 - [x] 在 Lean 4.14.0 中完成 v8.1 SF 实机审计（历史 `WhitepaperAudit.lean` 留存于 Git 历史，检出 9 个结构性反例）。
 - [x] 发布《[技术白皮书 v9.0](whitepaper-v9.zh-CN.md)》，确立五条正交公理。
-- [x] 完成 `formal/Mo2dV9/` 五模块（`CurveComplex`、`SceneTree`、`MatterLens`、`CoCreateAndCaps`、`WorldMachine`）机证，实证 **0 `sorryAx`、0 `Classical.choice`、0 自定义 `axiom`**。
+- [x] 完成 `formal/Mo2dV9/` 六模块（`CurveComplex`、`SceneTree`、`MatterLens`、`CoCreateAndCaps`、`WorldMachine`，以及 v9.1 §6.4 `V91Invariants`）机证，实证 **0 `sorryAx`、0 `Classical.choice`、0 自定义 `axiom`**。
 - [x] 落地 Layer B 连续数值反例门禁（`verify/falsify_continuous.ts`）与跨规格治理门禁（`verify/check_spec_sync.ts`）。
 - [x] 完成全库 OKF v0.2 双语知识库收敛与精简（`docs/specs/` RFC-001..004、`architecture`、`file-format`、`overview`、`glossary`、`research/` 与 `archive/`）。
 

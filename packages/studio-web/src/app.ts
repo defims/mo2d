@@ -57,6 +57,8 @@ const proposalStripText = document.getElementById('proposal-strip-text') as HTML
 const btnStageMerge = document.getElementById('btn-stage-merge') as HTMLButtonElement;
 const btnStageDiscard = document.getElementById('btn-stage-discard') as HTMLButtonElement;
 const assetSelect = document.getElementById('asset-select') as HTMLSelectElement;
+const btnUndo = document.getElementById('btn-undo') as HTMLButtonElement;
+const btnRedo = document.getElementById('btn-redo') as HTMLButtonElement;
 const btnReset = document.getElementById('btn-reset') as HTMLButtonElement;
 const btnPlay = document.getElementById('btn-play') as HTMLButtonElement;
 const btnGuides = document.getElementById('btn-guides') as HTMLButtonElement;
@@ -581,6 +583,14 @@ function updateChrome(): void {
   btnSealLock.textContent = controller.assetSealed ? '已封口' : '未封口';
   btnSealLock.classList.toggle('btn-amber-outline', controller.assetSealed);
   btnPlay.textContent = playing ? '暂停' : '播放';
+  btnUndo.disabled = !controller.canUndo;
+  btnRedo.disabled = !controller.canRedo;
+  btnUndo.title = controller.nextUndoLabel
+    ? `撤销：${controller.nextUndoLabel} (⌘/Ctrl+Z)`
+    : '撤销 (⌘/Ctrl+Z)';
+  btnRedo.title = controller.nextRedoLabel
+    ? `重做：${controller.nextRedoLabel} (⌘/Ctrl+Shift+Z)`
+    : '重做 (⌘/Ctrl+Shift+Z)';
 
   if (assetSelect.value !== controller.currentAssetId) {
     assetSelect.value = controller.currentAssetId;
@@ -653,6 +663,162 @@ function fmtErr(n: number): string {
   return n.toFixed(3);
 }
 
+interface Exact3DDemoState {
+  phaseIndex: 1 | 2 | 3 | 4;
+  phaseTitle: string;
+  phaseSub: string;
+  yawMilli: number;
+  pitchMilli: number;
+  activeH: boolean;
+  activeV: boolean;
+}
+
+function getExact3DDemoState(tick: number): Exact3DDemoState {
+  // 18-second (1080 frames @ 60fps) choreographed loop proving true multi-timeline fusion
+  const t = ((tick % 1080) + 1080) % 1080;
+  if (t < 240) {
+    // Phase 1: OrthoView_H plays solo (β = 0°), proving H timeline is a pure 2D animation
+    const u = t / 240;
+    const yawMilli = Math.round(Math.sin(u * Math.PI * 2) * 800);
+    return {
+      phaseIndex: 1,
+      phaseTitle: '阶段 1/4 · 仅播放时间线 OrthoView_H',
+      phaseSub: 'Selector_V 锁定 0°（纯 2D 水平动画 · 误差均为 0）',
+      yawMilli,
+      pitchMilli: 0,
+      activeH: true,
+      activeV: false,
+    };
+  }
+  if (t < 480) {
+    // Phase 2: OrthoView_V plays solo (α = 0°), proving V timeline is a pure 2D animation
+    const u = (t - 240) / 240;
+    const pitchMilli = Math.round(Math.sin(u * Math.PI * 2) * 780);
+    return {
+      phaseIndex: 2,
+      phaseTitle: '阶段 2/4 · 仅播放时间线 OrthoView_V',
+      phaseSub: 'Selector_H 锁定 0°（纯 2D 俯仰动画 · 误差均为 0）',
+      yawMilli: 0,
+      pitchMilli,
+      activeH: false,
+      activeV: true,
+    };
+  }
+  if (t < 900) {
+    // Phase 3: Dual independent timelines playing asynchronously (Lissajous fusion)
+    const u = (t - 480) / 420;
+    const yawMilli = Math.round(Math.sin(u * Math.PI * 2 * 2) * 760);
+    const pitchMilli = Math.round(Math.sin(u * Math.PI * 2 * 3 + 0.55) * 740);
+    return {
+      phaseIndex: 3,
+      phaseTitle: '阶段 3/4 · 双时间线异步实时融合 H(t) ⊕ V(t)',
+      phaseSub: '两条纯 2D 时间线独立播放，斜角处红虚线剧烈漂移而 mo2d 仍为零误差',
+      yawMilli,
+      pitchMilli,
+      activeH: true,
+      activeV: true,
+    };
+  }
+  // Phase 4: Ease into dramatic oblique cross-term angle for clear visual inspection
+  const u = (t - 900) / 180;
+  const yawMilli = Math.round(680 + Math.sin(u * Math.PI * 2) * 80);
+  const pitchMilli = Math.round(740 + Math.cos(u * Math.PI * 2) * 65);
+  return {
+    phaseIndex: 4,
+    phaseTitle: '阶段 4/4 · 斜角极值对比停留',
+    phaseSub: '直观核对红虚线误差箭头与定理 5.7 预测值 Δy',
+    yawMilli,
+    pitchMilli,
+    activeH: true,
+    activeV: true,
+  };
+}
+
+function pauseExact3DAutoPlay(): void {
+  if (playing && controller.descriptor.liveReadout === 'exact_3d_proof') {
+    playing = false;
+    updateChrome();
+  }
+}
+
+function syncProofDrawerLiveReadouts(proof: Exact3DProofTelemetry): void {
+  if (activeTab !== 'proof') return;
+  const pv = controller.world.portValues;
+  const yawSlider = drawerBody.querySelector<HTMLInputElement>('input[data-p-port="1"]');
+  const pitchSlider = drawerBody.querySelector<HTMLInputElement>('input[data-p-port="2"]');
+  if (yawSlider && document.activeElement !== yawSlider) yawSlider.value = String(pv[1] ?? 520);
+  if (pitchSlider && document.activeElement !== pitchSlider) pitchSlider.value = String(pv[2] ?? 480);
+
+  const roYaw = drawerBody.querySelector('[data-p-readout="yaw"]');
+  const roPitch = drawerBody.querySelector('[data-p-readout="pitch"]');
+  if (roYaw) roYaw.textContent = `${proof.yawDeg.toFixed(1)}°`;
+  if (roPitch) roPitch.textContent = `${proof.pitchDeg.toFixed(1)}°`;
+
+  const demo = getExact3DDemoState(animTick);
+  const phTitle = drawerBody.querySelector('[data-proof-phase-title]');
+  const phSub = drawerBody.querySelector('[data-proof-phase-sub]');
+  const phBtn = drawerBody.querySelector<HTMLButtonElement>('[data-proof-play-toggle]');
+  if (phTitle) phTitle.textContent = playing ? demo.phaseTitle : '手动拖拽时间线采样模式';
+  if (phSub) {
+    const hTick = proof.timelines.find((t) => t.id === 'H')?.tick ?? Math.round(((pv[1] ?? 0) + 1000) * 0.5);
+    const vTick = proof.timelines.find((t) => t.id === 'V')?.tick ?? Math.round(((pv[2] ?? 0) + 1000) * 0.5);
+    phSub.textContent = playing
+      ? `${demo.phaseSub}`
+      : `OrthoView_H: tick ${hTick} · OrthoView_V: tick ${vTick}`;
+  }
+  if (phBtn) {
+    phBtn.textContent = playing ? '⏸ 暂停演示' : '▶ 播放融合';
+    phBtn.classList.toggle('playing', playing);
+  }
+
+  const setText = (sel: string, txt: string, cls?: string) => {
+    const el = drawerBody.querySelector(sel);
+    if (!el) return;
+    el.textContent = txt;
+    if (cls) el.className = cls;
+  };
+  const rigidMode = proof.depthMode !== 2 && proof.artisticDelta === 0 && proof.perspStrength === 0;
+  setText(
+    '[data-thm-val="iso"]',
+    `差 ${proof.isometryMaxErrSq.toExponential(1)}`,
+    'theorem-val ok',
+  );
+  setText(
+    '[data-thm-val="estz"]',
+    `max|ẑ-z₀| = ${fmtErr(proof.estZMaxErr)}`,
+    `theorem-val ${proof.estZMaxErr < 1e-4 ? 'ok' : proof.depthMode === 2 ? 'err' : 'warn'}`,
+  );
+  setText(
+    '[data-thm-val="carrier"]',
+    `err = ${fmtErr(proof.carrierMaxErr)}`,
+    `theorem-val ${proof.carrierMaxErr < 1e-4 ? 'ok' : rigidMode ? 'err' : 'warn'}`,
+  );
+  setText(
+    '[data-thm-val="axis"]',
+    `轴差 ${fmtErr(Math.max(proof.axisErrH, proof.axisErrV))}`,
+    'theorem-val ok',
+  );
+  setText(
+    '[data-thm-val="bound"]',
+    `比值 ${proof.boundRatio.toFixed(3)} ≤ 1`,
+    `theorem-val ${proof.boundSatisfied ? 'ok' : 'err'}`,
+  );
+  setText(
+    '[data-thm-val="naive"]',
+    `吻合 ${fmtErr(proof.naiveFormulaMismatch)}`,
+    'theorem-val ok',
+  );
+  if (proof.witness) {
+    const w = proof.witness;
+    setText('[data-wit="p0"]', `(${w.x0.toFixed(0)}, ${w.y0.toFixed(0)}, ${w.z0.toFixed(0)})`);
+    setText('[data-wit="zhat"]', `${w.zHat.toFixed(2)} (${fmtErr(w.zErr)})`);
+    setText('[data-wit="truth"]', `(${w.trueXY[0].toFixed(1)}, ${w.trueXY[1].toFixed(1)})`);
+    setText('[data-wit="carrier"]', `(${w.carrierXY[0].toFixed(1)}, ${w.carrierXY[1].toFixed(1)}) · ${fmtErr(w.carrierErr)}`);
+    setText('[data-wit="naive"]', `(${w.naiveXY[0].toFixed(1)}, ${w.naiveXY[1].toFixed(1)}) · ${fmtErr(w.naiveErr)}`);
+    setText('[data-wit="formula"]', `${w.formulaErrY.toFixed(2)} (吻合差 ${fmtErr(w.formulaMismatch)})`);
+  }
+}
+
 function syncProofHud(proof: Exact3DProofTelemetry | undefined): void {
   if (!proof) {
     proofHud.classList.add('hidden');
@@ -664,11 +830,13 @@ function syncProofHud(proof: Exact3DProofTelemetry | undefined): void {
     proof.carrierMaxErr < 1e-5 ? 'ok' : isRigidExact ? 'err' : 'warn';
   const zCls = proof.estZMaxErr < 1e-5 ? 'ok' : proof.depthMode === 2 ? 'err' : 'warn';
   const boundCls = proof.boundSatisfied ? 'ok' : 'err';
+  const hTick = proof.timelines.find((t) => t.id === 'H')?.tick ?? Math.round((proof.yawDeg / 90 + 1) * 500);
+  const vTick = proof.timelines.find((t) => t.id === 'V')?.tick ?? Math.round((proof.pitchDeg / 75 + 1) * 500);
 
   proofHud.innerHTML = `
     <div class="proof-hud-head">
       <span class="proof-hud-title">实时误差对表（${proof.vertexCount} 顶点）</span>
-      <span class="proof-hud-angles">α ${proof.yawDeg.toFixed(1)}° · β ${proof.pitchDeg.toFixed(1)}°</span>
+      <span class="proof-hud-angles">H:${hTick} · V:${vTick}</span>
     </div>
     <div class="proof-hud-row">
       <span class="proof-hud-label">estZ 闭式提深误差</span>
@@ -695,33 +863,37 @@ function syncProofHud(proof: Exact3DProofTelemetry | undefined): void {
 }
 
 function applyExact3DPreset(presetIdx: 0 | 1 | 2): void {
-  controller.drivePort(6, presetIdx);
-  if (presetIdx === 0) {
-    // Precision Orrery Cube — clean overlay proving zero rigid error
-    controller.drivePort(1, 520);
-    controller.drivePort(2, 480);
-    controller.drivePort(3, 0);
-    controller.drivePort(4, 0);
-    controller.drivePort(5, 0);
-    controller.drivePort(7, 0);
-  } else if (presetIdx === 1) {
-    // Extreme oblique cross-term angle — side-by-side 3-way proof
-    controller.drivePort(1, 740);
-    controller.drivePort(2, 760);
-    controller.drivePort(3, 1);
-    controller.drivePort(4, 0);
-    controller.drivePort(5, 0);
-    controller.drivePort(7, 0);
-  } else {
-    // Non-rigid hand-drawn artistic deviation — proves Thm 5.5 & 5.6
-    controller.drivePort(1, 520);
-    controller.drivePort(2, 480);
-    controller.drivePort(3, 0);
-    controller.drivePort(4, 720);
-    controller.drivePort(5, 0);
-    controller.drivePort(7, 0);
-  }
+  pauseExact3DAutoPlay();
+  controller.runHistoryBatch(`切换精确 3D 预设 #${presetIdx + 1}`, () => {
+    controller.drivePort(6, presetIdx);
+    if (presetIdx === 0) {
+      // Precision Orrery Cube — clean overlay proving zero rigid error
+      controller.drivePort(1, 520);
+      controller.drivePort(2, 480);
+      controller.drivePort(3, 0);
+      controller.drivePort(4, 0);
+      controller.drivePort(5, 0);
+      controller.drivePort(7, 0);
+    } else if (presetIdx === 1) {
+      // Extreme oblique cross-term angle — side-by-side 3-way proof
+      controller.drivePort(1, 740);
+      controller.drivePort(2, 760);
+      controller.drivePort(3, 1);
+      controller.drivePort(4, 0);
+      controller.drivePort(5, 0);
+      controller.drivePort(7, 0);
+    } else {
+      // Non-rigid hand-drawn artistic deviation — proves Thm 5.5 & 5.6
+      controller.drivePort(1, 520);
+      controller.drivePort(2, 480);
+      controller.drivePort(3, 0);
+      controller.drivePort(4, 720);
+      controller.drivePort(5, 0);
+      controller.drivePort(7, 0);
+    }
+  });
   needsRedraw = true;
+  updateChrome();
   renderDrawer();
 }
 
@@ -781,15 +953,25 @@ function renderExact3DProofPanel(): void {
   const pv = controller.world.portValues;
   const activePreset = pv[6] ?? 0;
 
-  // Section 1: Practical Cases & Live Controls
+  // Section 1: Multi-Timeline Playback & Practical Cases
+  const demoState = getExact3DDemoState(animTick);
+  const hTick = proof.timelines.find((t) => t.id === 'H')?.tick ?? Math.round(((pv[1] ?? 0) + 1000) * 0.5);
+  const vTick = proof.timelines.find((t) => t.id === 'V')?.tick ?? Math.round(((pv[2] ?? 0) + 1000) * 0.5);
   const ctrlSec = document.createElement('div');
   ctrlSec.className = 'panel-section';
   ctrlSec.innerHTML = `
     <div class="section-head">
-      <h3 class="section-title">实证案例与对照控制</h3>
+      <h3 class="section-title">多时间线融合演示</h3>
       <span class="section-meta">${proof.vertexCount} 顶点</span>
     </div>
-    <p class="section-hint">仅输入纯 2D 正交视图 A_H(α,0) 与 A_V(0,β)，不直接向算法传入 z₀；对比真值 3D、mo2d 载波融合与纯 2D 加法混合。</p>
+    <div class="proof-playback-bar">
+      <div class="proof-phase-info">
+        <span class="proof-phase-title" data-proof-phase-title>${playing ? demoState.phaseTitle : '手动拖拽时间线采样模式'}</span>
+        <span class="proof-phase-sub" data-proof-phase-sub>${playing ? demoState.phaseSub : `OrthoView_H: tick ${hTick} · OrthoView_V: tick ${vTick}`}</span>
+      </div>
+      <button type="button" class="proof-play-btn${playing ? ' playing' : ''}" data-proof-play-toggle>${playing ? '⏸ 暂停演示' : '▶ 播放融合'}</button>
+    </div>
+    <p class="section-hint">仅输入两条纯 2D 动画时间线 OrthoView_H 与 OrthoView_V，不直接传入 z₀；◆ 标记为 estZ 实际采样的关键帧。</p>
     <div class="segmented" role="group" aria-label="实证案例预设">
       <button type="button" class="seg-btn${activePreset === 0 ? ' active' : ''}" data-preset="0">精密星仪</button>
       <button type="button" class="seg-btn${activePreset === 1 ? ' active' : ''}" data-preset="1">斜角极值</button>
@@ -813,11 +995,11 @@ function renderExact3DProofPanel(): void {
         </div>
       </div>
       <div class="port-row">
-        <div class="port-label-row"><span class="port-name">水平转角 α</span><span class="port-value" data-p-readout="yaw">${proof.yawDeg.toFixed(1)}°</span></div>
+        <div class="port-label-row"><span class="port-name">OrthoView_H 游标 (α)</span><span class="port-value" data-p-readout="yaw">${proof.yawDeg.toFixed(1)}°</span></div>
         <input type="range" class="port-slider" min="-1000" max="1000" step="1" value="${pv[1] ?? 520}" data-p-port="1" />
       </div>
       <div class="port-row">
-        <div class="port-label-row"><span class="port-name">俯仰转角 β</span><span class="port-value" data-p-readout="pitch">${proof.pitchDeg.toFixed(1)}°</span></div>
+        <div class="port-label-row"><span class="port-name">OrthoView_V 游标 (β)</span><span class="port-value" data-p-readout="pitch">${proof.pitchDeg.toFixed(1)}°</span></div>
         <input type="range" class="port-slider" min="-1000" max="1000" step="1" value="${pv[2] ?? 480}" data-p-port="2" />
       </div>
       <div class="port-row">
@@ -832,6 +1014,12 @@ function renderExact3DProofPanel(): void {
   `;
   drawerBody.appendChild(ctrlSec);
 
+  ctrlSec.querySelector<HTMLButtonElement>('[data-proof-play-toggle]')?.addEventListener('click', () => {
+    playing = !playing;
+    updateChrome();
+    needsRedraw = true;
+    renderDrawer();
+  });
   ctrlSec.querySelectorAll<HTMLButtonElement>('[data-preset]').forEach((b) => {
     b.addEventListener('click', () => applyExact3DPreset(Number(b.dataset.preset) as 0 | 1 | 2));
   });
@@ -852,6 +1040,7 @@ function renderExact3DProofPanel(): void {
   ctrlSec.querySelectorAll<HTMLInputElement>('input[data-p-port]').forEach((input) => {
     input.addEventListener('input', () => {
       const pid = Number(input.dataset.pPort);
+      if (pid === 1 || pid === 2) pauseExact3DAutoPlay();
       const val = Number(input.value);
       controller.drivePort(pid, val);
       const roYaw = ctrlSec.querySelector('[data-p-readout="yaw"]');
@@ -878,12 +1067,12 @@ function renderExact3DProofPanel(): void {
         <span class="section-meta">${escapeHtml(w.label)}</span>
       </div>
       <table class="witness-table">
-        <tr><th>真值 P₀ = (x₀, y₀, z₀)</th><td>(${w.x0.toFixed(0)}, ${w.y0.toFixed(0)}, ${w.z0.toFixed(0)})</td></tr>
-        <tr><th>纯 2D 反解 ẑ（误差）</th><td style="color:${w.zErr < 1e-4 ? '#6ee7b7' : '#fda4af'}">${w.zHat.toFixed(2)} (${fmtErr(w.zErr)})</td></tr>
-        <tr><th>真值 3D 投影</th><td>(${w.trueXY[0].toFixed(1)}, ${w.trueXY[1].toFixed(1)})</td></tr>
-        <tr><th>mo2d 载波融合（误差）</th><td style="color:${w.carrierErr < 1e-4 ? '#6ee7b7' : '#fcd34d'}">(${w.carrierXY[0].toFixed(1)}, ${w.carrierXY[1].toFixed(1)}) · ${fmtErr(w.carrierErr)}</td></tr>
-        <tr><th>纯 2D 加法（误差）</th><td style="color:${w.naiveErr > 2 ? '#fda4af' : '#6ee7b7'}">(${w.naiveXY[0].toFixed(1)}, ${w.naiveXY[1].toFixed(1)}) · ${fmtErr(w.naiveErr)}</td></tr>
-        <tr><th>定理 5.7 预测 Δy</th><td>${w.formulaErrY.toFixed(2)} (吻合差 ${fmtErr(w.formulaMismatch)})</td></tr>
+        <tr><th>真值 P₀ = (x₀, y₀, z₀)</th><td data-wit="p0">(${w.x0.toFixed(0)}, ${w.y0.toFixed(0)}, ${w.z0.toFixed(0)})</td></tr>
+        <tr><th>纯 2D 反解 ẑ（误差）</th><td data-wit="zhat" style="color:${w.zErr < 1e-4 ? '#6ee7b7' : '#fda4af'}">${w.zHat.toFixed(2)} (${fmtErr(w.zErr)})</td></tr>
+        <tr><th>真值 3D 投影</th><td data-wit="truth">(${w.trueXY[0].toFixed(1)}, ${w.trueXY[1].toFixed(1)})</td></tr>
+        <tr><th>mo2d 载波融合（误差）</th><td data-wit="carrier" style="color:${w.carrierErr < 1e-4 ? '#6ee7b7' : '#fcd34d'}">(${w.carrierXY[0].toFixed(1)}, ${w.carrierXY[1].toFixed(1)}) · ${fmtErr(w.carrierErr)}</td></tr>
+        <tr><th>纯 2D 加法（误差）</th><td data-wit="naive" style="color:${w.naiveErr > 2 ? '#fda4af' : '#6ee7b7'}">(${w.naiveXY[0].toFixed(1)}, ${w.naiveXY[1].toFixed(1)}) · ${fmtErr(w.naiveErr)}</td></tr>
+        <tr><th>定理 5.7 预测 Δy</th><td data-wit="formula">${w.formulaErrY.toFixed(2)} (吻合差 ${fmtErr(w.formulaMismatch)})</td></tr>
       </table>
     `;
     drawerBody.appendChild(witSec);
@@ -905,42 +1094,42 @@ ẑ = [Σ sin α(x_H - x₀cos α) - Σ sin β(y_V - y₀cos β)] / (Σ sin²α 
       <div class="theorem-item">
         <div class="theorem-head">
           <span class="theorem-name">5.1 刚体旋转等距律 <span class="theorem-id">rotXYF_isometry</span></span>
-          <span class="theorem-val ok">差 ${proof.isometryMaxErrSq.toExponential(1)}</span>
+          <span class="theorem-val ok" data-thm-val="iso">差 ${proof.isometryMaxErrSq.toExponential(1)}</span>
         </div>
         <div class="theorem-eq">‖R_x(β)·R_y(α)·P₀‖² = ‖P₀‖²（任意 α, β 无缩放漂移）</div>
       </div>
       <div class="theorem-item">
         <div class="theorem-head">
           <span class="theorem-name">5.2/5.3 闭式深度反解 <span class="theorem-id">least_squares_depth_exact</span></span>
-          <span class="theorem-val ${proof.estZMaxErr < 1e-4 ? 'ok' : proof.depthMode === 2 ? 'err' : 'warn'}">max|ẑ-z₀| = ${fmtErr(proof.estZMaxErr)}</span>
+          <span class="theorem-val ${proof.estZMaxErr < 1e-4 ? 'ok' : proof.depthMode === 2 ? 'err' : 'warn'}" data-thm-val="estz">max|ẑ-z₀| = ${fmtErr(proof.estZMaxErr)}</span>
         </div>
         <div class="theorem-eq">仅凭 2D 正交视图 H/V（分母 Σsin² = ${proof.estZDenom.toFixed(2)}）唯一还原隐藏深度 z₀。</div>
       </div>
       <div class="theorem-item">
         <div class="theorem-head">
           <span class="theorem-name">5.4 刚体零误差还原 <span class="theorem-id">carrier_exact_on_rigid_projections</span></span>
-          <span class="theorem-val ${proof.carrierMaxErr < 1e-4 ? 'ok' : rigidMode ? 'err' : 'warn'}">err = ${fmtErr(proof.carrierMaxErr)}</span>
+          <span class="theorem-val ${proof.carrierMaxErr < 1e-4 ? 'ok' : rigidMode ? 'err' : 'warn'}" data-thm-val="carrier">err = ${fmtErr(proof.carrierMaxErr)}</span>
         </div>
         <div class="theorem-eq">刚体投影输入下 δ_H = δ_V = 0 ⇒ 对所有 (α, β) 恒有 P(α,β) ≡ Φ(α,β)。</div>
       </div>
       <div class="theorem-item">
         <div class="theorem-head">
           <span class="theorem-name">5.5 双主轴忠实插值 <span class="theorem-id">carrier_interpolates_artistic_axes</span></span>
-          <span class="theorem-val ok">轴差 ${fmtErr(Math.max(proof.axisErrH, proof.axisErrV))}</span>
+          <span class="theorem-val ok" data-thm-val="axis">轴差 ${fmtErr(Math.max(proof.axisErrH, proof.axisErrV))}</span>
         </div>
         <div class="theorem-eq">即便含非刚体手绘形变 δ &gt; 0，仍保证 P(α,0) = P_H(α) 且 P(0,β) = P_V(β)。</div>
       </div>
       <div class="theorem-item">
         <div class="theorem-head">
           <span class="theorem-name">5.6 斜角偏差严格有界 <span class="theorem-id">carrier_diagonal_residual_bound_sq</span></span>
-          <span class="theorem-val ${proof.boundSatisfied ? 'ok' : 'err'}">比值 ${proof.boundRatio.toFixed(3)} ≤ 1</span>
+          <span class="theorem-val ${proof.boundSatisfied ? 'ok' : 'err'}" data-thm-val="bound">比值 ${proof.boundRatio.toFixed(3)} ≤ 1</span>
         </div>
         <div class="theorem-eq">‖P - Φ‖² (${proof.boundLhsSq.toFixed(1)}) ≤ 2(‖δ_H‖² + ‖δ_V‖²) (${proof.boundRhsSq.toFixed(1)})，与物体半径无关。</div>
       </div>
       <div class="theorem-item">
         <div class="theorem-head">
           <span class="theorem-name">5.7 纯加法失真闭式解 <span class="theorem-id">naive_additive_exact_error</span></span>
-          <span class="theorem-val ok">吻合 ${fmtErr(proof.naiveFormulaMismatch)}</span>
+          <span class="theorem-val ok" data-thm-val="naive">吻合 ${fmtErr(proof.naiveFormulaMismatch)}</span>
         </div>
         <div class="theorem-eq">Δ_err = (0, sin β·(sin α·x₀ + (1-cos α)·z₀))，精准解释红线斜角漂移。</div>
       </div>
@@ -980,6 +1169,7 @@ ẑ = [Σ sin α(x_H - x₀cos α) - Σ sin β(y_V - y₀cos β)] / (Σ sin²α 
 
   sweepSec.querySelectorAll<SVGRectElement>('.sweep-cell').forEach((rect) => {
     rect.addEventListener('click', () => {
+      pauseExact3DAutoPlay();
       const yDeg = Number(rect.dataset.yaw);
       const pDeg = Number(rect.dataset.pitch);
       controller.drivePort(1, Math.round((yDeg / 90) * 1000));
@@ -987,6 +1177,64 @@ ẑ = [Σ sin α(x_H - x₀cos α) - Σ sin β(y_V - y₀cos β)] / (Σ sin²α 
       needsRedraw = true;
       window.requestAnimationFrame(() => renderDrawer());
     });
+  });
+
+  // Section 5: Workflow B — Human-Protected Residual Refinement surviving H/V Carrier Motion
+  const wfSec = document.createElement('div');
+  wfSec.className = 'panel-section';
+  const resList = proof.protectedResiduals;
+  const worstVid = proof.witness
+    ? proof.rigRef.landmarks.find((l) => l.id === proof.witness!.id)?.vertexId
+    : proof.rigRef.landmarks[0]?.vertexId;
+  const resRowsHtml =
+    resList.length === 0
+      ? `<p class="section-hint">当前尚未锁定精修点。直接在画布拖拽任意 3D 顶点或点击下方按钮，锁定后的 (dx, dy) 残差会绑定当前视角 (α, β) 并在旋转时按高斯权重平滑过渡，禁止 AI 覆盖。</p>`
+      : resList
+          .map((r) => {
+            const anchorMeta =
+              r.yawDeg !== undefined && r.pitchDeg !== undefined
+                ? ` · 锚点 (${r.yawDeg}°, ${r.pitchDeg}°) · 当前权重 ${r.weightPct}%`
+                : ` · 全局 ${r.weightPct}%`;
+            return `<div class="meta-line">🔒 ${escapeHtml(r.label)} (v${r.vertexId})：(${r.dx >= 0 ? '+' : ''}${r.dx}, ${r.dy >= 0 ? '+' : ''}${r.dy})${anchorMeta}</div>`;
+          })
+          .join('');
+  wfSec.innerHTML = `
+    <div class="section-head">
+      <h3 class="section-title">工作流 B · 人类保护精修残差</h3>
+      <span class="section-meta">${resList.length} 锁定点</span>
+    </div>
+    ${resRowsHtml}
+    <div class="btn-row">
+      <button type="button" class="btn-subtle btn-accent-outline" data-wfb-pin>锚定当前视角精修 (+48, -36)</button>
+      <button type="button" class="btn-subtle btn-danger-outline" data-wfb-ai>AI 尝试覆盖</button>
+      <button type="button" class="btn-subtle" data-wfb-clear${resList.length === 0 ? ' disabled' : ''}>清除残差</button>
+    </div>
+  `;
+  drawerBody.appendChild(wfSec);
+
+  wfSec.querySelector<HTMLButtonElement>('[data-wfb-pin]')?.addEventListener('click', () => {
+    if (worstVid === undefined) return;
+    pauseExact3DAutoPlay();
+    controller.pinExact3DResidual(worstVid, 48, -36, {
+      yawDeg: Math.round(proof.yawDeg),
+      pitchDeg: Math.round(proof.pitchDeg),
+    });
+    syncFeedbackIfChanged();
+    needsRedraw = true;
+    renderDrawer();
+  });
+  wfSec.querySelector<HTMLButtonElement>('[data-wfb-ai]')?.addEventListener('click', () => {
+    controller.forkAiProposal('touch_protected');
+    controller.checkMergeProposal();
+    syncFeedbackIfChanged();
+    needsRedraw = true;
+    renderDrawer();
+  });
+  wfSec.querySelector<HTMLButtonElement>('[data-wfb-clear]')?.addEventListener('click', () => {
+    controller.clearExact3DResiduals();
+    syncFeedbackIfChanged();
+    needsRedraw = true;
+    renderDrawer();
   });
 }
 
@@ -1149,6 +1397,61 @@ function renderCodeContractPanel(): void {
   appendPortControls(portsSec.querySelector('#port-list') as HTMLDivElement);
   drawerBody.appendChild(portsSec);
 
+  // Contextual one-click demo buttons aligned with Whitepaper v9.1 showcases
+  if (controller.currentAssetId === 'showcase/crimson_gallery') {
+    const isTorn = (world.portValues[8] ?? 0) > 0;
+    const isShown = (world.portValues[9] ?? 0) >= 500;
+    const demoSec = document.createElement('div');
+    demoSec.className = 'panel-section';
+    demoSec.innerHTML = `
+      <div class="section-head">
+        <h3 class="section-title">快捷演示 · 母线绑定与阶跃显隐</h3>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn-subtle btn-accent-outline" data-demo-tear>${isTorn ? '合缝共边 (+c/-c)' : '撕开母线 (T_L/T_R)'}</button>
+        <button type="button" class="btn-subtle" data-demo-reveal>${isShown ? '隐藏阶跃裂纹线' : '显现阶跃裂纹线'}</button>
+      </div>
+    `;
+    demoSec.querySelector<HTMLButtonElement>('[data-demo-tear]')?.addEventListener('click', () => {
+      controller.runHistoryBatch(isTorn ? '合缝共边 (+c/-c)' : '撕开母线 (T_L/T_R)', () => {
+        controller.drivePort(8, isTorn ? 0 : 720);
+      });
+      needsRedraw = true;
+      updateChrome();
+      renderDrawer();
+    });
+    demoSec.querySelector<HTMLButtonElement>('[data-demo-reveal]')?.addEventListener('click', () => {
+      controller.runHistoryBatch(isShown ? '隐藏阶跃裂纹线' : '显现阶跃裂纹线', () => {
+        controller.drivePort(9, isShown ? 240 : 750);
+      });
+      needsRedraw = true;
+      updateChrome();
+      renderDrawer();
+    });
+    drawerBody.appendChild(demoSec);
+  } else if (controller.currentAssetId === 'showcase/multiverse_dance') {
+    const skel = world.matters.find((m) => m.kind === 'skeleton');
+    const signStr = skel && skel.kind === 'skeleton' ? skel.bendSigns.map((s) => (s ? '+' : '-')).join(' ') : '+ - + -';
+    const demoSec = document.createElement('div');
+    demoSec.className = 'panel-section';
+    demoSec.innerHTML = `
+      <div class="section-head">
+        <h3 class="section-title">快捷演示 · 骨骼 2 骨解析 IK</h3>
+        <span class="section-meta">${escapeHtml(signStr)}</span>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn-subtle btn-accent-outline" data-demo-ik-flip>翻转肘/膝 IK 折向 (bendSigns)</button>
+      </div>
+    `;
+    demoSec.querySelector<HTMLButtonElement>('[data-demo-ik-flip]')?.addEventListener('click', () => {
+      controller.flipSkeletonBendSigns();
+      syncFeedbackIfChanged();
+      needsRedraw = true;
+      renderDrawer();
+    });
+    drawerBody.appendChild(demoSec);
+  }
+
   const verifySec = document.createElement('div');
   verifySec.className = 'panel-section';
   verifySec.innerHTML = `
@@ -1207,6 +1510,9 @@ function renderCodeContractPanel(): void {
     <div class="btn-row">
       <button type="button" class="btn-subtle" id="btn-copy-mo2d">复制 .mo2d JSON</button>
       <button type="button" class="btn-subtle" id="btn-download-mo2d">下载 .mo2d.json</button>
+      <button type="button" class="btn-subtle btn-accent-outline" id="btn-import-mo2d">导入 .mo2d.json</button>
+      <button type="button" class="btn-subtle" id="btn-export-png">导出 PNG 快照</button>
+      <input type="file" id="input-import-mo2d" accept=".json,.mo2d.json,application/json" hidden />
     </div>
   `;
   drawerBody.appendChild(expSec);
@@ -1225,6 +1531,40 @@ function renderCodeContractPanel(): void {
     a.click();
     URL.revokeObjectURL(url);
     showTransientNotice(`已下载 ${a.download}`, 'ok');
+  });
+
+  expSec.querySelector('#btn-export-png')?.addEventListener('click', () => {
+    const fileName = `${controller.currentAssetId.replace(/^(showcase|@std)\//, '')}.png`;
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        showTransientNotice('导出 PNG 失败：画布暂不可读取。', 'rejected');
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+      showTransientNotice(`已导出 ${fileName}`, 'ok');
+    }, 'image/png');
+  });
+
+  const fileInput = expSec.querySelector('#input-import-mo2d') as HTMLInputElement | null;
+  expSec.querySelector('#btn-import-mo2d')?.addEventListener('click', () => {
+    fileInput?.click();
+  });
+  fileInput?.addEventListener('change', () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
+    void file.text().then((text) => {
+      const res = controller.importMo2dJson(text);
+      showTransientNotice(res.message, res.ok ? 'ok' : 'rejected');
+      needsRedraw = true;
+      updateChrome();
+      renderDrawer();
+      fileInput.value = '';
+    });
   });
 }
 
@@ -2178,10 +2518,202 @@ function drawFrame(): void {
     }
   }
 
-  // 3. Exact 3D Proof Arrows, World-Space Annotations & Live HUD Sync
+  // Highlight canonical mother curve knot when coat tear seam is parted (`T_L(c) / T_R(c)`)
+  const tearInfo = frame.view.tearInfo;
+  if (tearInfo && tearInfo.gapFrac > 0.001) {
+    const [mx, my] = worldMilliToCanvas(
+      tearInfo.motherMidPt[0],
+      tearInfo.motherMidPt[1],
+      cssW,
+      cssH,
+      pxPerUnit,
+    );
+    ctx.save();
+    ctx.fillStyle = '#0f172a';
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(mx, my - 8);
+    ctx.lineTo(mx + 8, my);
+    ctx.lineTo(mx, my + 8);
+    ctx.lineTo(mx - 8, my);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = '500 11px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.textAlign = 'center';
+    ctx.fillText('母线 c · 拖我同步 T_L / T_R', mx, my - 14);
+    ctx.restore();
+  }
+
+  // 3. Exact 3D Proof Arrows, Multi-Timeline Filmstrips, WarpDAG Fusion Beams & Live HUD Sync
   const proofData = frame.view.exact3DProof;
   syncProofHud(proofData);
+  if (proofData) syncProofDrawerLiveReadouts(proofData);
   if (proofData && showVisualGuides) {
+    // 3a. Multi-timeline filmstrip thumbnails, active scrubber rail & estZ keyframe diamonds
+    const demoState = getExact3DDemoState(animTick);
+    for (const tl of proofData.timelines) {
+      const [lx, ty] = worldMilliToCanvas(tl.xLeft, tl.yTrack, cssW, cssH, pxPerUnit);
+      const [rx] = worldMilliToCanvas(tl.xRight, tl.yTrack, cssW, cssH, pxPerUnit);
+      const tNorm = Math.max(0, Math.min(1, tl.tick / 1000));
+      const curX = lx + (rx - lx) * tNorm;
+      const isTlActive = !playing || (tl.id === 'H' ? demoState.activeH : demoState.activeV);
+
+      // Authentic 2D orthographic keyframe filmstrip right below the live viewport
+      if (tl.filmFrames.length > 0) {
+        const frameW = (rx - lx - 16) / tl.filmFrames.length;
+        const [, fCy] = worldMilliToCanvas(tl.boxCenterX, tl.filmY, cssW, cssH, pxPerUnit);
+        const fH = Math.max(24, 54 * (pxPerUnit / 0.35));
+        const fScale = (fH * 0.42) / 480;
+        tl.filmFrames.forEach((kf, idx) => {
+          const fx = lx + idx * (frameW + 8);
+          const fy = fCy - fH * 0.5;
+          const distTick = Math.abs(kf.tick - tl.tick);
+          const isNear = distTick < 110;
+          ctx.save();
+          ctx.fillStyle = isNear ? 'rgba(30, 41, 59, 0.92)' : 'rgba(15, 23, 42, 0.72)';
+          ctx.strokeStyle = isNear ? tl.color : 'rgba(148, 163, 184, 0.24)';
+          ctx.lineWidth = isNear ? 1.5 : 1;
+          ctx.beginPath();
+          ctx.roundRect(fx, fy, frameW, fH, 4);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.strokeStyle = isNear ? tl.color : 'rgba(148, 163, 184, 0.55)';
+          ctx.lineWidth = 0.85;
+          ctx.globalAlpha = isNear ? 0.95 : 0.6;
+          ctx.beginPath();
+          const cxFrame = fx + frameW * 0.5;
+          const cyFrame = fy + fH * 0.47;
+          for (const [ax, ay, bx, by] of kf.segments) {
+            ctx.moveTo(cxFrame + ax * fScale, cyFrame + ay * fScale);
+            ctx.lineTo(cxFrame + bx * fScale, cyFrame + by * fScale);
+          }
+          ctx.stroke();
+
+          ctx.globalAlpha = 1;
+          ctx.font = '600 9px "IBM Plex Mono", monospace';
+          ctx.fillStyle = isNear ? '#f8fafc' : '#94a3b8';
+          ctx.textAlign = 'center';
+          ctx.fillText(`${kf.deg > 0 ? '+' : ''}${kf.deg}°`, cxFrame, fy + fH - 4);
+          ctx.restore();
+        });
+      }
+
+      // Timeline scrubber track rail + active progress fill + tick graduations
+      ctx.save();
+      ctx.globalAlpha = isTlActive ? 1 : 0.5;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(lx, ty - 4, rx - lx, 8, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = tl.color;
+      ctx.globalAlpha = isTlActive ? 0.42 : 0.22;
+      ctx.beginPath();
+      ctx.roundRect(lx, ty - 3.5, Math.max(2, curX - lx), 7, 3.5);
+      ctx.fill();
+
+      ctx.globalAlpha = 0.45;
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= 10; i++) {
+        const tx = lx + (rx - lx) * (i / 10);
+        ctx.beginPath();
+        ctx.moveTo(tx, ty + 5);
+        ctx.lineTo(tx, ty + (i % 5 === 0 ? 11 : 8));
+        ctx.stroke();
+      }
+
+      // Gold diamond markers for actual estZ keyframe samples used in least-squares lift
+      for (const sTick of tl.sampleTicks) {
+        const sx = lx + (rx - lx) * (sTick / 1000);
+        const r = 4.5;
+        ctx.globalAlpha = 0.96;
+        ctx.fillStyle = '#fbbf24';
+        ctx.strokeStyle = '#0a0f19';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(sx, ty - r - 6);
+        ctx.lineTo(sx + r, ty - 6);
+        ctx.lineTo(sx, ty + r - 6);
+        ctx.lineTo(sx - r, ty - 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 3b. Curved WarpDAG fusion beams with traveling sample pulses
+    for (const beam of proofData.flowBeams) {
+      const [x0, y0] = worldMilliToCanvas(beam.fromX, beam.fromY, cssW, cssH, pxPerUnit);
+      const [c1x, c1y] = worldMilliToCanvas(beam.ctrl1X, beam.ctrl1Y, cssW, cssH, pxPerUnit);
+      const [c2x, c2y] = worldMilliToCanvas(beam.ctrl2X, beam.ctrl2Y, cssW, cssH, pxPerUnit);
+      const [x1, y1] = worldMilliToCanvas(beam.toX, beam.toY, cssW, cssH, pxPerUnit);
+      const isBeamActive = !playing || (beam.id === 'H' ? demoState.activeH : demoState.activeV);
+
+      ctx.save();
+      ctx.strokeStyle = beam.color;
+      ctx.globalAlpha = isBeamActive ? 0.56 : 0.16;
+      ctx.lineWidth = isBeamActive ? 1.9 : 1.1;
+      ctx.setLineDash([6, 5]);
+      ctx.lineDashOffset = playing && isBeamActive ? -animTick * 0.9 : 0;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.bezierCurveTo(c1x, c1y, c2x, c2y, x1, y1);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Traveling dataflow pulse dots showing active timeline frame sampling -> central 3D fusion
+      if (isBeamActive) {
+        const pulseCount = playing ? 2 : 1;
+        for (let p = 0; p < pulseCount; p++) {
+          const u = ((playing ? animTick * 0.015 : 0.48) + p * 0.5) % 1;
+          const omt = 1 - u;
+          const px = omt * omt * omt * x0 + 3 * omt * omt * u * c1x + 3 * omt * u * u * c2x + u * u * u * x1;
+          const py = omt * omt * omt * y0 + 3 * omt * omt * u * c1y + 3 * omt * u * u * c2y + u * u * u * y1;
+          ctx.globalAlpha = 0.95;
+          ctx.fillStyle = beam.color;
+          ctx.beginPath();
+          ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#0a0f19';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    // 3c. Top-center subtle playback phase caption
+    if (proofData.mode === 0) {
+      ctx.save();
+      const bannerText = playing
+        ? `● 正在实时融合播放 · ${demoState.phaseTitle}`
+        : '❚❚ 已暂停 · 拖动两侧时间线游标 Selector_H / Selector_V 实时采样';
+      ctx.font = '600 11.5px "IBM Plex Mono", "Plus Jakarta Sans", monospace';
+      const tw = ctx.measureText(bannerText).width;
+      const bx = cssW * 0.5 - tw * 0.5 - 12;
+      const by = 18;
+      ctx.fillStyle = 'rgba(10, 15, 25, 0.78)';
+      ctx.strokeStyle = playing ? 'rgba(56, 189, 248, 0.35)' : 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, tw + 24, 24, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = playing ? '#7dd3fc' : '#cbd5e1';
+      ctx.textAlign = 'center';
+      ctx.fillText(bannerText, cssW * 0.5, by + 16);
+      ctx.restore();
+    }
+
     for (const ar of proofData.arrows) {
       const [x1, y1] = worldMilliToCanvas(ar.x1, ar.y1, cssW, cssH, pxPerUnit);
       const [x2, y2] = worldMilliToCanvas(ar.x2, ar.y2, cssW, cssH, pxPerUnit);
@@ -2274,6 +2806,25 @@ canvas.addEventListener('pointerdown', (ev) => {
     }
   }
 
+  // 2.5 Hit-test canonical mother curve c midpoint/lips when parted so user drags single truth
+  if (lastRenderedView.tearInfo && lastRenderedView.tearInfo.gapFrac > 0.001) {
+    const [mx, my] = worldMilliToCanvas(
+      lastRenderedView.tearInfo.motherMidPt[0],
+      lastRenderedView.tearInfo.motherMidPt[1],
+      cssW,
+      cssH,
+      pxPerUnit,
+    );
+    if (Math.hypot(px - mx, py - my) <= 28) {
+      dragMode = 'vertex';
+      lastPointerWorld = canvasToWorldMilli(px, py, cssW, cssH, pxPerUnit);
+      controller.beginVertexDrag(lastRenderedView.tearInfo.seamMidVertexId);
+      canvas.setPointerCapture(ev.pointerId);
+      needsRedraw = true;
+      return;
+    }
+  }
+
   // 3. Hit-test CurveComplex vertex at exact warped screen positions
   let hitVid: number | null = null;
   let bestDist = 20;
@@ -2289,6 +2840,7 @@ canvas.addEventListener('pointerdown', (ev) => {
   }
 
   if (hitVid !== null) {
+    if (controller.descriptor.liveReadout === 'exact_3d_proof') pauseExact3DAutoPlay();
     dragMode = 'vertex';
     lastPointerWorld = canvasToWorldMilli(px, py, cssW, cssH, pxPerUnit);
     controller.beginVertexDrag(hitVid);
@@ -2312,6 +2864,7 @@ canvas.addEventListener('pointermove', (ev) => {
   const [wx, wy] = canvasToWorldMilli(px, py, cssW, cssH, pxPerUnit);
 
   if (dragMode === 'lens' && activeLensHandle) {
+    if (controller.descriptor.liveReadout === 'exact_3d_proof') pauseExact3DAutoPlay();
     if (activeLensHandle.portX !== undefined) {
       const pX = controller.world.publicPorts.find((p) => p.portId === activeLensHandle!.portX);
       if (pX) {
@@ -2446,8 +2999,40 @@ canvas.addEventListener('dblclick', (ev) => {
   }
 });
 
-// Uniform `Esc` Collapse across all Four Domains (open menu → Level 2 → Level 1 → Level 0 / parent)
+function performHistoryAction(kind: 'undo' | 'redo'): void {
+  const changed = kind === 'undo' ? controller.undo() : controller.redo();
+  if (!changed) return;
+  syncFeedbackIfChanged(true);
+  updateChrome();
+  renderTimelineTray();
+  renderDrawer();
+  needsRedraw = true;
+}
+
+// Uniform `Esc` Collapse across all Four Domains + Undo/Redo Shortcuts (Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z, Ctrl+Y)
 window.addEventListener('keydown', (ev) => {
+  const target = ev.target as HTMLElement | null;
+  const isTextInput =
+    target !== null &&
+    (target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.tagName === 'SELECT' ||
+      target.isContentEditable);
+
+  if (!isTextInput && (ev.metaKey || ev.ctrlKey)) {
+    const key = ev.key.toLowerCase();
+    if (key === 'z' && !ev.altKey) {
+      ev.preventDefault();
+      performHistoryAction(ev.shiftKey ? 'redo' : 'undo');
+      return;
+    }
+    if (key === 'y' && ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.altKey) {
+      ev.preventDefault();
+      performHistoryAction('redo');
+      return;
+    }
+  }
+
   if (ev.key !== 'Escape') return;
   if (openCrumbMenuEl) {
     closeCrumbMenu();
@@ -2549,6 +3134,14 @@ assetSelect.addEventListener('change', () => {
   selectStageAsset(assetSelect.value as StageAssetId);
 });
 
+btnUndo.addEventListener('click', () => {
+  performHistoryAction('undo');
+});
+
+btnRedo.addEventListener('click', () => {
+  performHistoryAction('redo');
+});
+
 btnReset.addEventListener('click', () => {
   controller.resetCurrentAsset();
   expandedSceneGroups.clear();
@@ -2598,6 +3191,11 @@ window.addEventListener('resize', () => {
 function tick(): void {
   if (playing && controller.descriptor.autoAnimate) {
     animTick += 1;
+    if (controller.descriptor.liveReadout === 'exact_3d_proof' && dragMode === 'none') {
+      const demo = getExact3DDemoState(animTick);
+      controller.drivePort(1, demo.yawMilli);
+      controller.drivePort(2, demo.pitchMilli);
+    }
     needsRedraw = true;
   }
   if (needsRedraw) {

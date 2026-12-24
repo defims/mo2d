@@ -1384,6 +1384,8 @@ pub fn materialize_starter_world(id: &str) -> Result<WorldState, String> {
             clip_face: None,
             payload: DrawPayload::Faces(vec![1]),
             children: Vec::new(),
+            asset_ref: None,
+            sealed: false,
         },
         SceneNode {
             id: 2,
@@ -1393,6 +1395,8 @@ pub fn materialize_starter_world(id: &str) -> Result<WorldState, String> {
             clip_face: secondary_clip,
             payload: DrawPayload::Faces(vec![2]),
             children: Vec::new(),
+            asset_ref: None,
+            sealed: false,
         },
         SceneNode {
             id: 3,
@@ -1402,6 +1406,8 @@ pub fn materialize_starter_world(id: &str) -> Result<WorldState, String> {
             clip_face: None,
             payload: DrawPayload::Edges(w.complex.edges.iter().map(|e| e.id).collect()),
             children: Vec::new(),
+            asset_ref: None,
+            sealed: false,
         },
     ];
     for (idx, m) in w.matters.iter().enumerate() {
@@ -1413,6 +1419,8 @@ pub fn materialize_starter_world(id: &str) -> Result<WorldState, String> {
             clip_face: None,
             payload: DrawPayload::MatterVisual(m.id()),
             children: Vec::new(),
+            asset_ref: None,
+            sealed: false,
         });
     }
     w.scene = SceneNode {
@@ -1423,6 +1431,8 @@ pub fn materialize_starter_world(id: &str) -> Result<WorldState, String> {
         clip_face: None,
         payload: DrawPayload::Empty,
         children,
+        asset_ref: None,
+        sealed: false,
     };
     w.sync_epochs_from_complex();
     w.validate_well_formed()?;
