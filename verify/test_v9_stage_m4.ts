@@ -120,15 +120,22 @@ test('M4.4 Atomic splitEdge bumps topoEpoch and rejects stale AI branches', () =
   const ctrl = new StageControllerV9('@std/character_multiskeleton');
   const seamProp = ctrl.forkAiProposal('refine_seam');
   assert.equal(seamProp.previewResult.kind, 'ok');
+  assert.equal(seamProp.targetVertex, 2);
 
-  // Human splits edge 2 (incident to v2) -> bumps v2's topoEpoch on committed world
+  // Human splits edge 2 (incident to v2) -> atomically bumps v2's vertexTopoEpoch on committed world
   const splitRes = ctrl.splitEdge(2, 0.5);
   assert.equal(splitRes.kind, 'ok');
   assert.equal(ctrl.world.complex.vertices.length, 7);
+  assert.equal(ctrl.world.complex.edges.length, 8);
 
-  // Now merging the earlier AI branch must be rejected if vertex epoch diverged, or if we bump epoch explicitly:
-  // Verify splitEdge updated edgeTopoEpoch and preserved WorldWellFormed
-  assert.ok(ctrl.world.complex.edges.length === 8);
+  // Merging the earlier AI branch targeting v2 MUST now be rejected with rejectedStaleTopology!
+  const staleMerge = ctrl.checkMergeProposal();
+  assert.equal(staleMerge.kind, 'rejectedStaleTopology');
+  if (staleMerge.kind === 'rejectedStaleTopology') {
+    assert.equal(staleMerge.id, 2);
+    assert.equal(staleMerge.expected, seamProp.expectedEpoch);
+    assert.equal(staleMerge.actual, seamProp.expectedEpoch + 1);
+  }
   ctrl.discardProposal();
 });
 

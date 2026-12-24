@@ -17,6 +17,7 @@ import {
   evalSparseTrackAt,
   findSceneNode,
   FLAGSHIP_ASSETS,
+  initMo2dWasm,
   isKeyframeHumanProtected,
   isVertexHumanProtected,
   runExact3DGridSweep,
@@ -44,6 +45,13 @@ import {
 } from './stage_renderer.ts';
 
 type ReviewTab = 'proof' | 'ai' | 'code' | 'tree';
+
+// Boot authoritative Rust `mo2d-wasm` core before initializing the stage controller.
+try {
+  await initMo2dWasm(new URL('../../mo2d_wasm.wasm', import.meta.url));
+} catch (err) {
+  console.warn('mo2d-wasm failed to initialize; running fallback runtime:', err);
+}
 
 const controller = new StageControllerV9('showcase/crimson_gallery');
 

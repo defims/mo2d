@@ -1,21 +1,27 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 /**
- * mo2d v9.0 RFC-002 WGSL Compute+Fragment Shaders, 16-Byte-Aligned GPU Buffer Packing,
- * and f32 WGSL-Math Parity Simulator.
+ * mo2d v9.1 RFC-002 Single-Source WGSL Shaders, 16-Byte-Aligned GPU Buffer Packing,
+ * and Complete f32 WGSL-Math Parity Simulator (cs_warp_rk4 + cs_tile_bin_16x16 + fs_diffusion_composite).
  *
- * 1:1 mirror of `engine/src/v9/gpu_v9.rs`:
- * - `V9_WARP_TILE_COMPUTE_WGSL`: `cs_warp_rk4` + `cs_tile_bin_16x16`
- * - `V9_DIFFUSION_FRAGMENT_WGSL`: `vs_fullscreen` + `fs_diffusion_composite` (strictly read-only storage)
+ * 1:1 mirror of `crates/mo2d-gpu/src/gpu_v9.rs`:
+ * - Re-exports `V9_WARP_TILE_COMPUTE_WGSL` & `V9_DIFFUSION_FRAGMENT_WGSL` generated verbatim from
+ *   top-level `shaders/*.wgsl` (`scripts/sync_wgsl.mjs`).
  * - `packWorldForGpuV9`: packs `WorldStateV9` into exact 16-byte-aligned `ArrayBuffer`s
- * - `renderWorldGpuSimF32`: runs the exact f32 WGSL arithmetic (`Math.fround`) over packed GPU buffers
- *   for deterministic CI parity verification without requiring hardware WebGPU.
+ *   (including rest-space edges for `cs_warp_rk4`, multi-word tile culling metadata, and
+ *   deduplicated RGBA8 `MatterTexture` atlas pixels).
+ * - `simulateWarpRk4F32`: executes `cs_warp_rk4` in `f32` (`Math.fround`) over packed rest edges.
+ * - `simulateTileBin16x16F32`: executes scalable multi-word `cs_tile_bin_16x16` (no 16-item cap).
+ * - `renderWorldGpuSimF32`: runs all 3 GPU stages in `f32` (including scalable tile culling and
+ *   inverse-RK4 bilinear `MatterTexture` sampling) for deterministic CI parity verification.
  */
 
-import { type EdgeId, type FaceId } from './curve_complex.ts';
+import { type EdgeId, type FaceId, type MatterId } from './curve_complex.ts';
 import {
   AA_GRID,
   CULL_TILE_SIZE,
   CURVE_SUBDIV,
+  MAX_DIRECT_SVF_HANDLES,
+  SCALAR_UNIT,
   createImageV9,
   evaluateComplex,
   evaluateWarpDag,
@@ -25,19 +31,22 @@ import {
   type RenderOptsV9,
 } from './render_v9.ts';
 import { type BlendMode, type SceneNode } from './scene_tree.ts';
+import { V9_DIFFUSION_FRAGMENT_WGSL, V9_WARP_TILE_COMPUTE_WGSL } from './wgsl_v9_shaders.ts';
 import { validateWorldWellFormed, type WorldStateV9 } from './world_machine.ts';
 
-/** Exact 16-byte-aligned WGSL / `#[repr(C)]` struct byte sizes shared with `engine/src/v9/gpu_v9.rs`. */
+export { V9_DIFFUSION_FRAGMENT_WGSL, V9_WARP_TILE_COMPUTE_WGSL };
+
+/** Exact 16-byte-aligned WGSL / `#[repr(C)]` struct byte sizes shared with `crates/mo2d-gpu/src/gpu_v9.rs`. */
 export const GPU_STRUCT_BYTE_SIZES = Object.freeze({
-  uniforms: 64,
+  uniforms: 80,
   svfHandle: 32,
   curveEdge: 128,
-  faceHeader: 48,
+  faceHeader: 80,
   boundarySample: 32,
   sceneCmd: 32,
 });
 
-/** Deprecated v8.0 tokens forbidden in v9.0 WGSL shaders (checked by M2 gate). */
+/** Deprecated v8.0 tokens forbidden in v9.x WGSL shaders (checked by M2 gate). */
 export const DEPRECATED_V8_WGSL_TOKENS = Object.freeze([
   'se2_log',
   'se2_exp_apply',
@@ -48,456 +57,26 @@ export const DEPRECATED_V8_WGSL_TOKENS = Object.freeze([
   'parent_loop',
 ]);
 
-/** Stage 1 + Stage 2A WGSL Compute Shader (exact mirror of `engine/src/v9/gpu_v9.rs`). */
-export const V9_WARP_TILE_COMPUTE_WGSL = `// SPDX-License-Identifier: MIT OR Apache-2.0
-// mo2d v9.0 RFC-002 Compute Stage: 16-step RK4 SE(2) SVF WarpDAG + 16x16 Tile Culling
-
-struct Uniforms {
-    viewport: vec4<f32>,
-    params: vec4<f32>,
-    bg: vec4<f32>,
-    counts: vec4<u32>,
-};
-
-struct SvfHandle {
-    center_sigma_omega: vec4<f32>,
-    trans_weight_pad: vec4<f32>,
-};
-
-struct CurveEdgeGpu {
-    p0_p1: vec4<f32>,
-    p2_w_r0: vec4<f32>,
-    r1_r2_pad: vec4<f32>,
-    left_start: vec4<f32>,
-    right_start: vec4<f32>,
-    left_end: vec4<f32>,
-    right_end: vec4<f32>,
-    bbox: vec4<f32>,
-};
-
-struct FaceHeaderGpu {
-    poly_offset: u32,
-    poly_len: u32,
-    fill_kind: u32,
-    _pad: u32,
-    solid_color: vec4<f32>,
-    bbox: vec4<f32>,
-};
-
-@group(0) @binding(0) var<uniform> u: Uniforms;
-@group(0) @binding(1) var<storage, read> svf_handles: array<SvfHandle>;
-@group(0) @binding(2) var<storage, read_write> edges: array<CurveEdgeGpu>;
-@group(0) @binding(3) var<storage, read> faces: array<FaceHeaderGpu>;
-@group(0) @binding(4) var<storage, read_write> tile_bitmasks: array<u32>;
-
-const RK4_STEPS: u32 = 16u;
-const CULL_TILE_SIZE: f32 = 16.0;
-
-fn eval_svf_velocity(p: vec2<f32>, handle_count: u32) -> vec2<f32> {
-    if (handle_count == 0u) {
-        return vec2<f32>(0.0, 0.0);
-    }
-    var sum_w = max(u.params.z, 0.0);
-    var vel = vec2<f32>(0.0, 0.0);
-    for (var i: u32 = 0u; i < handle_count; i = i + 1u) {
-        let h = svf_handles[i];
-        let d = p - h.center_sigma_omega.xy;
-        let sigma = max(h.center_sigma_omega.z, 1e-4);
-        let inv2s2 = 1.0 / (2.0 * sigma * sigma);
-        let w = max(h.trans_weight_pad.z, 0.0) * exp(-dot(d, d) * inv2s2);
-        let omega = h.center_sigma_omega.w;
-        let rigid_v = vec2<f32>(-omega * d.y, omega * d.x) + h.trans_weight_pad.xy;
-        vel = vel + w * rigid_v;
-        sum_w = sum_w + w;
-    }
-    return vel / (sum_w + 1e-12);
-}
-
-fn se2_ode_flow_rk4(p0: vec2<f32>, handle_count: u32) -> vec2<f32> {
-    if (handle_count == 0u) {
-        return p0;
-    }
-    var p = p0;
-    let h = 1.0 / 16.0;
-    for (var step: u32 = 0u; step < RK4_STEPS; step = step + 1u) {
-        let k1 = eval_svf_velocity(p, handle_count);
-        let k2 = eval_svf_velocity(p + 0.5 * h * k1, handle_count);
-        let k3 = eval_svf_velocity(p + 0.5 * h * k2, handle_count);
-        let k4 = eval_svf_velocity(p + h * k3, handle_count);
-        p = p + (h / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4);
-    }
-    return p;
-}
-
-@compute @workgroup_size(64)
-fn cs_warp_rk4(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let idx = gid.x;
-    if (idx >= u.counts.y) {
-        return;
-    }
-    var e = edges[idx];
-    let hc = u.counts.x;
-    let w0 = se2_ode_flow_rk4(e.p0_p1.xy, hc);
-    let w1 = se2_ode_flow_rk4(e.p0_p1.zw, hc);
-    let w2 = se2_ode_flow_rk4(e.p2_w_r0.xy, hc);
-    let origin = u.viewport.zw;
-    let scale = u.params.x;
-    e.p0_p1 = vec4<f32>((w0 - origin) * scale, (w1 - origin) * scale);
-    e.p2_w_r0 = vec4<f32>((w2 - origin) * scale, e.p2_w_r0.z, e.p2_w_r0.w);
-    edges[idx] = e;
-}
-
-@compute @workgroup_size(8, 8)
-fn cs_tile_bin_16x16(@builtin(global_invocation_id) gid: vec3<u32>) {
-    let tiles_x = max(u32(u.params.w), 1u);
-    let tiles_y = max(u32(ceil(u.viewport.y / CULL_TILE_SIZE)), 1u);
-    if (gid.x >= tiles_x || gid.y >= tiles_y) {
-        return;
-    }
-    let tile_min = vec2<f32>(f32(gid.x) * CULL_TILE_SIZE, f32(gid.y) * CULL_TILE_SIZE);
-    let tile_max = tile_min + vec2<f32>(CULL_TILE_SIZE, CULL_TILE_SIZE);
-    var active_mask: u32 = 0u;
-    let edge_cap = min(u.counts.y, 16u);
-    for (var ei: u32 = 0u; ei < edge_cap; ei = ei + 1u) {
-        let bb = edges[ei].bbox;
-        if (bb.z >= tile_min.x && bb.x <= tile_max.x && bb.w >= tile_min.y && bb.y <= tile_max.y) {
-            active_mask = active_mask | (1u << ei);
-        }
-    }
-    let face_cap = min(u.counts.z, 16u);
-    for (var fi: u32 = 0u; fi < face_cap; fi = fi + 1u) {
-        let bb = faces[fi].bbox;
-        if (bb.z >= tile_min.x && bb.x <= tile_max.x && bb.w >= tile_min.y && bb.y <= tile_max.y) {
-            active_mask = active_mask | (1u << (16u + fi));
-        }
-    }
-    tile_bitmasks[gid.y * tiles_x + gid.x] = active_mask;
-}
-`;
-
-/** Stage 2B + Stage 3 WGSL Fragment Shader (strictly read-only storage, default WebGPU limits). */
-export const V9_DIFFUSION_FRAGMENT_WGSL = `// SPDX-License-Identifier: MIT OR Apache-2.0
-// mo2d v9.0 RFC-002 Fragment Stage: Diffusion Curves, Gradient Strokes, clipFace & BlendMode
-
-struct Uniforms {
-    viewport: vec4<f32>,
-    params: vec4<f32>,
-    bg: vec4<f32>,
-    counts: vec4<u32>,
-};
-
-struct CurveEdgeGpu {
-    p0_p1: vec4<f32>,
-    p2_w_r0: vec4<f32>,
-    r1_r2_pad: vec4<f32>,
-    left_start: vec4<f32>,
-    right_start: vec4<f32>,
-    left_end: vec4<f32>,
-    right_end: vec4<f32>,
-    bbox: vec4<f32>,
-};
-
-struct FaceHeaderGpu {
-    poly_offset: u32,
-    poly_len: u32,
-    fill_kind: u32,
-    _pad: u32,
-    solid_color: vec4<f32>,
-    bbox: vec4<f32>,
-};
-
-struct BoundarySampleGpu {
-    pos_soft_pad: vec4<f32>,
-    color: vec4<f32>,
-};
-
-struct SceneCmdGpu {
-    payload_kind: u32,
-    item_offset: u32,
-    item_count: u32,
-    blend_mode: u32,
-    clip_face_idx: i32,
-    opacity: f32,
-    _pad0: u32,
-    _pad1: u32,
-};
-
-@group(0) @binding(0) var<uniform> u: Uniforms;
-@group(0) @binding(1) var<storage, read> edges: array<CurveEdgeGpu>;
-@group(0) @binding(2) var<storage, read> faces: array<FaceHeaderGpu>;
-@group(0) @binding(3) var<storage, read> boundary_samples: array<BoundarySampleGpu>;
-@group(0) @binding(4) var<storage, read> cmds: array<SceneCmdGpu>;
-@group(0) @binding(5) var<storage, read> cmd_items: array<u32>;
-
-const CURVE_SUBDIV: u32 = 16u;
-const AA_GRID: u32 = 4u;
-
-fn eval_rational_bezier(p0: vec2<f32>, p1: vec2<f32>, p2: vec2<f32>, w: f32, t: f32) -> vec2<f32> {
-    let om = 1.0 - t;
-    let b0 = om * om;
-    let b1 = 2.0 * om * t * w;
-    let b2 = t * t;
-    return (b0 * p0 + b1 * p1 + b2 * p2) / (b0 + b1 + b2);
-}
-
-fn eval_rational_scalar(v0: f32, v1: f32, v2: f32, w: f32, t: f32) -> f32 {
-    let om = 1.0 - t;
-    let b0 = om * om;
-    let b1 = 2.0 * om * t * w;
-    let b2 = t * t;
-    return (b0 * v0 + b1 * v1 + b2 * v2) / (b0 + b1 + b2);
-}
-
-fn premul(c: vec4<f32>) -> vec4<f32> {
-    let a = clamp(c.a, 0.0, 1.0);
-    return vec4<f32>(clamp(c.rgb, vec3<f32>(0.0), vec3<f32>(1.0)) * a, a);
-}
-
-fn blend_premul(src: vec4<f32>, dst: vec4<f32>, alpha: f32, mode: u32) -> vec4<f32> {
-    let a = clamp(alpha, 0.0, 1.0);
-    if (a <= 0.0 || (src.r == 0.0 && src.g == 0.0 && src.b == 0.0 && src.a == 0.0)) {
-        return dst;
-    }
-    let sa = src.a * a;
-    let da = dst.a;
-    if (mode == 0u) {
-        let inv = 1.0 - sa;
-        return clamp(vec4<f32>(src.rgb * a + dst.rgb * inv, sa + da * inv), vec4<f32>(0.0), vec4<f32>(1.0));
-    } else if (mode == 1u) {
-        let inv_sa = 1.0 - sa;
-        let inv_da = 1.0 - da;
-        return clamp(
-            vec4<f32>((src.rgb * dst.rgb) * a + src.rgb * a * inv_da + dst.rgb * inv_sa, sa + da * inv_sa),
-            vec4<f32>(0.0),
-            vec4<f32>(1.0)
-        );
-    } else if (mode == 2u) {
-        let oma = 1.0 - a;
-        return clamp((src + dst - src * dst) * a + dst * oma, vec4<f32>(0.0), vec4<f32>(1.0));
-    }
-    return min(vec4<f32>(1.0), src * a + dst);
-}
-
-fn point_in_face(px: f32, py: f32, offset: u32, n: u32) -> bool {
-    if (n < 3u) {
-        return false;
-    }
-    var winding: i32 = 0;
-    for (var i: u32 = 0u; i < n; i = i + 1u) {
-        let a = boundary_samples[offset + i].pos_soft_pad.xy;
-        let b = boundary_samples[offset + ((i + 1u) % n)].pos_soft_pad.xy;
-        if (a.y <= py) {
-            if (b.y > py) {
-                let cross = (b.x - a.x) * (py - a.y) - (px - a.x) * (b.y - a.y);
-                if (cross > 0.0) {
-                    winding = winding + 1;
-                }
-            }
-        } else if (b.y <= py) {
-            let cross = (b.x - a.x) * (py - a.y) - (px - a.x) * (b.y - a.y);
-            if (cross <= 0.0) {
-                winding = winding - 1;
-            }
-        }
-    }
-    return winding != 0;
-}
-
-fn eval_face_cov_4x4(px_x: f32, px_y: f32, f: FaceHeaderGpu) -> f32 {
-    if (px_x + 1.0 < f.bbox.x || px_x > f.bbox.z || px_y + 1.0 < f.bbox.y || px_y > f.bbox.w) {
-        return 0.0;
-    }
-    var hits: u32 = 0u;
-    for (var sy: u32 = 0u; sy < AA_GRID; sy = sy + 1u) {
-        let py = px_y + (f32(sy) + 0.5) / 4.0;
-        for (var sx: u32 = 0u; sx < AA_GRID; sx = sx + 1u) {
-            let px = px_x + (f32(sx) + 0.5) / 4.0;
-            if (point_in_face(px, py, f.poly_offset, f.poly_len)) {
-                hits = hits + 1u;
-            }
-        }
-    }
-    return f32(hits) / 16.0;
-}
-
-fn eval_mvc_diffusion(p: vec2<f32>, f: FaceHeaderGpu) -> vec4<f32> {
-    let n = f.poly_len;
-    if (n == 0u) {
-        return vec4<f32>(0.0);
-    }
-    var w_sum = 0.0;
-    var acc = vec4<f32>(0.0);
-    for (var i: u32 = 0u; i < n; i = i + 1u) {
-        let prev = boundary_samples[f.poly_offset + ((i + n - 1u) % n)].pos_soft_pad.xy;
-        let curr_s = boundary_samples[f.poly_offset + i];
-        let curr = curr_s.pos_soft_pad.xy;
-        let next = boundary_samples[f.poly_offset + ((i + 1u) % n)].pos_soft_pad.xy;
-        let dp = prev - p;
-        let dc = curr - p;
-        let dn = next - p;
-        let r_curr = length(dc);
-        if (r_curr < 1e-5) {
-            return curr_s.color;
-        }
-        let ang1 = atan2(dp.x * dc.y - dp.y * dc.x, dot(dp, dc));
-        let ang2 = atan2(dc.x * dn.y - dc.y * dn.x, dot(dc, dn));
-        let h1 = min(abs(ang1) * 0.5, 1.55);
-        let h2 = min(abs(ang2) * 0.5, 1.55);
-        let w = (tan(h1) + tan(h2)) / r_curr;
-        acc = acc + w * curr_s.color;
-        w_sum = w_sum + w;
-    }
-    if (w_sum <= 1e-12) {
-        return boundary_samples[f.poly_offset].color;
-    }
-    return clamp(acc / w_sum, vec4<f32>(0.0), vec4<f32>(1.0));
-}
-
-fn eval_edge_stroke(p: vec2<f32>, e: CurveEdgeGpu) -> vec4<f32> {
-    if (p.x < e.bbox.x || p.x > e.bbox.z || p.y < e.bbox.y || p.y > e.bbox.w) {
-        return vec4<f32>(0.0);
-    }
-    let p0 = e.p0_p1.xy;
-    let p1 = e.p0_p1.zw;
-    let p2 = e.p2_w_r0.xy;
-    let w = e.p2_w_r0.z;
-    let r0 = e.p2_w_r0.w;
-    let r1 = e.r1_r2_pad.x;
-    let r2 = e.r1_r2_pad.y;
-    let r_unit = u.params.y;
-
-    var best_d = 1e9;
-    var best_u = 0.0;
-    var best_v = 0.0;
-    var prev_p = p0;
-    var prev_r = clamp(r_unit * exp(r0), 0.5, 256.0);
-    for (var i: u32 = 1u; i <= CURVE_SUBDIV; i = i + 1u) {
-        let t = f32(i) / 16.0;
-        let cur_p = eval_rational_bezier(p0, p1, p2, w, t);
-        let cur_r = clamp(r_unit * exp(eval_rational_scalar(r0, r1, r2, w, t)), 0.5, 256.0);
-        let ba = cur_p - prev_p;
-        let pa = p - prev_p;
-        let len_sq = dot(ba, ba);
-        let seg_len = sqrt(len_sq);
-        var h = 0.0;
-        if (len_sq > 1e-10) {
-            h = clamp(dot(pa, ba) / len_sq, 0.0, 1.0);
-        }
-        let q = prev_p + ba * h;
-        let d_vec = p - q;
-        let c_dist = length(d_vec);
-        let r_int = mix(prev_r, cur_r, h);
-        var d_seg = c_dist - r_int;
-        if (seg_len > 1e-5 && abs(cur_r - prev_r) >= seg_len) {
-            d_seg = min(length(pa) - prev_r, length(p - cur_p) - cur_r);
-        }
-        if (d_seg < best_d) {
-            best_d = d_seg;
-            best_u = (f32(i - 1u) + h) / 16.0;
-            let sgn = select(-1.0, 1.0, (ba.x * d_vec.y - ba.y * d_vec.x) >= 0.0);
-            best_v = (sgn * c_dist) / max(r_int, 1e-5);
-        }
-        prev_p = cur_p;
-        prev_r = cur_r;
-    }
-    let cov = clamp(0.5 - best_d, 0.0, 1.0);
-    if (cov <= 0.0) {
-        return vec4<f32>(0.0);
-    }
-    let c_left = mix(e.left_start, e.left_end, best_u);
-    let c_right = mix(e.right_start, e.right_end, best_u);
-    let soft = max(mix(e.r1_r2_pad.z, e.r1_r2_pad.w, best_u), 0.5);
-    let t_side = clamp((best_v * 0.5 / max(soft / 4.0, 0.25)) + 0.5, 0.0, 1.0);
-    let col = mix(c_right, c_left, t_side);
-    return premul(col) * cov;
-}
-
-struct VsOut {
-    @builtin(position) pos: vec4<f32>,
-};
-
-@vertex
-fn vs_fullscreen(@builtin(vertex_index) vid: u32) -> VsOut {
-    var positions = array<vec2<f32>, 3>(
-        vec2<f32>(-1.0, -1.0),
-        vec2<f32>(3.0, -1.0),
-        vec2<f32>(-1.0, 3.0)
-    );
-    var out: VsOut;
-    out.pos = vec4<f32>(positions[vid], 0.0, 1.0);
-    return out;
-}
-
-@fragment
-fn fs_diffusion_composite(@builtin(position) frag_coord: vec4<f32>) -> @location(0) vec4<f32> {
-    let px_x = floor(frag_coord.x);
-    let px_y = floor(frag_coord.y);
-    let center = vec2<f32>(px_x + 0.5, px_y + 0.5);
-    var dst = u.bg;
-
-    for (var ci: u32 = 0u; ci < u.counts.w; ci = ci + 1u) {
-        let cmd = cmds[ci];
-        var clip_cov = 1.0;
-        if (cmd.clip_face_idx >= 0) {
-            clip_cov = eval_face_cov_4x4(px_x, px_y, faces[u32(cmd.clip_face_idx)]);
-        }
-        let eff_alpha = cmd.opacity * clip_cov;
-        if (eff_alpha <= 0.0) {
-            continue;
-        }
-        var src = vec4<f32>(0.0);
-        if (cmd.payload_kind == 2u) {
-            var acc = vec4<f32>(0.0);
-            for (var sy: u32 = 0u; sy < AA_GRID; sy = sy + 1u) {
-                let py = px_y + (f32(sy) + 0.5) / 4.0;
-                for (var sx: u32 = 0u; sx < AA_GRID; sx = sx + 1u) {
-                    let px = px_x + (f32(sx) + 0.5) / 4.0;
-                    var winner: i32 = -1;
-                    for (var k: u32 = 0u; k < cmd.item_count; k = k + 1u) {
-                        let fi = cmd_items[cmd.item_offset + k];
-                        let f = faces[fi];
-                        if (px >= f.bbox.x && px <= f.bbox.z && py >= f.bbox.y && py <= f.bbox.w) {
-                            if (point_in_face(px, py, f.poly_offset, f.poly_len)) {
-                                winner = i32(fi);
-                            }
-                        }
-                    }
-                    if (winner >= 0) {
-                        let wf = faces[u32(winner)];
-                        if (wf.fill_kind == 0u) {
-                            acc = acc + premul(wf.solid_color);
-                        } else {
-                            acc = acc + premul(eval_mvc_diffusion(center, wf));
-                        }
-                    }
-                }
-            }
-            src = acc / 16.0;
-        } else if (cmd.payload_kind == 1u) {
-            for (var k: u32 = 0u; k < cmd.item_count; k = k + 1u) {
-                let ei = cmd_items[cmd.item_offset + k];
-                let scol = eval_edge_stroke(center, edges[ei]);
-                src = blend_premul(scol, src, 1.0, 0u);
-            }
-        }
-        dst = blend_premul(src, dst, eff_alpha, cmd.blend_mode);
-    }
-    return dst;
-}
-`;
-
 export interface PackedGpuFrameV9 {
   readonly uniforms: ArrayBuffer;
   readonly handles: Float32Array;
   readonly edges: Float32Array;
+  readonly edgesRest: Float32Array;
   readonly faces: ArrayBuffer;
   readonly boundarySamples: Float32Array;
   readonly cmds: ArrayBuffer;
   readonly cmdItems: Uint32Array;
+  readonly texPixels: Uint32Array;
   readonly handleCount: number;
   readonly edgeCount: number;
   readonly faceCount: number;
   readonly cmdCount: number;
+  readonly texPixelCount: number;
+  readonly tilesX: number;
+  readonly tilesY: number;
+  readonly edgeWords: number;
+  readonly faceWords: number;
+  readonly useGpuRk4Warp: boolean;
 }
 
 interface RawSceneCmd {
@@ -576,7 +155,7 @@ function flattenSceneCmds(
   }
 }
 
-/** Pack a validated v9.0 `WorldStateV9` into exact 16-byte-aligned WebGPU storage buffers. */
+/** Pack a validated v9.1 `WorldStateV9` into exact 16-byte-aligned WebGPU storage buffers. */
 export function packWorldForGpuV9(world: WorldStateV9, opts: RenderOptsV9): PackedGpuFrameV9 {
   validateWorldWellFormed(world);
   const { field } = evaluateWarpDag(world, opts);
@@ -597,11 +176,22 @@ export function packWorldForGpuV9(world: WorldStateV9, opts: RenderOptsV9): Pack
     handles[base + 7] = 0;
   }
 
+  const vRest = new Map<number, [number, number]>();
+  for (const v of world.complex.vertices) {
+    vRest.set(v.id, [v.x / SCALAR_UNIT, v.y / SCALAR_UNIT]);
+  }
+
   const edgeCount = evalC.edges.length;
   const edges = new Float32Array(Math.max(1, edgeCount) * 32);
+  const edgesRest = new Float32Array(Math.max(1, edgeCount) * 32);
   for (let i = 0; i < edgeCount; i++) {
     const e = evalC.edges[i];
+    const rawE = world.complex.edges[i];
+    const r0 = vRest.get(rawE.vStart) ?? [0, 0];
+    const r1: [number, number] = [rawE.ctrlX / SCALAR_UNIT, rawE.ctrlY / SCALAR_UNIT];
+    const r2 = vRest.get(rawE.vEnd) ?? [0, 0];
     const b = i * 32;
+
     edges[b + 0] = e.p0[0];
     edges[b + 1] = e.p0[1];
     edges[b + 2] = e.p1[0];
@@ -634,6 +224,18 @@ export function packWorldForGpuV9(world: WorldStateV9, opts: RenderOptsV9): Pack
     edges[b + 29] = e.bbox.minY;
     edges[b + 30] = e.bbox.maxX;
     edges[b + 31] = e.bbox.maxY;
+
+    edgesRest.set(edges.subarray(b, b + 32), b);
+    edgesRest[b + 0] = r0[0];
+    edgesRest[b + 1] = r0[1];
+    edgesRest[b + 2] = r1[0];
+    edgesRest[b + 3] = r1[1];
+    edgesRest[b + 4] = r2[0];
+    edgesRest[b + 5] = r2[1];
+    edgesRest[b + 28] = 0;
+    edgesRest[b + 29] = 0;
+    edgesRest[b + 30] = 0;
+    edgesRest[b + 31] = 0;
   }
 
   const totalSamples = evalC.faces.reduce((acc, f) => acc + f.boundaryPts.length, 0);
@@ -641,6 +243,9 @@ export function packWorldForGpuV9(world: WorldStateV9, opts: RenderOptsV9): Pack
   const faceCount = evalC.faces.length;
   const faces = new ArrayBuffer(Math.max(1, faceCount) * GPU_STRUCT_BYTE_SIZES.faceHeader);
   const facesView = new DataView(faces);
+
+  const rawTexPixels: number[] = [];
+  const packedTexMap = new Map<MatterId, readonly [number, number, number, number]>();
 
   let sampleCursor = 0;
   for (let fi = 0; fi < faceCount; fi++) {
@@ -661,6 +266,33 @@ export function packWorldForGpuV9(world: WorldStateV9, opts: RenderOptsV9): Pack
 
     const fillKind = f.fill.kind === 'solid' ? 0 : f.fill.kind === 'diffusionHarmonic' ? 1 : 2;
     const solid = f.fill.kind === 'solid' ? f.fill.color : [0, 0, 0, 0];
+    let texInfo: readonly [number, number, number, number] = [0, 0, 0, 0];
+    if (f.fill.kind === 'matterTexture') {
+      const mid = f.fill.matterId;
+      const existing = packedTexMap.get(mid);
+      if (existing) {
+        texInfo = existing;
+      } else {
+        const tex = opts.textures.get(mid);
+        if (tex && tex.width > 0 && tex.height > 0 && tex.rgba.length >= tex.width * tex.height * 4) {
+          const offset = rawTexPixels.length;
+          const pxCount = tex.width * tex.height;
+          for (let pi = 0; pi < pxCount; pi++) {
+            const bi = pi * 4;
+            const packed =
+              ((tex.rgba[bi] & 0xff) |
+                ((tex.rgba[bi + 1] & 0xff) << 8) |
+                ((tex.rgba[bi + 2] & 0xff) << 16) |
+                ((tex.rgba[bi + 3] & 0xff) << 24)) >>>
+              0;
+            rawTexPixels.push(packed);
+          }
+          texInfo = [offset, tex.width, tex.height, 1];
+          packedTexMap.set(mid, texInfo);
+        }
+      }
+    }
+
     const byteOff = fi * GPU_STRUCT_BYTE_SIZES.faceHeader;
     facesView.setUint32(byteOff + 0, polyOffset, true);
     facesView.setUint32(byteOff + 4, f.boundaryPts.length, true);
@@ -674,7 +306,19 @@ export function packWorldForGpuV9(world: WorldStateV9, opts: RenderOptsV9): Pack
     facesView.setFloat32(byteOff + 36, f.screenBBox.minY, true);
     facesView.setFloat32(byteOff + 40, f.screenBBox.maxX, true);
     facesView.setFloat32(byteOff + 44, f.screenBBox.maxY, true);
+    facesView.setFloat32(byteOff + 48, f.restBBox.minX, true);
+    facesView.setFloat32(byteOff + 52, f.restBBox.minY, true);
+    facesView.setFloat32(byteOff + 56, f.restBBox.maxX, true);
+    facesView.setFloat32(byteOff + 60, f.restBBox.maxY, true);
+    facesView.setUint32(byteOff + 64, texInfo[0], true);
+    facesView.setUint32(byteOff + 68, texInfo[1], true);
+    facesView.setUint32(byteOff + 72, texInfo[2], true);
+    facesView.setUint32(byteOff + 76, texInfo[3], true);
   }
+
+  const texPixelCount = rawTexPixels.length;
+  const texPixels = new Uint32Array(Math.max(1, texPixelCount));
+  for (let i = 0; i < texPixelCount; i++) texPixels[i] = rawTexPixels[i];
 
   const rawCmds: RawSceneCmd[] = [];
   const rawItems: number[] = [];
@@ -699,10 +343,15 @@ export function packWorldForGpuV9(world: WorldStateV9, opts: RenderOptsV9): Pack
   const cmdItems = new Uint32Array(Math.max(1, rawItems.length));
   for (let i = 0; i < rawItems.length; i++) cmdItems[i] = rawItems[i];
 
+  const tilesX = Math.max(1, Math.ceil(opts.width / CULL_TILE_SIZE));
+  const tilesY = Math.max(1, Math.ceil(opts.height / CULL_TILE_SIZE));
+  const edgeWords = Math.max(1, Math.ceil(edgeCount / 32));
+  const faceWords = Math.max(1, Math.ceil(faceCount / 32));
+  const useGpuRk4Warp = handleCount <= MAX_DIRECT_SVF_HANDLES;
+
   const uniforms = new ArrayBuffer(GPU_STRUCT_BYTE_SIZES.uniforms);
   const uView = new DataView(uniforms);
   const bgA = Math.max(0, Math.min(1, opts.background[3]));
-  const tilesX = Math.max(1, Math.ceil(opts.width / CULL_TILE_SIZE));
   uView.setFloat32(0, opts.width, true);
   uView.setFloat32(4, opts.height, true);
   uView.setFloat32(8, opts.originX, true);
@@ -719,19 +368,31 @@ export function packWorldForGpuV9(world: WorldStateV9, opts: RenderOptsV9): Pack
   uView.setUint32(52, edgeCount, true);
   uView.setUint32(56, faceCount, true);
   uView.setUint32(60, cmdCount, true);
+  uView.setUint32(64, tilesX, true);
+  uView.setUint32(68, tilesY, true);
+  uView.setUint32(72, edgeWords, true);
+  uView.setUint32(76, faceWords, true);
 
   return {
     uniforms,
     handles,
     edges,
+    edgesRest,
     faces,
     boundarySamples,
     cmds,
     cmdItems,
+    texPixels,
     handleCount,
     edgeCount,
     faceCount,
     cmdCount,
+    texPixelCount,
+    tilesX,
+    tilesY,
+    edgeWords,
+    faceWords,
+    useGpuRk4Warp,
   };
 }
 
@@ -743,6 +404,215 @@ const f32 = Math.fround;
 const clampF32 = (v: number, lo: number, hi: number): number =>
   f32(v < lo ? lo : v > hi ? hi : v);
 
+function evalSvfVelocityF32(
+  px: number,
+  py: number,
+  handles: Float32Array,
+  handleCount: number,
+  bgWeight: number,
+): [number, number] {
+  if (handleCount === 0) return [0, 0];
+  let sumW = f32(Math.max(bgWeight, 0));
+  let vx = 0;
+  let vy = 0;
+  for (let i = 0; i < handleCount; i++) {
+    const b = i * 8;
+    const dx = f32(px - handles[b + 0]);
+    const dy = f32(py - handles[b + 1]);
+    const sigma = f32(Math.max(handles[b + 2], 1e-4));
+    const inv2s2 = f32(1.0 / f32(2.0 * sigma * sigma));
+    const w = f32(Math.max(handles[b + 6], 0) * Math.exp(f32(-f32(dx * dx + dy * dy) * inv2s2)));
+    const omega = handles[b + 3];
+    const rvx = f32(f32(-omega * dy) + handles[b + 4]);
+    const rvy = f32(f32(omega * dx) + handles[b + 5]);
+    vx = f32(vx + f32(w * rvx));
+    vy = f32(vy + f32(w * rvy));
+    sumW = f32(sumW + w);
+  }
+  const denom = f32(sumW + 1e-12);
+  return [f32(vx / denom), f32(vy / denom)];
+}
+
+function se2OdeFlowRk4F32(
+  p0x: number,
+  p0y: number,
+  handles: Float32Array,
+  handleCount: number,
+  bgWeight: number,
+  direction: number,
+): [number, number] {
+  if (handleCount === 0) return [f32(p0x), f32(p0y)];
+  let px = f32(p0x);
+  let py = f32(p0y);
+  const h = f32(direction / 16.0);
+  const hOver6 = f32(h / 6.0);
+  const halfH = f32(0.5 * h);
+  for (let step = 0; step < 16; step++) {
+    const k1 = evalSvfVelocityF32(px, py, handles, handleCount, bgWeight);
+    const k2 = evalSvfVelocityF32(
+      f32(px + halfH * k1[0]),
+      f32(py + halfH * k1[1]),
+      handles,
+      handleCount,
+      bgWeight,
+    );
+    const k3 = evalSvfVelocityF32(
+      f32(px + halfH * k2[0]),
+      f32(py + halfH * k2[1]),
+      handles,
+      handleCount,
+      bgWeight,
+    );
+    const k4 = evalSvfVelocityF32(
+      f32(px + h * k3[0]),
+      f32(py + h * k3[1]),
+      handles,
+      handleCount,
+      bgWeight,
+    );
+    px = f32(px + hOver6 * f32(k1[0] + f32(2.0 * k2[0]) + f32(2.0 * k3[0]) + k4[0]));
+    py = f32(py + hOver6 * f32(k1[1] + f32(2.0 * k2[1]) + f32(2.0 * k3[1]) + k4[1]));
+  }
+  return [px, py];
+}
+
+/** Exact `f32` simulator of `cs_warp_rk4`: warps rest-space edges and computes screen bboxes. */
+export function simulateWarpRk4F32(frame: PackedGpuFrameV9): Float32Array {
+  const uView = new DataView(frame.uniforms);
+  const originX = uView.getFloat32(8, true);
+  const originY = uView.getFloat32(12, true);
+  const scale = uView.getFloat32(16, true);
+  const rUnit = uView.getFloat32(20, true);
+  const bgWeight = uView.getFloat32(24, true);
+
+  const out = new Float32Array(frame.edgesRest);
+  for (let idx = 0; idx < frame.edgeCount; idx++) {
+    const b = idx * 32;
+    const w0 = se2OdeFlowRk4F32(out[b + 0], out[b + 1], frame.handles, frame.handleCount, bgWeight, 1.0);
+    const w1 = se2OdeFlowRk4F32(out[b + 2], out[b + 3], frame.handles, frame.handleCount, bgWeight, 1.0);
+    const w2 = se2OdeFlowRk4F32(out[b + 4], out[b + 5], frame.handles, frame.handleCount, bgWeight, 1.0);
+    const sp0x = f32(f32(w0[0] - originX) * scale);
+    const sp0y = f32(f32(w0[1] - originY) * scale);
+    const sp1x = f32(f32(w1[0] - originX) * scale);
+    const sp1y = f32(f32(w1[1] - originY) * scale);
+    const sp2x = f32(f32(w2[0] - originX) * scale);
+    const sp2y = f32(f32(w2[1] - originY) * scale);
+
+    const posW = out[b + 6];
+    const r0 = out[b + 7];
+    const r1 = out[b + 8];
+    const r2 = out[b + 9];
+
+    let minX = 1e30;
+    let minY = 1e30;
+    let maxX = -1e30;
+    let maxY = -1e30;
+    for (let s = 0; s <= CURVE_SUBDIV; s++) {
+      const t = f32(s / 16.0);
+      const om = f32(1.0 - t);
+      const b0 = f32(om * om);
+      const b1 = f32(2.0 * om * t * posW);
+      const b2 = f32(t * t);
+      const denom = f32(b0 + b1 + b2);
+      const px = f32(f32(b0 * sp0x + b1 * sp1x + b2 * sp2x) / denom);
+      const py = f32(f32(b0 * sp0y + b1 * sp1y + b2 * sp2y) / denom);
+      const rho = f32(f32(b0 * r0 + b1 * r1 + b2 * r2) / denom);
+      const pad = f32(clampF32(f32(rUnit * Math.exp(rho)), 0.5, 256.0) + 2.0);
+      minX = Math.min(minX, f32(px - pad));
+      minY = Math.min(minY, f32(py - pad));
+      maxX = Math.max(maxX, f32(px + pad));
+      maxY = Math.max(maxY, f32(py + pad));
+    }
+
+    out[b + 0] = sp0x;
+    out[b + 1] = sp0y;
+    out[b + 2] = sp1x;
+    out[b + 3] = sp1y;
+    out[b + 4] = sp2x;
+    out[b + 5] = sp2y;
+    out[b + 28] = f32(minX);
+    out[b + 29] = f32(minY);
+    out[b + 30] = f32(maxX);
+    out[b + 31] = f32(maxY);
+  }
+  return out;
+}
+
+/** Exact simulator of `cs_tile_bin_16x16`: scalable multi-word 16×16 tile bitset (no 16-item cap). */
+export function simulateTileBin16x16F32(
+  frame: PackedGpuFrameV9,
+  edgesBuf: Float32Array = frame.edges,
+): Uint32Array {
+  const tilesX = Math.max(1, frame.tilesX);
+  const tilesY = Math.max(1, frame.tilesY);
+  const edgeWords = Math.max(1, frame.edgeWords);
+  const faceWords = Math.max(1, frame.faceWords);
+  const stride = edgeWords + faceWords;
+  const out = new Uint32Array(tilesX * tilesY * stride);
+  const facesView = new DataView(frame.faces);
+
+  for (let ty = 0; ty < tilesY; ty++) {
+    const tileMinY = f32(ty * CULL_TILE_SIZE);
+    const tileMaxY = f32(tileMinY + CULL_TILE_SIZE);
+    for (let tx = 0; tx < tilesX; tx++) {
+      const tileMinX = f32(tx * CULL_TILE_SIZE);
+      const tileMaxX = f32(tileMinX + CULL_TILE_SIZE);
+      const tileBase = (ty * tilesX + tx) * stride;
+
+      for (let ew = 0; ew < edgeWords; ew++) {
+        let mask = 0;
+        const baseEi = ew * 32;
+        for (let bit = 0; bit < 32; bit++) {
+          const ei = baseEi + bit;
+          if (ei >= frame.edgeCount) break;
+          const b = ei * 32;
+          const minX = edgesBuf[b + 28];
+          const minY = edgesBuf[b + 29];
+          const maxX = edgesBuf[b + 30];
+          const maxY = edgesBuf[b + 31];
+          if (
+            minX <= maxX &&
+            minY <= maxY &&
+            maxX >= tileMinX &&
+            minX <= tileMaxX &&
+            maxY >= tileMinY &&
+            minY <= tileMaxY
+          ) {
+            mask = (mask | (1 << bit)) >>> 0;
+          }
+        }
+        out[tileBase + ew] = mask;
+      }
+
+      for (let fw = 0; fw < faceWords; fw++) {
+        let mask = 0;
+        const baseFi = fw * 32;
+        for (let bit = 0; bit < 32; bit++) {
+          const fi = baseFi + bit;
+          if (fi >= frame.faceCount) break;
+          const off = fi * GPU_STRUCT_BYTE_SIZES.faceHeader;
+          const minX = facesView.getFloat32(off + 32, true);
+          const minY = facesView.getFloat32(off + 36, true);
+          const maxX = facesView.getFloat32(off + 40, true);
+          const maxY = facesView.getFloat32(off + 44, true);
+          if (
+            minX <= maxX &&
+            minY <= maxY &&
+            maxX >= tileMinX &&
+            minX <= tileMaxX &&
+            maxY >= tileMinY &&
+            minY <= tileMaxY
+          ) {
+            mask = (mask | (1 << bit)) >>> 0;
+          }
+        }
+        out[tileBase + edgeWords + fw] = mask;
+      }
+    }
+  }
+  return out;
+}
+
 function premulF32(c0: number, c1: number, c2: number, c3: number): [number, number, number, number] {
   const a = clampF32(c3, 0, 1);
   return [
@@ -750,6 +620,15 @@ function premulF32(c0: number, c1: number, c2: number, c3: number): [number, num
     f32(clampF32(c1, 0, 1) * a),
     f32(clampF32(c2, 0, 1) * a),
     a,
+  ];
+}
+
+function unpackRgba8F32(p: number): [number, number, number, number] {
+  return [
+    f32((p & 255) / 255.0),
+    f32(((p >>> 8) & 255) / 255.0),
+    f32(((p >>> 16) & 255) / 255.0),
+    f32(((p >>> 24) & 255) / 255.0),
   ];
 }
 
@@ -802,13 +681,17 @@ function blendPremulF32(
 }
 
 /**
- * Execute the exact `f32` WGSL fragment shader (`fs_diffusion_composite`) over the
- * binary packed `PackedGpuFrameV9` buffers (`Float32Array` / `DataView`), matching GPU precision.
+ * Execute all 3 WGSL stages (`cs_warp_rk4` -> `cs_tile_bin_16x16` -> `fs_diffusion_composite`)
+ * in exact `f32` arithmetic over binary packed `PackedGpuFrameV9` buffers, matching GPU precision.
  */
 export function renderWorldGpuSimF32(world: WorldStateV9, opts: RenderOptsV9): ImageV9 {
   const frame = packWorldForGpuV9(world, opts);
   const uView = new DataView(frame.uniforms);
+  const originX = uView.getFloat32(8, true);
+  const originY = uView.getFloat32(12, true);
+  const pxPerUnit = uView.getFloat32(16, true);
   const rUnit = uView.getFloat32(20, true);
+  const svfBgWeight = uView.getFloat32(24, true);
   const bg: [number, number, number, number] = [
     uView.getFloat32(32, true),
     uView.getFloat32(36, true),
@@ -816,10 +699,32 @@ export function renderWorldGpuSimF32(world: WorldStateV9, opts: RenderOptsV9): I
     uView.getFloat32(44, true),
   ];
 
+  // Stage 1: `cs_warp_rk4` on rest-space edges when handle count <= 16
+  const edges = frame.useGpuRk4Warp ? simulateWarpRk4F32(frame) : frame.edges;
+  // Stage 2A: `cs_tile_bin_16x16` scalable multi-word tile bitset
+  const tileBitmasks = opts.enableTileCulling ? simulateTileBin16x16F32(frame, edges) : null;
+
+  const tilesX = Math.max(1, frame.tilesX);
+  const tilesY = Math.max(1, frame.tilesY);
+  const edgeWords = Math.max(1, frame.edgeWords);
+  const faceWords = Math.max(1, frame.faceWords);
+  const tileStride = edgeWords + faceWords;
+
   const facesView = new DataView(frame.faces);
   const cmdsView = new DataView(frame.cmds);
   const bs = frame.boundarySamples;
-  const edges = frame.edges;
+
+  const tileHasEdge = (tileBase: number, ei: number): boolean => {
+    if (!tileBitmasks) return true;
+    const word = tileBitmasks[tileBase + (ei >>> 5)];
+    return (word & (1 << (ei & 31))) !== 0;
+  };
+
+  const tileHasFace = (tileBase: number, fi: number): boolean => {
+    if (!tileBitmasks) return true;
+    const word = tileBitmasks[tileBase + edgeWords + (fi >>> 5)];
+    return (word & (1 << (fi & 31))) !== 0;
+  };
 
   const pointInFaceF32 = (px: number, py: number, offset: number, n: number): boolean => {
     if (n < 3) return false;
@@ -861,6 +766,18 @@ export function renderWorldGpuSimF32(world: WorldStateV9, opts: RenderOptsV9): I
         facesView.getFloat32(off + 36, true),
         facesView.getFloat32(off + 40, true),
         facesView.getFloat32(off + 44, true),
+      ] as const,
+      restBBox: [
+        facesView.getFloat32(off + 48, true),
+        facesView.getFloat32(off + 52, true),
+        facesView.getFloat32(off + 56, true),
+        facesView.getFloat32(off + 60, true),
+      ] as const,
+      texInfo: [
+        facesView.getUint32(off + 64, true),
+        facesView.getUint32(off + 68, true),
+        facesView.getUint32(off + 72, true),
+        facesView.getUint32(off + 76, true),
       ] as const,
     };
   };
@@ -907,6 +824,44 @@ export function renderWorldGpuSimF32(world: WorldStateV9, opts: RenderOptsV9): I
       clampF32(f32(a2 / wSum), 0, 1),
       clampF32(f32(a3 / wSum), 0, 1),
     ];
+  };
+
+  const sampleMatterTextureF32 = (
+    cx: number,
+    cy: number,
+    wf: ReturnType<typeof readFace>,
+  ): [number, number, number, number] => {
+    const [base, tw, th, hasTex] = wf.texInfo;
+    if (hasTex === 0 || tw === 0 || th === 0) return [0, 0, 0, 0];
+    const invScale = f32(Math.max(pxPerUnit, 1e-6));
+    const wx = f32(f32(cx / invScale) + originX);
+    const wy = f32(f32(cy / invScale) + originY);
+    const restPt = se2OdeFlowRk4F32(wx, wy, frame.handles, frame.handleCount, svfBgWeight, -1.0);
+    const spanX = f32(Math.max(f32(wf.restBBox[2] - wf.restBBox[0]), 1e-6));
+    const spanY = f32(Math.max(f32(wf.restBBox[3] - wf.restBBox[1]), 1e-6));
+    const uc = clampF32(f32(f32(restPt[0] - wf.restBBox[0]) / spanX), 0, 1);
+    const vc = clampF32(f32(f32(restPt[1] - wf.restBBox[1]) / spanY), 0, 1);
+
+    const fx = f32(uc * f32(tw - 1));
+    const fy = f32(vc * f32(th - 1));
+    const x0 = Math.floor(fx);
+    const y0 = Math.floor(fy);
+    const x1 = Math.min(x0 + 1, tw - 1);
+    const y1 = Math.min(y0 + 1, th - 1);
+    const tx = f32(fx - x0);
+    const ty = f32(fy - y0);
+
+    const c00 = unpackRgba8F32(frame.texPixels[base + y0 * tw + x0]);
+    const c10 = unpackRgba8F32(frame.texPixels[base + y0 * tw + x1]);
+    const c01 = unpackRgba8F32(frame.texPixels[base + y1 * tw + x0]);
+    const c11 = unpackRgba8F32(frame.texPixels[base + y1 * tw + x1]);
+    const out: [number, number, number, number] = [0, 0, 0, 0];
+    for (let ch = 0; ch < 4; ch++) {
+      const top = f32(c00[ch] + (c10[ch] - c00[ch]) * tx);
+      const bot = f32(c01[ch] + (c11[ch] - c01[ch]) * tx);
+      out[ch] = f32(top + (bot - top) * ty);
+    }
+    return premulF32(out[0], out[1], out[2], out[3]);
   };
 
   const evalEdgeStrokeF32 = (px: number, py: number, ei: number): [number, number, number, number] => {
@@ -992,7 +947,10 @@ export function renderWorldGpuSimF32(world: WorldStateV9, opts: RenderOptsV9): I
 
   const img = createImageV9(opts.width, opts.height);
   for (let y = 0; y < opts.height; y++) {
+    const ty = Math.min(Math.floor(y / CULL_TILE_SIZE), tilesY - 1);
     for (let x = 0; x < opts.width; x++) {
+      const tx = Math.min(Math.floor(x / CULL_TILE_SIZE), tilesX - 1);
+      const tileBase = (ty * tilesX + tx) * tileStride;
       const cx = f32(x + 0.5);
       const cy = f32(y + 0.5);
       let dst: [number, number, number, number] = [bg[0], bg[1], bg[2], bg[3]];
@@ -1008,19 +966,23 @@ export function renderWorldGpuSimF32(world: WorldStateV9, opts: RenderOptsV9): I
 
         let clipCov = 1.0;
         if (clipFaceIdx >= 0) {
-          const cf = readFace(clipFaceIdx);
-          if (x + 1 < cf.bbox[0] || x > cf.bbox[2] || y + 1 < cf.bbox[1] || y > cf.bbox[3]) {
+          if (!tileHasFace(tileBase, clipFaceIdx)) {
             clipCov = 0;
           } else {
-            let hits = 0;
-            for (let sy = 0; sy < AA_GRID; sy++) {
-              const py = f32(y + (sy + 0.5) / 4.0);
-              for (let sx = 0; sx < AA_GRID; sx++) {
-                const px = f32(x + (sx + 0.5) / 4.0);
-                if (pointInFaceF32(px, py, cf.polyOffset, cf.polyLen)) hits += 1;
+            const cf = readFace(clipFaceIdx);
+            if (x + 1 < cf.bbox[0] || x > cf.bbox[2] || y + 1 < cf.bbox[1] || y > cf.bbox[3]) {
+              clipCov = 0;
+            } else {
+              let hits = 0;
+              for (let sy = 0; sy < AA_GRID; sy++) {
+                const py = f32(y + (sy + 0.5) / 4.0);
+                for (let sx = 0; sx < AA_GRID; sx++) {
+                  const px = f32(x + (sx + 0.5) / 4.0);
+                  if (pointInFaceF32(px, py, cf.polyOffset, cf.polyLen)) hits += 1;
+                }
               }
+              clipCov = f32(hits / 16.0);
             }
-            clipCov = f32(hits / 16.0);
           }
         }
         const effAlpha = f32(opacity * clipCov);
@@ -1028,44 +990,60 @@ export function renderWorldGpuSimF32(world: WorldStateV9, opts: RenderOptsV9): I
 
         let src: [number, number, number, number] = [0, 0, 0, 0];
         if (payloadKind === 2) {
-          let acc0 = 0;
-          let acc1 = 0;
-          let acc2 = 0;
-          let acc3 = 0;
-          for (let sy = 0; sy < AA_GRID; sy++) {
-            const py = f32(y + (sy + 0.5) / 4.0);
-            for (let sx = 0; sx < AA_GRID; sx++) {
-              const px = f32(x + (sx + 0.5) / 4.0);
-              let winner = -1;
-              for (let k = 0; k < itemCount; k++) {
-                const fi = frame.cmdItems[itemOffset + k];
-                const f = readFace(fi);
-                if (px >= f.bbox[0] && px <= f.bbox[2] && py >= f.bbox[1] && py <= f.bbox[3]) {
-                  if (pointInFaceF32(px, py, f.polyOffset, f.polyLen)) {
-                    winner = fi;
-                  }
-                }
-              }
-              if (winner >= 0) {
-                const wf = readFace(winner);
-                const pm =
-                  wf.fillKind === 0
-                    ? premulF32(wf.solid[0], wf.solid[1], wf.solid[2], wf.solid[3])
-                    : (() => {
-                        const c = evalMvcF32(cx, cy, wf.polyOffset, wf.polyLen);
-                        return premulF32(c[0], c[1], c[2], c[3]);
-                      })();
-                acc0 = f32(acc0 + pm[0]);
-                acc1 = f32(acc1 + pm[1]);
-                acc2 = f32(acc2 + pm[2]);
-                acc3 = f32(acc3 + pm[3]);
-              }
+          let anyCandidate = false;
+          for (let k = 0; k < itemCount; k++) {
+            const fi = frame.cmdItems[itemOffset + k];
+            if (!tileHasFace(tileBase, fi)) continue;
+            const f = readFace(fi);
+            if (x + 1 >= f.bbox[0] && x <= f.bbox[2] && y + 1 >= f.bbox[1] && y <= f.bbox[3]) {
+              anyCandidate = true;
+              break;
             }
           }
-          src = [f32(acc0 / 16.0), f32(acc1 / 16.0), f32(acc2 / 16.0), f32(acc3 / 16.0)];
+          if (anyCandidate) {
+            let acc0 = 0;
+            let acc1 = 0;
+            let acc2 = 0;
+            let acc3 = 0;
+            for (let sy = 0; sy < AA_GRID; sy++) {
+              const py = f32(y + (sy + 0.5) / 4.0);
+              for (let sx = 0; sx < AA_GRID; sx++) {
+                const px = f32(x + (sx + 0.5) / 4.0);
+                let winner = -1;
+                for (let k = 0; k < itemCount; k++) {
+                  const fi = frame.cmdItems[itemOffset + k];
+                  if (!tileHasFace(tileBase, fi)) continue;
+                  const f = readFace(fi);
+                  if (px >= f.bbox[0] && px <= f.bbox[2] && py >= f.bbox[1] && py <= f.bbox[3]) {
+                    if (pointInFaceF32(px, py, f.polyOffset, f.polyLen)) {
+                      winner = fi;
+                    }
+                  }
+                }
+                if (winner >= 0) {
+                  const wf = readFace(winner);
+                  const pm =
+                    wf.fillKind === 0
+                      ? premulF32(wf.solid[0], wf.solid[1], wf.solid[2], wf.solid[3])
+                      : wf.fillKind === 1
+                        ? (() => {
+                            const c = evalMvcF32(cx, cy, wf.polyOffset, wf.polyLen);
+                            return premulF32(c[0], c[1], c[2], c[3]);
+                          })()
+                        : sampleMatterTextureF32(cx, cy, wf);
+                  acc0 = f32(acc0 + pm[0]);
+                  acc1 = f32(acc1 + pm[1]);
+                  acc2 = f32(acc2 + pm[2]);
+                  acc3 = f32(acc3 + pm[3]);
+                }
+              }
+            }
+            src = [f32(acc0 / 16.0), f32(acc1 / 16.0), f32(acc2 / 16.0), f32(acc3 / 16.0)];
+          }
         } else if (payloadKind === 1) {
           for (let k = 0; k < itemCount; k++) {
             const ei = frame.cmdItems[itemOffset + k];
+            if (!tileHasEdge(tileBase, ei)) continue;
             const scol = evalEdgeStrokeF32(cx, cy, ei);
             src = blendPremulF32(scol, src, 1.0, 0);
           }

@@ -15,18 +15,27 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const WEB_ENTRY_JS = path.join(PUBLIC_DIR, 'dist', 'studio-web', 'src', 'app.js');
 
+const WEB_WASM_DEST = path.join(PUBLIC_DIR, 'dist', 'mo2d_wasm.wasm');
+const NODE_WASM_SRC = path.join(REPO_ROOT, 'packages', 'mo2d-ts', 'wasm', 'mo2d_wasm.wasm');
+
 function ensureWebBundleBuilt(): void {
-  if (fs.existsSync(WEB_ENTRY_JS)) return;
-  const tscBin = path.join(REPO_ROOT, 'node_modules', '.bin', 'tsc');
-  if (!fs.existsSync(tscBin)) return;
-  try {
-    console.log('mo2d dev server: compiling web bundle (tsconfig.web.json)...');
-    execFileSync(tscBin, ['-p', path.join(REPO_ROOT, 'tsconfig.web.json')], {
-      cwd: REPO_ROOT,
-      stdio: 'inherit',
-    });
-  } catch (err) {
-    console.error('mo2d dev server: failed to build web bundle:', err);
+  if (!fs.existsSync(WEB_ENTRY_JS)) {
+    const tscBin = path.join(REPO_ROOT, 'node_modules', '.bin', 'tsc');
+    if (fs.existsSync(tscBin)) {
+      try {
+        console.log('mo2d dev server: compiling web bundle (tsconfig.web.json)...');
+        execFileSync(tscBin, ['-p', path.join(REPO_ROOT, 'tsconfig.web.json')], {
+          cwd: REPO_ROOT,
+          stdio: 'inherit',
+        });
+      } catch (err) {
+        console.error('mo2d dev server: failed to build web bundle:', err);
+      }
+    }
+  }
+  if (!fs.existsSync(WEB_WASM_DEST) && fs.existsSync(NODE_WASM_SRC)) {
+    fs.mkdirSync(path.dirname(WEB_WASM_DEST), { recursive: true });
+    fs.copyFileSync(NODE_WASM_SRC, WEB_WASM_DEST);
   }
 }
 const DEMO_DIR = path.join(REPO_ROOT, 'crates', 'mo2d-legacy', 'demo');
@@ -43,6 +52,7 @@ const MIME_TYPES: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.wasm': 'application/wasm',
   '.md': 'text/markdown; charset=utf-8',
 };
 

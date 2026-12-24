@@ -30,6 +30,7 @@ import {
 } from './curve_complex.ts';
 import { validateAndToposortWarpDag } from './matter_lens.ts';
 import { type BlendMode, type DrawPayload, type SceneNode } from './scene_tree.ts';
+import { getMo2dWasm } from './wasm_core.ts';
 import { validateWorldWellFormed, type WorldStateV9 } from './world_machine.ts';
 
 /** Fixed 16-step classical RK4 integration count for `SE(2)` SVF ODE flow (RFC-002 §2). */
@@ -1144,6 +1145,10 @@ function rasterizeRect(
 
 /** Full-frame deterministic CPU oracle render of a v9.0 `WorldStateV9`. */
 export function renderWorldCpu(world: WorldStateV9, opts: RenderOptsV9): ImageV9 {
+  const wasm = getMo2dWasm();
+  if (wasm) {
+    return wasm.renderWorldCpu(world, opts);
+  }
   validateWorldWellFormed(world);
   const evalC = evaluateComplex(world, opts);
   const grid = opts.enableTileCulling ? TileGrid16.build(opts.width, opts.height, evalC) : null;

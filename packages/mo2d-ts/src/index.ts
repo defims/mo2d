@@ -15,4 +15,6 @@ export * from './std_library.ts';
 export * from './illustration_kit.ts';
 export * from './unified_stage.ts';
 export * from './showcase_library.ts';
+export * from './wire_v9.ts';
+export * from './wasm_core.ts';
 export * from './stage_controller.ts';

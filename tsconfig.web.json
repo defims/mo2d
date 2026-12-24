@@ -14,5 +14,8 @@
   "include": [
     "packages/mo2d-ts/src/**/*.ts",
     "packages/studio-web/src/**/*.ts"
+  ],
+  "exclude": [
+    "packages/mo2d-ts/src/wasm_node.ts"
   ]
 }

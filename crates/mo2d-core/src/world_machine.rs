@@ -263,6 +263,10 @@ pub enum WorldOp {
         node_id: NodeId,
         clip_face: Option<FaceId>,
     },
+    SetNodeSealed {
+        node_id: NodeId,
+        sealed: bool,
+    },
     AddWarpEdge {
         edge: WarpEdge,
     },
@@ -450,6 +454,8 @@ pub fn world_step(cap: Capability, w: &WorldState, op: WorldOp) -> WorldStepResu
             }
             let v_mid_id = v_mid.id;
             let v_mid_epoch = v_mid.topo_epoch;
+            let old_start_epoch = w.vertex_epoch(orig.v_start);
+            let old_end_epoch = w.vertex_epoch(orig.v_end);
             let cc_next = split_complex_edge(
                 &w.complex, &orig, v_mid, e1_id, e2_id, ctrl1, ctrl2, w1, w2, c_mid,
             );
@@ -461,6 +467,8 @@ pub fn world_step(cap: Capability, w: &WorldState, op: WorldOp) -> WorldStepResu
             next.edge_topo_epoch.insert(orig.id, bumped);
             next.edge_topo_epoch.insert(e1_id, orig.topo_epoch + 1);
             next.edge_topo_epoch.insert(e2_id, orig.topo_epoch + 1);
+            next.vertex_topo_epoch.insert(orig.v_start, old_start_epoch + 1);
+            next.vertex_topo_epoch.insert(orig.v_end, old_end_epoch + 1);
             next.vertex_topo_epoch.insert(v_mid_id, v_mid_epoch);
             next.op_log.push(op);
             WorldStepResult::Ok(next)
@@ -494,6 +502,15 @@ pub fn world_step(cap: Capability, w: &WorldState, op: WorldOp) -> WorldStepResu
             }
             let mut next = w.clone();
             next.scene = next.scene.set_clip(node_id, clip_face);
+            next.op_log.push(op);
+            WorldStepResult::Ok(next)
+        }
+        WorldOp::SetNodeSealed { node_id, sealed } => {
+            if cap != Capability::Builder {
+                return WorldStepResult::RejectedCapability;
+            }
+            let mut next = w.clone();
+            next.scene = next.scene.set_sealed(node_id, sealed);
             next.op_log.push(op);
             WorldStepResult::Ok(next)
         }

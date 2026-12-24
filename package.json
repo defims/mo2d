@@ -8,7 +8,9 @@
     "dev": "node packages/studio-web/server.ts",
     "start": "node packages/studio-web/server.ts",
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.web.json",
-    "build:pages": "npm run build && node scripts/build_pages.mjs",
+    "build:wasm": "node scripts/build_wasm.mjs",
+    "build:pages": "npm run build:wasm && npm run build && node scripts/build_pages.mjs",
+    "sync:wgsl": "node scripts/sync_wgsl.mjs",
     "lint": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "verify:lean": "lake -d formal build",
     "verify:v9": "node verify/test_v9_runtime.ts",
@@ -17,7 +19,9 @@
     "verify:m4": "node verify/test_v9_stage_m4.ts",
     "verify:v91": "node verify/test_v91_invariants.ts",
     "verify:parity": "node verify/test_cross_runtime_parity.ts",
-    "verify": "lake -d formal build && node verify/check_spec_sync.ts && node verify/falsify_continuous.ts && node verify/test_v9_runtime.ts && node verify/test_v9_render_m2.ts && node verify/test_v9_std_library_m3.ts && node verify/test_v9_stage_m4.ts && node verify/test_v91_invariants.ts && node verify/test_cross_runtime_parity.ts"
+    "verify:trace": "node verify/test_trace_parity.ts",
+    "verify:wasm": "node verify/test_wasm_core.ts",
+    "verify": "lake -d formal build && node verify/check_spec_sync.ts && node verify/falsify_continuous.ts && node verify/test_v9_runtime.ts && node verify/test_v9_render_m2.ts && node verify/test_v9_std_library_m3.ts && node verify/test_v9_stage_m4.ts && node verify/test_v91_invariants.ts && node verify/test_cross_runtime_parity.ts && node verify/test_trace_parity.ts && node verify/test_wasm_core.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

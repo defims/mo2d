@@ -207,17 +207,53 @@ structure PortSpec where
   maxVal : Scalar
   deriving DecidableEq, Repr
 
+/-- Exact range guard for a declared `PortSpec`: `minVal ≤ val ≤ maxVal`. -/
+def PortSpec.accepts (p : PortSpec) (val : Scalar) : Bool :=
+  decide (p.minVal ≤ val ∧ val ≤ p.maxVal)
+
+/-- Backward-compatible port interface upgrade: every port in `oldPorts` still exists in
+    `newPorts` with a range at least as wide (`new.minVal ≤ old.minVal` and `old.maxVal ≤ new.maxVal`). -/
+def PortsBackwardCompatible (oldPorts newPorts : List PortSpec) : Prop :=
+  ∀ pid oldSpec,
+    oldPorts.find? (fun p => p.portId == pid) = some oldSpec →
+    ∃ newSpec,
+      newPorts.find? (fun p => p.portId == pid) = some newSpec ∧
+      newSpec.minVal ≤ oldSpec.minVal ∧
+      oldSpec.maxVal ≤ newSpec.maxVal
+
+theorem PortsBackwardCompatible.refl (ports : List PortSpec) :
+    PortsBackwardCompatible ports ports := by
+  intro pid spec hFind
+  exact ⟨spec, hFind, Int.le_refl _, Int.le_refl _⟩
+
+theorem PortSpec.accepts_of_wider {oldSpec newSpec : PortSpec} {val : Scalar}
+    (hMin : newSpec.minVal ≤ oldSpec.minVal)
+    (hMax : oldSpec.maxVal ≤ newSpec.maxVal)
+    (hAcc : oldSpec.accepts val = true) :
+    newSpec.accepts val = true := by
+  unfold PortSpec.accepts at hAcc ⊢
+  have ⟨hLo, hHi⟩ := decide_eq_true_eq.mp hAcc
+  exact decide_eq_true_eq.mpr ⟨Int.le_trans hMin hLo, Int.le_trans hHi hMax⟩
+
 /-- Encapsulated Asset ("Car"): private geometry & rig + stable `publicPorts` + runtime port state. -/
 structure EncapsulatedAsset where
   privateComplex : CurveComplex
   publicPorts    : List PortSpec
   portValues     : PortId → Scalar
 
+def EncapsulatedAsset.findPort (a : EncapsulatedAsset) (pid : PortId) : Option PortSpec :=
+  a.publicPorts.find? (fun p => p.portId == pid)
+
 def EncapsulatedAsset.hasPort (a : EncapsulatedAsset) (pid : PortId) : Bool :=
   a.publicPorts.any (fun p => p.portId == pid)
 
+def EncapsulatedAsset.acceptsPort (a : EncapsulatedAsset) (pid : PortId) (val : Scalar) : Bool :=
+  match a.findPort pid with
+  | some spec => spec.accepts val
+  | none      => false
+
 /-- Operations targeting an `EncapsulatedAsset`:
-    - `drivePort`: public `Lens.put` allowed for BOTH `driver` and `builder`.
+    - `drivePort`: public `Lens.put` allowed for BOTH `driver` and `builder` within `PortSpec` bounds.
     - `editPrivateVertex`: private geometry edit allowed ONLY for `builder`. -/
 inductive AssetOp where
   | drivePort (pid : PortId) (val : Scalar)
@@ -225,7 +261,7 @@ inductive AssetOp where
   deriving DecidableEq, Repr
 
 def AssetOp.permitted (cap : Capability) (a : EncapsulatedAsset) : AssetOp → Bool
-  | .drivePort pid _         => a.hasPort pid
+  | .drivePort pid val       => a.acceptsPort pid val
   | .editPrivateVertex _ _ _ => cap == .builder
 
 def applyAssetOp (cap : Capability) (a : EncapsulatedAsset) (op : AssetOp) :
@@ -255,9 +291,9 @@ theorem driver_preserves_private_rig_step (a a' : EncapsulatedAsset) (op : Asset
   cases op with
   | drivePort pid val =>
     unfold applyAssetOp AssetOp.permitted at hStep
-    cases hHas : a.hasPort pid
-    · simp [hHas] at hStep
-    · simp only [hHas, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hStep
+    cases hAcc : a.acceptsPort pid val
+    · simp [hAcc] at hStep
+    · simp only [hAcc, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hStep
       subst hStep
       exact ⟨rfl, rfl⟩
   | editPrivateVertex vid d prevOnly =>
@@ -287,12 +323,12 @@ theorem driver_preserves_private_rig (script : List AssetOp) (a a' : Encapsulate
 
 /-- Theorem 4.8 (`upgrade_preserves_driver_script` — Backward-Compatible Engine Upgrade):
     If a Builder upgrades `aV1` to `aV2` (completely redrawing `privateComplex` with new
-    curves/topology) while keeping the same `publicPorts` signature, ANY `driver` animation
-    or gameplay script that succeeds on `aV1` is GUARANTEED to succeed on `aV2` with
-    zero errors! -/
+    curves/topology) while satisfying `PortsBackwardCompatible aV1.publicPorts aV2.publicPorts`
+    (retaining every v1 port with equal or wider `[minVal, maxVal]` range), ANY `driver`
+    animation or gameplay script that succeeds on `aV1` is GUARANTEED to succeed on `aV2`! -/
 theorem upgrade_preserves_driver_script (script : List AssetOp)
     (aV1 aV2 : EncapsulatedAsset)
-    (hSameInterface : aV1.publicPorts = aV2.publicPorts)
+    (hCompat : PortsBackwardCompatible aV1.publicPorts aV2.publicPorts)
     (hValidV1 : (applyAssetScript .driver aV1 script).isSome = true) :
     (applyAssetScript .driver aV2 script).isSome = true := by
   induction script generalizing aV1 aV2 with
@@ -307,23 +343,30 @@ theorem upgrade_preserves_driver_script (script : List AssetOp)
       | editPrivateVertex _ _ _ =>
         simp [applyAssetOp, AssetOp.permitted] at hStep1
       | drivePort pid val =>
-        have hPortEq : aV1.hasPort pid = aV2.hasPort pid := by
-          simp [EncapsulatedAsset.hasPort, hSameInterface]
         unfold applyAssetOp AssetOp.permitted at hStep1
-        cases hHas : aV1.hasPort pid
-        · simp [hHas] at hStep1
-        · simp only [hHas, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hStep1
-          have hHas2 : aV2.hasPort pid = true := by rw [← hPortEq]; exact hHas
-          have hStep2 : applyAssetOp .driver aV2 (.drivePort pid val) =
-              some { aV2 with portValues := fun p => if p == pid then val else aV2.portValues p } := by
-            simp [applyAssetOp, AssetOp.permitted, hHas2]
-          rw [hStep2]
-          have hMidPorts : aV1Mid.publicPorts = aV2.publicPorts := by
-            rw [← hStep1]
-            exact hSameInterface
-          exact ih aV1Mid
-            { aV2 with portValues := fun p => if p == pid then val else aV2.portValues p }
-            hMidPorts hValidV1
+        cases hAcc1 : aV1.acceptsPort pid val
+        · simp [hAcc1] at hStep1
+        · simp only [hAcc1, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at hStep1
+          unfold EncapsulatedAsset.acceptsPort EncapsulatedAsset.findPort at hAcc1
+          cases hFind1 : aV1.publicPorts.find? (fun p => p.portId == pid) with
+          | none => rw [hFind1] at hAcc1; cases hAcc1
+          | some oldSpec =>
+            rw [hFind1] at hAcc1
+            obtain ⟨newSpec, hFind2, hMin, hMax⟩ := hCompat pid oldSpec hFind1
+            have hAcc2 : aV2.acceptsPort pid val = true := by
+              unfold EncapsulatedAsset.acceptsPort EncapsulatedAsset.findPort
+              rw [hFind2]
+              exact PortSpec.accepts_of_wider hMin hMax hAcc1
+            have hStep2 : applyAssetOp .driver aV2 (.drivePort pid val) =
+                some { aV2 with portValues := fun p => if p == pid then val else aV2.portValues p } := by
+              simp [applyAssetOp, AssetOp.permitted, hAcc2]
+            rw [hStep2]
+            have hMidCompat : PortsBackwardCompatible aV1Mid.publicPorts aV2.publicPorts := by
+              rw [← hStep1]
+              exact hCompat
+            exact ih aV1Mid
+              { aV2 with portValues := fun p => if p == pid then val else aV2.portValues p }
+              hMidCompat hValidV1
 
 /-! ### 6. Keyframe-Level Human Protection Safety (`(timelineId, targetId, tick)`) -/
 

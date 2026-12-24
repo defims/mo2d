@@ -179,6 +179,29 @@ impl SceneNode {
         }
     }
 
+    /// Update boundary seal lock on `target` decoupled from geometry/physics.
+    pub fn set_sealed(&self, target: NodeId, new_sealed: bool) -> Self {
+        Self {
+            id: self.id,
+            visible: self.visible,
+            opacity: self.opacity,
+            blend: self.blend,
+            clip_face: self.clip_face,
+            payload: self.payload.clone(),
+            children: self
+                .children
+                .iter()
+                .map(|c| c.set_sealed(target, new_sealed))
+                .collect(),
+            asset_ref: self.asset_ref,
+            sealed: if self.id == target {
+                new_sealed
+            } else {
+                self.sealed
+            },
+        }
+    }
+
     /// Atomically rewrite edge references across the entire scene tree when `target_id` splits.
     pub fn rewrite_for_split(&self, target_id: EdgeId, e1_id: EdgeId, e2_id: EdgeId) -> Self {
         Self {
@@ -198,9 +221,21 @@ impl SceneNode {
         }
     }
 
-    /// Validate `SceneRefsValid`: every `clip_face`, `EdgeId`, and `FaceId` exists in `cc`,
-    /// and `opacity <= 1000`.
+    /// Validate `SceneRefsValid` + `SceneNode.idsNodup`: every `NodeId` is globally unique,
+    /// every `clip_face`, `EdgeId`, and `FaceId` exists in `cc`, and `opacity <= 1000`.
     pub fn validate_refs(&self, cc: &CurveComplex) -> Result<(), String> {
+        let mut seen = std::collections::BTreeSet::new();
+        self.validate_refs_inner(cc, &mut seen)
+    }
+
+    fn validate_refs_inner(
+        &self,
+        cc: &CurveComplex,
+        seen: &mut std::collections::BTreeSet<NodeId>,
+    ) -> Result<(), String> {
+        if !seen.insert(self.id) {
+            return Err(format!("duplicate SceneNode id {} in SceneTree", self.id));
+        }
         if self.opacity > 1000 {
             return Err(format!(
                 "SceneNode {} opacity {} exceeds fixed-point max 1000",
@@ -217,7 +252,7 @@ impl SceneNode {
         }
         self.payload.validate_refs(cc)?;
         for child in &self.children {
-            child.validate_refs(cc)?;
+            child.validate_refs_inner(cc, seen)?;
         }
         Ok(())
     }

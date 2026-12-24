@@ -182,7 +182,15 @@ export function rewriteSceneForSplit(
   };
 }
 
-export function validateSceneRefs(node: SceneNode, cc: CurveComplex): void {
+export function validateSceneRefs(
+  node: SceneNode,
+  cc: CurveComplex,
+  seenIds: Set<NodeId> = new Set<NodeId>(),
+): void {
+  if (seenIds.has(node.id)) {
+    throw new Error(`duplicate SceneNode id ${node.id} in SceneTree`);
+  }
+  seenIds.add(node.id);
   if (!Number.isSafeInteger(node.opacity) || node.opacity < 0 || node.opacity > 1000) {
     throw new Error(`SceneNode ${node.id} opacity must be integer in 0..=1000, got ${node.opacity}`);
   }
@@ -206,7 +214,7 @@ export function validateSceneRefs(node: SceneNode, cc: CurveComplex): void {
     }
   }
   for (const child of node.children) {
-    validateSceneRefs(child, cc);
+    validateSceneRefs(child, cc, seenIds);
   }
 }
 

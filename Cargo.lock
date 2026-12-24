@@ -388,6 +388,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mo2d-wasm"
+version = "0.9.1"
+dependencies = [
+ "mo2d-core",
+]
+
+[[package]]
 name = "naga"
 version = "30.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

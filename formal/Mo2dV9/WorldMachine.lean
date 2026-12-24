@@ -215,6 +215,24 @@ mutual
         rewriteSceneForSplitList targetId e1Id e2Id cs
 end
 
+mutual
+  private theorem rewriteSceneForSplit_collectIds (targetId e1Id e2Id : EdgeId) :
+      ∀ n : SceneNode, (rewriteSceneForSplit targetId e1Id e2Id n).collectIds = n.collectIds
+    | .mk _ _ _ _ _ _ cs => by
+        simp only [rewriteSceneForSplit, SceneNode.collectIds,
+                   rewriteSceneForSplitList_collectIds targetId e1Id e2Id cs]
+
+  private theorem rewriteSceneForSplitList_collectIds (targetId e1Id e2Id : EdgeId) :
+      ∀ cs : List SceneNode,
+        SceneNode.collectIdsList (rewriteSceneForSplitList targetId e1Id e2Id cs) =
+          SceneNode.collectIdsList cs
+    | []      => rfl
+    | c :: cs => by
+        simp only [rewriteSceneForSplitList, SceneNode.collectIdsList,
+                   rewriteSceneForSplit_collectIds targetId e1Id e2Id c,
+                   rewriteSceneForSplitList_collectIds targetId e1Id e2Id cs]
+end
+
 /-- Concrete `CurveComplex` atomic shared-edge split builder. -/
 def splitComplexEdge (cc : CurveComplex) (orig : CurveEdge) (vMid : Vertex)
     (e1Id e2Id : EdgeId)
@@ -411,6 +429,9 @@ structure World where
   edgeTopoEpoch    : EdgeId → Epoch
   isHumanProtected : VertexId → Bool
 
+def World.findPort (w : World) (pid : PortId) : Option PortSpec :=
+  w.publicPorts.find? (fun p => p.portId == pid)
+
 def World.hasPort (w : World) (pid : PortId) : Bool :=
   w.publicPorts.any (fun p => p.portId == pid)
 
@@ -419,12 +440,14 @@ def World.hasPort (w : World) (pid : PortId) : Bool :=
     2. Every face in `CurveComplex` is a strictly closed head-to-tail half-edge cycle.
     3. Every clip mask and draw payload in the inductive `SceneTree` resolves to valid
        entities in `CurveComplex`.
-    4. The `WarpDAG` is strictly ranked acyclic (forbidding cycles of ANY length `k ≥ 1`). -/
+    4. Every `NodeId` in `SceneTree` is globally unique (`w.scene.idsNodup`).
+    5. The `WarpDAG` is strictly ranked acyclic (forbidding cycles of ANY length `k ≥ 1`). -/
 structure WorldWellFormed (w : World) : Prop where
-  edgesValid  : EdgesHaveValidVertices w.complex
-  facesClosed : AllFacesStrictClosed w.complex
-  sceneValid  : SceneRefsValid w.complex w.scene
-  warpAcyclic : WarpDagAcyclic w.warpEdges w.warpRank
+  edgesValid     : EdgesHaveValidVertices w.complex
+  facesClosed    : AllFacesStrictClosed w.complex
+  sceneValid     : SceneRefsValid w.complex w.scene
+  sceneIdsUnique : w.scene.idsNodup
+  warpAcyclic    : WarpDagAcyclic w.warpEdges w.warpRank
 
 /-! ### 4. Unified `WorldOp`, `worldStep` & End-to-End Preservation Proofs -/
 
@@ -445,6 +468,7 @@ inductive WorldStepResult where
   | ok (w' : World)
   | rejectedCapability
   | rejectedUnknownPort (pid : PortId)
+  | rejectedPortOutOfRange (pid : PortId) (val minVal maxVal : Scalar)
   | rejectedProtected (vid : VertexId)
   | rejectedStaleTopology (id : Nat) (expected actual : Epoch)
   | rejectedInvalidSplit
@@ -454,10 +478,13 @@ inductive WorldStepResult where
 def worldStep (cap : Capability) (w : World) (op : WorldOp) : WorldStepResult :=
   match op with
   | .drivePort pid val =>
-      if !w.hasPort pid then
-        .rejectedUnknownPort pid
-      else
-        .ok { w with portValues := fun p => if p == pid then val else w.portValues p }
+      match w.findPort pid with
+      | none => .rejectedUnknownPort pid
+      | some spec =>
+          if !spec.accepts val then
+            .rejectedPortOutOfRange pid val spec.minVal spec.maxVal
+          else
+            .ok { w with portValues := fun p => if p == pid then val else w.portValues p }
   | .deformVertex author vid expectedEpoch delta prevOnly =>
       if cap != .builder then
         .rejectedCapability
@@ -484,6 +511,9 @@ def worldStep (cap : Capability) (w : World) (op : WorldOp) : WorldStepResult :=
               .ok { w with
                 complex := cc'
                 scene := sc'
+                vertexTopoEpoch := fun vid =>
+                  if vid == orig.vStart || vid == orig.vEnd then w.vertexTopoEpoch vid + 1
+                  else w.vertexTopoEpoch vid
                 edgeTopoEpoch := fun eid =>
                   if eid == orig.id then w.edgeTopoEpoch eid + 1 else w.edgeTopoEpoch eid }
   | .setNodeVisible nid vis =>
@@ -716,13 +746,17 @@ theorem worldStep_preserves_wf (cap : Capability) (w w' : World) (op : WorldOp)
     WorldWellFormed w' := by
   cases op with
   | drivePort pid val =>
-    unfold worldStep at hStep
-    cases hHas : w.hasPort pid
-    · simp [hHas] at hStep
-    · simp only [hHas, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-                 WorldStepResult.ok.injEq] at hStep
-      subst hStep
-      exact ⟨hWf.edgesValid, hWf.facesClosed, hWf.sceneValid, hWf.warpAcyclic⟩
+    simp only [worldStep] at hStep
+    cases hFind : w.findPort pid with
+    | none => rw [hFind] at hStep; cases hStep
+    | some spec =>
+      rw [hFind] at hStep
+      cases hAcc : spec.accepts val
+      · simp [hAcc] at hStep
+      · simp only [hAcc, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+                   WorldStepResult.ok.injEq] at hStep
+        subst hStep
+        exact ⟨hWf.edgesValid, hWf.facesClosed, hWf.sceneValid, hWf.sceneIdsUnique, hWf.warpAcyclic⟩
   | deformVertex author vid expectedEpoch delta prevOnly =>
     unfold worldStep at hStep
     cases hCap : (cap != .builder)
@@ -731,7 +765,7 @@ theorem worldStep_preserves_wf (cap : Capability) (w w' : World) (op : WorldOp)
         · simp only [hCap, hEp, hProt, Bool.false_eq_true, ↓reduceIte,
                      WorldStepResult.ok.injEq] at hStep
           subst hStep
-          refine ⟨?_, ?_, ?_, hWf.warpAcyclic⟩
+          refine ⟨?_, ?_, ?_, hWf.sceneIdsUnique, hWf.warpAcyclic⟩
           · intro e hMem
             have hOld := hWf.edgesValid e hMem
             refine ⟨?_, ?_⟩
@@ -784,7 +818,7 @@ theorem worldStep_preserves_wf (cap : Capability) (w w' : World) (op : WorldOp)
             cases hF : w.complex.findEdge e2Id
             · rfl
             · rw [hF] at hParts; simp at hParts
-          refine ⟨?_, ?_, ?_, hWf.warpAcyclic⟩
+          refine ⟨?_, ?_, ?_, ?_, hWf.warpAcyclic⟩
           · exact edgesHaveValidVertices_split w.complex orig vMid e1Id e2Id
               hOrigMem hWf.edgesValid c1x c1y c1r c2x c2y c2r w1 w2 cMid
           · intro f' hMem'
@@ -795,6 +829,9 @@ theorem worldStep_preserves_wf (cap : Capability) (w w' : World) (op : WorldOp)
               hOrigFind hNe12 hFresh1 hFresh2 c1x c1y c1r c2x c2y c2r w1 w2 cMid hWalk⟩
           · exact sceneRefsValid_split w.complex orig vMid e1Id e2Id hNe12 hFresh1 hFresh2
               c1x c1y c1r c2x c2y c2r w1 w2 cMid w.scene hWf.sceneValid
+          · unfold SceneNode.idsNodup
+            rw [rewriteSceneForSplit_collectIds]
+            exact hWf.sceneIdsUnique
         · simp [hGuard] at hStep
     · simp [hCap] at hStep
   | setNodeVisible nid vis =>
@@ -802,18 +839,24 @@ theorem worldStep_preserves_wf (cap : Capability) (w w' : World) (op : WorldOp)
     cases hCap : (cap != .builder)
     · simp only [hCap, Bool.false_eq_true, ↓reduceIte, WorldStepResult.ok.injEq] at hStep
       subst hStep
-      exact ⟨hWf.edgesValid, hWf.facesClosed,
-             sceneRefsValid_setVisible w.complex nid vis w.scene hWf.sceneValid,
-             hWf.warpAcyclic⟩
+      refine ⟨hWf.edgesValid, hWf.facesClosed,
+              sceneRefsValid_setVisible w.complex nid vis w.scene hWf.sceneValid, ?_,
+              hWf.warpAcyclic⟩
+      unfold SceneNode.idsNodup
+      rw [SceneNode.setVisible_collectIds]
+      exact hWf.sceneIdsUnique
     · simp [hCap] at hStep
   | setNodeBlend nid blend =>
     unfold worldStep at hStep
     cases hCap : (cap != .builder)
     · simp only [hCap, Bool.false_eq_true, ↓reduceIte, WorldStepResult.ok.injEq] at hStep
       subst hStep
-      exact ⟨hWf.edgesValid, hWf.facesClosed,
-             sceneRefsValid_setBlend w.complex nid blend w.scene hWf.sceneValid,
-             hWf.warpAcyclic⟩
+      refine ⟨hWf.edgesValid, hWf.facesClosed,
+              sceneRefsValid_setBlend w.complex nid blend w.scene hWf.sceneValid, ?_,
+              hWf.warpAcyclic⟩
+      unfold SceneNode.idsNodup
+      rw [SceneNode.setBlend_collectIds]
+      exact hWf.sceneIdsUnique
     · simp [hCap] at hStep
   | addWarpEdge e =>
     unfold worldStep at hStep
@@ -824,7 +867,7 @@ theorem worldStep_preserves_wf (cap : Capability) (w w' : World) (op : WorldOp)
           decide_eq_true_eq.mpr hLt
         simp only [hDec, ↓reduceIte, WorldStepResult.ok.injEq] at hStep
         subst hStep
-        refine ⟨hWf.edgesValid, hWf.facesClosed, hWf.sceneValid, ?_⟩
+        refine ⟨hWf.edgesValid, hWf.facesClosed, hWf.sceneValid, hWf.sceneIdsUnique, ?_⟩
         intro e' hMem
         rcases List.mem_cons.mp hMem with rfl | hOld
         · exact hLt
@@ -838,13 +881,42 @@ theorem worldStep_preserves_wf (cap : Capability) (w w' : World) (op : WorldOp)
     cases hCap : (cap != .builder)
     · simp only [hCap, Bool.false_eq_true, ↓reduceIte, WorldStepResult.ok.injEq] at hStep
       subst hStep
-      exact ⟨hWf.edgesValid, hWf.facesClosed, hWf.sceneValid, hWf.warpAcyclic⟩
+      exact ⟨hWf.edgesValid, hWf.facesClosed, hWf.sceneValid, hWf.sceneIdsUnique, hWf.warpAcyclic⟩
     · simp [hCap] at hStep
+
+/-- Theorem 5.4b (`splitEdge_invalidates_stale_endpoint_deform`):
+    Splitting an edge `orig` atomically advances `vertexTopoEpoch` on BOTH incident endpoints
+    (`orig.vStart` and `orig.vEnd`), so any concurrent `deformVertex` carrying the pre-split
+    endpoint epoch is deterministically rejected with `.rejectedStaleTopology`! -/
+theorem splitEdge_invalidates_stale_endpoint_deform
+    (w w' : World) (orig : CurveEdge) (targetId : EdgeId) (vMid : Vertex)
+    (e1Id e2Id : EdgeId)
+    (c1x c1y c1r c2x c2y c2r : Scalar) (w1 w2 : PosWeight) (cMid : BilateralColor)
+    (hFind : w.complex.findEdge targetId = some orig)
+    (hSplit : worldStep .builder w
+      (.splitEdge targetId vMid e1Id e2Id c1x c1y c1r c2x c2y c2r w1 w2 cMid) = .ok w')
+    (vid : VertexId) (hInc : vid = orig.vStart ∨ vid = orig.vEnd)
+    (author : AgentKind) (delta : VertexDelta) (prevOnly : Bool) :
+    worldStep .builder w' (.deformVertex author vid (w.vertexTopoEpoch vid) delta prevOnly) =
+      .rejectedStaleTopology vid (w.vertexTopoEpoch vid) (w.vertexTopoEpoch vid + 1) := by
+  unfold worldStep at hSplit
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hFind] at hSplit
+  cases hGuard : (e1Id == e2Id || (w.complex.findEdge e1Id).isSome ||
+      (w.complex.findEdge e2Id).isSome || (w.complex.findVertex vMid.id).isSome)
+  · simp only [hGuard, Bool.false_eq_true, ↓reduceIte, WorldStepResult.ok.injEq] at hSplit
+    subst hSplit
+    have hHit : (vid == orig.vStart || vid == orig.vEnd) = true := by
+      rcases hInc with rfl | rfl <;> simp
+    have hNe : (w.vertexTopoEpoch vid + 1 != w.vertexTopoEpoch vid) = true := by
+      simp [bne, Nat.succ_ne_self]
+    unfold worldStep
+    simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hHit, hNe]
+  · simp [hGuard] at hSplit
 
 /-- Theorem 5.5 (`worldRun_preserves_wf` — Multi-Step End-to-End Induction):
     Executing ANY arbitrary finite sequence `ops : List WorldOp` on a well-formed `World`
     preserves `WorldWellFormed` end-to-end (guaranteeing all faces stay closed, all scene
-    references remain valid, and `WarpDAG` stays free of cycles of any length `k ≥ 1`)! -/
+    references remain valid, `NodeId`s stay unique, and `WarpDAG` stays free of cycles)! -/
 theorem worldRun_preserves_wf (cap : Capability) (ops : List WorldOp) (w w' : World)
     (hWf : WorldWellFormed w) (hRun : worldRun cap w ops = .ok w') :
     WorldWellFormed w' := by
@@ -861,6 +933,7 @@ theorem worldRun_preserves_wf (cap : Capability) (ops : List WorldOp) (w w' : Wo
       exact ih wMid (worldStep_preserves_wf cap w wMid op hWf hStep) hRun
     | rejectedCapability => rw [hStep] at hRun; cases hRun
     | rejectedUnknownPort _ => rw [hStep] at hRun; cases hRun
+    | rejectedPortOutOfRange _ _ _ _ => rw [hStep] at hRun; cases hRun
     | rejectedProtected _ => rw [hStep] at hRun; cases hRun
     | rejectedStaleTopology _ _ _ => rw [hStep] at hRun; cases hRun
     | rejectedInvalidSplit => rw [hStep] at hRun; cases hRun
@@ -931,11 +1004,15 @@ theorem worldDriver_preserves_rig (script : List WorldOp) (w w' : World)
     simp only [worldRun] at hRun
     cases op with
     | drivePort pid val =>
-      unfold worldStep at hRun
-      cases hHas : w.hasPort pid
-      · simp [hHas] at hRun
-      · simp only [hHas, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hRun
-        exact ih { w with portValues := fun p => if p == pid then val else w.portValues p } hRun
+      simp only [worldStep] at hRun
+      cases hFind : w.findPort pid with
+      | none => rw [hFind] at hRun; cases hRun
+      | some spec =>
+        rw [hFind] at hRun
+        cases hAcc : spec.accepts val
+        · simp [hAcc] at hRun
+        · simp only [hAcc, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hRun
+          exact ih { w with portValues := fun p => if p == pid then val else w.portValues p } hRun
     | deformVertex _ _ _ _ _ => simp [worldStep] at hRun
     | splitEdge _ _ _ _ _ _ _ _ _ _ _ _ _ => simp [worldStep] at hRun
     | setNodeVisible _ _ => simp [worldStep] at hRun
@@ -945,13 +1022,14 @@ theorem worldDriver_preserves_rig (script : List WorldOp) (w w' : World)
 
 /-- Theorem 5.10 (`worldUpgrade_preserves_driver_script`):
     If a Builder upgrades a well-formed `World` `wV1` to a completely redrawn/re-rigged
-    well-formed `World` `wV2` while preserving `publicPorts`, then ANY `driver` script
-    that succeeds on `wV1` is GUARANTEED to succeed on `wV2` AND yield a `WorldWellFormed`
-    result! -/
+    well-formed `World` `wV2` while preserving backward-compatible `publicPorts`
+    (`PortsBackwardCompatible wV1.publicPorts wV2.publicPorts`, i.e., every v1 port still
+    exists with equal or wider `[minVal, maxVal]` range), then ANY `driver` script that
+    succeeds on `wV1` is GUARANTEED to succeed on `wV2` AND yield a `WorldWellFormed` result! -/
 theorem worldUpgrade_preserves_driver_script (script : List WorldOp)
     (wV1 wV2 wV1' : World)
     (hWf2 : WorldWellFormed wV2)
-    (hSamePorts : wV1.publicPorts = wV2.publicPorts)
+    (hCompat : PortsBackwardCompatible wV1.publicPorts wV2.publicPorts)
     (hOkV1 : worldRun .driver wV1 script = .ok wV1') :
     ∃ wV2', worldRun .driver wV2 script = .ok wV2' ∧ WorldWellFormed wV2' := by
   induction script generalizing wV1 wV2 with
@@ -961,19 +1039,25 @@ theorem worldUpgrade_preserves_driver_script (script : List WorldOp)
     simp only [worldRun] at hOkV1 ⊢
     cases op with
     | drivePort pid val =>
-      have hPortEq : wV1.hasPort pid = wV2.hasPort pid := by
-        simp [World.hasPort, hSamePorts]
-      unfold worldStep at hOkV1 ⊢
-      cases hHas : wV1.hasPort pid
-      · simp [hHas] at hOkV1
-      · have hHas2 : wV2.hasPort pid = true := by rw [← hPortEq]; exact hHas
-        simp only [hHas, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hOkV1
-        simp only [hHas2, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-        exact ih
-          { wV1 with portValues := fun p => if p == pid then val else wV1.portValues p }
-          { wV2 with portValues := fun p => if p == pid then val else wV2.portValues p }
-          ⟨hWf2.edgesValid, hWf2.facesClosed, hWf2.sceneValid, hWf2.warpAcyclic⟩
-          hSamePorts hOkV1
+      simp only [worldStep] at hOkV1 ⊢
+      cases hFind1 : wV1.findPort pid with
+      | none => rw [hFind1] at hOkV1; cases hOkV1
+      | some oldSpec =>
+        rw [hFind1] at hOkV1
+        cases hAcc1 : oldSpec.accepts val
+        · simp [hAcc1] at hOkV1
+        · simp only [hAcc1, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hOkV1
+          obtain ⟨newSpec, hFind2, hMin, hMax⟩ := hCompat pid oldSpec hFind1
+          have hFind2' : wV2.findPort pid = some newSpec := hFind2
+          have hAcc2 : newSpec.accepts val = true :=
+            PortSpec.accepts_of_wider hMin hMax hAcc1
+          rw [hFind2']
+          simp only [hAcc2, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+          exact ih
+            { wV1 with portValues := fun p => if p == pid then val else wV1.portValues p }
+            { wV2 with portValues := fun p => if p == pid then val else wV2.portValues p }
+            ⟨hWf2.edgesValid, hWf2.facesClosed, hWf2.sceneValid, hWf2.sceneIdsUnique, hWf2.warpAcyclic⟩
+            hCompat hOkV1
     | deformVertex _ _ _ _ _ => simp [worldStep] at hOkV1
     | splitEdge _ _ _ _ _ _ _ _ _ _ _ _ _ => simp [worldStep] at hOkV1
     | setNodeVisible _ _ => simp [worldStep] at hOkV1

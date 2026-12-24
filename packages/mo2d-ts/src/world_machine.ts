@@ -72,6 +72,7 @@ import {
   type BlendMode,
   type SceneNode,
 } from './scene_tree.ts';
+import { getMo2dWasm } from './wasm_core.ts';
 
 export interface ProtectedResidualEntry {
   readonly vertexId: VertexId;
@@ -149,6 +150,11 @@ export function isKeyframeHumanProtected(w: WorldStateV9, addr: KeyframeAddress)
 
 /** Validate global `WorldWellFormed` across all 4 axiom layers. */
 export function validateWorldWellFormed(w: WorldStateV9): void {
+  const wasm = getMo2dWasm();
+  if (wasm) {
+    wasm.validateWorldWellFormed(w);
+    return;
+  }
   validateCurveComplex(w.complex);
   validateSceneRefs(w.scene, w.complex);
 
@@ -313,6 +319,10 @@ export function worldStep(
   w: WorldStateV9,
   op: WorldOp,
 ): WorldStepResult {
+  const wasm = getMo2dWasm();
+  if (wasm) {
+    return wasm.worldStep(cap, w, op);
+  }
   switch (op.kind) {
     case 'drivePort': {
       const spec = w.publicPorts.find((p) => p.portId === op.portId);
@@ -423,6 +433,8 @@ export function worldStep(
         op.cMid,
       );
       const nextScene = rewriteSceneForSplit(w.scene, orig.id, op.e1Id, op.e2Id);
+      const oldStartEpoch = getVertexEpoch(w, orig.vStart);
+      const oldEndEpoch = getVertexEpoch(w, orig.vEnd);
       return {
         kind: 'ok',
         world: {
@@ -437,6 +449,8 @@ export function worldStep(
           },
           vertexTopoEpoch: {
             ...w.vertexTopoEpoch,
+            [orig.vStart]: oldStartEpoch + 1,
+            [orig.vEnd]: oldEndEpoch + 1,
             [op.vMid.id]: op.vMid.topoEpoch,
           },
           opLog: [...w.opLog, op],
@@ -701,6 +715,10 @@ export function worldRun(
   w: WorldStateV9,
   ops: readonly WorldOp[],
 ): WorldStepResult {
+  const wasm = getMo2dWasm();
+  if (wasm) {
+    return wasm.worldRun(cap, w, ops);
+  }
   let cur = w;
   for (const op of ops) {
     const res = worldStep(cap, cur, op);
@@ -724,6 +742,10 @@ export function splitEdgeMultiDescending(
   edgeId: EdgeId,
   requests: readonly MultiSplitRequest[],
 ): WorldStepResult {
+  const wasm = getMo2dWasm();
+  if (wasm) {
+    return wasm.splitEdgeMultiDescending(cap, w, edgeId, requests);
+  }
   if (cap !== 'builder') return { kind: 'rejectedCapability' };
   if (requests.length === 0) return { kind: 'ok', world: w };
 
@@ -849,6 +871,10 @@ export interface SceneDigestV9 {
 }
 
 export function buildSceneDigest(w: WorldStateV9): SceneDigestV9 {
+  const wasm = getMo2dWasm();
+  if (wasm) {
+    return wasm.buildSceneDigest(w);
+  }
   const edgeToFaces = new Map<EdgeId, FaceId[]>();
   for (const f of w.complex.faces) {
     for (const he of f.halfEdges) {

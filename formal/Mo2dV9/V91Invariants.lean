@@ -114,12 +114,16 @@ theorem timeline_step_preserves_topo (cap : Capability) (w w' : World) (op : Tim
   cases op with
   | drivePort pid val =>
     simp only [TimelineDomainOp.toWorldOp, worldStep] at hStep
-    cases hHas : w.hasPort pid
-    · simp [hHas] at hStep
-    · simp only [hHas, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
-                 WorldStepResult.ok.injEq] at hStep
-      subst hStep
-      exact ⟨rfl, rfl, rfl, rfl⟩
+    cases hFind : w.findPort pid with
+    | none => rw [hFind] at hStep; cases hStep
+    | some spec =>
+      rw [hFind] at hStep
+      cases hAcc : spec.accepts val
+      · simp [hAcc] at hStep
+      · simp only [hAcc, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+                   WorldStepResult.ok.injEq] at hStep
+        subst hStep
+        exact ⟨rfl, rfl, rfl, rfl⟩
   | setNodeVisible nid vis =>
     simp only [TimelineDomainOp.toWorldOp, worldStep] at hStep
     cases hCap : (cap != .builder)
@@ -166,6 +170,7 @@ theorem timeline_topo_invariant (cap : Capability) (ops : List TimelineDomainOp)
         exact ⟨h2.1.trans h1.1, h2.2.1.trans h1.2.1, h2.2.2.1.trans h1.2.2.1, h2.2.2.2.trans h1.2.2.2⟩
       | rejectedCapability => rw [hStep] at hRun; cases hRun
       | rejectedUnknownPort _ => rw [hStep] at hRun; cases hRun
+      | rejectedPortOutOfRange _ _ _ _ => rw [hStep] at hRun; cases hRun
       | rejectedProtected _ => rw [hStep] at hRun; cases hRun
       | rejectedStaleTopology _ _ _ => rw [hStep] at hRun; cases hRun
       | rejectedInvalidSplit => rw [hStep] at hRun; cases hRun

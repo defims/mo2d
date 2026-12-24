@@ -1038,3 +1038,64 @@ fn v9_1_exact_3d_residuals_roundtrip_and_canonical_order() {
     assert_eq!(reparsed.exact_3d_residuals.get(&7), None);
     assert_eq!(world_to_json_bytes(&reparsed, &[]).unwrap(), bytes);
 }
+
+#[test]
+fn v9_1_p0_split_endpoint_epoch_and_scene_id_uniqueness() {
+    let w = make_shared_edge_world();
+    let orig_e2 = w.complex.find_edge(2).unwrap().clone();
+    let old_start_ep = w.vertex_epoch(orig_e2.v_start);
+    let old_end_ep = w.vertex_epoch(orig_e2.v_end);
+
+    // 1. Splitting shared edge 2 MUST atomically bump vertex_topo_epoch on BOTH endpoints
+    let split_data = w.complex.compute_rational_split(2, 0.5, 99).unwrap();
+    let w2 = world_step(
+        Capability::Builder,
+        &w,
+        WorldOp::SplitEdge {
+            target_id: 2,
+            v_mid: split_data.v_mid,
+            e1_id: 20,
+            e2_id: 21,
+            ctrl1: split_data.ctrl1,
+            ctrl2: split_data.ctrl2,
+            w1: split_data.w1,
+            w2: split_data.w2,
+            c_mid: split_data.c_mid,
+        },
+    )
+    .into_ok()
+    .unwrap();
+    assert_eq!(w2.vertex_epoch(orig_e2.v_start), old_start_ep + 1);
+    assert_eq!(w2.vertex_epoch(orig_e2.v_end), old_end_ep + 1);
+
+    // Stale deformVertex on BOTH endpoints must be rejected with RejectedStaleTopology
+    for &(vid, old_ep) in &[(orig_e2.v_start, old_start_ep), (orig_e2.v_end, old_end_ep)] {
+        let stale = world_step(
+            Capability::Builder,
+            &w2,
+            WorldOp::DeformVertex {
+                author: AgentKind::Ai,
+                vertex_id: vid,
+                expected_epoch: old_ep,
+                delta: VertexDelta::new(10, -5, 0),
+                prev_only: false,
+            },
+        );
+        assert_eq!(
+            stale,
+            WorldStepResult::RejectedStaleTopology {
+                id: vid,
+                expected: old_ep,
+                actual: old_ep + 1,
+            }
+        );
+    }
+
+    // 2. Duplicate SceneNode id anywhere in SceneTree MUST be rejected (`SceneNode.idsNodup`)
+    let mut dup_world = make_shared_edge_world();
+    dup_world.scene.children[1].id = dup_world.scene.children[0].id;
+    let err = dup_world
+        .validate_well_formed()
+        .expect_err("duplicate SceneNode id must fail WorldWellFormed validation");
+    assert!(err.contains("duplicate SceneNode id"), "unexpected error: {}", err);
+}

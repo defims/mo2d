@@ -59,6 +59,7 @@ import {
   type WorldOp,
   type WorldStateV9,
 } from './world_machine.ts';
+import { getMo2dWasm } from './wasm_core.ts';
 
 export const SCHEMA_V9 = 'mo2d/v9.0';
 export const TIME_UNIT_V9 = 'ticks_254016000000_per_sec';
@@ -524,6 +525,10 @@ export function worldToJsonString(
   world: WorldStateV9,
   unknown: UnknownFields = [],
 ): string {
+  const wasm = getMo2dWasm();
+  if (wasm) {
+    return wasm.worldToJsonString(world, unknown);
+  }
   return `${formatCanonicalJson(worldToJsonObject(world, unknown))}\n`;
 }
 
@@ -1156,6 +1161,10 @@ export function worldFromJsonString(text: string): {
   readonly world: WorldStateV9;
   readonly unknown: UnknownFields;
 } {
+  const wasm = getMo2dWasm();
+  if (wasm) {
+    return wasm.worldFromJsonString(text);
+  }
   const parsed: unknown = JSON.parse(text);
   const o = asObj(parsed, 'document');
   if (o.schema !== SCHEMA_V9) {
@@ -1288,6 +1297,10 @@ export function packPackageBytes(
   blobs: ReadonlyArray<readonly [string, Uint8Array]> = [],
   unknown: UnknownFields = [],
 ): Uint8Array {
+  const wasm = getMo2dWasm();
+  if (wasm) {
+    return wasm.packPackageBytes(world, blobs, unknown);
+  }
   const chunks: Uint8Array[] = [worldToJsonBytes(world, unknown)];
   if (blobs.length > 0) {
     chunks.push(encoder.encode(`${BLOB_MARKER}\n`));
@@ -1307,6 +1320,10 @@ export function packPackageBytes(
 }
 
 export function unpackPackageBytes(bytes: Uint8Array): LoadedV9Package {
+  const wasm = getMo2dWasm();
+  if (wasm) {
+    return wasm.unpackPackageBytes(bytes);
+  }
   const marker = encoder.encode(`\n${BLOB_MARKER}\n`);
   const split = indexOfBytes(bytes, marker);
   if (split < 0) {

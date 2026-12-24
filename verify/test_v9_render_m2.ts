@@ -14,6 +14,8 @@
  */
 
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import {
   blendPremul,
@@ -39,6 +41,8 @@ import {
   renderWorldCpu,
   renderWorldGpuSimF32,
   se2OdeFlowRk4,
+  simulateTileBin16x16F32,
+  simulateWarpRk4F32,
   syncEpochsFromComplex,
   V9_DIFFUSION_FRAGMENT_WGSL,
   V9_WARP_TILE_COMPUTE_WGSL,
@@ -47,8 +51,10 @@ import {
   type BilateralColor,
   type BitmapTextureV9,
   type CurveEdge,
+  type Face,
   type RgbaF64,
   type SvfField,
+  type Vertex,
   type WorldStateV9,
 } from '../packages/mo2d-ts/src/index.ts';
 
@@ -625,23 +631,48 @@ function testStage3Damage64x32(): void {
 }
 
 // ---------------------------------------------------------------------------
-// Test 9 & 10: WGSL Audit, 16-Byte Packing & CPU-f64 vs GPU-f32 Pixel Parity
+// Test 9 & 10: Single-Source WGSL Audit, 16-Byte Packing, Scalable Tile Culling,
+//              MatterTexture Inverse-RK4 & CPU-f64 vs GPU-f32 Pixel Parity
 // ---------------------------------------------------------------------------
 function testWgslAndCpuGpuF32Parity(): void {
   assert.deepEqual(GPU_STRUCT_BYTE_SIZES, {
-    uniforms: 64,
+    uniforms: 80,
     svfHandle: 32,
     curveEdge: 128,
-    faceHeader: 48,
+    faceHeader: 80,
     boundarySample: 32,
     sceneCmd: 32,
   });
 
+  // Single-source shaders/*.wgsl verbatim match
+  const computeFile = fs
+    .readFileSync(path.join(process.cwd(), 'shaders', 'v9_warp_tile_compute.wgsl'), 'utf8')
+    .replace(/\r\n/g, '\n');
+  const fragmentFile = fs
+    .readFileSync(path.join(process.cwd(), 'shaders', 'v9_diffusion_fragment.wgsl'), 'utf8')
+    .replace(/\r\n/g, '\n');
+  assert.equal(V9_WARP_TILE_COMPUTE_WGSL, computeFile, 'TS compute WGSL drifted from shaders/*.wgsl');
+  assert.equal(V9_DIFFUSION_FRAGMENT_WGSL, fragmentFile, 'TS fragment WGSL drifted from shaders/*.wgsl');
+
   assert.ok(V9_WARP_TILE_COMPUTE_WGSL.includes('fn cs_warp_rk4'));
   assert.ok(V9_WARP_TILE_COMPUTE_WGSL.includes('fn cs_tile_bin_16x16'));
+  assert.ok(V9_WARP_TILE_COMPUTE_WGSL.includes('tile_meta'));
+  assert.ok(!V9_WARP_TILE_COMPUTE_WGSL.includes('min(u.counts.y, 16u)'));
+  assert.ok(!V9_WARP_TILE_COMPUTE_WGSL.includes('min(u.counts.z, 16u)'));
+
   assert.ok(V9_DIFFUSION_FRAGMENT_WGSL.includes('fn vs_fullscreen'));
   assert.ok(V9_DIFFUSION_FRAGMENT_WGSL.includes('fn fs_diffusion_composite'));
+  assert.ok(V9_DIFFUSION_FRAGMENT_WGSL.includes('fn tile_has_edge'));
+  assert.ok(V9_DIFFUSION_FRAGMENT_WGSL.includes('fn tile_has_face'));
+  assert.ok(V9_DIFFUSION_FRAGMENT_WGSL.includes('fn sample_matter_texture'));
+  assert.ok(V9_DIFFUSION_FRAGMENT_WGSL.includes('fn se2_ode_flow_rk4_inv'));
   assert.ok(!V9_DIFFUSION_FRAGMENT_WGSL.includes('read_write'));
+  const fragStorageBindings = V9_DIFFUSION_FRAGMENT_WGSL.match(/var<storage,\s*read>/g) ?? [];
+  assert.equal(
+    fragStorageBindings.length,
+    8,
+    `fragment WGSL must stay within <= 8 read-only storage buffers, found ${fragStorageBindings.length}`,
+  );
 
   for (const banned of DEPRECATED_V8_WGSL_TOKENS) {
     assert.ok(!V9_WARP_TILE_COMPUTE_WGSL.includes(banned), `compute WGSL leaked ${banned}`);
@@ -705,10 +736,23 @@ function testWgslAndCpuGpuF32Parity(): void {
     extraHandles: [createSvfHandle([1.0, 0.6], 1.1, 0.45, [0.04, -0.02])],
   });
   const packed = packWorldForGpuV9(wComposite, opts);
-  assert.equal(packed.uniforms.byteLength, 64);
+  assert.equal(packed.uniforms.byteLength, 80);
   assert.equal(packed.edgeCount, 8);
   assert.equal(packed.faceCount, 2);
   assert.equal(packed.cmdCount, 3);
+  assert.equal(packed.useGpuRk4Warp, true);
+
+  // Verify cs_warp_rk4 (f32) matches CPU evaluateComplex control points and screen bboxes!
+  const warpedEdges = simulateWarpRk4F32(packed);
+  let maxWarpErr = 0;
+  for (let ei = 0; ei < packed.edgeCount; ei++) {
+    const b = ei * 32;
+    for (const offset of [0, 1, 2, 3, 4, 5, 28, 29, 30, 31]) {
+      const err = Math.abs(warpedEdges[b + offset] - packed.edges[b + offset]);
+      if (err > maxWarpErr) maxWarpErr = err;
+    }
+  }
+  assert.ok(maxWarpErr < 1e-3, `cs_warp_rk4 f32 error too high: ${maxWarpErr}`);
 
   const cpuImg = renderWorldCpu(wComposite, opts);
   const gpuSimImg = renderWorldGpuSimF32(wComposite, opts);
@@ -717,8 +761,121 @@ function testWgslAndCpuGpuF32Parity(): void {
     report.rateWithinTol >= 0.995 && report.p99 <= 2,
     `CPU-f64 vs GPU-f32 parity failed: rate=${report.rateWithinTol.toFixed(4)} p99=${report.p99} worst=${report.worst}`,
   );
+
+  // Verify inverse-RK4 bilinear MatterTexture GPU-f32 vs CPU-f64 parity!
+  const diffBase = makeDiffusionSquareWorld();
+  const wTex: WorldStateV9 = {
+    ...diffBase,
+    complex: {
+      ...diffBase.complex,
+      faces: [{ ...diffBase.complex.faces[0], fill: { kind: 'matterTexture', matterId: 77 } }],
+    },
+    matters: [{ kind: 'bitmap', id: 77, blobRef: 'checker.rgba', width: 2, height: 2 }],
+  };
+  const tex: BitmapTextureV9 = {
+    width: 2,
+    height: 2,
+    rgba: new Uint8Array([
+      255, 0, 0, 255, 0, 255, 0, 255,
+      0, 0, 255, 255, 255, 255, 0, 255,
+    ]),
+  };
+  const texOpts = createRenderOptsV9(128, 128, {
+    textures: new Map<number, BitmapTextureV9>([[77, tex]]),
+    extraHandles: [createSvfHandle([0.6, 0.6], 1.2, 0.35, [0.05, 0.02])],
+  });
+  const texCpu = renderWorldCpu(wTex, texOpts);
+  const texGpuSim = renderWorldGpuSimF32(wTex, texOpts);
+  const texReport = parityReportV9(texCpu, texGpuSim, 1, 2);
+  assert.ok(
+    texReport.rateWithinTol >= 0.995 && texReport.p99 <= 2,
+    `MatterTexture GPU-f32 vs CPU-f64 parity failed: rate=${texReport.rateWithinTol.toFixed(4)} p99=${texReport.p99} worst=${texReport.worst}`,
+  );
+
+  // Verify scalable multi-word 16x16 tile culling with 36 faces & 144 edges (no 16/16 cap!)
+  const bc = solidBilateral([0, 0, 0, 1], 1.0);
+  const verts: Vertex[] = [];
+  const edges: CurveEdge[] = [];
+  const faces: Face[] = [];
+  const faceIds: number[] = [];
+  let vid = 0;
+  let eid = 0;
+  for (let row = 0; row < 6; row++) {
+    for (let col = 0; col < 6; col++) {
+      const fid = row * 6 + col;
+      const x0 = col * 200 + 40;
+      const y0 = row * 200 + 40;
+      const x1 = x0 + 160;
+      const y1 = y0 + 160;
+      const v0 = vid++;
+      const v1 = vid++;
+      const v2 = vid++;
+      const v3 = vid++;
+      verts.push(
+        createVertex(v0, x0, y0, 0),
+        createVertex(v1, x1, y0, 0),
+        createVertex(v2, x1, y1, 0),
+        createVertex(v3, x0, y1, 0),
+      );
+      const e0 = eid++;
+      const e1 = eid++;
+      const e2 = eid++;
+      const e3 = eid++;
+      edges.push(
+        mkEdge(e0, v0, v1, (x0 + x1) / 2, y0, 0, 1.0, bc, bc),
+        mkEdge(e1, v1, v2, x1, (y0 + y1) / 2, 0, 1.0, bc, bc),
+        mkEdge(e2, v2, v3, (x0 + x1) / 2, y1, 0, 1.0, bc, bc),
+        mkEdge(e3, v3, v0, x0, (y0 + y1) / 2, 0, 1.0, bc, bc),
+      );
+      faces.push({
+        id: fid,
+        halfEdges: [
+          { edge: e0, forward: true },
+          { edge: e1, forward: true },
+          { edge: e2, forward: true },
+          { edge: e3, forward: true },
+        ],
+        fill: { kind: 'solid', color: [(col + 1) / 7, (row + 1) / 7, 0.5, 1.0] },
+        topoEpoch: 1,
+      });
+      faceIds.push(fid);
+    }
+  }
+  const wMany = syncEpochsFromComplex({
+    ...createEmptyWorldV9(),
+    complex: { vertices: verts, edges, faces },
+    scene: {
+      id: 0,
+      visible: true,
+      opacity: 1000,
+      blend: 'normal',
+      clipFace: null,
+      payload: { kind: 'faces', faceIds },
+      children: [],
+    },
+  });
+  const manyOptsTiled = createRenderOptsV9(128, 128, { enableTileCulling: true });
+  const manyOptsUntiled = createRenderOptsV9(128, 128, { enableTileCulling: false });
+  const manyPacked = packWorldForGpuV9(wMany, manyOptsTiled);
+  assert.equal(manyPacked.edgeWords, 5);
+  assert.equal(manyPacked.faceWords, 2);
+  const masks = simulateTileBin16x16F32(manyPacked);
+  const stride = manyPacked.edgeWords + manyPacked.faceWords;
+  const tile66 = (6 * manyPacked.tilesX + 6) * stride;
+  assert.notEqual(masks[tile66 + manyPacked.edgeWords + (35 >>> 5)] & (1 << (35 & 31)), 0);
+
+  const manyGpuTiled = renderWorldGpuSimF32(wMany, manyOptsTiled);
+  const manyGpuUntiled = renderWorldGpuSimF32(wMany, manyOptsUntiled);
+  assert.equal(imagesEqualV9(manyGpuTiled, manyGpuUntiled), true, 'multi-word GPU tile culling diverged from untiled');
+  const manyCpu = renderWorldCpu(wMany, manyOptsTiled);
+  const manyReport = parityReportV9(manyCpu, manyGpuTiled, 1, 2);
+  assert.ok(
+    manyReport.rateWithinTol >= 0.995 && manyReport.p99 <= 2,
+    `36-face GPU-f32 vs CPU-f64 parity failed: rate=${manyReport.rateWithinTol.toFixed(4)} p99=${manyReport.p99} worst=${manyReport.worst}`,
+  );
+
   console.log(
-    `  [PASS] WGSL audit + CPU-f64 vs GPU-f32 parity (${(report.rateWithinTol * 100).toFixed(2)}% <= 2 LSB, p99=${report.p99}, worst=${report.worst}, checked=${report.checked})`,
+    `  [PASS] Single-source WGSL + cs_warp_rk4 (err=${maxWarpErr.toExponential(2)}) + 36-face multi-word tile culling + MatterTexture (${(texReport.rateWithinTol * 100).toFixed(2)}% <= 2 LSB) + composite (${(report.rateWithinTol * 100).toFixed(2)}% <= 2 LSB)`,
   );
 }
 

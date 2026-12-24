@@ -638,20 +638,36 @@ fn gate_m2_stage3_damage_64x32_idle_zero_and_byte_identical() {
 
 #[test]
 fn gate_m2_wgsl_layout_and_gpu_cpu_parity() {
-    // Verify 16-byte WGSL struct alignment
-    assert_eq!(std::mem::size_of::<GpuUniformsV9>(), 64);
+    use mo2d_gpu::gpu_v9::{compute_tile_bitmasks_cpu, next_grow_capacity};
+
+    // 1. Verify 16-byte WGSL struct alignment
+    assert_eq!(std::mem::size_of::<GpuUniformsV9>(), 80);
     assert_eq!(std::mem::size_of::<GpuSvfHandle>(), 32);
     assert_eq!(std::mem::size_of::<GpuCurveEdge>(), 128);
-    assert_eq!(std::mem::size_of::<GpuFaceHeader>(), 48);
+    assert_eq!(std::mem::size_of::<GpuFaceHeader>(), 80);
     assert_eq!(std::mem::size_of::<GpuBoundarySample>(), 32);
     assert_eq!(std::mem::size_of::<GpuSceneCmd>(), 32);
 
-    // Verify WGSL shader entry points & zero deprecated v8.0 symbols
+    // 2. Verify single-source WGSL entry points, WebGPU default storage limits (<= 8 ro in fragment),
+    //    real tile bitset consumption, MatterTexture support, and zero deprecated v8.0 symbols
     assert!(V9_WARP_TILE_COMPUTE_WGSL.contains("fn cs_warp_rk4"));
     assert!(V9_WARP_TILE_COMPUTE_WGSL.contains("fn cs_tile_bin_16x16"));
+    assert!(V9_WARP_TILE_COMPUTE_WGSL.contains("tile_meta"));
+    assert!(!V9_WARP_TILE_COMPUTE_WGSL.contains("min(u.counts.y, 16u)"));
+    assert!(!V9_WARP_TILE_COMPUTE_WGSL.contains("min(u.counts.z, 16u)"));
+
     assert!(V9_DIFFUSION_FRAGMENT_WGSL.contains("fn vs_fullscreen"));
     assert!(V9_DIFFUSION_FRAGMENT_WGSL.contains("fn fs_diffusion_composite"));
+    assert!(V9_DIFFUSION_FRAGMENT_WGSL.contains("fn tile_has_edge"));
+    assert!(V9_DIFFUSION_FRAGMENT_WGSL.contains("fn tile_has_face"));
+    assert!(V9_DIFFUSION_FRAGMENT_WGSL.contains("fn sample_matter_texture"));
+    assert!(V9_DIFFUSION_FRAGMENT_WGSL.contains("fn se2_ode_flow_rk4_inv"));
     assert!(!V9_DIFFUSION_FRAGMENT_WGSL.contains("read_write"));
+    let frag_storage_count = V9_DIFFUSION_FRAGMENT_WGSL.matches("var<storage, read>").count();
+    assert_eq!(
+        frag_storage_count, 8,
+        "fragment WGSL must use <= 8 read-only storage buffers (WebGPU default limit), found {frag_storage_count}"
+    );
     for banned in [
         "se2_log",
         "se2_exp_apply",
@@ -665,6 +681,190 @@ fn gate_m2_wgsl_layout_and_gpu_cpu_parity() {
         assert!(!V9_DIFFUSION_FRAGMENT_WGSL.contains(banned));
     }
 
+    // 2b. Full wgpu::naga WGSL parse + strict default WebGPU validation + struct layout size check
+    {
+        use wgpu::naga::front::wgsl;
+        use wgpu::naga::proc::{GlobalCtx, Layouter};
+        use wgpu::naga::valid::{Capabilities, ValidationFlags, Validator};
+
+        let validate_wgsl = |label: &str, src: &str, expected_eps: &[&str]| {
+            let module = wgsl::parse_str(src)
+                .unwrap_or_else(|e| panic!("{label} WGSL parse failed:\n{}", e.emit_to_string(src)));
+            let mut validator = Validator::new(ValidationFlags::all(), Capabilities::empty());
+            validator
+                .validate(&module)
+                .unwrap_or_else(|e| panic!("{label} WGSL validation failed:\n{}", e.emit_to_string(src)));
+            for ep in expected_eps {
+                assert!(
+                    module.entry_points.iter().any(|p| p.name == *ep),
+                    "{label} missing Naga entry point `{ep}`"
+                );
+            }
+            let mut layouter = Layouter::default();
+            layouter
+                .update(GlobalCtx {
+                    types: &module.types,
+                    constants: &module.constants,
+                    overrides: &module.overrides,
+                    global_expressions: &module.global_expressions,
+                })
+                .expect("Naga layouter update failed");
+            for (handle, ty) in module.types.iter() {
+                if let Some(ref name) = ty.name {
+                    let size = layouter[handle].size as usize;
+                    match name.as_str() {
+                        "Uniforms" => assert_eq!(size, std::mem::size_of::<GpuUniformsV9>()),
+                        "SvfHandle" => assert_eq!(size, std::mem::size_of::<GpuSvfHandle>()),
+                        "CurveEdgeGpu" => assert_eq!(size, std::mem::size_of::<GpuCurveEdge>()),
+                        "FaceHeaderGpu" => assert_eq!(size, std::mem::size_of::<GpuFaceHeader>()),
+                        "BoundarySampleGpu" => assert_eq!(size, std::mem::size_of::<GpuBoundarySample>()),
+                        "SceneCmdGpu" => assert_eq!(size, std::mem::size_of::<GpuSceneCmd>()),
+                        _ => {}
+                    }
+                }
+            }
+        };
+
+        validate_wgsl(
+            "shaders/v9_warp_tile_compute.wgsl",
+            V9_WARP_TILE_COMPUTE_WGSL,
+            &["cs_warp_rk4", "cs_tile_bin_16x16"],
+        );
+        validate_wgsl(
+            "shaders/v9_diffusion_fragment.wgsl",
+            V9_DIFFUSION_FRAGMENT_WGSL,
+            &["vs_fullscreen", "fs_diffusion_composite"],
+        );
+    }
+
+    // 3. Verify grow-only persistent buffer capacity policy
+    let c1 = next_grow_capacity(0, 20);
+    assert_eq!(c1, 64);
+    assert_eq!(next_grow_capacity(c1, 48), c1, "steady-state capacity must not reallocate");
+    let c2 = next_grow_capacity(c1, 80);
+    assert_eq!(c2, 128, "growth should double geometrically (16-byte aligned)");
+    assert_eq!(next_grow_capacity(c2, 500), 512);
+
+    // 4. Verify scalable multi-word 16x16 tile bitset (> 32 faces & > 128 edges — zero 16/16 cap!)
+    let bc = mk_solid_color([0.0, 0.0, 0.0, 1.0], 1.0);
+    let mut many_world = WorldState::empty();
+    let mut verts = Vec::new();
+    let mut edges = Vec::new();
+    let mut faces = Vec::new();
+    let mut face_ids = Vec::new();
+    let mut vid = 0u32;
+    let mut eid = 0u32;
+    // 6x6 = 36 faces, 144 edges across [0..128) x [0..128) screen space
+    for row in 0..6u32 {
+        for col in 0..6u32 {
+            let fid = row * 6 + col;
+            let x0 = (col as i64) * 200 + 40;
+            let y0 = (row as i64) * 200 + 40;
+            let x1 = x0 + 160;
+            let y1 = y0 + 160;
+            let v0 = vid;
+            let v1 = vid + 1;
+            let v2 = vid + 2;
+            let v3 = vid + 3;
+            vid += 4;
+            verts.push(Vertex::new(v0, x0, y0, 0));
+            verts.push(Vertex::new(v1, x1, y0, 0));
+            verts.push(Vertex::new(v2, x1, y1, 0));
+            verts.push(Vertex::new(v3, x0, y1, 0));
+            let e0 = eid;
+            let e1 = eid + 1;
+            let e2 = eid + 2;
+            let e3 = eid + 3;
+            eid += 4;
+            edges.push(mk_edge(e0, v0, v1, (x0 + x1) / 2, y0, 0, 1.0, bc.clone(), bc.clone()));
+            edges.push(mk_edge(e1, v1, v2, x1, (y0 + y1) / 2, 0, 1.0, bc.clone(), bc.clone()));
+            edges.push(mk_edge(e2, v2, v3, (x0 + x1) / 2, y1, 0, 1.0, bc.clone(), bc.clone()));
+            edges.push(mk_edge(e3, v3, v0, x0, (y0 + y1) / 2, 0, 1.0, bc.clone(), bc.clone()));
+            faces.push(Face {
+                id: fid,
+                half_edges: vec![
+                    HalfEdge::new(e0, true),
+                    HalfEdge::new(e1, true),
+                    HalfEdge::new(e2, true),
+                    HalfEdge::new(e3, true),
+                ],
+                fill: FillStyle::Solid([
+                    (col as f64 + 1.0) / 7.0,
+                    (row as f64 + 1.0) / 7.0,
+                    0.5,
+                    1.0,
+                ]),
+                topo_epoch: 1,
+            });
+            face_ids.push(fid);
+        }
+    }
+    many_world.complex = CurveComplex { vertices: verts, edges, faces };
+    many_world.scene = SceneNode {
+        id: 0,
+        visible: true,
+        opacity: 1000,
+        blend: BlendMode::Normal,
+        clip_face: None,
+        payload: DrawPayload::Faces(face_ids),
+        children: vec![],
+        asset_ref: None,
+        sealed: false,
+    };
+    many_world.sync_epochs_from_complex();
+
+    let many_opts = RenderOptsV9::new(128, 128);
+    let many_packed = pack_world_for_gpu(&many_world, &many_opts).unwrap();
+    assert_eq!(many_packed.edges.len(), 144);
+    assert_eq!(many_packed.edges_rest.len(), 144);
+    assert_eq!(many_packed.faces.len(), 36);
+    assert_eq!(many_packed.edge_words, 5, "144 edges => ceil(144/32)=5 u32 words");
+    assert_eq!(many_packed.face_words, 2, "36 faces => ceil(36/32)=2 u32 words");
+    assert!(many_packed.use_gpu_rk4_warp);
+    let bitmasks = compute_tile_bitmasks_cpu(&many_packed);
+    let stride = (many_packed.edge_words + many_packed.face_words) as usize;
+    // Face 35 (bottom-right cell at [104..120, 104..120] px => tile (6,6) or (7,7)) must be set in word 1 bit 3!
+    let tile_6_6 = ((6 * many_packed.tiles_x + 6) as usize) * stride;
+    let f35_word = bitmasks[tile_6_6 + many_packed.edge_words as usize + (35 >> 5)];
+    assert_ne!(f35_word & (1u32 << (35 & 31)), 0, "face 35 must be culled into tile (6,6) word 1");
+    // Edge 143 (part of face 35) must be set in edge word 4 bit 15!
+    let e143_word = bitmasks[tile_6_6 + (143 >> 5)];
+    assert_ne!(e143_word & (1u32 << (143 & 31)), 0, "edge 143 must be culled into tile (6,6) word 4");
+    // Tile (0,0) must NOT contain face 35
+    let tile_0_0_f35 = bitmasks[many_packed.edge_words as usize + (35 >> 5)];
+    assert_eq!(tile_0_0_f35 & (1u32 << (35 & 31)), 0, "face 35 must not bleed into tile (0,0)");
+
+    // 5. Verify MatterTexture atlas packing & rest_bbox metadata
+    let mut tex_world = make_diffusion_square_world();
+    tex_world.complex.faces[0].fill = FillStyle::MatterTexture(77);
+    tex_world.matters.push(Matter::Bitmap(BitmapMatter {
+        id: 77,
+        blob_ref: "checker.rgba".into(),
+        width: 2,
+        height: 2,
+    }));
+    let mut tex_opts = RenderOptsV9::new(128, 128);
+    tex_opts.textures.insert(
+        77,
+        BitmapTextureV9 {
+            width: 2,
+            height: 2,
+            rgba: vec![
+                255, 0, 0, 255, 0, 255, 0, 255,
+                0, 0, 255, 255, 255, 255, 0, 255,
+            ],
+        },
+    );
+    tex_opts
+        .extra_handles
+        .push(SvfHandle::new([0.6, 0.6], 1.2, 0.35, [0.05, 0.02]));
+    let tex_packed = pack_world_for_gpu(&tex_world, &tex_opts).unwrap();
+    assert_eq!(tex_packed.faces[0].fill_kind, 2);
+    assert_eq!(tex_packed.faces[0].tex_info, [0, 2, 2, 1]);
+    assert_eq!(tex_packed.tex_pixels.len(), 4);
+    assert_eq!(tex_packed.tex_pixels[0], 0xff0000ff); // red RGBA8 LE
+
+    // 6. Standard shared-seam scene + hardware wgpu parity & steady-state persistent buffer reuse
     let w = make_shared_seam_world();
     let opts = RenderOptsV9::new(128, 96);
     let packed = pack_world_for_gpu(&w, &opts).unwrap();
@@ -673,10 +873,28 @@ fn gate_m2_wgsl_layout_and_gpu_cpu_parity() {
     assert_eq!(packed.cmds.len(), 1);
 
     let cpu_img = render_world_cpu(&w, &opts).unwrap();
+    let tex_cpu_img = render_world_cpu(&tex_world, &tex_opts).unwrap();
+    let many_cpu_img = render_world_cpu(&many_world, &many_opts).unwrap();
     match WgpuV9Renderer::new() {
         Ok(mut gpu) => {
-            let gpu_img = gpu.render_world_gpu(&w, &opts).unwrap();
-            let report = parity_report_v9(&cpu_img, &gpu_img, 1, 2);
+            let gpu_img1 = gpu.render_world_gpu(&w, &opts).unwrap();
+            let stats1 = gpu.resource_stats();
+            assert_eq!(stats1.frames_rendered, 1);
+            assert_eq!(stats1.warp_dispatches, 1);
+            assert_eq!(stats1.tile_dispatches, 1);
+
+            // Second frame at identical viewport/size must reuse ALL buffers, textures, and bind groups!
+            let gpu_img2 = gpu.render_world_gpu(&w, &opts).unwrap();
+            let stats2 = gpu.resource_stats();
+            assert_eq!(gpu_img1, gpu_img2);
+            assert_eq!(stats2.buffer_allocs, stats1.buffer_allocs, "steady-state frame reallocated buffers");
+            assert_eq!(stats2.texture_allocs, stats1.texture_allocs, "steady-state frame reallocated texture");
+            assert_eq!(
+                stats2.bind_group_rebuilds, stats1.bind_group_rebuilds,
+                "steady-state frame rebuilt bind groups"
+            );
+
+            let report = parity_report_v9(&cpu_img, &gpu_img1, 1, 2);
             assert!(
                 report.rate_within(2) >= 0.995 && report.percentile(99) <= 2,
                 "GPU/CPU parity failed on {}: rate={:.4} p99={} worst={}",
@@ -684,6 +902,30 @@ fn gate_m2_wgsl_layout_and_gpu_cpu_parity() {
                 report.rate_within(2),
                 report.percentile(99),
                 report.worst
+            );
+
+            // Verify MatterTexture inverse-RK4 parity on hardware GPU
+            let tex_gpu_img = gpu.render_world_gpu(&tex_world, &tex_opts).unwrap();
+            let tex_report = parity_report_v9(&tex_cpu_img, &tex_gpu_img, 1, 2);
+            assert!(
+                tex_report.rate_within(2) >= 0.995 && tex_report.percentile(99) <= 2,
+                "MatterTexture GPU/CPU parity failed on {}: rate={:.4} p99={} worst={}",
+                gpu.device_name,
+                tex_report.rate_within(2),
+                tex_report.percentile(99),
+                tex_report.worst
+            );
+
+            // Verify scalable 36-face / 144-edge tile culling parity on hardware GPU
+            let many_gpu_img = gpu.render_world_gpu(&many_world, &many_opts).unwrap();
+            let many_report = parity_report_v9(&many_cpu_img, &many_gpu_img, 1, 2);
+            assert!(
+                many_report.rate_within(2) >= 0.995 && many_report.percentile(99) <= 2,
+                "36-face tiled GPU/CPU parity failed on {}: rate={:.4} p99={} worst={}",
+                gpu.device_name,
+                many_report.rate_within(2),
+                many_report.percentile(99),
+                many_report.worst
             );
         }
         Err(reason) => {

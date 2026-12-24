@@ -1019,7 +1019,7 @@ fn asset_from_value(v: &Value, idx: usize) -> Result<EncapsulatedAsset, String> 
     Ok(asset)
 }
 
-fn op_to_value(op: &WorldOp) -> Value {
+pub fn op_to_value(op: &WorldOp) -> Value {
     let mut o = Value::obj();
     match op {
         WorldOp::DrivePort { port_id, val } => {
@@ -1100,6 +1100,11 @@ fn op_to_value(op: &WorldOp) -> Value {
                     None => Value::Null,
                 },
             );
+        }
+        WorldOp::SetNodeSealed { node_id, sealed } => {
+            o.set("kind", Value::Str("setNodeSealed".into()));
+            o.set("nodeId", Value::Int(*node_id as i64));
+            o.set("sealed", Value::Bool(*sealed));
         }
         WorldOp::AddWarpEdge { edge } => {
             o.set("kind", Value::Str("addWarpEdge".into()));
@@ -1325,7 +1330,7 @@ fn sparse_track_from_value(v: &Value, ctx: &str) -> Result<SparseTrack, String> 
     Ok(tr)
 }
 
-fn keyframe_addr_to_value(a: &KeyframeAddress) -> Value {
+pub fn keyframe_addr_to_value(a: &KeyframeAddress) -> Value {
     let mut o = Value::obj();
     o.set("timelineId", Value::Int(a.timeline_id as i64));
     o.set("targetKey", Value::Str(a.target_key.clone()));
@@ -1345,7 +1350,7 @@ fn keyframe_addr_from_value(v: &Value, ctx: &str) -> Result<KeyframeAddress, Str
     })
 }
 
-fn op_from_value(v: &Value, idx: usize) -> Result<WorldOp, String> {
+pub fn op_from_value(v: &Value, idx: usize) -> Result<WorldOp, String> {
     let ctx = format!("opLog[{}]", idx);
     let kind = v
         .get("kind")
@@ -1420,6 +1425,16 @@ fn op_from_value(v: &Value, idx: usize) -> Result<WorldOp, String> {
                 None | Some(Value::Null) => None,
                 Some(cf) => Some(parse_u32(cf, &ctx)?),
             },
+        }),
+        "setNodeSealed" => Ok(WorldOp::SetNodeSealed {
+            node_id: parse_u32(
+                v.get("nodeId").ok_or_else(|| format!("{}: missing nodeId", ctx))?,
+                &ctx,
+            )?,
+            sealed: v
+                .get("sealed")
+                .and_then(|b| b.as_bool())
+                .ok_or_else(|| format!("{}: missing sealed", ctx))?,
         }),
         "addWarpEdge" => Ok(WorldOp::AddWarpEdge {
             edge: WarpEdge::new(

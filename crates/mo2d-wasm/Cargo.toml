@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+
+[package]
+name = "mo2d-wasm"
+version = "0.9.1"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Zero-dependency WebAssembly C-ABI binding over mo2d-core for Node.js and Browser."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+mo2d-core = { path = "../mo2d-core" }

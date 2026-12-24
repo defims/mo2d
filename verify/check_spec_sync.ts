@@ -112,6 +112,46 @@ if (specErrors === 0) {
   pass(`All ${activeDocs.length} active v9.0 whitepaper, RFC-001..004 & core spec documents are free of deprecated normative symbols`);
 }
 
+// 3. Enforce single-source WGSL shaders (shaders/*.wgsl -> Rust include_str! & TS wgsl_v9_shaders.ts)
+const wgslFiles = ['v9_warp_tile_compute.wgsl', 'v9_diffusion_fragment.wgsl'];
+const wgslContents: Record<string, string> = {};
+for (const wf of wgslFiles) {
+  const full = path.join(ROOT, 'shaders', wf);
+  if (!fs.existsSync(full)) {
+    fail(`Missing single-source WGSL shader: shaders/${wf}`);
+  } else {
+    wgslContents[wf] = fs.readFileSync(full, 'utf8').replace(/\r\n/g, '\n');
+  }
+}
+const gpuRsPath = path.join(ROOT, 'crates', 'mo2d-gpu', 'src', 'gpu_v9.rs');
+if (fs.existsSync(gpuRsPath)) {
+  const gpuRs = fs.readFileSync(gpuRsPath, 'utf8');
+  for (const wf of wgslFiles) {
+    if (!gpuRs.includes(`include_str!("../../../shaders/${wf}")`)) {
+      fail(`crates/mo2d-gpu/src/gpu_v9.rs must include shaders/${wf} via include_str!`);
+    }
+  }
+}
+const tsGenPath = path.join(ROOT, 'packages', 'mo2d-ts', 'src', 'wgsl_v9_shaders.ts');
+if (!fs.existsSync(tsGenPath)) {
+  fail('Missing packages/mo2d-ts/src/wgsl_v9_shaders.ts (run `npm run sync:wgsl`)');
+} else if (wgslContents['v9_warp_tile_compute.wgsl'] && wgslContents['v9_diffusion_fragment.wgsl']) {
+  const expectedTs = `// SPDX-License-Identifier: MIT OR Apache-2.0
+// @generated verbatim from shaders/v9_warp_tile_compute.wgsl and shaders/v9_diffusion_fragment.wgsl
+// via \`node scripts/sync_wgsl.mjs\` — DO NOT EDIT DIRECTLY.
+
+export const V9_WARP_TILE_COMPUTE_WGSL: string = ${JSON.stringify(wgslContents['v9_warp_tile_compute.wgsl'])};
+
+export const V9_DIFFUSION_FRAGMENT_WGSL: string = ${JSON.stringify(wgslContents['v9_diffusion_fragment.wgsl'])};
+`;
+  const actualTs = fs.readFileSync(tsGenPath, 'utf8').replace(/\r\n/g, '\n');
+  if (actualTs !== expectedTs) {
+    fail('packages/mo2d-ts/src/wgsl_v9_shaders.ts drifted from shaders/*.wgsl (run `npm run sync:wgsl`)');
+  } else {
+    pass('Single-source WGSL shaders (shaders/*.wgsl) are in exact byte sync with Rust & TypeScript');
+  }
+}
+
 if (failures > 0) {
   console.error(`\nSpec/Governance Gate FAILED with ${failures} violation(s).`);
   process.exit(1);

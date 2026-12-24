@@ -101,6 +101,74 @@ mutual
     | c :: cs => c.setClip target newClip :: SceneNode.setClipList target newClip cs
 end
 
+mutual
+  /-- Collect all `NodeId`s in pre-order (pure structural recursion, zero fuel). -/
+  def SceneNode.collectIds : SceneNode → List NodeId
+    | .mk nid _ _ _ _ _ cs => nid :: SceneNode.collectIdsList cs
+
+  def SceneNode.collectIdsList : List SceneNode → List NodeId
+    | []      => []
+    | c :: cs => c.collectIds ++ SceneNode.collectIdsList cs
+end
+
+/-- Global uniqueness of `NodeId` across an entire inductive `SceneNode` tree. -/
+def SceneNode.idsNodup (n : SceneNode) : Prop :=
+  n.collectIds.Nodup
+
+mutual
+  theorem SceneNode.setVisible_collectIds (target : NodeId) (vis : Bool) :
+      ∀ n : SceneNode, (n.setVisible target vis).collectIds = n.collectIds
+    | .mk _ _ _ _ _ _ cs => by
+        simp only [SceneNode.setVisible, SceneNode.collectIds,
+                   SceneNode.setVisible_collectIdsList target vis cs]
+
+  theorem SceneNode.setVisible_collectIdsList (target : NodeId) (vis : Bool) :
+      ∀ cs : List SceneNode,
+        SceneNode.collectIdsList (SceneNode.setVisibleList target vis cs) =
+          SceneNode.collectIdsList cs
+    | []      => rfl
+    | c :: cs => by
+        simp only [SceneNode.setVisibleList, SceneNode.collectIdsList,
+                   SceneNode.setVisible_collectIds target vis c,
+                   SceneNode.setVisible_collectIdsList target vis cs]
+end
+
+mutual
+  theorem SceneNode.setBlend_collectIds (target : NodeId) (nb : BlendMode) :
+      ∀ n : SceneNode, (n.setBlend target nb).collectIds = n.collectIds
+    | .mk _ _ _ _ _ _ cs => by
+        simp only [SceneNode.setBlend, SceneNode.collectIds,
+                   SceneNode.setBlend_collectIdsList target nb cs]
+
+  theorem SceneNode.setBlend_collectIdsList (target : NodeId) (nb : BlendMode) :
+      ∀ cs : List SceneNode,
+        SceneNode.collectIdsList (SceneNode.setBlendList target nb cs) =
+          SceneNode.collectIdsList cs
+    | []      => rfl
+    | c :: cs => by
+        simp only [SceneNode.setBlendList, SceneNode.collectIdsList,
+                   SceneNode.setBlend_collectIds target nb c,
+                   SceneNode.setBlend_collectIdsList target nb cs]
+end
+
+mutual
+  theorem SceneNode.setClip_collectIds (target : NodeId) (nc : Option FaceId) :
+      ∀ n : SceneNode, (n.setClip target nc).collectIds = n.collectIds
+    | .mk _ _ _ _ _ _ cs => by
+        simp only [SceneNode.setClip, SceneNode.collectIds,
+                   SceneNode.setClip_collectIdsList target nc cs]
+
+  theorem SceneNode.setClip_collectIdsList (target : NodeId) (nc : Option FaceId) :
+      ∀ cs : List SceneNode,
+        SceneNode.collectIdsList (SceneNode.setClipList target nc cs) =
+          SceneNode.collectIdsList cs
+    | []      => rfl
+    | c :: cs => by
+        simp only [SceneNode.setClipList, SceneNode.collectIdsList,
+                   SceneNode.setClip_collectIds target nc c,
+                   SceneNode.setClip_collectIdsList target nc cs]
+end
+
 /-- Theorem 2.1: Changing visibility on a node preserves its clip mask, blend mode, and payload. -/
 theorem SceneNode.setVisible_preserves_clip_blend (target : NodeId) (vis : Bool)
     (nid : NodeId) (v : Bool) (op : Nat) (bl : BlendMode) (cl : Option FaceId)
