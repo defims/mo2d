@@ -29,13 +29,13 @@ editing any `.md` here) and [log.md](log.md) for the change journal.
   * [RFC-002 (v9.0): Bilateral Diffusion Curve / SDF Rendering, 4-State `BlendMode`, `clipFace` & 16-Step RK4 $SE(2)$ SVF `WarpDAG` GPU Pipeline](specs/02-diffusion-render-and-warp-gpu.md)
   * [RFC-003 (v9.1): Standard `Matter` Library, Composable `LawfulLens`, Multiverse `ActionTimeline`s, `FrameSelector` Lines, Unified `BlendSpace` & `@std/*` Starter Assets](specs/03-matter-library-and-blendspace.md)
   * [RFC-004 (v9.0): Human↔AI Round-Trip Co-Creation, Stage Interaction, `SemanticDiff`, MVCC `Branch` & Builder/Driver Protocol](specs/04-cocreate-diff-and-asset-protocol.md)
-* [architecture.md](architecture.md) - **v9.0 System Architecture & Execution Roadmap**: Formal-to-runtime mapping (`formal/Mo2dV9/` → Rust/WebGPU engine), 5-module topology, deterministic CPU oracle + GPU parity, incremental damage rendering, explicit non-goals & M0–M4 milestones
-* [file-format.md](file-format.md) - **v9.0 File Format (`.mo2d`)**: Canonical serialization of `CurveComplex`, `SceneTree`, `Matter`, `EncapsulatedAsset` (`privateComplex` + `PublicInterface`) & `Op` logs in directory-project and single-file package forms
+* [architecture.md](architecture.md) - **v9.1 System Architecture & Execution Roadmap**: Formal-to-runtime mapping (`formal/Mo2dV9/` 7 modules → Rust/WebGPU engine), CPU deterministic oracle + GPU parity, incremental damage rendering, explicit non-goals & M0–M6 milestones
+* [file-format.md](file-format.md) - **v9.1 File Format (`.mo2d`)**: Canonical serialization of `CurveComplex`, `SceneTree` (zero spatial transform), `Matter` (`ActionTimeline` sparse `Track<τ>` & multi-slot `FrameSelector`), `EncapsulatedAsset` (`privateComplex` + `PublicInterface`) & `Op` logs in directory-project and single-file package forms
 
 # Product Overview, Creator Guide & Glossary
 
-* [overview.md](overview.md) - **Product Overview, Vision & Flagship Highlights (v9.0)**: Visual Monism & Ontological Orthogonality, 14 flagship selling points & target scenarios traced to `formal/Mo2dV9/`, and honest architectural boundaries
-* [glossary.md](glossary.md) - **Creator Guide & Glossary (v9.0, EN/中文)**: Zero-jargon everyday creator guide (vernacular layer + six-step loop), canonical v9.0 definitions & legacy-to-v9.0 translation table
+* [overview.md](overview.md) - **Product Overview, Vision & Flagship Highlights (v9.1)**: Visual Monism & Ontological Orthogonality, 14 flagship selling points & target scenarios traced to `formal/Mo2dV9/`, and honest architectural boundaries
+* [glossary.md](glossary.md) - **Creator Guide & Glossary (v9.1, EN/中文)**: Zero-jargon everyday creator guide (vernacular layer + six-step loop), canonical v9.1 definitions & legacy-to-v9.x translation table
 
 # Reference Research & Historical Archive (Non-Normative)
 

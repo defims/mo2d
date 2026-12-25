@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "RFC-004 (v9.0): Human-AI Round-Trip Co-Creation, Stage Interaction, SemanticDiff, MVCC Branch & Builder/Driver Protocol"
-description: Normative collaboration, stage interaction, Semantic Zoom expansion, and AI protocol for mo2d v9.1 Axiom 4 — compact topology digests, direct Visualizable canvas interaction, 4-domain Semantic Zoom (EncapsulatedAsset/SceneTree/CurveComplex/ActionTimeline+WarpDAG), lossless drag coalescing into SemanticDiff, disjoint auto-rebase, human_protected_safety, topoEpoch guards, MVCC Branch overlays, and Builder vs. Driver PublicInterface capability isolation.
+description: Normative collaboration, stage interaction, Semantic Zoom expansion, and AI protocol for mo2d v9.1 Axiom 4 — compact topology digests, direct Visualizable canvas interaction, 3-domain Fractal Semantic Zoom (SceneTree [hosting native EncapsulatedAsset nodes], CurveComplex, ActionTimeline+WarpDAG), lossless drag coalescing into SemanticDiff, disjoint auto-rebase, human_protected_safety, topoEpoch guards, MVCC Branch overlays, and Builder vs. Driver PublicInterface capability isolation.
 tags: [rfc-004, v9.1, v9.0, ai-protocol, ai-interaction, cocreation, semantic-diff, semantic-zoom, mvcc, capabilities, builder-driver, encapsulated-asset, ux]
 status: stable
-generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T08:34:05Z" }
+generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T09:27:47Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -90,7 +90,7 @@ pub struct EncapsulatedAsset {
 
 ## 5. Stage Interaction Model, Semantic Zoom & Boundary Seal
 
-Because mo2d treats the 2D canvas itself as the primary shared interface for humans and AI alike, expand/collapse is modeled not as permanent docked panel clutter—nor as a separate global Builder/Driver mode switch—but as unified **Semantic Zoom** over the four orthogonal domains[^rfc-003]:
+Because mo2d treats the 2D canvas itself as the primary shared interface for humans and AI alike, expand/collapse is modeled not as permanent docked panel clutter—nor as a separate global Builder/Driver mode switch—but as unified **Three-Domain Fractal Semantic Zoom** across the three orthogonal domains (`SceneTree` [hosting native `EncapsulatedAsset` nodes], `CurveComplex`, and `ActionTimeline`/`WarpDAG`, paired with MVCC `Branch` diff review)[^rfc-003]:
 
 ### 5.1 Fractal Tree Expansion & Orthogonal Detail Domains (Zero Extra Wrapper Shell)
 Every expandable structure in the studio maps directly onto the inductive `SceneTree` (hosting native `EncapsulatedAsset` nodes) and its orthogonal leaf detail domains:

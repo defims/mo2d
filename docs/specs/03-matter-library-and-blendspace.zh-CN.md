@@ -4,7 +4,7 @@ title: "RFC-003 (v9.1)：标准 Matter 库、可复合 LawfulLens、多元宇宙
 description: mo2d v9.1 公理三的底层规范——无形高维 Matter 标准库（多元宇宙 ActionTimeline 与一级 FrameSelector 线、SphereRig 双选择器 180° 转头融合、Skeleton、Stage3D、Particle、Bitmap 与诚实解耦的 PhysicsStep）、可复合双向 LawfulLens、统一 SimplexWeights BlendSpace、无环 WarpDAG 及 8 套 @std/* 标准 EncapsulatedAsset 预置资产。
 tags: [rfc-003, v9.1, v9.0, matter, lawful-lens, blend-space, simplex-weights, sphere-rig, sphere-fusion, skeleton, stage3d, timeline, multiverse-timeline, frame-selector, physics-step, standard-library, encapsulated-asset, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T14:14:29Z" }
+generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T09:27:47Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -49,9 +49,9 @@ sources:
 - **递归嵌套与无环护栏**：任意 `ActionTimeline` 均可对驱动其他 `ActionTimeline` 的 `FrameSelector` 打关键帧（动作驱动动作、总片复用分镜）。所有跨时间线引用边均登记至 `WarpDAG`（`warpDag_no_cycle`），从静态层面杜绝时间闭环。
 - **与公理 4 MVCC `Branch` 的结构对偶**：MVCC `Branch` 执行持久化三路合入；多元宇宙 `ActionTimeline` 执行**非破坏性实时加权叠加**。
 
-### 2.2 一级帧选择器线（`FrameSelector`）——零假骨骼中介
-- **`FrameSelector`**：一级二维视觉控制线（`Visualizable` + **`frameSelectorLens : LawfulLens FrameSelector (Nat × Nat)`**），直接投影并回写目标 `ActionTimeline` 的 `(frameTick, weight)`，同时严格守恒 `[minTick, maxTick]` 与 `targetTimeline`。
-- **零假骨骼污染**：无需向解剖学 `SkeletonMatter` 插入任何 UI 拨盘假骨骼来映射时间线；解剖骨骼角度仅在物理需要时作为输入源之一驱动帧选择器。
+### 2.2 一级帧选择器线（`FrameSelector`）——零 UI 假骨骼中介
+- **`FrameSelector`**：一级二维视觉控制线与非所有权引用容器（`Visualizable` + **`frameSelectorLens : LawfulLens FrameSelector (Nat × Nat)`**），直接投影并回写主槽位的 `(frameTick, weight)`，同时严格守恒 `[minTick, maxTick]` 与 `targetTimeline`。单个 `FrameSelector` 可包含一个或多个并行 **`FrameSelectorEntry`** 引用槽位 `(timelineId, frameTick, weight, minTick?, maxTick?)`——在不夺取时间线所有权的前提下实现多对多复用采样，且全部槽位引用边均纳入 `WarpDAG` 无环校验（`warpDag_no_cycle`）。
+- **零 UI 假骨骼污染**：无需向解剖学 `SkeletonMatter` 插入任何 UI 假骨骼来映射时间线；解剖骨骼角度仅在物理需要时作为输入源之一驱动帧选择器。
 - **加权相对差值求值（`evalWeightedDelta`）**：
   $$P = P_0 + \sum_i \frac{w_i}{1000}\,\Delta_i(t_i), \qquad \Delta_i(t_i) = P_i(t_i) - P_0$$
   `MatterLens.lean` 机证不变量：`evalWeightedDelta_zero_weight`（权重 $w = 0$ 的休眠分支对 0 帧零扰动）与 `evalWeightedDelta_full_weight`（满权重 $w = 1000$ 时 100% 比特精确复现 `restVal + delta`）。
@@ -64,9 +64,9 @@ sources:
 - **机证不变量**：`sphereDualSelector_axis_exact`（0 帧、水平赤道与垂直子午线 100% 比特精确复现原稿）与 `sphereDualSelector_commute`（水平/垂直融合严格满足交换律）。
 - **全 360° 扩展**：将 $A_H$ 设为 `looping = true` 的闭合循环圆（$S^1$：`-180° ≡ +180°`），在 `±90°` 侧面线通过 `.heteromorphic` 接力前后半球几何，并按 `Stage3DMatter` 的 3D 相机深度 $z_{\text{cam}}$ 重排 `SceneTree` 遮挡顺序，即可零新增原语实现完整 360° 绕转。
 
-#### 2.3.1 精确性边界与演进规约：刚体 $SO(3)$ 载波 $\oplus$ 协变艺术残差
-- **纯 2D 加法融合的现状边界**：当 `Δ_corr = 0` 时，现有 `evalSphereDualSelector`（`w_H = cos φ, w_V = 1`）本质仍是受纬圈调制的 2D 加法混合——即便 $A_H$ 与 $A_V$ 是 100% 精确的 3D 投影，斜角 $(\theta, \phi)$ 仍会缺失非交换 $SO(3)$ 交叉项 $X_0\sin\theta\sin\phi$。现有 `unified_stage.ts`（`fuseHead3D`）依赖硬编码 `surfaceZ`（`cranialDepthFront`）并通过除以 `weightCorr` 反填 `dCorr`，不仅占用了画师的 45° 手修槽位，而且在靠近主轴时放大取整误差。
-- **无奇点正交分解（设计规约）**：将顶点拆解为**刚体 3D 载波** $\Phi(\theta, \phi)$ 与**协变传输的艺术残差**，并将 $\Delta_k^{\text{corr}}$ 纯粹归还给画师的 45° 斜角手修：
+#### 2.3.1 精确性边界：刚体 $SO(3)$ 载波 $\oplus$ 协变艺术残差
+- **纯 2D 加法融合的局限**：当 `Δ_corr = 0` 时，纯加法 `evalSphereDualSelector`（`w_H = cos φ, w_V = 1`）本质仍是受纬圈调制的 2D 加法混合——即便 $A_H$ 与 $A_V$ 是 100% 精确的 3D 投影，斜角 $(\theta, \phi)$ 仍会缺失非交换 $SO(3)$ 交叉项 $X_0\sin\theta\sin\phi$。若通过除以 `weightCorr` 反填 `dCorr`，不仅会占用画师的 45° 手修槽位，还会靠近主轴时放大取整误差。
+- **无奇点正交分解**：将顶点拆解为**刚体 3D 载波** $\Phi(\theta, \phi)$ 与**协变传输的艺术残差**，并将 $\Delta_k^{\text{corr}}$ 纯粹归还给画师的 45° 斜角手修：
   $$P(\theta, \phi) = \Phi(\theta, \phi) + W_H(\phi)\,\delta_H(\theta) + W_V(\theta)\,\delta_V(\phi) + \sum_k \frac{w_k(\theta,\phi)}{1000}\,\Delta_k^{\text{corr}}$$
   其中 $\delta_H(\theta) = P_H(\theta) - \Phi(\theta, 0)$、$\delta_V(\phi) = P_V(\phi) - \Phi(0, \phi)$、$W_H(\phi) = \operatorname{diag}(1, \cos\phi)$、$W_V(\theta) = \operatorname{diag}(\cos\theta, 1)$。
   1. **闭式深度反解（`estZ`）**：从非退化 H/V 时间线采样（以正交为例；带相机距离 $d$ 的 `Stage3DMatter` 透视投影对 $Z_0$ 依然呈线性）唯一闭式解出最小二乘深度：
@@ -74,7 +74,7 @@ sources:
      分母为 `0` 时确定性回退至路米斯参考球默认先验深度 `zRef`。
   2. **核心数学性质**：(a) **精确输入 ⇒ 全视角精确 3D**（$\delta_H = \delta_V = 0 \implies P \equiv \Phi$）；(b) **非精确手绘输入 ⇒ 坐标轴 100% 忠实原画**（$P(\theta, 0) = P_H(\theta)$、$P(0, \phi) = P_V(\phi)$）；(c) **斜角形变严格有界**（$\|P - \Phi\|^2 \le 2(\|\delta_H\|^2 + \|\delta_V\|^2)$，与物体半径 $\|P_0\|$ 无关）；(d) **完全向下兼容**（当 $\Phi \equiv P_0, W_H = W_V = I$ 时恒等退化为 `evalSphereDualSelector`）；(e) **彻底消除 `1 / weightCorr` 除零奇点**。
   3. **纯 2D 自定义 3D 参考与跨头身比重定向**：用户无需 3D 视口，可通过正侧双草图（正视 `0°` + 侧视 `90°`）、中轴+剖面车削或多角草图提壳构造自定义 `zRef`；成人动作适配小孩/Q 版角色时，仅传递无量纲方向/转角到目标自身骨长、按腿长比 $\kappa_{\text{leg}}$ 缩放重心平移，并将踩地/拍手/托腮等接触帧作为高优先级约束。
-  4. **形式化状态**：`formal/Mo2dV9/MatterLens.lean` 已在 **Lean 4.14.0** 下构造性机证 `sphereDualSelector_axis_exact`/`sphereDualSelector_commute` 以及载波 + 协变残差全部定理（`rotXYF_isometry`、`dual_angle_lift_exact`、`least_squares_depth_exact`、`carrier_exact_on_rigid_projections`、`carrier_interpolates_artistic_axes`、`carrier_diagonal_residual_bound_sq`、`naive_additive_exact_error`，零 `sorry`、零 `Classical.choice`、零自定义公理），并已在 `crates/mo2d-core/src/matter_lens.rs` 与 `packages/mo2d-ts/src/{matter_lens,unified_stage}.ts` 落地镜像实现。
+  4. **形式化与运行时状态**：`formal/Mo2dV9/MatterLens.lean` 已在 **Lean 4.14.0** 下构造性机证 `sphereDualSelector_axis_exact`/`sphereDualSelector_commute` 以及载波 + 协变残差全部定理（`rotXYF_isometry`、`dual_angle_lift_exact`、`least_squares_depth_exact`、`carrier_exact_on_rigid_projections`、`carrier_interpolates_artistic_axes`、`carrier_diagonal_residual_bound_sq`、`naive_additive_exact_error`，零 `sorry`、零 `Classical.choice`、零自定义公理），并已在 `crates/mo2d-core/src/matter_lens.rs`、`packages/mo2d-ts/src/{matter_lens,unified_stage}.ts` 与交互式 `showcase/exact_3d_proof` 舞台落地镜像实现。
 
 ### 2.4 时间线规划经验：同线合并与拆线正交准则
 由于每个 `FrameSelector` 在单条 `ActionTimeline` 上每次只能采样一个连续游标 `(frameTick, weight)`，而多条时间线之间通过阿贝尔加权相对差值求和（`evalWeightedDelta`）叠加，规划“哪些放一条线、哪些必须拆线”可浓缩为一句话：**对立归一线，并发拆多线；连续走流形，异构切独热；复合靠驱动，惯性归物理。**

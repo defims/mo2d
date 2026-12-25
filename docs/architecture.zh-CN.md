@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "mo2d v9.1 系统架构与演进路线图"
-description: 从 Lean 4.14.0 形式化内核（formal/Mo2dV9/）到确定性 CPU 预言机 + WebGPU/wgpu 渲染器的端到端运行时架构，涵盖五模块拓扑、带稀疏 Track<τ> 关键帧的多元宇宙 ActionTimeline 与一等 FrameSelector 线、四域语义缩放舞台交互、增量脏区渲染、双层验证门禁、显式非目标与 M0–M6 工程里程碑。
+description: 从 Lean 4.14.0 形式化内核（formal/Mo2dV9/）到确定性 CPU 预言机 + WebGPU/wgpu 渲染器的端到端运行时架构，涵盖 7 个形式化模块拓扑（5 大公理 + V91Invariants + ExportTrace）、带稀疏 Track<τ> 关键帧的多元宇宙 ActionTimeline 与一级 FrameSelector 线、三域分形语义缩放舞台交互、增量脏区渲染、双层验证门禁、显式非目标与 M0–M6 工程里程碑。
 tags: [architecture, roadmap, milestones, v9.1, formal-to-runtime, cpu-oracle, wgpu, damage-rendering, verification, action-timeline, frame-selector, sparse-track, semantic-zoom, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T14:38:38Z" }
+generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T09:27:47Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -29,7 +29,7 @@ sources:
 
 # mo2d v9.1 系统架构与演进路线图
 
-mo2d v9.0 采用**“规范先行、双层机证”的运行时架构**[^whitepaper-v9]：所有离散代数、拓扑、协同与封装不变量先在 Lean 4.14.0（`formal/Mo2dV9/`）中完成 100% 构造性机证，运行时再以 1:1 五模块正交拓扑落地为“确定性 CPU 预言机 + 像素一致性验证 GPU 加速器”。
+mo2d v9.1 采用**“规范先行、双层机证”的运行时架构**[^whitepaper-v9]：所有离散代数、拓扑、协同与封装不变量先在 Lean 4.14.0（`formal/Mo2dV9/`）中完成 100% 构造性机证，运行时再以 1:1 正交模块拓扑落地为“确定性 CPU 预言机 + 像素一致性验证 GPU 加速器”。
 
 *（对应 `crates/mo2d-legacy/` Rust v1 原型的第一代自举 ECS / L0–L4 架构文档已归档至 [`docs/archive/ecs-v1/`](archive/index.zh-CN.md)。）*
 
@@ -40,10 +40,12 @@ mo2d v9.0 采用**“规范先行、双层机证”的运行时架构**[^whitepa
 | 分层 / 模块 | Lean 4 规格（`formal/Mo2dV9/`） | 工程规范 | 运行时职责 |
 |---|---|---|---|
 | **M1 —— 几何真值** | `CurveComplex.lean` | [RFC-001](specs/01-curve-complex-and-scene-layout.zh-CN.md) | 纯 2D `(V, E, F)` 内存池、静态 `PosWeight > 0`、`BilateralColor`、共边 `HalfEdge` 面、原子 `splitEdge` |
-| **M2 —— 合成场景树** | `SceneTree.lean` | [RFC-001](specs/01-curve-complex-and-scene-layout.zh-CN.md) | 归纳无环 `SceneNode`、正交 `clipFace`、四态 `BlendMode`、`Visualizable` 线条投影 |
-| **M3 —— 驱动体与变形** | `MatterLens.lean` | [RFC-003](specs/03-matter-library-and-blendspace.zh-CN.md) | 标准 `Matter` 库（`SphereRig`/`Skeleton`/`Stage3D`/带稀疏 `Track<τ>` 关键帧的多元宇宙 `ActionTimeline` + 一等 `FrameSelector` 线/`Particle`/`Bitmap` 及解耦的 `PhysicsStep`）、可复合 `LawfulLens`、`BlendSpace`、无环 `WarpDAG` |
-| **M4 —— 共创与能力隔离** | `CoCreateAndCaps.lean` | [RFC-004](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md) | 三元 `Op`（含关键帧级 `Track<τ>` 编辑）、`Coalesce → SemanticDiff`、不相交自动 Rebase、`human_protected_safety`、MVCC `Branch`、`EncapsulatedAsset`（`Builder`/`Driver`）、四域语义缩放舞台模型 |
+| **M2 —— 合成场景树** | `SceneTree.lean` | [RFC-001](specs/01-curve-complex-and-scene-layout.zh-CN.md) | 归纳无环 `SceneNode`（零空间变换，原生承载 `assetRef` / `sealed`）、正交 `clipFace`、四态 `BlendMode`、`Visualizable` 线条投影 |
+| **M3 —— 驱动体与变形** | `MatterLens.lean` | [RFC-003](specs/03-matter-library-and-blendspace.zh-CN.md) | 标准 `Matter` 库（`SphereRig`/`Skeleton`/`Stage3D`/带稀疏 `Track<τ>` 关键帧的多元宇宙 `ActionTimeline` + 多槽位一级 `FrameSelector` 线/`Particle`/`Bitmap` 及解耦的 `PhysicsStep`）、可复合 `LawfulLens`、刚体 $SO(3)$ 载波 $\oplus$ 协变艺术残差、`BlendSpace`、无环 `WarpDAG` |
+| **M4 —— 共创与能力隔离** | `CoCreateAndCaps.lean` | [RFC-004](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md) | 三元 `Op`（含关键帧级 `Track<τ>` 编辑）、`Coalesce → SemanticDiff`、不相交自动 Rebase、`human_protected_safety`、MVCC `Branch`、`EncapsulatedAsset`（`Builder`/`Driver`）、三域分形语义缩放舞台模型 |
 | **M5 —— 统一世界与渲染** | `WorldMachine.lean` | [RFC-002](specs/02-diffusion-render-and-warp-gpu.zh-CN.md) | 统一 `worldStep`/`worldRun` 状态机、CPU 预言机、WebGPU/wgpu RK4 SVF + 扩散曲线渲染器 |
+| **M5.1 —— v9.1 不变量** | `V91Invariants.lean` | [白皮书 v9.1 §6.4](whitepaper-v9.zh-CN.md) | 母线视图绑定（`+c/-c`、`T_L(c)/T_R(c)`）、`timeline_topo_invariant` 与 `single_sink_no_direct_carrier_rgb`（`v91_invariants.{rs,ts}`） |
+| **迹一致性预言机** | `ExportTrace.lean` | [白皮书 v9.1 §6.1](whitepaper-v9.zh-CN.md) | Lean 4 导出的可执行 Golden Trace 与 1,000 步差分模糊测试预言机，校验 Rust ↔ TS 一致性 |
 
 ---
 
@@ -64,7 +66,7 @@ mo2d v9.0 采用**“规范先行、双层机证”的运行时架构**[^whitepa
 所有架构或运行时变更须通过四道正交门禁：
 1. **Layer A —— Lean 4.14.0 构造性证明**：`lake -d formal build`（0 错误、0 警告、0 `sorryAx`、0 `Classical.choice`、0 自定义 `axiom`）。
 2. **Layer B —— 连续数值反例门禁**：`verify/falsify_continuous.ts`（10,000 组弯折 RK4 SVF $\min\det(J) > 0$、$|dr/ds| < 1$ 管状包络校验、MVC 调和光滑性、有界误差 RBF 场折叠披露）。
-3. **跨规格同步治理门禁**：`verify/check_spec_sync.ts`，拦截已废弃旧原语回流。
+3. **跨规格与一致性门禁**：`verify/check_spec_sync.ts`（拦截已废弃旧原语回流并校验单一真值 WGSL 同步）、`verify/test_trace_parity.ts`（Lean 4 ↔ Rust ↔ TS Golden Trace 与 1,000 步差分模糊测试）以及 `verify/test_cross_runtime_parity.ts`（Rust ↔ TS 规范 `.mo2d` SHA-256 逐字节一致性）。
 4. **文档合规校验**：`python3 docs/check-okf.py`（0 errors、OKF v0.2 双语成对）。
 
 ---
@@ -73,7 +75,7 @@ mo2d v9.0 采用**“规范先行、双层机证”的运行时架构**[^whitepa
 
 - **不包含通用有状态宿主脚本语言**：拒绝带隐藏全局副作用的命令式脚本插件；一切自动化走纯类型 `Matter` 模块或 `Capability::Driver` 的 `AssetOp` 端口脚本。
 - **核心真值不吸纳重型后期滤镜**：辉光、高斯模糊、色散等滤镜严格作为核心几何与场景树之外的可选下游渲染扩展。
-- **不存在隐藏的编辑器专用对象图与冗余 UI 代理骨骼**：所有控制柄、参考球、骨骼、相机视锥、多元宇宙时间轴轨道与一等 `FrameSelector` 帧选择器均经由人机共享的 `Visualizable` 二维线条统一投影，彻底废除用多余骨骼映射动作时间线的冗余设计。
+- **不存在隐藏的编辑器专用对象图与 UI 假骨骼**：所有控制柄、参考球、骨骼、相机视锥、多元宇宙时间轴轨道与一级 `FrameSelector` 帧选择器线均经由人机共享的 `Visualizable` 二维线条统一投影，彻底废除用 UI 假骨骼映射动作时间线的冗余设计。
 
 ---
 
@@ -85,7 +87,7 @@ mo2d v9.0 采用**“规范先行、双层机证”的运行时架构**[^whitepa
 
 - [x] 在 Lean 4.14.0 中完成 v8.1 SF 实机审计（历史 `WhitepaperAudit.lean` 留存于 Git 历史，检出 9 个结构性反例）。
 - [x] 发布《[技术白皮书 v9.0](whitepaper-v9.zh-CN.md)》，确立五条正交公理。
-- [x] 完成 `formal/Mo2dV9/` 六模块（`CurveComplex`、`SceneTree`、`MatterLens`、`CoCreateAndCaps`、`WorldMachine`，以及 v9.1 §6.4 `V91Invariants`）机证，实证 **0 `sorryAx`、0 `Classical.choice`、0 自定义 `axiom`**。
+- [x] 完成 `formal/Mo2dV9/` 6 个证明模块（`CurveComplex`、`SceneTree`、`MatterLens`、`CoCreateAndCaps`、`WorldMachine` 及 v9.1 §6.4 `V91Invariants`）与 `ExportTrace.lean` 机证，实证 **0 `sorryAx`、0 `Classical.choice`、0 自定义 `axiom`**。
 - [x] 落地 Layer B 连续数值反例门禁（`verify/falsify_continuous.ts`）与跨规格治理门禁（`verify/check_spec_sync.ts`）。
 - [x] 完成全库 OKF v0.2 双语知识库收敛与精简（`docs/specs/` RFC-001..004、`architecture`、`file-format`、`overview`、`glossary`、`research/` 与 `archive/`）。
 
@@ -107,17 +109,17 @@ mo2d v9.0 采用**“规范先行、双层机证”的运行时架构**[^whitepa
 ### 里程碑 M4 —— 人机往复共创舞台与造车/开车工作台（**已完成**）
 
 - [x] 将实时 Web 舞台（`packages/studio-web/public/index.html`、`packages/studio-web/src/app.ts`、`packages/mo2d-ts/src/stage_controller.ts`）升级至原生 v9.0 `CurveComplex` + `SceneTree` + `Matter`（`Visualizable` 2D 引导线）+ MVCC `Branch` 候选预览叠层，支持交互式 GPU 加速 Canvas2D 渲染与 M2 `DamageRenderer64x32` 确定性一致性验证。
-- [x] 开放 [RFC-004](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md) 紧凑拓扑摘要、无损 `SemanticDiff` 折叠流、`human_protected_safety` 与 `topoEpoch` 受检合并沙箱、实时 v1 → v2 美术升级、`.mo2d/v9.0` 规范导出与 `Builder` / `Driver` 双模式切换，并配套端到端验收门禁（`verify/test_v9_stage_m4.ts`）。
+- [x] 开放 [RFC-004](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md) 紧凑拓扑摘要、无损 `SemanticDiff` 折叠流、`human_protected_safety` 与 `topoEpoch` 受检合并沙箱、实时 v1 → v2 美术升级、`.mo2d/v9.0` 规范导出与初始 `Builder` / `Driver` 切换（已在 M6 由相对节点级 `SceneNode.sealed` 边界替代），并配套端到端验收门禁（`verify/test_v9_stage_m4.ts`）。
 
 ### 里程碑 M5 —— v9.1 多元宇宙动作时间线与双帧选择器 180° 球面融合（**已完成**）
 
 - [x] 扩展 `formal/Mo2dV9/MatterLens.lean` 构造性定义 `ActionTimeline`、`FrameSelector`、`frameSelectorLens`、`evalWeightedDelta` 与 `evalSphereDualSelector`（新增 4 条纯构造性定理：`evalWeightedDelta_zero_weight`、`evalWeightedDelta_full_weight`、`sphereDualSelector_axis_exact`、`sphereDualSelector_commute`）。
 - [x] 在 Rust（`crates/mo2d-core/`）与 TypeScript（`packages/mo2d-ts/`）双端 1:1 落地 `ActionTimelineMatter`、`FrameSelectorMatter`、`sphereToDualSelectors`（含 $\cos\phi$ 极点防过冲与 45° 斜角修正权重）、跨时间线无环校验与 `.mo2d` 规范序列化，同时保持对 v9.0 的 100% 向后兼容。
-- [x] 重构 `@std/avatar_sphere_head`（零代理废骨、水平/垂直双 `FrameSelector` 结合 `SphereRigMatter`）、`@std/timeline_clip_rig`（默认主宇宙 + 分叉子动作 + `FrameSelector`）、旗舰 `showcase/live2d_avatar` 与 Web 舞台交互式帧选择器线与多元宇宙面板，并补齐 Rust 与 TS v9.1 验收门禁。
+- [x] 重构 `@std/avatar_sphere_head`（零 UI 假骨骼、水平/垂直双 `FrameSelector` 结合 `SphereRigMatter`）、`@std/timeline_clip_rig`（默认主宇宙 + 分叉子动作 + `FrameSelector`）、旗舰 `showcase/live2d_avatar` 与 Web 舞台交互式帧选择器线与多元宇宙面板，并补齐 Rust 与 TS v9.1 验收门禁。
 
-### 里程碑 M6 —— 稀疏 `Track<τ>` 关键帧、关键帧保护与四域语义缩放舞台（**已完成**）
+### 里程碑 M6 —— 稀疏 `Track<τ>` 关键帧、关键帧保护与三域分形语义缩放舞台（**已完成**）
 
-- [x] 重构 RFC-003 §2.5、RFC-004 §5、白皮书 v9.1（§1.2、§4.2）、术语表、RFC-001 §4 与 `.mo2d` 文件格式规范，形式化稀疏 `Track<τ>` 关键帧（连续 `.isomorphic` 贝塞尔 vs 离散 `.heteromorphic` 阶跃如 `SceneNode.visible`）、关键帧级 `(timelineId, targetAddress, tick)` 保护、`ActionTimeline` 三级展开与四域语义缩放交互。
+- [x] 重构 RFC-003 §2.5、RFC-004 §5、白皮书 v9.1（§1.2、§4.2）、术语表、RFC-001 §4 与 `.mo2d` 文件格式规范，形式化稀疏 `Track<τ>` 关键帧（连续 `.isomorphic` 贝塞尔 vs 离散 `.heteromorphic` 阶跃如 `SceneNode.visible`）、关键帧级 `(timelineId, targetAddress, tick)` 保护、`ActionTimeline` 三级展开与三域分形语义缩放交互。
 - [x] 扩展 `formal/Mo2dV9/{MatterLens,CoCreateAndCaps}.lean`，补齐构造性 `SparseTrack` 不变量（`.heteromorphic => Step` 静态锁定、关键帧精确锚点求值与关键帧级 `human_protected_safety` 证明）。
 - [x] 在 Rust（`crates/mo2d-core/`）与 TypeScript（`packages/mo2d-ts/`）双端镜像落地 `SparseTrack` 存储/求值、关键帧级 `WorldOp` / `humanProtectedKeyframes` 与确定性 `.mo2d` 序列化。
-- [x] 在 `StageControllerV9` 与 `packages/studio-web/` 实装画布优先的四域语义缩放（双击下钻 / `Esc` 退层 + 顶层面包屑）与 `ActionTimeline` 三级展开（Level 0 一维线轨 → Level 1 稀疏轨道摄影表 → Level 2 二维贝塞尔缓动曲线 / 离散阶跃条），并配套全栈运行时与舞台验收门禁（`verify/test_v9_runtime.ts`、`verify/test_v9_stage_m4.ts`、`crates/mo2d-core/tests/gate_v9_world_machine.rs`）。
+- [x] 在 `StageControllerV9` 与 `packages/studio-web/` 实装画布优先的三域分形语义缩放（基于原生 `SceneNode.sealed` 边界的双击下钻 / `Esc` 退层 + 顶层面包屑）与 `ActionTimeline` 三级展开（Level 0 一维线轨 → Level 1 稀疏轨道摄影表 → Level 2 二维贝塞尔缓动曲线 / 离散阶跃条），并配套全栈运行时与舞台验收门禁（`verify/test_v9_runtime.ts`、`verify/test_v9_stage_m4.ts`、`crates/mo2d-core/tests/gate_v9_world_machine.rs`）。

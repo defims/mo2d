@@ -1,10 +1,10 @@
 ---
 type: Design Document
 title: "RFC-004 (v9.0)：人机往复共创、舞台交互、SemanticDiff、MVCC 分支与造车/开车端口协议"
-description: mo2d v9.1 公理四的人机协同、舞台交互、语义缩放展开与 AI 协议规范——紧凑拓扑摘要、Visualizable 直接画布操控、四正交域语义缩放（EncapsulatedAsset/SceneTree/CurveComplex/ActionTimeline+WarpDAG）、无损拖拽折叠 SemanticDiff、不相交自动 Rebase、human_protected_safety、topoEpoch 过期拦截、MVCC Branch 叠层及造车/开车 PublicInterface 能力隔离。
+description: mo2d v9.1 公理四的人机协同、舞台交互、语义缩放展开与 AI 协议规范——紧凑拓扑摘要、Visualizable 直接画布操控、三域分形语义缩放（SceneTree〔含原生 EncapsulatedAsset 节点〕/CurveComplex/ActionTimeline+WarpDAG）、无损拖拽折叠 SemanticDiff、不相交自动 Rebase、human_protected_safety、topoEpoch 过期拦截、MVCC Branch 叠层及造车/开车 PublicInterface 能力隔离。
 tags: [rfc-004, v9.1, v9.0, ai-protocol, ai-interaction, cocreation, semantic-diff, semantic-zoom, mvcc, capabilities, builder-driver, encapsulated-asset, ux, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T08:34:05Z" }
+generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T09:27:47Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -88,9 +88,9 @@ pub struct EncapsulatedAsset {
 
 ---
 
-## 5. 舞台交互模型、四域语义缩放与资产边界封口
+## 5. 舞台交互模型、三域分形语义缩放与资产边界封口
 
-mo2d 以二维画布本身作为人与 AI 共享的主界面。系统中的“展开 / 收起”既不是四面常驻的面板堆砌，也不需要独立的全局“造车 / 开车”身份切换，而是覆盖四个正交本体的统一**语义缩放（Semantic Zoom）**[^rfc-003]：
+mo2d 以二维画布本身作为人与 AI 共享的主界面。系统中的“展开 / 收起”既不是四面常驻的面板堆砌，也不需要独立的全局“造车 / 开车”身份切换，而是覆盖三个正交域（`SceneTree`〔原生承载 `EncapsulatedAsset` 节点〕、`CurveComplex`、`ActionTimeline`/`WarpDAG`，并辅以 MVCC `Branch` 差分审阅）的统一**三域分形语义缩放（Semantic Zoom）**[^rfc-003]：
 
 ### 5.1 分形场景树展开与正交细节域（零场景树外过渡壳）
 舞台中每一类可展开结构均直接落于归纳 `SceneTree`（原生承载 `EncapsulatedAsset` 节点）及其正交叶子细节域：

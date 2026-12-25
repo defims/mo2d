@@ -4,7 +4,7 @@ title: "mo2d v9.1 产品全景、愿景与核心亮点"
 description: mo2d v9.1 统一产品愿景、定位与场景矩阵——涵盖视觉一元论/本体正交论原则、v9.1 多元宇宙动作时间线与双帧选择器 180° 球面转头、14 项核心宣传卖点、formal/Mo2dV9/ Lean 4 定理溯源与诚实技术边界。
 tags: [overview, vision, highlights, scenarios, positioning, v9.1, visual-monism, ontological-orthogonality, live2d, cocreation, video-retargeting, builder-driver, gpu-isomorphism, 2d-raytracing, action-timeline, frame-selector, sparse-track, semantic-zoom, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T14:23:25Z" }
+generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T09:27:47Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -38,7 +38,7 @@ sources:
 ### 2. v9.1 第一性原理与三元平权公民
 
 mo2d v9.1 用一条核心法则破局[^whitepaper-v9]：
-- **视觉一元论（`Visualizable`）与四域语义缩放**：画布上的一切——描边、共边填色、扩散曲线、3D 转头参考球、骨骼、3D 相机视锥、多元宇宙 `ActionTimeline` 线轨与一等 `FrameSelector` 帧选择器线——都干净地投射为**二维线条**（零多余 UI 代理废骨）。舞台摒弃常驻杂乱面板，创作者仅凭统一的**双击下钻 / `Esc` 退层 + 顶层面包屑**，按需展开 `EncapsulatedAsset`、`SceneTree`、`CurveComplex` 与 `ActionTimeline`（一维线轨 → 稀疏 `Track<τ>` 关键帧 → 二维缓动曲线/阶跃条）。
+- **视觉一元论（`Visualizable`）与三域分形语义缩放**：画布上的一切——描边、共边填色、扩散曲线、3D 转头参考球、骨骼、3D 相机视锥、多元宇宙 `ActionTimeline` 线轨与一级 `FrameSelector` 帧选择器线——都干净地投射为**二维线条**（零 UI 假骨骼）。舞台摒弃常驻杂乱面板，创作者仅凭统一的**双击下钻 / `Esc` 退层 + 顶层面包屑**，按需展开 `SceneTree`（原生承载 `EncapsulatedAsset` 与节点级 `sealed` 边界）、`CurveComplex` 与 `ActionTimeline` / `WarpDAG`（一维线轨 → 稀疏 `Track<τ>` 关键帧 → 二维缓动曲线/阶跃条）。
 - **本体正交论（五条公理）**：在统一的视觉投影之下，几何真值（`CurveComplex`）、合成层级（`SceneTree`）、无形高维驱动体（`Matter` / `LawfulLens` / `BlendSpace` / `WarpDAG`）与协同事务（`Op` / `Capability`）严格解耦，每一条离散不变量均在 Lean 4.14.0（`formal/Mo2dV9/`）中完成构造性机证。
 
 在这套统一真值层上，**三元平权公民**各司其职：
@@ -59,8 +59,8 @@ mo2d v9.1 用一条核心法则破局[^whitepaper-v9]：
 * **核心价值**：根除传统印章叠画的半透明黑斑，并由拓扑共边从根上杜绝变形后相邻色块裂出白缝（`shared_edge_deform_zero_gap`）。
 
 ### 2. Live2D 式实时数字人
-* **核心能力**：以无限清晰度矢量曲线（同时兼容外部 PSD 位图 `BitmapMatter`）驱动 120Hz 实时 2.5D 数字人，直接以左↔右与下↔上两条一等 `FrameSelector` 帧选择器线结合 `SphereRigMatter` 3D 参考球（$\cos\phi$ 极点防过冲与相对差值加权求和）融合 180° 自由转头（零冗余代理骨骼），无缝整合四态混合模式光影、离散表情/手势热切换（`oneHotSimplex`）与可选发丝/衣摆次级物理（`PhysicsStep`）。
-* **核心价值**：4K/8K 放大永不发糊、大角度转身不露馅且无代理废骨负担，并向中之人与 AI 大模型同时暴露标准化实时驱动端口。
+* **核心能力**：以无限清晰度矢量曲线（同时兼容外部 PSD 位图 `BitmapMatter`）驱动 120Hz 实时 2.5D 数字人，直接以左↔右与下↔上两条一级 `FrameSelector` 帧选择器线结合 `SphereRigMatter` 3D 参考球（$\cos\phi$ 极点防过冲与相对差值加权求和）融合 180° 自由转头（零 UI 假骨骼），无缝整合四态混合模式光影、离散表情/手势热切换（`oneHotSimplex`）与可选发丝/衣摆次级物理（`PhysicsStep`）。
+* **核心价值**：4K/8K 放大永不发糊、大角度转身不露馅且无 UI 假骨骼负担，并向中之人与 AI 大模型同时暴露标准化实时驱动端口。
 
 ### 3. 参考跳舞视频 → 2D 矢量人物动画迁移
 * **核心能力**：上游视觉/AI 模型从参考跳舞视频提取的姿态、头部朝向、表情与镜头轨迹，直接落入 `TimelineMatter` 并驱动 `EncapsulatedAsset` 公开端口——由 `SkeletonMatter`（16 步 RK4 SVF 流）、`SphereRigMatter`（大转身与翻面）和 `Stage3DMatter`（同步运镜）高保真复现。
@@ -93,11 +93,11 @@ mo2d v9.1 用一条核心法则破局[^whitepaper-v9]：
 | # | 宣传卖点 | 核心用户价值 | 对应公理与机证支撑 |
 |---|---|---|---|
 | **9** | **编辑态即运行态、多元宇宙时间线与稀疏轨道** | 主时间线本身即默认全局 `ActionTimeline`，所有动作皆从 0 帧（$\mathcal{W}_0$）分叉构成多元宇宙，内部仅存稀疏 `Track<τ>` 关键帧（连续 `.isomorphic` 贝塞尔缓动 vs 离散 `.heteromorphic` 如 `SceneNode.visible` 阶跃切换）并经 `FrameSelector` 线非破坏性采样叠加，动画制作与 120Hz 互动运行零损耗合一。 | 公理 3（`ActionTimeline`、`Track<τ>`、`FrameSelector`、`WarpDAG`）、公理 4（`WorldOp`） |
-| **10** | **用 2D 直觉驾驭 3D 表现（零 3D 建模门槛）** | 不学复杂 3D 建模软件、无需多余代理骨骼，直接在纯 2D 画布上拽 3D 参考球与双帧选择器线、3D 相机视锥与景深焦面，做出 180°/360° 自由转头与电影景深运镜。 | 公理 2（`Visualizable`）、公理 3（`SphereRigMatter`、`FrameSelector`、`Stage3DMatter`、`projectPositiveWeight_exact`） |
+| **10** | **用 2D 直觉驾驭 3D 表现（零 3D 建模门槛）** | 不学复杂 3D 建模软件、无需 UI 假骨骼，直接在纯 2D 画布上拽 3D 参考球与双帧选择器线、3D 相机视锥与景深焦面，做出 180°/360° 自由转头与电影景深运镜。 | 公理 2（`Visualizable`）、公理 3（`SphereRigMatter`、`FrameSelector`、`Stage3DMatter`、`projectPositiveWeight_exact`） |
 | **11** | **大弯折永不拧断 & 共边零裂口** | 肢体 $\pm 210^\circ$ 剧烈弯折永不出现“糖果纸拧断/自交破面”（$\min \det(J) > 0$），相邻色块无论如何拉扯绝无白缝。 | 公理 1（`shared_edge_deform_zero_gap`）、B 层门禁（`verify/falsify_continuous.ts` SVF RK4 验证） |
 | **12** | **美术重绘升级，旧动画与游戏脚本零报废** | 画师把角色从草图/v1 彻底重绘升级到 v2，只要 `publicPorts` 端口不变，既有时间轴动画、舞蹈与游戏逻辑一键继承、零报错。 | 公理 4（`upgrade_preserves_driver_script`）、`WorldMachine.lean`（`worldUpgrade_preserves_driver_script`） |
 | **13** | **Git 级多分支零污染试错（MVCC 创作分支）** | 告别线性 Ctrl+Z：可在隔离分支里让 AI 并行试多种画风与动作，对主画布零污染，选中后经三路冲突检查原子合入。 | 公理 4（`worldBranch_zero_pollution`、`worldBranch_merge_preserves_wf`、`versioned_merge_catches_split`） |
-| **14** | **极致轻量、无限分辨率 & 数学机证开源内核** | 矢量文件极小、4K/8K 任意放大锐利（并兼容 PSD 位图混排）；底层 5 公理状态机经 **Lean 4.14.0 零 `sorry` / 零 `Classical.choice` 构造性机证**，采用 **MIT OR Apache-2.0** 宽松开源。 | 公理 5（`formal/Mo2dV9/` 6 模块 50+ 定理）、`legal-risks.zh-CN.md` R8[^legal-risks-doc] |
+| **14** | **极致轻量、无限分辨率 & 数学机证开源内核** | 矢量文件极小、4K/8K 任意放大锐利（并兼容 PSD 位图混排）；底层 5 公理状态机经 **Lean 4.14.0 零 `sorry` / 零 `Classical.choice` 构造性机证**，采用 **MIT OR Apache-2.0** 宽松开源。 | 公理 5（`formal/Mo2dV9/` 6 个证明模块 + `ExportTrace.lean`，50+ 定理）、`legal-risks.zh-CN.md` R8[^legal-risks-doc] |
 
 ---
 
