@@ -3,6 +3,10 @@
 > 本文件是变更日志:条目按 OKF 规程以其书写语言保留,**不提供翻译**(与主流仓库惯例一致)。
 > This file is a change journal; entries stay in the language they were written in and are NOT translated.
 
+## 2026-12-25
+
+* **重构 `SceneTree` 零空间变换与唯一世界坐标系（无独立 UI 坐标系）规范文档**(`2026-12-25T08:34:05Z`):①**`docs/whitepaper-v9{,.zh-CN}.md`**:在 §1.2 补充「唯一世界坐标系（无限二维桌面，严禁新造 UI 坐标系）」原则——画稿、3D 参考球、时间线、`FrameSelector` 底片与 `WarpDAG` 连线共存于同一 `Scalar × Scalar` 世界平面，严禁 X 走世界 / Y 走屏幕像素的混合重排，相对当前聚焦节点的世界 `bbox` 排布并由缩放驱动原地语义 LOD；在 §3.2 明确 `SceneNode` 零父子空间变换不变量（守护同一 `CurveComplex` 内 `shared_edge_deform_zero_gap` 与自由调整遮挡序），跨独立 `EncapsulatedAsset` 实例的相对摆放标架归口 `WarpDAG` 空间挂载锚点（Socket）；②**`docs/specs/01-curve-complex-and-scene-layout{,.zh-CN}.md`**:在 §3 增补「零空间变换不变量」；③**`docs/specs/04-cocreate-diff-and-asset-protocol{,.zh-CN}.md`**:在 §5.1 明确 `SceneTree` 职责红线不含父子空间变换，并在 §5.2 新增第 5 条「唯一世界坐标系（严禁新造第二套 UI 坐标系）」交互准则。
+
 ## 2026-12-24
 
 * **落地不可变撤销 / 重做历史栈与舞台快捷键（`Cmd/Ctrl+Z`、`Cmd/Ctrl+Shift+Z`、`Ctrl+Y`）**(`2026-12-24T11:57:00Z`):①**运行时历史栈 (`packages/mo2d-ts/src/stage_controller.ts`)**:基于不可变 `WorldStateV9` 新增 `HistorySnapshot` 双栈（上限 100 步），完整保存并无损恢复世界状态、`exact3DResiduals`、选中态与语义缩放栈；连续顶点拖拽自动折叠为单步撤销，播放态/滑块连续 `drivePort` 与 `scrubTimeline` 保持零污染，新增 `runHistoryBatch` 供离散预设/按钮合并单步，重置支持撤销恢复，切换场景自动清空历史；②**舞台工具栏与快捷键 (`packages/studio-web/public/index.html`、`packages/studio-web/src/app.ts`)**:在左下工具栏「重置」旁新增「撤销 / 重做」按钮（动态禁用与操作提示），全局监听 `Cmd/Ctrl+Z`、`Cmd/Ctrl+Shift+Z` 与 `Ctrl+Y`（自动忽略文本输入控件），并将精确 3D 预设与绯夜画廊快捷演示按钮包入单步批处理；③**验证门禁 (`verify/test_v9_stage_m4.ts`)**:新增 `M4.9` 覆盖拖拽折叠、共边切分、Workflow B 锚定残差往返、静音 `drivePort` vs 批处理、撤销重置与切换清空。

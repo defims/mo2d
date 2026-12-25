@@ -4,7 +4,7 @@ title: "mo2d 技术白皮书 v9.1：五公理正交内核、多元宇宙动作�
 description: mo2d v9.1 独立架构宪法——围绕五条正交公理构建：支持共边零缝隙填色与双边扩散曲线的纯 2D 曲线复形、内禀无环 SceneTree 与正交 Clip/四态 BlendMode、以可复合 LawfulLens、多元宇宙动作时间线（主时间线即默认全局动作）、一级帧选择器线与 3D 球形参考双选择器 180° 转头融合、统一 SimplexWeights BlendSpace 驱动的无形 Matter 与无环 SVF RK4 WarpDAG、支持人机往复共创与造车/开车能力封装的三元平权 Op，以及 100% 构造性零 sorry Lean 4.14.0 形式化内核（formal/Mo2dV9/）与连续数值反例门禁。
 tags: [whitepaper, v9.1, v9.0, orthogonal-core, five-axioms, lean4, formal-verification, curve-complex, shared-edge, diffusion-curves, scene-tree, blend-mode, lawful-lens, blend-space, simplex-weights, warp-dag, se2-ode-flow, stage3d, timeline-matter, multiverse-timeline, frame-selector, sparse-track, sphere-fusion, human-ai-cocreation, capabilities, builder-driver, semantic-zoom]
 status: stable
-generated: { by: zcode-agent/gemini-helium, at: "2026-12-24T07:33:58Z" }
+generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T08:34:05Z" }
 sources:
   - id: vision-doc
     resource: /overview.zh-CN.md
@@ -69,6 +69,7 @@ v9.x 最关键的架构跃迁，是将**“呈现形态”**与**“代数本体
 - **视觉一元论（`class Visualizable`）**：mo2d 中的一切实体——角色笔触、共边填色面、骨架、3D 参考球、3D 相机视锥、**动作时间线**与**帧选择器线（`FrameSelector`）**——都统一投影为舞台上的 2D 可视化线。人类直接看线改线，AI 直接读写结构化线与端口语义。
 - **本体正交论**：在统一的 2D 线投影之下，几何复形（`CurveComplex`）、渲染合成树（`SceneTree`）、高维驱动与时间载体（`Matter` / `ActionTimeline` / `FrameSelector`）与事务分支（`Op` / `Branch`）各自保持独立纯净的类型与代数公理。时间轴与帧选择器以“线”的形态在画布交互，却绝不污染 `CurveComplex` 几何拓扑，更绝不需要拿毫无解剖学意义的假骨骼去客串动作滑杆。
 - **分形语义缩放（渐进展开 / 收起）**：舞台不再常驻杂乱的多重面板，也不在 `SceneTree` 外另造过渡外壳——每个 `EncapsulatedAsset` 原生即为归纳 `SceneTree` 中的 `SceneNode`（带 `assetRef` 与节点级 `sealed`），创作者沿 `SceneTree`（`World > 角色资产 > 头部 > 眼睛`）逐级下钻至叶子 `CurveComplex` 解剖与三级 `ActionTimeline` / `WarpDAG` 视图，全部收敛为**画布优先的分形「双击下钻 / `Esc` 退层」+ 顶层面包屑**（详见 [RFC-004 §5](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md)）。
+- **唯一世界坐标系（无限二维桌面，严禁新造 UI 坐标系）**：绝不为缩放而新造第二套视口/UI 坐标系。角色画稿、3D 参考球、`ActionTimeline` 轨道、`FrameSelector` 胶片底片、操控手柄与 `WarpDAG` 连线全部严格共存于**同一个世界坐标系**（`Visualizable.projectLines` 的纯 `Scalar × Scalar` 平面）。相机平移/缩放对桌面上的所有图元做等比例刚性投影，严禁“X 走世界坐标、Y 走屏幕像素”的混合重排；时间线与底片相对当前聚焦节点的世界包围盒（`bbox`）排布（避免硬编码魔法常量与角色几何重叠），相机缩放仅在原地驱动**语义细节密度（LOD）**（拉远退化为干净细线，拉近原地显露底片缩略图与刻度）。
 
 ---
 
@@ -116,6 +117,10 @@ v9.x 最关键的架构跃迁，是将**“呈现形态”**与**“代数本体
 
 #### 3.2 正交 `Clip(FaceId)`、四态 `BlendMode` 与节点级资产封口边界
 每个 `SceneNode` 持有 `visible : Bool`、`opacity : Nat`、极简四态混合模式 **`Normal | Multiply | Screen | Add`**、严格引用闭合 `Face` 的 `clipFace : Option FaceId`、`payload : DrawPayload`，以及可选的资产边界元数据（`assetRef : Option AssetId`、`sealed : Bool`），使 `EncapsulatedAsset` 直接作为 `SceneTree` 的原生节点存在并支持节点级独立封口。定理 `setVisible_preserves_clip_blend`、`setBlend_preserves_clip` 与 `invisible_node_emits_empty` 机证各合成与边界维度严格正交。
+
+尤为关键的是，**`SceneNode` 不携带任何父子空间变换（`transform`）**：
+- **同一 `CurveComplex` 拓扑内部**：相邻色块分属不同合成节点但共享同一条 `CurveEdge`；若赋予节点级局部空间变换，同一条边将得出矛盾坐标，直接撕裂 `shared_edge_deform_zero_gap`，且每次调整遮挡顺序都会导致坐标跳变。
+- **跨独立 `EncapsulatedAsset` 实例边界**：持有隔离 `privateComplex` 的独立资产确实需要相对摆放标架（支撑多实例复用、镜像与不触碰私有顶点的 `Driver` 级摆放），但该空间相对关系属于 **`WarpDAG` / 空间挂载锚点（Socket）**，而不绑死在 `SceneTree` 父子边上（物体的空间父级未必等于其渲染遮挡父级）。
 
 #### 3.3 单一风格化渲染出口与共源 2D/3D 光影
 为什么“3D 角色直接叠在 2D 背景上”总显得割裂？根源并非角色太立体，而是画面里同时运行着**两套边缘频率、色阶映射与光照坐标系互不相容的渲染管线**。mo2d 通过**单一风格化渲染出口（Single Rendering Sink）**从根源消除割裂：

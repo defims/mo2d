@@ -4,7 +4,7 @@ title: "RFC-004 (v9.0): Human-AI Round-Trip Co-Creation, Stage Interaction, Sema
 description: Normative collaboration, stage interaction, Semantic Zoom expansion, and AI protocol for mo2d v9.1 Axiom 4 — compact topology digests, direct Visualizable canvas interaction, 4-domain Semantic Zoom (EncapsulatedAsset/SceneTree/CurveComplex/ActionTimeline+WarpDAG), lossless drag coalescing into SemanticDiff, disjoint auto-rebase, human_protected_safety, topoEpoch guards, MVCC Branch overlays, and Builder vs. Driver PublicInterface capability isolation.
 tags: [rfc-004, v9.1, v9.0, ai-protocol, ai-interaction, cocreation, semantic-diff, semantic-zoom, mvcc, capabilities, builder-driver, encapsulated-asset, ux]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T16:28:00Z" }
+generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T08:34:05Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -99,7 +99,7 @@ Every expandable structure in the studio maps directly onto the inductive `Scene
    - *Collapsed (Outside a Node Boundary)*: whether viewing a top-level character asset from `World` or a nested child asset (e.g., `Eye`) from inside `Head`, standing outside node `N` exposes only its clean silhouette, compositing attributes (`visible`, `opacity`, `blend`, `clipFace`), and `PublicInterface` ports—naturally yielding `Capability::Driver` safety with zero vertex noise.
    - *Expanded (Inside a Node Boundary)*: double-clicking an unsealed node `N` pushes `N` onto the fractal zoom path (`World > Character > Head > Eye`), granting `Capability::Builder` scope over `N`'s interior children, geometry, and timelines so you can keep diving recursively; pressing `Esc` pops back out one `SceneNode` at a time.
    - *Per-Node Boundary Seal (`SceneNode.sealed`)*: an orthogonal read-only lock attached to any individual `SceneNode` (not just one global toggle). Sealing node `N` (e.g., locking a referenced `@std/eye` child asset while still authoring `Head`) collapses zoom back outside `N` and deterministically rejects interior drill-ins or mutations within `N`'s subtree (`driver_preserves_private_rig`), guaranteeing independent v1 → v2 upgrades never break parent or external scripts (`upgrade_preserves_driver_script`).
-   - *Boundary*: `SceneTree` governs hierarchy, occlusion order, clipping, blending, visibility, and asset seal boundaries—it never absorbs bone kinematics or animation tracks.
+   - *Boundary*: `SceneTree` governs hierarchy, occlusion order, clipping, blending, visibility, and asset seal boundaries—it never absorbs bone kinematics, animation tracks, or parent-child spatial transforms (cross-asset placement frames belong to `WarpDAG` spatial mounting anchors / sockets).
 2. **`CurveComplex` (Geometric Precision Expansion)**:
    - *Collapsed*: clean drawn silhouettes and shaded `Face` regions with zero handle clutter.
    - *Expanded*: exposes shared `HalfEdge`s, vertices, quadratic rational Bézier handles, log-radius `rho` envelopes, and `BilateralColor` diffusion boundaries within the active unsealed node scope.
@@ -116,6 +116,7 @@ Every expandable structure in the studio maps directly onto the inductive `Scene
    - **Relational Builder / Driver**: Standing inside node `A` makes you Builder of `A` and Driver of any nested child asset `B` inside `A`; double-click enters `B` to become Builder of `B`; `Esc` steps back outside.
    - **Per-Node Boundary Seal (`SceneNode.sealed` / `Capability::Driver`)**: Sealing any `SceneNode` locks its subtree against interior drill-ins and private edits for read-only delivery, nested sub-asset reuse, runtime playback, and restricted AI directors—while keeping parent/sibling nodes editable, `PublicInterface` ports 100% drivable, and v1 → v2 upgrades 100% compatible.
    - Whether a user drags a handle on canvas or adjusts a keyframe in an expanded track, both emit the exact same typed `Op` (`Deform`/`Edit`/`Branch`) and `AssetOp` stream—preserving full undoability, lossless `Coalesce → SemanticDiff` feedback to AI, `human_protected_safety`, and zero host-script attack surface.
+5. **Single World Coordinate System (Zero Separate UI Coordinate Space)**: Never introduce a second viewport/UI coordinate system for zooming timelines or `FrameSelector` filmstrips. Every rail, filmstrip cell, playhead, fork line, and `WarpDAG` link lives purely in world coordinates (`Scalar × Scalar`) and transforms rigidly with the camera—prohibiting hybrid "world-X / screen-Y" remapping. Layout derives from the active focused node's world bounding box (`bbox.maxY + gap`) rather than hardcoded magic constants (`±840, y = 800`), while zoom strictly drives **semantic LOD** in place (collapsing to a clean 1D rail when zoomed far out, revealing cached filmstrip frames and ticks when zoomed in).
 
 ### 5.3 End-to-End Stage Co-Creation Loop
 1. **AI Drafts on an Isolated `Branch`**: AI reads the compact Scene Digest and builds a candidate scene or refinement inside an MVCC `Branch` overlay (`worldBranch_zero_pollution`), visible immediately on stage with zero risk to committed artwork.

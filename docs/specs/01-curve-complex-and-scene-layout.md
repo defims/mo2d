@@ -4,7 +4,7 @@ title: "RFC-001 (v9.0): CurveComplex Arena Layout, Inductive SceneTree, WorldMac
 description: Normative memory layout and state-transition specification for mo2d v9.0 Axioms 1, 2 & 4 — pure 2D CurveComplex with shared-edge half-edge faces, static PosWeight > 0, BilateralColor, intrinsically acyclic SceneTree, WorldMachine invariants, and tri-equal Op (Deform, Edit, Branch).
 tags: [rfc-001, v9.1, v9.0, curve-complex, half-edge, scene-tree, world-machine, op, mvcc, arena, sparse-track]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T16:28:00Z" }
+generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T08:34:05Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -141,6 +141,8 @@ pub struct SceneNode {
 ```
 
 Visibility, blend mode, `clip_face`, and per-node boundary `sealed` mutations are strictly orthogonal (`setVisible_preserves_clip_blend`, `setBlend_preserves_clip`, `invisible_node_emits_empty`). When `asset_ref` is present, the `SceneNode` directly hosts an `EncapsulatedAsset` boundary inside `SceneTree` with zero external wrapper layer; sealing a node blocks interior drill-ins and subtree mutations while leaving parent and sibling nodes freely editable.
+
+**Zero Spatial Transform Invariant:** `SceneNode` intentionally omits any local `transform`/`offset` field. Within a single `CurveComplex`, adjacent `SceneNode`s share `CurveEdge`s via opposite `HalfEdge`s—per-node transforms would violate `shared_edge_deform_zero_gap` and couple occlusion reordering to spatial jumps. Relative placement frames needed across independent `EncapsulatedAsset` instances (with isolated `private_complex`) belong strictly to **`WarpDAG` spatial mounting anchors / sockets**, not `SceneTree` parent-child edges.
 
 ---
 

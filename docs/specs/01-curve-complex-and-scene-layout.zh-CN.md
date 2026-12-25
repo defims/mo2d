@@ -4,7 +4,7 @@ title: "RFC-001 (v9.0)：CurveComplex 内存布局、归纳 SceneTree、WorldMac
 description: mo2d v9.0 公理一、二、四的底层工程规范——纯二维共边半边 CurveComplex、静态正权 PosWeight > 0、双边色 BilateralColor、内禀无环 SceneTree、WorldMachine 不变量及三元平权 Op（Deform / Edit / Branch）。
 tags: [rfc-001, v9.1, v9.0, curve-complex, half-edge, scene-tree, world-machine, op, mvcc, arena, sparse-track, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-23T16:28:00Z" }
+generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T08:34:05Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -141,6 +141,8 @@ pub struct SceneNode {
 ```
 
 可见性、混合模式、裁剪面与节点级封口锁 `sealed` 四者修改严格正交（`setVisible_preserves_clip_blend`、`setBlend_preserves_clip`、`invisible_node_emits_empty`）。携带 `asset_ref` 的 `SceneNode` 直接在 `SceneTree` 内承载 `EncapsulatedAsset` 封装边界，无需在场景树之外另起过渡壳；对任意节点封口仅锁定该节点及其子树的钻入与私有写入，父级与兄弟节点仍可自由编辑。
+
+**零空间变换不变量：** `SceneNode` 有意不携带任何局部 `transform`/`offset` 字段。同一 `CurveComplex` 内的相邻 `SceneNode` 通过反向半边共享同一条 `CurveEdge`，节点级局部变换会直接破坏 `shared_edge_deform_zero_gap` 并令调整遮挡层级引发坐标跳变。跨独立 `EncapsulatedAsset` 实例（持有隔离 `private_complex`）所需的相对摆放标架，严格归口于 **`WarpDAG` 空间挂载锚点（Socket）**，而不绑死在 `SceneTree` 父子边上。
 
 ---
 
