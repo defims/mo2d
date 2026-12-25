@@ -104,7 +104,7 @@ let lastNotifiedText = controller.lastFeedback.message;
 let feedbackTimer: number | null = null;
 
 // Drag interaction state
-let dragMode: 'none' | 'vertex' | 'lens' | 'filmstrip' | 'slot_cursor' | 'slot_weight' = 'none';
+let dragMode: 'none' | 'vertex' | 'lens' | 'filmstrip' | 'slot_cursor' | 'slot_weight' | 'slot_label' = 'none';
 let activeLensHandle: InteractiveLensHandle | null = null;
 let lastPointerWorld: [number, number] = [0, 0];
 
@@ -117,6 +117,13 @@ interface TrackHitZone {
   readonly value?: number;
   readonly selectorId?: number;
   readonly timelineId?: number;
+  readonly slotIndex?: number;
+  readonly isRailBody?: boolean;
+  readonly railX0?: number;
+  readonly railX1?: number;
+  readonly minTick?: number;
+  readonly maxTick?: number;
+  readonly weight?: number;
   readonly key: string;
 }
 interface FilmstripScrubZone {
@@ -140,27 +147,86 @@ interface SlotCursorHitZone {
   readonly minTick: number;
   readonly maxTick: number;
   readonly weight: number;
-  readonly effectiveWeight: number;
   readonly key: string;
 }
-interface SelectorModeBadgeZone {
+interface SlotBlendToggleZone {
   readonly selectorId: number;
-  readonly collapseMode: 'additive' | 'simplex';
+  readonly timelineId: number;
+  readonly blendMode: 'relative' | 'absolute';
   readonly x: number;
   readonly y: number;
   readonly w: number;
   readonly h: number;
+  readonly key: string;
+}
+interface ActiveSlotLabelDrag {
+  readonly selectorId: number;
+  readonly timelineId: number;
+  readonly key: string;
+  readonly startY: number;
+  readonly altKey: boolean;
+  slotIndex: number;
+  moved: boolean;
 }
 const filmstripCache = new FilmstripCache();
 let lastTrackHitZones: TrackHitZone[] = [];
 let lastFilmstripScrubZones: FilmstripScrubZone[] = [];
 let lastSlotCursorZones: SlotCursorHitZone[] = [];
-let lastSelectorModeBadges: SelectorModeBadgeZone[] = [];
+let lastSlotBlendZones: SlotBlendToggleZone[] = [];
 let activeFilmstripZone: FilmstripScrubZone | null = null;
 let activeSlotZone: SlotCursorHitZone | null = null;
+let activeSlotLabelDrag: ActiveSlotLabelDrag | null = null;
 let lastHandleScreenPos = new Map<string, readonly [number, number]>();
 let hoveredTrackKey: string | null = null;
 let hoveredSlotKey: string | null = null;
+let hoveredBlendKey: string | null = null;
+
+// Pure UI weight-shortcut memory (Mute/Unmute preserves hand-tuned weights; Solo/Un-Solo restores mix)
+const lastNonZeroSlotWeight = new Map<string, number>();
+const preSoloWeights = new Map<number, ReadonlyMap<number, number>>();
+
+function toggleSlotMute(selectorId: number, timelineId: number, slotKey: string): void {
+  const slots = controller.getFrameSelectorSlots(selectorId);
+  const target = slots.find((s) => s.timelineId === timelineId);
+  if (!target) return;
+  preSoloWeights.delete(selectorId);
+  if (target.weight > 0) {
+    lastNonZeroSlotWeight.set(slotKey, target.weight);
+    controller.patchFrameSelectorSlots(selectorId, [{ timelineId, weight: 0 }]);
+  } else {
+    const restoreW = lastNonZeroSlotWeight.get(slotKey) ?? 1000;
+    controller.patchFrameSelectorSlots(selectorId, [{ timelineId, weight: restoreW }]);
+  }
+}
+
+function toggleSlotSolo(selectorId: number, timelineId: number): void {
+  const slots = controller.getFrameSelectorSlots(selectorId);
+  const target = slots.find((s) => s.timelineId === timelineId);
+  if (!target) return;
+  const alreadySolo =
+    target.weight > 0 && slots.every((s) => s.timelineId === timelineId || s.weight === 0);
+  const saved = preSoloWeights.get(selectorId);
+  if (alreadySolo && saved) {
+    controller.patchFrameSelectorSlots(
+      selectorId,
+      slots.map((s) => ({ timelineId: s.timelineId, weight: saved.get(s.timelineId) ?? s.weight })),
+    );
+    preSoloWeights.delete(selectorId);
+    return;
+  }
+  const snapshot = new Map<number, number>();
+  for (const s of slots) {
+    snapshot.set(s.timelineId, s.weight);
+    if (s.weight > 0) {
+      lastNonZeroSlotWeight.set(`slot:${selectorId}:${s.timelineId}`, s.weight);
+    }
+  }
+  preSoloWeights.set(selectorId, snapshot);
+  controller.patchFrameSelectorSlots(
+    selectorId,
+    slots.map((s) => ({ timelineId: s.timelineId, weight: s.timelineId === timelineId ? 1000 : 0 })),
+  );
+}
 
 // Populate single non-redundant scene selector
 function populateAssetSelect(): void {
@@ -681,6 +747,8 @@ function updateChrome(): void {
 
 function selectStageAsset(id: StageAssetId): void {
   controller.selectAsset(id);
+  lastNonZeroSlotWeight.clear();
+  preSoloWeights.clear();
   expandedSceneGroups.clear();
   expandedSceneGroups.add(controller.rootAssetNodeId);
   lastNotifiedText = controller.lastFeedback.message;
@@ -2541,7 +2609,7 @@ function drawFrame(): void {
   lastTrackHitZones = [];
   lastFilmstripScrubZones = [];
   lastSlotCursorZones = [];
-  lastSelectorModeBadges = [];
+  lastSlotBlendZones = [];
   lastHandleScreenPos = new Map();
   filmstripCache.beginFrame();
 
@@ -2590,20 +2658,6 @@ function drawFrame(): void {
       }
     }
   }
-
-  const selectorGroupBoxes = new Map<
-    number,
-    {
-      selectorId: number;
-      name: string;
-      collapseMode: 'additive' | 'simplex';
-      minX: number;
-      maxX: number;
-      minY: number;
-      maxY: number;
-      count: number;
-    }
-  >();
 
   if (showVisualGuides) {
     for (let gIdx = 0; gIdx < frame.view.guideLines.length; gIdx++) {
@@ -2656,7 +2710,6 @@ function drawFrame(): void {
           keyframes: g.keyframes,
           dpr,
           drawInlineRingCursor: false,
-          effectiveWeight: slotMeta?.effectiveWeight,
         });
 
         lastFilmstripScrubZones.push({
@@ -2671,20 +2724,36 @@ function drawFrame(): void {
           maxTick: slotMeta?.maxTick,
         });
       } else {
-        // Vector timeline / reference slot / guide line
-        ctx.strokeStyle = isHoveredTrack && g.dashed ? 'rgba(226, 232, 240, 0.85)' : g.colorHex;
-        ctx.lineWidth =
-          g.tag.includes('weight') || g.tag.includes('cursor')
-            ? 2.6
-            : g.tag.includes('playhead') || g.tag.includes('dag') || g.tag === 'actionTimeline.main'
-              ? 2.1
-              : isHoveredTrack
-                ? 1.9
-                : g.tag === 'frameSelector.slot' && !g.dashed
-                  ? 2.1
+        // Vector timeline / reference slot / guide line: continuous weight visual encoding
+        const isSlot = Boolean(slotMeta);
+        const slotWeightRatio = slotMeta ? Math.max(0, Math.min(1, slotMeta.weight / 1000)) : 0;
+        if (slotMeta && slotKey && slotMeta.weight > 0) {
+          lastNonZeroSlotWeight.set(slotKey, slotMeta.weight);
+        }
+        if (isSlot) {
+          if (slotWeightRatio <= 0.001) {
+            ctx.strokeStyle = isHoveredTrack ? 'rgba(226, 232, 240, 0.72)' : 'rgba(148, 163, 184, 0.38)';
+            ctx.lineWidth = isHoveredTrack ? 1.6 : 1.15;
+            ctx.globalAlpha = isHoveredTrack ? 0.85 : 0.62;
+            ctx.setLineDash([5, 4]);
+          } else {
+            ctx.strokeStyle = g.colorHex;
+            ctx.lineWidth = (1.25 + 1.55 * slotWeightRatio) + (isHoveredTrack ? 0.35 : 0);
+            ctx.globalAlpha = Math.min(1, 0.36 + 0.60 * slotWeightRatio + (isHoveredTrack ? 0.08 : 0));
+          }
+        } else {
+          ctx.strokeStyle = isHoveredTrack && g.dashed ? 'rgba(226, 232, 240, 0.85)' : g.colorHex;
+          ctx.lineWidth =
+            g.tag.includes('weight') || g.tag.includes('cursor')
+              ? 2.6
+              : g.tag.includes('playhead') || g.tag.includes('dag') || g.tag === 'actionTimeline.main'
+                ? 2.1
+                : isHoveredTrack
+                  ? 1.9
                   : 1.3;
-        ctx.globalAlpha = g.dashed ? (isHoveredTrack ? 0.92 : 0.72) : 0.92;
-        if (g.dashed) ctx.setLineDash([5, 4]);
+          ctx.globalAlpha = g.dashed ? (isHoveredTrack ? 0.92 : 0.72) : 0.92;
+          if (g.dashed) ctx.setLineDash([5, 4]);
+        }
         ctx.beginPath();
         for (let i = 0; i < g.pts.length; i++) {
           const [sx, sy] = worldMilliToCanvas(g.pts[i][0], g.pts[i][1], cssW, cssH, pxPerUnit);
@@ -2703,23 +2772,24 @@ function drawFrame(): void {
         if (g.closed) ctx.closePath();
         ctx.stroke();
 
-        // Keyframe circles along the timeline rail
+        // Keyframe circles along the timeline rail (radius & alpha scale continuously with weight)
         if (g.keyframes && g.keyframes.length > 0) {
           ctx.setLineDash([]);
-          ctx.globalAlpha = 1;
-          const isActive = !g.dashed;
-          const kfR = isActive ? 3.5 : 2.5;
+          const weightScale = isSlot ? (slotWeightRatio <= 0.001 ? 0 : slotWeightRatio) : (g.dashed ? 0 : 1);
+          const kfR = 2.4 + 1.25 * weightScale;
+          ctx.globalAlpha = weightScale > 0 ? 0.45 + 0.55 * weightScale : (isHoveredTrack ? 0.82 : 0.56);
           for (const kf of g.keyframes) {
             const t = Math.max(0, Math.min(1, kf));
             const kx = sx0 + (sx1 - sx0) * t;
             const ky = sy0 + (sy1 - sy0) * t;
-            ctx.fillStyle = isActive ? '#0a0f19' : '#0f172a';
-            ctx.strokeStyle = isActive
-              ? g.colorHex
-              : isHoveredTrack
-                ? 'rgba(226, 232, 240, 0.82)'
-                : 'rgba(148, 163, 184, 0.56)';
-            ctx.lineWidth = isActive ? 1.6 : 1.2;
+            ctx.fillStyle = weightScale > 0 ? '#0a0f19' : '#0f172a';
+            ctx.strokeStyle =
+              weightScale > 0
+                ? g.colorHex
+                : isHoveredTrack
+                  ? 'rgba(226, 232, 240, 0.82)'
+                  : 'rgba(148, 163, 184, 0.56)';
+            ctx.lineWidth = 1.15 + 0.55 * weightScale;
             ctx.beginPath();
             ctx.arc(kx, ky, kfR, 0, Math.PI * 2);
             ctx.fill();
@@ -2728,14 +2798,16 @@ function drawFrame(): void {
         }
       }
 
-      // Per-slot interactive cursor dot + 0°–360° outer weight ring (drag dot=frame, drag/wheel ring=weight)
+      // Per-slot interactive cursor dot + 0°–360° outer weight ring (single truth: slotMeta.weight)
       if (slotMeta && slotKey) {
+        if (slotMeta.weight > 0) {
+          lastNonZeroSlotWeight.set(slotKey, slotMeta.weight);
+        }
         const cx = sx0 + Math.max(0, Math.min(1, slotMeta.phase)) * (sx1 - sx0);
         const cy = sy0;
-        const rawRatio = Math.max(0, Math.min(1, slotMeta.weight / 1000));
-        const effRatio = Math.max(0, Math.min(1, slotMeta.effectiveWeight / 1000));
+        const weightRatio = Math.max(0, Math.min(1, slotMeta.weight / 1000));
         const ringR = isHoveredSlot ? 12.2 : 10.8;
-        const activeColor = rawRatio > 0.001 ? g.colorHex : 'rgba(148, 163, 184, 0.62)';
+        const activeColor = weightRatio > 0.001 ? g.colorHex : 'rgba(148, 163, 184, 0.62)';
 
         ctx.setLineDash([]);
         ctx.globalAlpha = 1;
@@ -2749,30 +2821,19 @@ function drawFrame(): void {
         ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Dashed outer arc when simplex normalization caps requested raw weight
-        if (rawRatio > effRatio + 0.01) {
-          ctx.strokeStyle = 'rgba(248, 250, 252, 0.30)';
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([2, 2]);
-          ctx.beginPath();
-          ctx.arc(cx, cy, ringR + 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * rawRatio);
-          ctx.stroke();
-          ctx.setLineDash([]);
-        }
-
-        // Effective weight arc starting at 12 o'clock
-        if (effRatio > 0.001) {
+        // Weight arc starting at 12 o'clock
+        if (weightRatio > 0.001) {
           ctx.strokeStyle = activeColor;
           ctx.lineWidth = isHoveredSlot ? 3.0 : 2.5;
           ctx.lineCap = 'round';
           ctx.beginPath();
-          ctx.arc(cx, cy, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * effRatio);
+          ctx.arc(cx, cy, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * weightRatio);
           ctx.stroke();
         }
 
         // Center frame cursor dot (hollow when weight === 0)
-        ctx.fillStyle = rawRatio <= 0.001 ? '#0f172a' : activeColor;
-        ctx.strokeStyle = rawRatio <= 0.001 ? 'rgba(148, 163, 184, 0.78)' : '#0a0f19';
+        ctx.fillStyle = weightRatio <= 0.001 ? '#0f172a' : activeColor;
+        ctx.strokeStyle = weightRatio <= 0.001 ? 'rgba(148, 163, 184, 0.78)' : '#0a0f19';
         ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.arc(cx, cy, isHoveredSlot ? 6.2 : 5.4, 0, Math.PI * 2);
@@ -2784,9 +2845,7 @@ function drawFrame(): void {
           activeSlotZone?.key === slotKey &&
           (dragMode === 'slot_cursor' || dragMode === 'slot_weight');
         if (isHoveredSlot || isDraggingThis) {
-          const effPct = Math.round(effRatio * 100);
-          const rawPct = Math.round(rawRatio * 100);
-          const pctLabel = rawRatio > effRatio + 0.01 ? `${effPct}% (原${rawPct}%)` : `${effPct}%`;
+          const pctLabel = `${Math.round(weightRatio * 100)}%`;
           ctx.font = '600 9.5px "JetBrains Mono", monospace';
           ctx.textAlign = 'left';
           ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
@@ -2803,34 +2862,103 @@ function drawFrame(): void {
           minTick: slotMeta.minTick,
           maxTick: slotMeta.maxTick,
           weight: slotMeta.weight,
-          effectiveWeight: slotMeta.effectiveWeight,
           key: slotKey,
         });
       }
 
-      // Left-end right-aligned action name label (Click=Solo, Shift+Click=Multi-worldline Toggle)
+      // Left-end right-aligned action name label (Click=Mute/Unmute weight, DblClick/Alt+Click=Solo)
       if (g.label) {
         ctx.setLineDash([]);
-        ctx.globalAlpha = 1;
-        const isActive = !g.dashed;
-        ctx.font = isActive
-          ? '600 11px "Plus Jakarta Sans", sans-serif'
-          : '500 10.5px "Plus Jakarta Sans", sans-serif';
+        const weightRatio = slotMeta
+          ? Math.max(0, Math.min(1, slotMeta.weight / 1000))
+          : g.dashed
+            ? 0
+            : 1;
+        const rawWeight = slotMeta ? slotMeta.weight : g.dashed ? 0 : 1000;
+        const pct = Math.round(weightRatio * 100);
+        const displayLabel =
+          slotMeta && rawWeight > 0 && pct < 100 ? `${g.label} ${pct}%` : g.label;
+        // Inline aligned `+` (relative Frame-0 delta) / `=` (absolute override) micro-toggle column
+        if (slotMeta && slotKey) {
+          const isAbs = slotMeta.blendMode === 'absolute';
+          const isHoveredBlend = hoveredBlendKey === slotKey;
+          const btnW = 14;
+          const btnH = 14;
+          const btnX = sx0 - 20;
+          const btnY = sy0 - btnH / 2;
+          ctx.fillStyle = isAbs
+            ? isHoveredBlend
+              ? 'rgba(56, 189, 248, 0.30)'
+              : 'rgba(56, 189, 248, 0.18)'
+            : isHoveredBlend
+              ? 'rgba(226, 232, 240, 0.14)'
+              : 'rgba(15, 23, 42, 0.55)';
+          ctx.strokeStyle = isAbs
+            ? isHoveredBlend
+              ? 'rgba(125, 211, 252, 0.92)'
+              : 'rgba(56, 189, 248, 0.65)'
+            : isHoveredBlend
+              ? 'rgba(226, 232, 240, 0.55)'
+              : 'rgba(148, 163, 184, 0.32)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(btnX, btnY, btnW, btnH, 3);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.font = '700 10px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = isAbs
+            ? 'rgba(186, 230, 253, 0.98)'
+            : isHoveredBlend
+              ? 'rgba(248, 250, 252, 0.95)'
+              : 'rgba(148, 163, 184, 0.78)';
+          ctx.fillText(isAbs ? '=' : '+', btnX + btnW / 2, sy0 + 3.5);
+
+          lastSlotBlendZones.push({
+            selectorId: slotMeta.selectorId,
+            timelineId: slotMeta.timelineId,
+            blendMode: slotMeta.blendMode,
+            x: btnX - 2,
+            y: btnY - 2,
+            w: btnW + 4,
+            h: btnH + 4,
+            key: slotKey,
+          });
+        }
+
+        const isReorderingThis =
+          dragMode === 'slot_label' &&
+          activeSlotLabelDrag?.moved &&
+          activeSlotLabelDrag.key === slotKey;
+        ctx.font =
+          rawWeight > 0 || isReorderingThis
+            ? '600 11px "Plus Jakarta Sans", sans-serif'
+            : '500 10.5px "Plus Jakarta Sans", sans-serif';
         ctx.textAlign = 'right';
-        ctx.fillStyle = isActive
-          ? g.colorHex
-          : isHoveredTrack
-            ? 'rgba(226, 232, 240, 0.96)'
-            : 'rgba(148, 163, 184, 0.68)';
-        const labelX = sx0 - 10;
+        ctx.globalAlpha = isReorderingThis ? 1 : rawWeight > 0 ? 0.55 + 0.45 * weightRatio : 1;
+        ctx.fillStyle = isReorderingThis
+          ? '#f8fafc'
+          : rawWeight > 0
+            ? g.colorHex
+            : isHoveredTrack
+              ? 'rgba(226, 232, 240, 0.96)'
+              : 'rgba(148, 163, 184, 0.62)';
+        const labelX = slotMeta ? sx0 - 26 : sx0 - 10;
         const labelY = sy0 + 3.5;
-        ctx.fillText(g.label, labelX, labelY);
+        ctx.fillText(displayLabel, labelX, labelY);
+        ctx.globalAlpha = 1;
+
+        const tw = ctx.measureText(displayLabel).width;
 
         if ((g.selectPort || slotMeta) && trackKey) {
-          const tw = ctx.measureText(g.label).width;
-          if (isHoveredTrack && !isActive) {
-            ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
-            ctx.lineWidth = 1;
+          if (isHoveredTrack || isReorderingThis) {
+            ctx.strokeStyle = isReorderingThis
+              ? 'rgba(56, 189, 248, 0.85)'
+              : rawWeight > 0
+                ? 'rgba(226, 232, 240, 0.45)'
+                : 'rgba(226, 232, 240, 0.55)';
+            ctx.lineWidth = isReorderingThis ? 1.5 : 1;
             ctx.beginPath();
             ctx.moveTo(labelX - tw, sy0 + 6.5);
             ctx.lineTo(labelX, sy0 + 6.5);
@@ -2839,123 +2967,38 @@ function drawFrame(): void {
           lastTrackHitZones.push({
             x: labelX - tw - 6,
             y: sy0 - 9,
-            w: tw + 14,
+            w: tw + 12,
             h: 18,
             portId: g.selectPort?.portId,
             value: g.selectPort?.value,
             selectorId: slotMeta?.selectorId,
             timelineId: slotMeta?.timelineId,
+            slotIndex: slotMeta?.slotIndex,
             key: trackKey,
           });
           if (filmProjH === undefined) {
             lastTrackHitZones.push({
               x: Math.min(sx0, sx1),
-              y: Math.min(sy0, sy1) - 7,
+              y: Math.min(sy0, sy1) - 9,
               w: Math.max(12, Math.abs(sx1 - sx0)),
-              h: Math.max(14, Math.abs(sy1 - sy0) + 14),
+              h: Math.max(18, Math.abs(sy1 - sy0) + 18),
               portId: g.selectPort?.portId,
               value: g.selectPort?.value,
               selectorId: slotMeta?.selectorId,
               timelineId: slotMeta?.timelineId,
+              slotIndex: slotMeta?.slotIndex,
+              isRailBody: Boolean(slotMeta),
+              railX0: sx0,
+              railX1: sx1,
+              minTick: slotMeta?.minTick,
+              maxTick: slotMeta?.maxTick,
+              weight: slotMeta?.weight,
               key: trackKey,
             });
           }
         }
       }
 
-      // Accumulate FrameSelector container bounds for all reference slots
-      if (g.selectorGroup && isTimelineRailTag(g.tag)) {
-        const halfH = filmProjH !== undefined ? filmProjH / 2 + 4 : 13;
-        const labelPadLeft = g.label ? Math.max(46, ctx.measureText(g.label).width + 20) : 16;
-        const gx0 = Math.min(sx0, sx1) - labelPadLeft;
-        const gx1 = Math.max(sx0, sx1) + 14;
-        const gy0 = Math.min(sy0, sy1) - halfH;
-        const gy1 = Math.max(sy0, sy1) + halfH;
-        const existing = selectorGroupBoxes.get(g.selectorGroup.id);
-        if (!existing) {
-          selectorGroupBoxes.set(g.selectorGroup.id, {
-            selectorId: g.selectorGroup.id,
-            name: g.selectorGroup.name,
-            collapseMode: slotMeta?.collapseMode ?? 'additive',
-            minX: gx0,
-            maxX: gx1,
-            minY: gy0,
-            maxY: gy1,
-            count: 1,
-          });
-        } else {
-          existing.minX = Math.min(existing.minX, gx0);
-          existing.maxX = Math.max(existing.maxX, gx1);
-          existing.minY = Math.min(existing.minY, gy0);
-          existing.maxY = Math.max(existing.maxY, gy1);
-          existing.count += 1;
-        }
-      }
-      ctx.restore();
-    }
-
-    // Draw minimalist FrameSelector container brackets + clickable collapse mode badge (`叠加` / `归一化`)
-    for (const box of selectorGroupBoxes.values()) {
-      ctx.save();
-      const bx = box.minX - 6;
-      const by = box.minY - 4;
-      const bw = Math.max(120, box.maxX - box.minX + 12);
-      const bh = Math.max(28, box.maxY - box.minY + 8);
-      ctx.strokeStyle = isDriverPreview ? 'rgba(56, 189, 248, 0.34)' : 'rgba(148, 163, 184, 0.24)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(bx, by, bw, bh, 6);
-      ctx.stroke();
-
-      ctx.strokeStyle = isDriverPreview ? 'rgba(56, 189, 248, 0.72)' : 'rgba(251, 191, 36, 0.58)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(bx + 1, by + 6);
-      ctx.lineTo(bx + 1, by + bh - 6);
-      ctx.stroke();
-
-      ctx.font = '500 9.5px "Plus Jakarta Sans", sans-serif';
-      ctx.textAlign = 'left';
-      const headerText = `帧选择器 · ${box.name}`;
-      ctx.fillStyle = isDriverPreview ? 'rgba(125, 211, 252, 0.88)' : 'rgba(148, 163, 184, 0.82)';
-      ctx.fillText(headerText, bx + 4, by - 5);
-
-      // Clickable collapseMode toggle right next to the container title
-      const titleW = ctx.measureText(headerText).width;
-      const modeText = box.collapseMode === 'simplex' ? '归一化' : '叠加';
-      ctx.font = '600 9px "Plus Jakarta Sans", sans-serif';
-      const badgeW = ctx.measureText(modeText).width + 10;
-      const badgeH = 14;
-      const badgeX = bx + titleW + 12;
-      const badgeY = by - 15;
-      ctx.fillStyle =
-        box.collapseMode === 'simplex'
-          ? 'rgba(56, 189, 248, 0.16)'
-          : 'rgba(251, 191, 36, 0.14)';
-      ctx.strokeStyle =
-        box.collapseMode === 'simplex'
-          ? 'rgba(56, 189, 248, 0.55)'
-          : 'rgba(251, 191, 36, 0.48)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 3);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle =
-        box.collapseMode === 'simplex'
-          ? 'rgba(186, 230, 253, 0.95)'
-          : 'rgba(254, 243, 199, 0.95)';
-      ctx.fillText(modeText, badgeX + 5, badgeY + 10);
-
-      lastSelectorModeBadges.push({
-        selectorId: box.selectorId,
-        collapseMode: box.collapseMode,
-        x: badgeX,
-        y: badgeY,
-        w: badgeW,
-        h: badgeH,
-      });
       ctx.restore();
     }
   }
@@ -3275,20 +3318,16 @@ canvas.addEventListener('pointerdown', (ev) => {
     }
   }
 
-  // 1.1 Hit-test FrameSelector collapseMode toggle badge (`叠加` / `归一化`)
-  for (const badge of lastSelectorModeBadges) {
-    if (px >= badge.x && px <= badge.x + badge.w && py >= badge.y && py <= badge.y + badge.h) {
-      const nextMode = badge.collapseMode === 'simplex' ? 'additive' : 'simplex';
-      controller.setFrameSelectorCollapseMode(badge.selectorId, nextMode);
-      needsRedraw = true;
-      return;
-    }
-  }
-
   // 1.15 Hit-test per-slot cursor dot (scrub frameTick) vs outer weight ring (drag weight 0..1000)
   for (const sz of lastSlotCursorZones) {
     const dist = Math.hypot(px - sz.cx, py - sz.cy);
-    if (dist <= 9.5) {
+    if (dist <= 11 && !ev.shiftKey) {
+      if (sz.weight <= 0) {
+        const wakeW = lastNonZeroSlotWeight.get(sz.key) ?? 1000;
+        preSoloWeights.delete(sz.selectorId);
+        controller.patchFrameSelectorSlots(sz.selectorId, [{ timelineId: sz.timelineId, weight: wakeW }]);
+        syncPortControlsInPlace();
+      }
       dragMode = 'slot_cursor';
       activeSlotZone = sz;
       canvas.setPointerCapture(ev.pointerId);
@@ -3300,10 +3339,13 @@ canvas.addEventListener('pointerdown', (ev) => {
       let norm = (angle + Math.PI / 2) / (Math.PI * 2);
       if (norm < 0) norm += 1;
       const nextW = Math.max(0, Math.min(1000, Math.round(norm * 1000)));
-      controller.setFrameSelectorSlot(sz.selectorId, sz.timelineId, { weight: nextW });
+      if (nextW > 0) lastNonZeroSlotWeight.set(sz.key, nextW);
+      preSoloWeights.delete(sz.selectorId);
+      controller.patchFrameSelectorSlots(sz.selectorId, [{ timelineId: sz.timelineId, weight: nextW }]);
       dragMode = 'slot_weight';
       activeSlotZone = sz;
       canvas.setPointerCapture(ev.pointerId);
+      syncPortControlsInPlace();
       needsRedraw = true;
       return;
     }
@@ -3317,12 +3359,13 @@ canvas.addEventListener('pointerdown', (ev) => {
         const lo = fz.minTick ?? 0;
         const hi = fz.maxTick ?? 1000;
         const frameTick = Math.round(lo + (hi - lo) * t);
-        controller.setFrameSelectorSlot(fz.selectorId, fz.timelineId, { frameTick });
-      }
-      const portSpec = controller.world.publicPorts.find((p) => p.portId === fz.portId);
-      if (portSpec) {
-        const val = Math.round(portSpec.minVal + (portSpec.maxVal - portSpec.minVal) * t);
-        controller.drivePort(portSpec.portId, val);
+        controller.patchFrameSelectorSlots(fz.selectorId, [{ timelineId: fz.timelineId, frameTick }]);
+      } else {
+        const portSpec = controller.world.publicPorts.find((p) => p.portId === fz.portId);
+        if (portSpec) {
+          const val = Math.round(portSpec.minVal + (portSpec.maxVal - portSpec.minVal) * t);
+          controller.drivePort(portSpec.portId, val);
+        }
       }
       dragMode = 'filmstrip';
       activeFilmstripZone = fz;
@@ -3333,15 +3376,74 @@ canvas.addEventListener('pointerdown', (ev) => {
     }
   }
 
-  // 1.5 Hit-test clickable slot/timeline labels & rails (Click=Solo, Shift+Click=Multi-worldline Toggle)
+  // 1.4 Hit-test per-slot `+` (relative) / `=` (absolute) blendMode micro-toggle
+  for (const bz of lastSlotBlendZones) {
+    if (px >= bz.x && px <= bz.x + bz.w && py >= bz.y && py <= bz.y + bz.h) {
+      if (controller.descriptor.liveReadout === 'exact_3d_proof') pauseExact3DAutoPlay();
+      const nextMode = bz.blendMode === 'absolute' ? 'relative' : 'absolute';
+      controller.setFrameSelectorSlot(bz.selectorId, bz.timelineId, { blendMode: nextMode });
+      syncPortControlsInPlace();
+      syncFeedbackIfChanged();
+      updateChrome();
+      needsRedraw = true;
+      if (activeTab !== null) renderDrawer();
+      return;
+    }
+  }
+
+  // 1.5 Hit-test slot rails (default additive scrub) & labels (Click=Mute/Unmute, Alt+Click/DblClick=Solo, Vertical Drag=Reorder)
   for (const z of lastTrackHitZones) {
     if (px >= z.x && px <= z.x + z.w && py >= z.y && py <= z.y + z.h) {
       if (controller.descriptor.liveReadout === 'exact_3d_proof') pauseExact3DAutoPlay();
-      if (z.selectorId !== undefined && z.timelineId !== undefined) {
-        controller.toggleFrameSelectorSlot(z.selectorId, z.timelineId, ev.shiftKey);
-        if (!ev.shiftKey && z.portId !== undefined && z.value !== undefined) {
-          controller.drivePort(z.portId, z.value);
-        }
+      if (
+        z.isRailBody &&
+        z.selectorId !== undefined &&
+        z.timelineId !== undefined &&
+        z.railX0 !== undefined &&
+        z.railX1 !== undefined
+      ) {
+        const lo = z.minTick ?? 0;
+        const hi = z.maxTick ?? 1000;
+        const t = Math.max(0, Math.min(1, (px - z.railX0) / Math.max(1, z.railX1 - z.railX0)));
+        const frameTick = Math.round(lo + (hi - lo) * t);
+        const wakeWeight =
+          (z.weight ?? 0) <= 0 ? (lastNonZeroSlotWeight.get(z.key) ?? 1000) : undefined;
+        if (wakeWeight !== undefined) preSoloWeights.delete(z.selectorId);
+        controller.patchFrameSelectorSlots(z.selectorId, [
+          {
+            timelineId: z.timelineId,
+            frameTick,
+            ...(wakeWeight !== undefined ? { weight: wakeWeight } : {}),
+          },
+        ]);
+        dragMode = 'slot_cursor';
+        activeSlotZone = {
+          selectorId: z.selectorId,
+          timelineId: z.timelineId,
+          cx: px,
+          cy: z.y + z.h / 2,
+          railX0: z.railX0,
+          railX1: z.railX1,
+          minTick: lo,
+          maxTick: hi,
+          weight: wakeWeight ?? z.weight ?? 1000,
+          key: z.key,
+        };
+        canvas.setPointerCapture(ev.pointerId);
+      } else if (z.selectorId !== undefined && z.timelineId !== undefined) {
+        dragMode = 'slot_label';
+        activeSlotLabelDrag = {
+          selectorId: z.selectorId,
+          timelineId: z.timelineId,
+          key: z.key,
+          startY: py,
+          altKey: ev.altKey,
+          slotIndex: z.slotIndex ?? 0,
+          moved: false,
+        };
+        canvas.setPointerCapture(ev.pointerId);
+        needsRedraw = true;
+        return;
       } else if (z.portId !== undefined && z.value !== undefined) {
         controller.drivePort(z.portId, z.value);
       }
@@ -3444,27 +3546,20 @@ canvas.addEventListener('pointermove', (ev) => {
         }
       }
     }
-    let overBadge = false;
-    for (const badge of lastSelectorModeBadges) {
-      if (px >= badge.x && px <= badge.x + badge.w && py >= badge.y && py <= badge.y + badge.h) {
-        overBadge = true;
-        break;
-      }
-    }
     let nextHoveredSlotKey: string | null = null;
     let overSlotRing = false;
-    if (!overHandle && !overBadge) {
+    if (!overHandle) {
       for (const sz of lastSlotCursorZones) {
         const dist = Math.hypot(px - sz.cx, py - sz.cy);
         if (dist <= 22) {
           nextHoveredSlotKey = sz.key;
-          overSlotRing = dist > 9.5;
+          overSlotRing = dist > 11;
           break;
         }
       }
     }
     let overFilmstrip = false;
-    if (!overHandle && !overBadge && !nextHoveredSlotKey) {
+    if (!overHandle && !nextHoveredSlotKey) {
       for (const fz of lastFilmstripScrubZones) {
         if (px >= fz.x && px <= fz.x + fz.w && py >= fz.y && py <= fz.y + fz.h) {
           overFilmstrip = true;
@@ -3472,32 +3567,82 @@ canvas.addEventListener('pointermove', (ev) => {
         }
       }
     }
+    let nextHoveredBlendKey: string | null = null;
+    if (!overHandle && !nextHoveredSlotKey && !overFilmstrip) {
+      for (const bz of lastSlotBlendZones) {
+        if (px >= bz.x && px <= bz.x + bz.w && py >= bz.y && py <= bz.y + bz.h) {
+          nextHoveredBlendKey = bz.key;
+          break;
+        }
+      }
+    }
     let nextHoveredKey: string | null = null;
-    if (!overHandle && !overBadge && !nextHoveredSlotKey && !overFilmstrip) {
+    let overRailBody = false;
+    if (!overHandle && !nextHoveredSlotKey && !overFilmstrip && !nextHoveredBlendKey) {
       for (const z of lastTrackHitZones) {
         if (px >= z.x && px <= z.x + z.w && py >= z.y && py <= z.y + z.h) {
           nextHoveredKey = z.key;
+          overRailBody = Boolean(z.isRailBody);
           break;
         }
       }
     }
     canvas.style.cursor = overHandle
       ? 'grab'
-      : overBadge
-        ? 'pointer'
-        : nextHoveredSlotKey
-          ? overSlotRing
-            ? 'ns-resize'
-            : 'ew-resize'
-          : overFilmstrip
-            ? 'ew-resize'
-            : nextHoveredKey
-              ? 'pointer'
-              : '';
-    if (nextHoveredKey !== hoveredTrackKey || nextHoveredSlotKey !== hoveredSlotKey) {
+      : nextHoveredSlotKey
+        ? overSlotRing
+          ? 'ns-resize'
+          : 'ew-resize'
+        : overFilmstrip || overRailBody
+          ? 'ew-resize'
+          : nextHoveredBlendKey || nextHoveredKey
+            ? 'pointer'
+            : '';
+    if (
+      nextHoveredKey !== hoveredTrackKey ||
+      nextHoveredSlotKey !== hoveredSlotKey ||
+      nextHoveredBlendKey !== hoveredBlendKey
+    ) {
       hoveredTrackKey = nextHoveredKey;
       hoveredSlotKey = nextHoveredSlotKey;
+      hoveredBlendKey = nextHoveredBlendKey;
       needsRedraw = true;
+    }
+    return;
+  }
+
+  if (dragMode === 'slot_label' && activeSlotLabelDrag) {
+    if (!activeSlotLabelDrag.moved && Math.abs(py - activeSlotLabelDrag.startY) >= 8) {
+      activeSlotLabelDrag.moved = true;
+      canvas.style.cursor = 'grabbing';
+      needsRedraw = true;
+    }
+    if (activeSlotLabelDrag.moved) {
+      const siblingLabels = lastTrackHitZones.filter(
+        (z) =>
+          !z.isRailBody &&
+          z.selectorId === activeSlotLabelDrag!.selectorId &&
+          z.slotIndex !== undefined,
+      );
+      let bestIdx = activeSlotLabelDrag.slotIndex;
+      let bestDist = Infinity;
+      for (const sib of siblingLabels) {
+        const cy = sib.y + sib.h / 2;
+        const d = Math.abs(py - cy);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = sib.slotIndex!;
+        }
+      }
+      if (bestIdx !== activeSlotLabelDrag.slotIndex) {
+        controller.reorderFrameSelectorSlot(
+          activeSlotLabelDrag.selectorId,
+          activeSlotLabelDrag.timelineId,
+          bestIdx,
+        );
+        activeSlotLabelDrag.slotIndex = bestIdx;
+        needsRedraw = true;
+      }
     }
     return;
   }
@@ -3511,6 +3656,7 @@ canvas.addEventListener('pointermove', (ev) => {
       activeSlotZone.minTick + (activeSlotZone.maxTick - activeSlotZone.minTick) * t,
     );
     controller.setFrameSelectorSlot(activeSlotZone.selectorId, activeSlotZone.timelineId, { frameTick });
+    syncPortControlsInPlace();
     needsRedraw = true;
     return;
   }
@@ -3520,7 +3666,10 @@ canvas.addEventListener('pointermove', (ev) => {
     let norm = (angle + Math.PI / 2) / (Math.PI * 2);
     if (norm < 0) norm += 1;
     const nextW = Math.max(0, Math.min(1000, Math.round(norm * 1000)));
+    if (nextW > 0) lastNonZeroSlotWeight.set(activeSlotZone.key, nextW);
+    preSoloWeights.delete(activeSlotZone.selectorId);
     controller.setFrameSelectorSlot(activeSlotZone.selectorId, activeSlotZone.timelineId, { weight: nextW });
+    syncPortControlsInPlace();
     needsRedraw = true;
     return;
   }
@@ -3536,11 +3685,12 @@ canvas.addEventListener('pointermove', (ev) => {
         activeFilmstripZone.timelineId,
         { frameTick },
       );
-    }
-    const portSpec = controller.world.publicPorts.find((p) => p.portId === activeFilmstripZone!.portId);
-    if (portSpec) {
-      const val = Math.round(portSpec.minVal + (portSpec.maxVal - portSpec.minVal) * t);
-      controller.drivePort(portSpec.portId, val);
+    } else {
+      const portSpec = controller.world.publicPorts.find((p) => p.portId === activeFilmstripZone!.portId);
+      if (portSpec) {
+        const val = Math.round(portSpec.minVal + (portSpec.maxVal - portSpec.minVal) * t);
+        controller.drivePort(portSpec.portId, val);
+      }
     }
     syncPortControlsInPlace();
     needsRedraw = true;
@@ -3586,10 +3736,28 @@ canvas.addEventListener('pointermove', (ev) => {
 
 function finishPointerDrag(): void {
   const prevMode = dragMode;
+  const prevLabelDrag = activeSlotLabelDrag;
   dragMode = 'none';
   activeLensHandle = null;
   activeFilmstripZone = null;
   activeSlotZone = null;
+  activeSlotLabelDrag = null;
+  if (prevMode === 'slot_label' && prevLabelDrag) {
+    canvas.style.cursor = '';
+    if (!prevLabelDrag.moved) {
+      if (prevLabelDrag.altKey) {
+        toggleSlotSolo(prevLabelDrag.selectorId, prevLabelDrag.timelineId);
+      } else {
+        toggleSlotMute(prevLabelDrag.selectorId, prevLabelDrag.timelineId, prevLabelDrag.key);
+      }
+    }
+    syncPortControlsInPlace();
+    syncFeedbackIfChanged();
+    updateChrome();
+    needsRedraw = true;
+    if (activeTab !== null) renderDrawer();
+    return;
+  }
   if (prevMode === 'vertex') {
     const diff = controller.endVertexDrag();
     if (diff) {
@@ -3609,9 +3777,10 @@ function finishPointerDrag(): void {
 canvas.addEventListener('pointerup', finishPointerDrag);
 canvas.addEventListener('pointercancel', finishPointerDrag);
 canvas.addEventListener('pointerleave', () => {
-  if (hoveredTrackKey !== null || hoveredSlotKey !== null) {
+  if (hoveredTrackKey !== null || hoveredSlotKey !== null || hoveredBlendKey !== null) {
     hoveredTrackKey = null;
     hoveredSlotKey = null;
+    hoveredBlendKey = null;
     needsRedraw = true;
   }
   if (dragMode === 'none') canvas.style.cursor = '';
@@ -3629,7 +3798,10 @@ canvas.addEventListener(
       if (Math.hypot(px - sz.cx, py - sz.cy) <= 22) {
         const deltaW = ev.deltaY < 0 ? 50 : -50;
         const nextW = Math.max(0, Math.min(1000, sz.weight + deltaW));
+        if (nextW > 0) lastNonZeroSlotWeight.set(sz.key, nextW);
+        preSoloWeights.delete(sz.selectorId);
         controller.setFrameSelectorSlot(sz.selectorId, sz.timelineId, { weight: nextW });
+        syncPortControlsInPlace();
         needsRedraw = true;
         return;
       }
@@ -3648,6 +3820,26 @@ canvas.addEventListener('dblclick', (ev) => {
     const px = ev.clientX - rect.left;
     const py = ev.clientY - rect.top;
     const { cssW, cssH, pxPerUnit } = getStageMetrics();
+
+    // 0. Double-clicking a FrameSelector slot label toggles reversible Solo (one-hot weight shortcut)
+    for (const z of lastTrackHitZones) {
+      if (
+        !z.isRailBody &&
+        z.selectorId !== undefined &&
+        z.timelineId !== undefined &&
+        px >= z.x &&
+        px <= z.x + z.w &&
+        py >= z.y &&
+        py <= z.y + z.h
+      ) {
+        toggleSlotSolo(z.selectorId, z.timelineId);
+        syncPortControlsInPlace();
+        updateChrome();
+        needsRedraw = true;
+        if (activeTab !== null) renderDrawer();
+        return;
+      }
+    }
 
     // 1. Double-clicking near a LensHandle or Timeline guide dives into ActionTimeline Level 1
     for (const h of lastRenderedView.lensHandles) {
@@ -3852,6 +4044,8 @@ btnRedo.addEventListener('click', () => {
 
 btnReset.addEventListener('click', () => {
   controller.resetCurrentAsset();
+  lastNonZeroSlotWeight.clear();
+  preSoloWeights.clear();
   expandedSceneGroups.clear();
   expandedSceneGroups.add(controller.rootAssetNodeId);
   lastNotifiedText = controller.lastFeedback.message;

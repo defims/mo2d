@@ -357,10 +357,8 @@ function serializeMatter(m: Matter): Record<string, unknown> {
           weight: e.weight,
           ...(e.minTick !== undefined ? { minTick: e.minTick } : {}),
           ...(e.maxTick !== undefined ? { maxTick: e.maxTick } : {}),
+          ...(e.blendMode !== undefined ? { blendMode: e.blendMode } : {}),
         }));
-      }
-      if (m.collapseMode !== undefined) {
-        out.collapseMode = m.collapseMode;
       }
       return out;
     }
@@ -863,16 +861,19 @@ function parseMatter(v: unknown, ctx: string): Matter {
             ...(eo.maxTick !== undefined
               ? { maxTick: asInt(eo.maxTick, `${ctx}.entries[${ei}].maxTick`) }
               : {}),
+            ...(eo.blendMode !== undefined
+              ? (() => {
+                  const bm = asStr(eo.blendMode, `${ctx}.entries[${ei}].blendMode`);
+                  if (bm !== 'relative' && bm !== 'absolute') {
+                    throw new Error(
+                      `${ctx}.entries[${ei}].blendMode must be 'relative' or 'absolute', got '${bm}'`,
+                    );
+                  }
+                  return { blendMode: bm as 'relative' | 'absolute' };
+                })()
+              : {}),
           };
         });
-      }
-      let collapseMode: 'additive' | 'simplex' | undefined;
-      if (o.collapseMode !== undefined) {
-        const cm = asStr(o.collapseMode, `${ctx}.collapseMode`);
-        if (cm !== 'additive' && cm !== 'simplex') {
-          throw new Error(`${ctx}.collapseMode must be 'additive' or 'simplex', got '${cm}'`);
-        }
-        collapseMode = cm;
       }
       m = {
         kind: 'frameSelector',
@@ -884,7 +885,6 @@ function parseMatter(v: unknown, ctx: string): Matter {
         minTick: asInt(o.minTick, `${ctx}.minTick`),
         maxTick: asInt(o.maxTick, `${ctx}.maxTick`),
         ...(entries.length > 0 ? { entries } : {}),
-        ...(collapseMode !== undefined ? { collapseMode } : {}),
       };
       break;
     }

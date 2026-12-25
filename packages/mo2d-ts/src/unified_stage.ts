@@ -34,7 +34,6 @@ import {
   evalSphereCarrierFusionF64,
   evalWeightedDelta,
   frameSelectorLens,
-  getFrameSelectorCollapseMode,
   getFrameSelectorEntries,
   rotXYOrtho,
   skeletonAnglesLens,
@@ -1860,11 +1859,10 @@ export function evaluateDeclarativeStage(
     const blendW = Math.max(0, Math.min(1000, pv[md.blendWeightPort] ?? 880));
     const camFollow = (pv[md.camFollowPort] ?? 650) / 1000;
 
-    // Evaluate Multiverse weighted collapse directly from Dance_Selector.entries (`CollapseMode`)
+    // Evaluate Multiverse linear weighted superposition directly from Dance_Selector.entries
     const danceSel = world.matters.find(
       (m): m is FrameSelectorMatter => m.kind === 'frameSelector',
     );
-    const collapseMode = danceSel ? getFrameSelectorCollapseMode(danceSel) : 'simplex';
     const rawEntries: readonly FrameSelectorEntry[] = danceSel
       ? getFrameSelectorEntries(danceSel)
       : [{ timelineId: 41 + clip, frameTick: baseTick, weight: blendW, minTick: 0, maxTick: 1000 }];
@@ -1938,28 +1936,26 @@ export function evaluateDeclarativeStage(
       0,
       rawEntries,
       (tid, f) => Math.round(evalDanceSlot(tid, f).hipX),
-      collapseMode,
     );
     const bounceY = evalFrameSelectorCollapse(
       0,
       rawEntries,
       (tid, f) => Math.round(evalDanceSlot(tid, f).bounceY),
-      collapseMode,
     );
-    const torsoLean = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).torsoLean, collapseMode);
-    const armLAng = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).armLAng, collapseMode);
-    const armRAng = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).armRAng, collapseMode);
-    const legKick = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).legKick, collapseMode);
-    const ribbonWave = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).ribbonWave, collapseMode);
-    const armShiftY = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).armShiftY, collapseMode);
-    const armRShiftY = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).armRShiftY, collapseMode);
-    const ribbonShiftX = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).ribbonShiftX, collapseMode);
-    const camZoom = 1 + evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).camZoomDelta, collapseMode);
-    const handLDx = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).handLDx, collapseMode);
-    const handLDy = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).handLDy, collapseMode);
-    const handRDx = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).handRDx, collapseMode);
-    const handRDy = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).handRDy, collapseMode);
-    const footDx = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).footDx, collapseMode);
+    const torsoLean = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).torsoLean);
+    const armLAng = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).armLAng);
+    const armRAng = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).armRAng);
+    const legKick = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).legKick);
+    const ribbonWave = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).ribbonWave);
+    const armShiftY = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).armShiftY);
+    const armRShiftY = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).armRShiftY);
+    const ribbonShiftX = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).ribbonShiftX);
+    const camZoom = 1 + evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).camZoomDelta);
+    const handLDx = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).handLDx);
+    const handLDy = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).handLDy);
+    const handRDx = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).handRDx);
+    const handRDy = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).handRDy);
+    const footDx = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).footDx);
 
     // Single continuous operator: 16-step RK4 SE(2) SVF ODE flow (det(J) > 0 everywhere)
     svfHandles.push(

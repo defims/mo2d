@@ -514,6 +514,13 @@ export const actionTimelineScrubLens: LawfulLens<ActionTimelineMatter, number> =
   put: (m, cursorTick) => ({ ...m, cursorTick }),
 };
 
+/**
+ * Per-slot affine composition semantics inside a `FrameSelector` stack:
+ * - `'relative'` (`+`): add delta relative to Frame 0 rest state (`S_k = S_{k-1} + w_k · (P_k - P_0)`).
+ * - `'absolute'` (`=`): override/lerp toward current frame value (`S_k = (1 - w_k) · S_{k-1} + w_k · P_k`).
+ */
+export type SlotBlendMode = 'relative' | 'absolute';
+
 /** Single timeline selection slot contained inside a multi-timeline `FrameSelectorMatter`. */
 export interface FrameSelectorEntry {
   readonly timelineId: MatterId;
@@ -521,15 +528,18 @@ export interface FrameSelectorEntry {
   readonly weight: number;
   readonly minTick?: number;
   readonly maxTick?: number;
+  /** Composition mode for this reference slot (defaults to `'relative'`). */
+  readonly blendMode?: SlotBlendMode;
 }
 
-/** Collapse law governing how multiple timeline slots combine inside a `FrameSelector`. */
-export type CollapseMode = 'additive' | 'simplex';
+export function getSlotBlendMode(entry: FrameSelectorEntry): SlotBlendMode {
+  return entry.blendMode ?? 'relative';
+}
 
 /**
  * v9.1 First-Class `FrameSelector` Container (`Visualizable` + `LawfulLens`):
- * Contains one or more parallel `ActionTimeline` reference slots `(timelineId, frameTick, weight)`
- * and collapses their weighted deltas into the observed world state without dummy UI bones.
+ * Ordered composition stack of parallel `ActionTimeline` reference slots `(timelineId, frameTick, weight, blendMode)`
+ * evaluated via per-slot affine maps (relative Frame-0 delta superposition or absolute frame-value override).
  * `entries` is the single source of truth; legacy scalar fields (`targetTimeline`, `frameTick`,
  * `weight`, `minTick`, `maxTick`) are kept derived/synchronized for wire compatibility.
  */
@@ -542,10 +552,8 @@ export interface FrameSelectorMatter {
   readonly weight: number;
   readonly minTick: number;
   readonly maxTick: number;
-  /** Authoritative list of `ActionTimeline` reference slots inside this `FrameSelector`. */
+  /** Authoritative ordered stack of `ActionTimeline` reference slots inside this `FrameSelector`. */
   readonly entries?: readonly FrameSelectorEntry[];
-  /** Collapse semantics: `'additive'` (relative delta superposition) or `'simplex'` (normalized convex blend). */
-  readonly collapseMode?: CollapseMode;
 }
 
 export function getFrameSelectorEntries(m: FrameSelectorMatter): readonly FrameSelectorEntry[] {
@@ -559,28 +567,6 @@ export function getFrameSelectorEntries(m: FrameSelectorMatter): readonly FrameS
       maxTick: m.maxTick,
     },
   ];
-}
-
-export function getFrameSelectorCollapseMode(m: FrameSelectorMatter): CollapseMode {
-  return m.collapseMode ?? 'additive';
-}
-
-/**
- * Compute effective integer weights (`0..=1000`) for each slot under the selector's `CollapseMode`.
- * - `'additive'`: each slot keeps its raw weight `w_i`.
- * - `'simplex'`: if `Σ w_i <= 1000`, blends smoothly from Frame 0 rest state; if `Σ w_i > 1000`,
- *   normalizes `w_i' = round(w_i * 1000 / Σ w_i)` so total never overshoots 100%.
- */
-export function computeEffectiveSlotWeights(
-  entries: readonly FrameSelectorEntry[],
-  mode: CollapseMode = 'additive',
-): readonly number[] {
-  const clamped = entries.map((e) => Math.max(0, Math.min(SIMPLEX_SCALE, Math.trunc(e.weight))));
-  if (mode === 'additive') return clamped;
-  let total = 0;
-  for (const w of clamped) total += w;
-  if (total <= SIMPLEX_SCALE || total === 0) return clamped;
-  return clamped.map((w) => Math.round((w * SIMPLEX_SCALE) / total));
 }
 
 function syncPrimaryFieldsFromEntries(
@@ -694,22 +680,29 @@ export function evalWeightedDelta(restVal: Scalar, delta: Scalar, weight: number
 }
 
 /**
- * Collapse all timeline slots contained inside a single `FrameSelector` over Frame 0 rest state.
- * - `'additive'`: `restVal + Σ trunc(w_i * delta_i / 1000)`
- * - `'simplex'`: normalized convex combination (capped at 100% total weight, no overshoot).
+ * Collapse an ordered `FrameSelector` slot stack over Frame 0 rest state via per-slot affine fold:
+ * - `'relative'` (`+`): `S_k = S_{k-1} + trunc(w_k * delta_k / 1000)` (delta from Frame 0)
+ * - `'absolute'` (`=`): `S_k = S_{k-1} + trunc(w_k * ((restVal + delta_k) - S_{k-1}) / 1000)` (lerp/override to current frame value)
+ * Returning `undefined` from `evalDelta` indicates an unkeyed sparse channel, which passes `S_{k-1}` through untouched.
  */
 export function evalFrameSelectorCollapse(
   restVal: Scalar,
   entries: readonly FrameSelectorEntry[],
-  evalDelta: (timelineId: MatterId, frameTick: number) => Scalar,
-  mode: CollapseMode = 'additive',
+  evalDelta: (timelineId: MatterId, frameTick: number) => Scalar | undefined,
 ): Scalar {
-  const effWeights = computeEffectiveSlotWeights(entries, mode);
   let acc = restVal;
   for (let i = 0; i < entries.length; i++) {
-    const w = effWeights[i];
+    const entry = entries[i];
+    const w = Math.max(0, Math.min(SIMPLEX_SCALE, Math.trunc(entry.weight)));
     if (w <= 0) continue;
-    acc += Math.trunc((w * evalDelta(entries[i].timelineId, entries[i].frameTick)) / SIMPLEX_SCALE);
+    const delta = evalDelta(entry.timelineId, entry.frameTick);
+    if (delta === undefined) continue;
+    if (entry.blendMode === 'absolute') {
+      const target = restVal + delta;
+      acc += Math.trunc((w * (target - acc)) / SIMPLEX_SCALE);
+    } else {
+      acc += Math.trunc((w * delta) / SIMPLEX_SCALE);
+    }
   }
   return acc;
 }
@@ -718,15 +711,22 @@ export function evalFrameSelectorCollapse(
 export function evalFrameSelectorCollapseF64(
   restVal: number,
   entries: readonly FrameSelectorEntry[],
-  evalDelta: (timelineId: MatterId, frameTick: number) => number,
-  mode: CollapseMode = 'additive',
+  evalDelta: (timelineId: MatterId, frameTick: number) => number | undefined,
 ): number {
-  const effWeights = computeEffectiveSlotWeights(entries, mode);
   let acc = restVal;
   for (let i = 0; i < entries.length; i++) {
-    const w = effWeights[i];
+    const entry = entries[i];
+    const w = Math.max(0, Math.min(SIMPLEX_SCALE, Math.trunc(entry.weight)));
     if (w <= 0) continue;
-    acc += (w / SIMPLEX_SCALE) * evalDelta(entries[i].timelineId, entries[i].frameTick);
+    const delta = evalDelta(entry.timelineId, entry.frameTick);
+    if (delta === undefined) continue;
+    const alpha = w / SIMPLEX_SCALE;
+    if (entry.blendMode === 'absolute') {
+      const target = restVal + delta;
+      acc += alpha * (target - acc);
+    } else {
+      acc += alpha * delta;
+    }
   }
   return acc;
 }
@@ -985,14 +985,16 @@ export function validateMatter(m: Matter): void {
               `FrameSelectorMatter ${m.id} entry timeline ${e.timelineId} minTick (${lo}) > maxTick (${hi})`,
             );
           }
+          if (
+            e.blendMode !== undefined &&
+            e.blendMode !== 'relative' &&
+            e.blendMode !== 'absolute'
+          ) {
+            throw new Error(
+              `FrameSelectorMatter ${m.id} entry timeline ${e.timelineId} invalid blendMode: ${String(e.blendMode)}`,
+            );
+          }
         }
-      }
-      if (
-        m.collapseMode !== undefined &&
-        m.collapseMode !== 'additive' &&
-        m.collapseMode !== 'simplex'
-      ) {
-        throw new Error(`FrameSelectorMatter ${m.id} invalid collapseMode: ${String(m.collapseMode)}`);
       }
       break;
     case 'particle':

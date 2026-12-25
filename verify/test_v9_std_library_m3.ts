@@ -15,11 +15,11 @@ import assert from 'node:assert/strict';
 import {
   applyAssetOp,
   applyAssetScript,
-  computeEffectiveSlotWeights,
   createAllStarterAssets,
   createPosWeight,
   createRenderOptsV9,
   createStarterAsset,
+  evalFrameSelectorCollapse,
   evalParticlesSeeded,
   evalSkeletonPose,
   evalSphereCarrierFusion,
@@ -268,7 +268,6 @@ test('M3.8 v9.1 Dual-Selector 180° Head Turn (@std/avatar_sphere_head) & Multiv
   for (const s of headSlots) {
     assert.ok(s.slotMeta);
     assert.equal(s.slotMeta.selectorId, 13);
-    assert.equal(s.slotMeta.collapseMode, 'additive');
   }
   assert.deepEqual(
     headSlots.map((s) => s.slotMeta?.timelineId),
@@ -290,7 +289,6 @@ test('M3.8 v9.1 Dual-Selector 180° Head Turn (@std/avatar_sphere_head) & Multiv
   assert.equal(mainTls.length, 1);
   const clipSel = tlWorld.matters.find((m) => m.kind === 'frameSelector');
   assert.ok(clipSel && clipSel.kind === 'frameSelector' && clipSel.entries?.length === 3);
-  assert.equal(clipSel.collapseMode, 'simplex');
   const tlViewZero = evaluateWorldWithPorts(
     { ...tlWorld, portValues: { ...tlWorld.portValues, 3: 0 } },
     '@std/timeline_clip_rig',
@@ -301,7 +299,7 @@ test('M3.8 v9.1 Dual-Selector 180° Head Turn (@std/avatar_sphere_head) & Multiv
 
   // Pure Reference Slot projection: no duplicate actionTimeline.* or timeline-playhead handle,
   // active slot solid & inactive dashed, left-end action labels with clickable selectPort,
-  // and slotMeta carrying collapseMode + raw/effective weights.
+  // and slotMeta carrying single-truth slot weight.
   const expectedLabels = ['Main', 'Wave', 'Jump'] as const;
   for (const [clipIdx, expectedY] of [[0, 800], [1, 856], [2, 912]] as const) {
     const view = evaluateWorldWithPorts(
@@ -327,15 +325,139 @@ test('M3.8 v9.1 Dual-Selector 180° Head Turn (@std/avatar_sphere_head) & Multiv
     for (const r of slots) {
       assert.ok(r.keyframes && r.keyframes.length >= 3 && r.keyframes[0] === 0);
       assert.ok(r.filmstrip && r.filmstrip.scrubPort === 1 && r.filmstrip.selectorId === 43);
-      assert.ok(r.slotMeta && r.slotMeta.selectorId === 43 && r.slotMeta.collapseMode === 'simplex');
+      assert.ok(r.slotMeta && r.slotMeta.selectorId === 43);
       assert.deepEqual(r.selectorGroup, { id: 43, name: 'selector.clip' });
     }
     const activeSlot = slots.find((g) => !g.dashed);
     assert.equal(activeSlot?.pts[0][1], expectedY);
     assert.equal(activeSlot?.slotMeta?.weight, 650);
-    assert.equal(activeSlot?.slotMeta?.effectiveWeight, 650);
     assert.equal(view.lensHandles.some((h) => h.id === 'timeline-playhead'), false);
   }
+
+  // 3. Articulated @std/timeline_clip_rig semantics: Δ(0)=0, sparse Wave, stack order, & airborne shadow
+  const withEntries = (
+    entries: readonly {
+      timelineId: number;
+      frameTick: number;
+      weight: number;
+      blendMode?: 'relative' | 'absolute';
+    }[],
+  ) => ({
+    ...tlWorld,
+    matters: tlWorld.matters.map((m) =>
+      m.kind === 'frameSelector'
+        ? {
+            ...m,
+            targetTimeline: entries[0].timelineId,
+            frameTick: entries[0].frameTick,
+            weight: entries[0].weight,
+            entries: entries.map((e) => ({
+              timelineId: e.timelineId,
+              frameTick: e.frameTick,
+              weight: e.weight,
+              minTick: 0,
+              maxTick: 1000,
+              blendMode: e.blendMode,
+            })),
+          }
+        : m,
+    ),
+  });
+  const byIds = (verts: readonly { id: number; x: number; y: number }[], minId: number, maxId: number) =>
+    verts.filter((v) => v.id >= minId && v.id <= maxId).map((v) => [v.x, v.y]);
+
+  // 3a. Strict Δ(0) = 0 across Main(40), Wave(41), Jump(42)
+  for (const clipIdx of [0, 1, 2]) {
+    const atZero = evaluateWorldWithPorts(
+      { ...tlWorld, portValues: { 1: 0, 2: clipIdx, 3: 1000 } },
+      '@std/timeline_clip_rig',
+      0,
+    );
+    assert.deepEqual(atZero.renderWorld.complex.vertices, tlWorld.complex.vertices);
+  }
+
+  // 3b. Sparse Wave(=) over Main(+) preserves Main's walking legs identically while overriding right arm
+  const mainOnly = evaluateWorldWithPorts(
+    withEntries([
+      { timelineId: 40, frameTick: 250, weight: 1000, blendMode: 'relative' },
+      { timelineId: 41, frameTick: 250, weight: 0, blendMode: 'relative' },
+      { timelineId: 42, frameTick: 0, weight: 0, blendMode: 'relative' },
+    ]),
+    '@std/timeline_clip_rig',
+    0,
+  );
+  const mainPlusWaveAbs = evaluateWorldWithPorts(
+    withEntries([
+      { timelineId: 40, frameTick: 250, weight: 1000, blendMode: 'relative' },
+      { timelineId: 41, frameTick: 250, weight: 1000, blendMode: 'absolute' },
+      { timelineId: 42, frameTick: 0, weight: 0, blendMode: 'relative' },
+    ]),
+    '@std/timeline_clip_rig',
+    0,
+  );
+  const mainPlusWaveRel = evaluateWorldWithPorts(
+    withEntries([
+      { timelineId: 40, frameTick: 250, weight: 1000, blendMode: 'relative' },
+      { timelineId: 41, frameTick: 250, weight: 1000, blendMode: 'relative' },
+      { timelineId: 42, frameTick: 0, weight: 0, blendMode: 'relative' },
+    ]),
+    '@std/timeline_clip_rig',
+    0,
+  );
+  // Legs (v21..28) stay bit-identical under sparse Wave(=)
+  assert.deepEqual(
+    byIds(mainPlusWaveAbs.renderWorld.complex.vertices, 21, 28),
+    byIds(mainOnly.renderWorld.complex.vertices, 21, 28),
+  );
+  // Right waving arm (v35..38) moves dramatically & distinguishes Wave(=) from Main+Wave(+)
+  assert.notDeepEqual(
+    byIds(mainPlusWaveAbs.renderWorld.complex.vertices, 35, 38),
+    byIds(mainOnly.renderWorld.complex.vertices, 35, 38),
+  );
+  assert.notDeepEqual(
+    byIds(mainPlusWaveAbs.renderWorld.complex.vertices, 35, 38),
+    byIds(mainPlusWaveRel.renderWorld.complex.vertices, 35, 38),
+  );
+
+  // 3c. Ordered stack semantics: [Wave, Jump(=)] == solo Jump, whereas [Jump(=), Wave(=)] waves mid-air
+  const jumpSolo = evaluateWorldWithPorts(
+    withEntries([
+      { timelineId: 42, frameTick: 500, weight: 1000, blendMode: 'absolute' },
+    ]),
+    '@std/timeline_clip_rig',
+    0,
+  );
+  const waveBeforeJumpAbs = evaluateWorldWithPorts(
+    withEntries([
+      { timelineId: 41, frameTick: 250, weight: 1000, blendMode: 'relative' },
+      { timelineId: 42, frameTick: 500, weight: 1000, blendMode: 'absolute' },
+    ]),
+    '@std/timeline_clip_rig',
+    0,
+  );
+  const waveAfterJumpAbs = evaluateWorldWithPorts(
+    withEntries([
+      { timelineId: 42, frameTick: 500, weight: 1000, blendMode: 'absolute' },
+      { timelineId: 41, frameTick: 250, weight: 1000, blendMode: 'absolute' },
+    ]),
+    '@std/timeline_clip_rig',
+    0,
+  );
+  assert.deepEqual(waveBeforeJumpAbs.renderWorld.complex.vertices, jumpSolo.renderWorld.complex.vertices);
+  assert.deepEqual(
+    byIds(waveAfterJumpAbs.renderWorld.complex.vertices, 21, 28),
+    byIds(jumpSolo.renderWorld.complex.vertices, 21, 28),
+  );
+  assert.notDeepEqual(
+    byIds(waveAfterJumpAbs.renderWorld.complex.vertices, 35, 38),
+    byIds(jumpSolo.renderWorld.complex.vertices, 35, 38),
+  );
+
+  // 3d. Airborne Jump apex lifts feet & shrinks ground shadow horizontally on y=548
+  const restShadowLeft = tlWorld.complex.vertices.find((v) => v.id === 11)!;
+  const jumpShadowLeft = jumpSolo.renderWorld.complex.vertices.find((v) => v.id === 11)!;
+  assert.equal(jumpShadowLeft.y, 548);
+  assert.ok(Math.abs(jumpShadowLeft.x) < Math.abs(restShadowLeft.x));
 });
 
 test('M3.9 RFC-003 §2.3.1 Rigid SO(3) Carrier + Covariant Artistic Residual Fusion', () => {
@@ -380,7 +502,7 @@ test('M3.9 RFC-003 §2.3.1 Rigid SO(3) Carrier + Covariant Artistic Residual Fus
   assert.equal(flat[1], evalSphereDualSelector(20, -40, 1000, 25, 1000, -3, 400));
 });
 
-test('M3.10 frameSelectorEntryLens laws, CollapseMode normalization & many-to-many Reference Slots', () => {
+test('M3.10 frameSelectorEntryLens laws, linear additive superposition & many-to-many Reference Slots', () => {
   const baseSel: FrameSelectorMatter = {
     kind: 'frameSelector',
     id: 90,
@@ -390,7 +512,6 @@ test('M3.10 frameSelectorEntryLens laws, CollapseMode normalization & many-to-ma
     weight: 800,
     minTick: 0,
     maxTick: 1000,
-    collapseMode: 'simplex',
     entries: [
       { timelineId: 1, frameTick: 250, weight: 800, minTick: 0, maxTick: 1000 },
       { timelineId: 2, frameTick: 600, weight: 600, minTick: 0, maxTick: 1000 },
@@ -408,21 +529,55 @@ test('M3.10 frameSelectorEntryLens laws, CollapseMode normalization & many-to-ma
     lens2.put(baseSel, [100, 300]),
   );
 
-  // 2. CollapseMode weight semantics
+  // 2. Per-slot ordered affine fold: relative (`+`) vs absolute (`=`) & sparse-channel pass-through
   const overEntries = [
-    { timelineId: 1, frameTick: 200, weight: 1000 },
-    { timelineId: 2, frameTick: 800, weight: 1000 },
+    { timelineId: 1, frameTick: 200, weight: 1000, blendMode: 'relative' as const },
+    { timelineId: 2, frameTick: 800, weight: 1000, blendMode: 'relative' as const },
   ] as const;
-  assert.deepEqual(computeEffectiveSlotWeights(overEntries, 'additive'), [1000, 1000]);
-  const simplexEff = computeEffectiveSlotWeights(overEntries, 'simplex');
-  assert.deepEqual(simplexEff, [500, 500]);
-  assert.ok(simplexEff[0] + simplexEff[1] <= 1000);
-
+  assert.equal(
+    evalFrameSelectorCollapse(100, overEntries, (tid) => (tid === 1 ? 40 : 60)),
+    200,
+  );
+  // Absolute slot at w=1000 completely overrides incoming state to exact current frame value (restVal + delta)
+  const absOverride = [
+    { timelineId: 1, frameTick: 200, weight: 1000, blendMode: 'relative' as const },
+    { timelineId: 2, frameTick: 800, weight: 1000, blendMode: 'absolute' as const },
+  ] as const;
+  assert.equal(
+    evalFrameSelectorCollapse(100, absOverride, (tid) => (tid === 1 ? 40 : 60)),
+    160,
+  );
+  // Absolute slot at w=500 smoothly crossfades 50/50 from incoming state (140) to target frame (160) -> 150
+  const absHalfCrossfade = [
+    { timelineId: 1, frameTick: 200, weight: 1000, blendMode: 'absolute' as const },
+    { timelineId: 2, frameTick: 800, weight: 500, blendMode: 'absolute' as const },
+  ] as const;
+  assert.equal(
+    evalFrameSelectorCollapse(100, absHalfCrossfade, (tid) => (tid === 1 ? 40 : 60)),
+    150,
+  );
+  // Mixed stack order semantics: absolute base (160) followed by relative overlay (+40) -> 200
+  const absThenRel = [
+    { timelineId: 2, frameTick: 800, weight: 1000, blendMode: 'absolute' as const },
+    { timelineId: 1, frameTick: 200, weight: 1000, blendMode: 'relative' as const },
+  ] as const;
+  assert.equal(
+    evalFrameSelectorCollapse(100, absThenRel, (tid) => (tid === 1 ? 40 : 60)),
+    200,
+  );
+  // Sparse-channel pass-through: unkeyed channel (`undefined`) on an absolute slot preserves lower state
+  assert.equal(
+    evalFrameSelectorCollapse(100, absOverride, (tid) => (tid === 1 ? 40 : undefined)),
+    140,
+  );
   const subEntries = [
     { timelineId: 1, frameTick: 200, weight: 300 },
     { timelineId: 2, frameTick: 800, weight: 200 },
   ] as const;
-  assert.deepEqual(computeEffectiveSlotWeights(subEntries, 'simplex'), [300, 200]);
+  assert.equal(
+    evalFrameSelectorCollapse(100, subEntries, (tid) => (tid === 1 ? 100 : 50)),
+    140,
+  );
 
   // 3. Many-to-many Slot model: two FrameSelectors sharing the same ActionTimeline
   const sharedTl: ActionTimelineMatter = {
@@ -445,7 +600,6 @@ test('M3.10 frameSelectorEntryLens laws, CollapseMode normalization & many-to-ma
     weight: 1000,
     minTick: 0,
     maxTick: 1000,
-    collapseMode: 'additive',
     entries: [{ timelineId: 70, frameTick: 200, weight: 1000, minTick: 0, maxTick: 1000 }],
   };
   const selB: FrameSelectorMatter = {
@@ -457,7 +611,6 @@ test('M3.10 frameSelectorEntryLens laws, CollapseMode normalization & many-to-ma
     weight: 500,
     minTick: 0,
     maxTick: 1000,
-    collapseMode: 'simplex',
     entries: [{ timelineId: 70, frameTick: 750, weight: 500, minTick: 0, maxTick: 1000 }],
   };
   const matters = [sharedTl, selA, selB] as const;

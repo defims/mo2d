@@ -29,13 +29,19 @@ import {
 import { worldFromJsonString, worldToJsonString } from './format_v9.ts';
 import {
   evalSparseTrackAt,
+  frameSelectorEntriesLens,
   frameSelectorEntryLens,
   getFrameSelectorEntries,
+  getSlotBlendMode,
+  sphereLens,
+  sphereToDualSelectors,
   trackTargetCanonicalKey,
   validateAndToposortWarpDag,
   type ActionTimelineMatter,
-  type CollapseMode,
+  type FrameSelectorMatter,
   type KeyframeAddress,
+  type Matter,
+  type SlotBlendMode,
   type SparseKeyframe,
   type SparseTrack,
   type TrackDomain,
@@ -87,6 +93,14 @@ import {
   type WorldStepResult,
 } from './world_machine.ts';
 import { type MatterId } from './curve_complex.ts';
+
+/** Single slot update submitted to `StageControllerV9.patchFrameSelectorSlots`. */
+export interface FrameSelectorSlotPatch {
+  readonly timelineId: MatterId;
+  readonly frameTick?: number;
+  readonly weight?: number;
+  readonly blendMode?: SlotBlendMode;
+}
 
 /**
  * Fractal Semantic Zoom breadcrumb scope (RFC-004 §5):
@@ -798,87 +812,283 @@ export class StageControllerV9 {
     }
 
     next = syncMattersFromPorts(next, this.activeRigSpec);
+    if (!this.activeRigSpec) {
+      next = this.syncStarterMattersFromPorts(next, portId);
+    }
     this.mvcc.committed = next;
     return { kind: 'ok', world: next };
   }
 
+  private syncStarterMattersFromPorts(world: WorldStateV9, changedPortId: PortId): WorldStateV9 {
+    const pv = world.portValues;
+    if (this.currentAssetId === '@std/timeline_clip_rig') {
+      const actionTls = world.matters.filter(
+        (m): m is ActionTimelineMatter => m.kind === 'actionTimeline',
+      );
+      if (actionTls.length === 0) return world;
+      const tickPort = Math.max(0, Math.min(1000, Math.round(pv[1] ?? 250)));
+      const clipIdx = Math.max(0, Math.min(actionTls.length - 1, Math.round(pv[2] ?? 0)));
+      const selWeight = Math.max(0, Math.min(1000, Math.round(pv[3] ?? 1000)));
+      const activeTl = actionTls[clipIdx];
+      const nextMatters = world.matters.map((m): Matter => {
+        if (m.kind !== 'frameSelector') return m;
+        if (changedPortId === 2) {
+          const syncedEntries = getFrameSelectorEntries(m).map((e) => ({
+            ...e,
+            frameTick: e.timelineId === activeTl.id ? tickPort : e.frameTick,
+            weight: e.timelineId === activeTl.id ? selWeight : 0,
+          }));
+          return {
+            ...m,
+            targetTimeline: activeTl.id,
+            frameTick: tickPort,
+            weight: selWeight,
+            entries: syncedEntries,
+          };
+        }
+        const targetId = m.targetTimeline || activeTl.id;
+        const lens = frameSelectorEntryLens(targetId);
+        const [curTick, curWeight] = lens.get(m);
+        const nextTick = changedPortId === 1 ? tickPort : curTick;
+        const nextWeight = changedPortId === 3 ? selWeight : curWeight;
+        return lens.put(m, [nextTick, nextWeight]);
+      });
+      return { ...world, matters: nextMatters };
+    }
+    if (this.currentAssetId === '@std/avatar_sphere_head' && (changedPortId === 1 || changedPortId === 2)) {
+      const yawMilli = pv[1] ?? 180;
+      const pitchMilli = pv[2] ?? -80;
+      const dualSel = sphereToDualSelectors(yawMilli, pitchMilli, 1000, 1000);
+      const nextMatters = world.matters.map((m): Matter => {
+        if (m.kind === 'sphereRig') {
+          return sphereLens.put(m, [yawMilli, pitchMilli]);
+        }
+        if (m.kind === 'frameSelector') {
+          const syncedEntries = getFrameSelectorEntries(m).map((e, i) =>
+            i === 0
+              ? { ...e, frameTick: dualSel.frameH, weight: dualSel.weightH }
+              : i === 1
+                ? { ...e, frameTick: dualSel.frameV, weight: dualSel.weightV }
+                : e,
+          );
+          return {
+            ...m,
+            frameTick: dualSel.frameH,
+            weight: dualSel.weightH,
+            entries: syncedEntries,
+          };
+        }
+        return m;
+      });
+      return { ...world, matters: nextMatters };
+    }
+    return world;
+  }
+
+  private syncPortsFromFrameSelector(
+    world: WorldStateV9,
+    updatedSel: FrameSelectorMatter,
+    editedTimelineId?: MatterId,
+    patch?: { readonly frameTick?: number; readonly weight?: number },
+  ): WorldStateV9 {
+    const portPatch: Record<number, Scalar> = {};
+    let nextMatters = world.matters;
+
+    if (this.currentAssetId === '@std/timeline_clip_rig') {
+      const actionTls = world.matters.filter(
+        (m): m is ActionTimelineMatter => m.kind === 'actionTimeline',
+      );
+      const clipIdx = actionTls.findIndex((a) => a.id === updatedSel.targetTimeline);
+      portPatch[1] = updatedSel.frameTick;
+      if (clipIdx >= 0) portPatch[2] = clipIdx;
+      portPatch[3] = updatedSel.weight;
+    } else if (this.currentAssetId === '@std/avatar_sphere_head') {
+      if (editedTimelineId !== undefined && patch?.frameTick !== undefined) {
+        const mappedVal = Math.max(-1000, Math.min(1000, Math.round((patch.frameTick - 500) * 2)));
+        if (editedTimelineId === 11) {
+          portPatch[1] = mappedVal;
+          nextMatters = nextMatters.map((m) =>
+            m.kind === 'sphereRig' ? sphereLens.put(m, [mappedVal, m.pitch]) : m,
+          );
+        } else if (editedTimelineId === 12) {
+          portPatch[2] = mappedVal;
+          nextMatters = nextMatters.map((m) =>
+            m.kind === 'sphereRig' ? sphereLens.put(m, [m.yaw, mappedVal]) : m,
+          );
+        }
+      }
+    } else if (this.activeRigSpec?.multiverseDance) {
+      const md = this.activeRigSpec.multiverseDance;
+      const danceBranches = world.matters.filter(
+        (m): m is ActionTimelineMatter => m.kind === 'actionTimeline' && !m.isMainDefault,
+      );
+      const clipIdx = danceBranches.findIndex((b) => b.id === updatedSel.targetTimeline);
+      portPatch[md.tickPort] = updatedSel.frameTick;
+      if (clipIdx >= 0) portPatch[md.clipPort] = clipIdx;
+      portPatch[md.blendWeightPort] = updatedSel.weight;
+    } else if (this.activeRigSpec?.stage3DHeadTurn && editedTimelineId !== undefined) {
+      const sp = this.activeRigSpec.stage3DHeadTurn;
+      if (patch?.frameTick !== undefined) {
+        const tick = Math.max(0, Math.min(1000, Math.round(patch.frameTick)));
+        if (editedTimelineId === 11) {
+          const yawVal = Math.max(-1000, Math.min(1000, Math.round((tick - 500) * 2)));
+          portPatch[sp.yawPort] = yawVal;
+          nextMatters = nextMatters.map((m) =>
+            m.kind === 'sphereRig' ? sphereLens.put(m, [yawVal, m.pitch]) : m,
+          );
+        } else if (editedTimelineId === 12) {
+          const pitchVal = Math.max(-1000, Math.min(1000, Math.round((tick - 500) * 2)));
+          portPatch[sp.pitchPort] = pitchVal;
+          nextMatters = nextMatters.map((m) =>
+            m.kind === 'sphereRig' ? sphereLens.put(m, [m.yaw, pitchVal]) : m,
+          );
+        } else if (editedTimelineId === 16 && sp.browMoodPort !== undefined) {
+          portPatch[sp.browMoodPort] = Math.max(-1000, Math.min(1000, Math.round((tick - 500) * 2)));
+        } else if (editedTimelineId === 23 && sp.blinkPort !== undefined) {
+          portPatch[sp.blinkPort] = tick;
+        } else if (editedTimelineId === 25 && sp.smilePort !== undefined) {
+          portPatch[sp.smilePort] = tick;
+        }
+      }
+      if (
+        patch?.weight !== undefined &&
+        (editedTimelineId === 18 || editedTimelineId === 21) &&
+        sp.mouthWeightPort !== undefined
+      ) {
+        portPatch[sp.mouthWeightPort] = Math.max(0, Math.min(1000, Math.round(patch.weight)));
+      }
+    }
+
+    const patchKeys = Object.keys(portPatch);
+    if (patchKeys.length === 0 && nextMatters === world.matters) {
+      return world;
+    }
+    const nextPortValues = { ...world.portValues, ...portPatch };
+    const nextAssets =
+      patchKeys.length > 0 && world.assets.length > 0
+        ? world.assets.map((a, i) =>
+            i === 0 ? { ...a, portValues: { ...a.portValues, ...portPatch } } : a,
+          )
+        : world.assets;
+    return {
+      ...world,
+      matters: nextMatters,
+      portValues: nextPortValues,
+      assets: nextAssets,
+    };
+  }
+
+  /** Read the authoritative ordered `(timelineId, frameTick, weight, blendMode)` slot stack of a `FrameSelector`. */
+  public getFrameSelectorSlots(
+    selectorId: MatterId,
+  ): readonly {
+    readonly timelineId: MatterId;
+    readonly frameTick: number;
+    readonly weight: number;
+    readonly blendMode: SlotBlendMode;
+  }[] {
+    const sel = this.mvcc.committed.matters.find(
+      (m): m is FrameSelectorMatter => m.kind === 'frameSelector' && m.id === selectorId,
+    );
+    if (!sel) return [];
+    return getFrameSelectorEntries(sel).map((e) => ({
+      timelineId: e.timelineId,
+      frameTick: e.frameTick,
+      weight: e.weight,
+      blendMode: getSlotBlendMode(e),
+    }));
+  }
+
   /**
-   * Directly update a single reference slot `(selectorId, timelineId)` via `frameSelectorEntryLens`
-   * without touching sibling slots, enabling real-time multi-worldline weight collapse on canvas.
+   * Single unified write primitive for `FrameSelector`: applies one or more
+   * `(timelineId, frameTick?, weight?, blendMode?)` slot patches atomically.
+   * Solo switching, mute/unmute, relative/absolute mode toggling, and multi-worldline
+   * blending are all routed through this single operation.
    */
+  public patchFrameSelectorSlots(
+    selectorId: MatterId,
+    patches: readonly FrameSelectorSlotPatch[],
+  ): boolean {
+    if (patches.length === 0) return false;
+    let changed = false;
+    let updatedSel: FrameSelectorMatter | null = null;
+    let lastEditedTimelineId: MatterId | undefined;
+    let lastPatch: { readonly frameTick?: number; readonly weight?: number } | undefined;
+
+    const nextMatters = this.mvcc.committed.matters.map((m) => {
+      if (m.kind !== 'frameSelector' || m.id !== selectorId) return m;
+      let cur: FrameSelectorMatter = m;
+      for (const p of patches) {
+        const lens = frameSelectorEntryLens(p.timelineId);
+        const [curTick, curWeight] = lens.get(cur);
+        const nextTick = p.frameTick !== undefined ? Math.round(p.frameTick) : curTick;
+        const nextWeight = p.weight !== undefined ? Math.round(p.weight) : curWeight;
+        if (nextTick !== curTick || nextWeight !== curWeight) {
+          changed = true;
+          cur = lens.put(cur, [nextTick, nextWeight]);
+          lastEditedTimelineId = p.timelineId;
+          lastPatch = { frameTick: p.frameTick, weight: p.weight };
+        }
+        if (p.blendMode !== undefined) {
+          const curEntries = getFrameSelectorEntries(cur);
+          const curEntry = curEntries.find((e) => e.timelineId === p.timelineId);
+          if (curEntry && getSlotBlendMode(curEntry) !== p.blendMode) {
+            changed = true;
+            const nextEntries = curEntries.map((e) =>
+              e.timelineId === p.timelineId ? { ...e, blendMode: p.blendMode } : e,
+            );
+            cur = frameSelectorEntriesLens.put(cur, nextEntries);
+          }
+        }
+      }
+      if (changed) {
+        updatedSel = cur;
+      }
+      return cur;
+    });
+
+    if (!changed || !updatedSel) return false;
+    const nextWorld: WorldStateV9 = { ...this.mvcc.committed, matters: nextMatters };
+    this.mvcc.committed = this.syncPortsFromFrameSelector(
+      nextWorld,
+      updatedSel,
+      lastEditedTimelineId,
+      lastPatch,
+    );
+    return true;
+  }
+
+  /** Convenience single-slot wrapper over `patchFrameSelectorSlots`. */
   public setFrameSelectorSlot(
     selectorId: MatterId,
     timelineId: MatterId,
-    patch: { readonly frameTick?: number; readonly weight?: number },
+    patch: { readonly frameTick?: number; readonly weight?: number; readonly blendMode?: SlotBlendMode },
   ): boolean {
-    let changed = false;
-    const nextMatters = this.mvcc.committed.matters.map((m) => {
-      if (m.kind === 'frameSelector' && m.id === selectorId) {
-        const lens = frameSelectorEntryLens(timelineId);
-        const [curTick, curWeight] = lens.get(m);
-        const nextTick = patch.frameTick !== undefined ? Math.round(patch.frameTick) : curTick;
-        const nextWeight = patch.weight !== undefined ? Math.round(patch.weight) : curWeight;
-        if (nextTick !== curTick || nextWeight !== curWeight) {
-          changed = true;
-          return lens.put(m, [nextTick, nextWeight]);
-        }
-      }
-      return m;
-    });
-    if (!changed) return false;
-    this.mvcc.committed = { ...this.mvcc.committed, matters: nextMatters };
-    return true;
+    return this.patchFrameSelectorSlots(selectorId, [{ timelineId, ...patch }]);
   }
 
-  /**
-   * Click-toggle a `FrameSelector` slot:
-   * - `additiveToggle = true` (Shift+click): flip this slot's weight `0 <-> 1000` without touching siblings.
-   * - `additiveToggle = false`: solo-activate this slot (`1000`, siblings `0`), or restore if already solo.
-   */
-  public toggleFrameSelectorSlot(
+  /** Reorder a reference slot within a `FrameSelector`'s ordered composition stack. */
+  public reorderFrameSelectorSlot(
     selectorId: MatterId,
     timelineId: MatterId,
-    additiveToggle = false,
+    toIndex: number,
   ): boolean {
     let changed = false;
+    let updatedSel: FrameSelectorMatter | null = null;
     const nextMatters = this.mvcc.committed.matters.map((m) => {
       if (m.kind !== 'frameSelector' || m.id !== selectorId) return m;
-      const entries = getFrameSelectorEntries(m);
-      const target = entries.find((e) => e.timelineId === timelineId);
-      if (!target) return m;
+      const curEntries = [...getFrameSelectorEntries(m)];
+      const fromIdx = curEntries.findIndex((e) => e.timelineId === timelineId);
+      if (fromIdx < 0) return m;
+      const clampedTo = Math.max(0, Math.min(curEntries.length - 1, Math.trunc(toIndex)));
+      if (clampedTo === fromIdx) return m;
+      const [moved] = curEntries.splice(fromIdx, 1);
+      curEntries.splice(clampedTo, 0, moved);
       changed = true;
-      if (additiveToggle) {
-        const nextW = target.weight > 0 ? 0 : 1000;
-        return frameSelectorEntryLens(timelineId).put(m, [target.frameTick, nextW]);
-      }
-      const nextEntries = entries.map((e) => ({
-        ...e,
-        weight: e.timelineId === timelineId ? 1000 : 0,
-      }));
-      return {
-        ...m,
-        targetTimeline: timelineId,
-        frameTick: target.frameTick,
-        weight: 1000,
-        entries: nextEntries,
-      };
+      updatedSel = frameSelectorEntriesLens.put(m, curEntries);
+      return updatedSel;
     });
-    if (!changed) return false;
-    this.mvcc.committed = { ...this.mvcc.committed, matters: nextMatters };
-    return true;
-  }
-
-  /** Switch a `FrameSelector`'s collapse law (`'additive'` superposition vs `'simplex'` normalized blend). */
-  public setFrameSelectorCollapseMode(selectorId: MatterId, mode: CollapseMode): boolean {
-    let changed = false;
-    const nextMatters = this.mvcc.committed.matters.map((m) => {
-      if (m.kind === 'frameSelector' && m.id === selectorId && m.collapseMode !== mode) {
-        changed = true;
-        return { ...m, collapseMode: mode };
-      }
-      return m;
-    });
-    if (!changed) return false;
+    if (!changed || !updatedSel) return false;
     this.mvcc.committed = { ...this.mvcc.committed, matters: nextMatters };
     return true;
   }

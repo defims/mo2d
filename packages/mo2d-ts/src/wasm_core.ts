@@ -18,7 +18,7 @@ import type {
   WorldStateV9,
   WorldStepResult,
 } from './world_machine.ts';
-import type { CollapseMode, FrameSelectorEntry } from './matter_lens.ts';
+import type { FrameSelectorEntry } from './matter_lens.ts';
 import {
   opToWireJson,
   stepResultFromWireJson,
@@ -40,21 +40,13 @@ function canonicalJsonCompact(val: unknown): string {
   return '{' + keys.map((k) => `${JSON.stringify(k)}:${canonicalJsonCompact(obj[k])}`).join(',') + '}';
 }
 
-interface SavedFrameSelectorExtras {
-  readonly entries?: readonly FrameSelectorEntry[];
-  readonly collapseMode?: CollapseMode;
-}
-
-function collectFrameSelectorExtras(
+function collectFrameSelectorEntries(
   world: WorldStateV9,
-): Map<number, SavedFrameSelectorExtras> {
-  const map = new Map<number, SavedFrameSelectorExtras>();
+): Map<number, readonly FrameSelectorEntry[]> {
+  const map = new Map<number, readonly FrameSelectorEntry[]>();
   for (const m of world.matters) {
-    if (m.kind === 'frameSelector' && ((m.entries && m.entries.length > 0) || m.collapseMode !== undefined)) {
-      map.set(m.id, {
-        ...(m.entries && m.entries.length > 0 ? { entries: m.entries } : {}),
-        ...(m.collapseMode !== undefined ? { collapseMode: m.collapseMode } : {}),
-      });
+    if (m.kind === 'frameSelector' && m.entries && m.entries.length > 0) {
+      map.set(m.id, m.entries);
     }
   }
   return map;
@@ -64,71 +56,59 @@ function preserveFrameSelectorEntries(
   prevWorld: WorldStateV9,
   nextWorld: WorldStateV9,
 ): WorldStateV9 {
-  const extrasById = collectFrameSelectorExtras(prevWorld);
-  if (extrasById.size === 0) return nextWorld;
+  const entriesById = collectFrameSelectorEntries(prevWorld);
+  if (entriesById.size === 0) return nextWorld;
   let changed = false;
   const matters = nextWorld.matters.map((m) => {
     if (m.kind !== 'frameSelector') return m;
-    const saved = extrasById.get(m.id);
-    if (!saved) return m;
-    const needEntries = (!m.entries || m.entries.length === 0) && saved.entries && saved.entries.length > 0;
-    const needMode = m.collapseMode === undefined && saved.collapseMode !== undefined;
-    if (!needEntries && !needMode) return m;
+    const saved = entriesById.get(m.id);
+    if (!saved || (m.entries && m.entries.length > 0)) return m;
     changed = true;
-    const synced = needEntries
-      ? saved.entries!.map((e) =>
-          e.timelineId === m.targetTimeline
-            ? { ...e, frameTick: m.frameTick, weight: m.weight }
-            : e,
-        )
-      : m.entries;
-    return {
-      ...m,
-      ...(synced && synced.length > 0 ? { entries: synced } : {}),
-      ...(needMode ? { collapseMode: saved.collapseMode } : {}),
-    };
+    const synced = saved.map((e) =>
+      e.timelineId === m.targetTimeline
+        ? { ...e, frameTick: m.frameTick, weight: m.weight }
+        : e,
+    );
+    return { ...m, entries: synced };
   });
   return changed ? { ...nextWorld, matters } : nextWorld;
 }
 
 function extractEntriesFromRawWorldJson(
   rawObj: Record<string, unknown>,
-): Map<number, SavedFrameSelectorExtras> {
-  const map = new Map<number, SavedFrameSelectorExtras>();
+): Map<number, readonly FrameSelectorEntry[]> {
+  const map = new Map<number, readonly FrameSelectorEntry[]>();
   const matters = rawObj.matters;
   if (!Array.isArray(matters)) return map;
   for (const item of matters) {
     if (!item || typeof item !== 'object') continue;
     const mo = item as Record<string, unknown>;
-    if (mo.kind !== 'frameSelector' || typeof mo.id !== 'number') {
+    if (mo.kind !== 'frameSelector' || typeof mo.id !== 'number' || !Array.isArray(mo.entries)) {
       continue;
     }
     const parsed: FrameSelectorEntry[] = [];
-    if (Array.isArray(mo.entries)) {
-      for (const ev of mo.entries) {
-        if (!ev || typeof ev !== 'object') continue;
-        const eo = ev as Record<string, unknown>;
-        if (
-          typeof eo.timelineId === 'number' &&
-          typeof eo.frameTick === 'number' &&
-          typeof eo.weight === 'number'
-        ) {
-          parsed.push({
-            timelineId: eo.timelineId,
-            frameTick: eo.frameTick,
-            weight: eo.weight,
-            ...(typeof eo.minTick === 'number' ? { minTick: eo.minTick } : {}),
-            ...(typeof eo.maxTick === 'number' ? { maxTick: eo.maxTick } : {}),
-          });
-        }
+    for (const ev of mo.entries) {
+      if (!ev || typeof ev !== 'object') continue;
+      const eo = ev as Record<string, unknown>;
+      if (
+        typeof eo.timelineId === 'number' &&
+        typeof eo.frameTick === 'number' &&
+        typeof eo.weight === 'number'
+      ) {
+        parsed.push({
+          timelineId: eo.timelineId,
+          frameTick: eo.frameTick,
+          weight: eo.weight,
+          ...(typeof eo.minTick === 'number' ? { minTick: eo.minTick } : {}),
+          ...(typeof eo.maxTick === 'number' ? { maxTick: eo.maxTick } : {}),
+          ...(eo.blendMode === 'relative' || eo.blendMode === 'absolute'
+            ? { blendMode: eo.blendMode }
+            : {}),
+        });
       }
     }
-    const cm = mo.collapseMode === 'additive' || mo.collapseMode === 'simplex' ? mo.collapseMode : undefined;
-    if (parsed.length > 0 || cm !== undefined) {
-      map.set(mo.id, {
-        ...(parsed.length > 0 ? { entries: parsed } : {}),
-        ...(cm !== undefined ? { collapseMode: cm } : {}),
-      });
+    if (parsed.length > 0) {
+      map.set(mo.id, parsed);
     }
   }
   return map;
@@ -136,30 +116,23 @@ function extractEntriesFromRawWorldJson(
 
 function attachEntriesToWorld(
   world: WorldStateV9,
-  extrasById: Map<number, SavedFrameSelectorExtras>,
+  entriesById: Map<number, readonly FrameSelectorEntry[]>,
 ): WorldStateV9 {
-  if (extrasById.size === 0) return world;
+  if (entriesById.size === 0) return world;
   let changed = false;
   const matters = world.matters.map((m) => {
     if (m.kind !== 'frameSelector') return m;
-    const saved = extrasById.get(m.id);
-    if (!saved) return m;
-    const needEntries = (!m.entries || m.entries.length === 0) && saved.entries && saved.entries.length > 0;
-    const needMode = m.collapseMode === undefined && saved.collapseMode !== undefined;
-    if (!needEntries && !needMode) return m;
+    const saved = entriesById.get(m.id);
+    if (!saved || (m.entries && m.entries.length > 0)) return m;
     changed = true;
-    return {
-      ...m,
-      ...(needEntries ? { entries: saved.entries } : {}),
-      ...(needMode ? { collapseMode: saved.collapseMode } : {}),
-    };
+    return { ...m, entries: saved };
   });
   return changed ? { ...world, matters } : world;
 }
 
 function injectEntriesIntoCanonicalJson(canonicalJson: string, world: WorldStateV9): string {
-  const extrasById = collectFrameSelectorExtras(world);
-  if (extrasById.size === 0) return canonicalJson;
+  const entriesById = collectFrameSelectorEntries(world);
+  if (entriesById.size === 0) return canonicalJson;
   const parsed = JSON.parse(canonicalJson) as Record<string, unknown>;
   const matters = parsed.matters;
   if (!Array.isArray(matters)) return canonicalJson;
@@ -167,23 +140,18 @@ function injectEntriesIntoCanonicalJson(canonicalJson: string, world: WorldState
   for (const item of matters) {
     if (!item || typeof item !== 'object') continue;
     const mo = item as Record<string, unknown>;
-    if (mo.kind === 'frameSelector' && typeof mo.id === 'number') {
-      const saved = extrasById.get(mo.id);
-      if (saved) {
-        if (!Array.isArray(mo.entries) && saved.entries && saved.entries.length > 0) {
-          mo.entries = saved.entries.map((e) => ({
-            timelineId: e.timelineId,
-            frameTick: e.frameTick,
-            weight: e.weight,
-            ...(e.minTick !== undefined ? { minTick: e.minTick } : {}),
-            ...(e.maxTick !== undefined ? { maxTick: e.maxTick } : {}),
-          }));
-          patched = true;
-        }
-        if (mo.collapseMode === undefined && saved.collapseMode !== undefined) {
-          mo.collapseMode = saved.collapseMode;
-          patched = true;
-        }
+    if (mo.kind === 'frameSelector' && typeof mo.id === 'number' && !Array.isArray(mo.entries)) {
+      const saved = entriesById.get(mo.id);
+      if (saved && saved.length > 0) {
+        mo.entries = saved.map((e) => ({
+          timelineId: e.timelineId,
+          frameTick: e.frameTick,
+          weight: e.weight,
+          ...(e.minTick !== undefined ? { minTick: e.minTick } : {}),
+          ...(e.maxTick !== undefined ? { maxTick: e.maxTick } : {}),
+          ...(e.blendMode !== undefined ? { blendMode: e.blendMode } : {}),
+        }));
+        patched = true;
       }
     }
   }
@@ -328,7 +296,7 @@ export class Mo2dWasmKernel {
     );
     const parsed = JSON.parse(decoder.decode(canonicalBytes)) as Record<string, unknown>;
     const decoded = worldFromWireJson(parsed);
-    if (text.includes('"entries"') || text.includes('"collapseMode"')) {
+    if (text.includes('"entries"')) {
       const rawObj = JSON.parse(text) as Record<string, unknown>;
       const entriesById = extractEntriesFromRawWorldJson(rawObj);
       if (entriesById.size > 0) {

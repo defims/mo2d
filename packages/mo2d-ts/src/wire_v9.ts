@@ -474,10 +474,8 @@ function wireMatter(m: Matter): Record<string, unknown> {
           weight: e.weight,
           ...(e.minTick !== undefined ? { minTick: e.minTick } : {}),
           ...(e.maxTick !== undefined ? { maxTick: e.maxTick } : {}),
+          ...(e.blendMode !== undefined ? { blendMode: e.blendMode } : {}),
         }));
-      }
-      if (m.collapseMode !== undefined) {
-        out.collapseMode = m.collapseMode;
       }
       return out;
     }
@@ -576,10 +574,11 @@ function unwireMatter(raw: Record<string, unknown>): Matter {
             weight: e.weight as number,
             ...(e.minTick !== undefined ? { minTick: e.minTick as number } : {}),
             ...(e.maxTick !== undefined ? { maxTick: e.maxTick as number } : {}),
+            ...(e.blendMode === 'relative' || e.blendMode === 'absolute'
+              ? { blendMode: e.blendMode as 'relative' | 'absolute' }
+              : {}),
           }))
         : [];
-      const cm = raw.collapseMode;
-      const collapseMode = cm === 'additive' || cm === 'simplex' ? cm : undefined;
       return {
         kind: 'frameSelector',
         id,
@@ -590,7 +589,6 @@ function unwireMatter(raw: Record<string, unknown>): Matter {
         minTick: raw.minTick as number,
         maxTick: raw.maxTick as number,
         ...(rawEntries.length > 0 ? { entries: rawEntries } : {}),
-        ...(collapseMode !== undefined ? { collapseMode } : {}),
       };
     }
     case 'particle':

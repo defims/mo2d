@@ -222,7 +222,6 @@ export interface DrawFilmstripParams {
   readonly keyframes?: readonly number[];
   readonly dpr: number;
   readonly drawInlineRingCursor: boolean;
-  readonly effectiveWeight?: number;
 }
 
 /**
@@ -243,7 +242,6 @@ export function drawAeFilmstrip(params: DrawFilmstripParams): void {
     keyframes,
     dpr,
     drawInlineRingCursor,
-    effectiveWeight,
   } = params;
 
   const topY = Math.round(centerY - height / 2);
@@ -314,10 +312,9 @@ export function drawAeFilmstrip(params: DrawFilmstripParams): void {
   ctx.lineTo(cursorX, topY + height - 1);
   ctx.stroke();
 
-  // 6. Optional inline selected-frame dot + 0°–360° weight ring (shows effective normalized weight when capped)
+  // 6. Optional inline selected-frame dot + 0°–360° weight ring (single truth: spec.weight)
   if (drawInlineRingCursor) {
-    const rawRatio = Math.max(0, Math.min(1, spec.weight / 1000));
-    const effRatio = Math.max(0, Math.min(1, (effectiveWeight ?? spec.weight) / 1000));
+    const weightRatio = Math.max(0, Math.min(1, spec.weight / 1000));
     const ringR = 11.5;
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.30)';
     ctx.lineWidth = 2.2;
@@ -325,28 +322,17 @@ export function drawAeFilmstrip(params: DrawFilmstripParams): void {
     ctx.arc(cursorX, centerY, ringR, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Faint outer indicator if raw weight exceeds normalized effective weight (simplex cap)
-    if (rawRatio > effRatio + 0.01) {
-      ctx.strokeStyle = 'rgba(248, 250, 252, 0.25)';
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([2, 2]);
-      ctx.beginPath();
-      ctx.arc(cursorX, centerY, ringR + 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * rawRatio);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-
-    if (effRatio > 0.001) {
+    if (weightRatio > 0.001) {
       ctx.strokeStyle = colorHex;
       ctx.lineWidth = 2.6;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.arc(cursorX, centerY, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * effRatio);
+      ctx.arc(cursorX, centerY, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * weightRatio);
       ctx.stroke();
     }
 
-    ctx.fillStyle = rawRatio <= 0.001 ? '#0f172a' : colorHex;
-    ctx.strokeStyle = rawRatio <= 0.001 ? 'rgba(148, 163, 184, 0.72)' : '#0a0f19';
+    ctx.fillStyle = weightRatio <= 0.001 ? '#0f172a' : colorHex;
+    ctx.strokeStyle = weightRatio <= 0.001 ? 'rgba(148, 163, 184, 0.72)' : '#0a0f19';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     ctx.arc(cursorX, centerY, 5.8, 0, Math.PI * 2);

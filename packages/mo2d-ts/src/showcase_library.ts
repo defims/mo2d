@@ -1629,7 +1629,6 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
         { timelineId: 18, frameTick: 0, weight: 860, minTick: 0, maxTick: 1000 },
         { timelineId: 21, frameTick: 500, weight: 860, minTick: 0, maxTick: 1000 },
       ],
-      collapseMode: 'additive',
     },
     // Explicit secondary twin-tail spring physics decoupled from O(1) timeline scrub
     { kind: 'physicsStep', id: 27, damping: 0.84, checkpointTick: 0 },
@@ -2103,7 +2102,6 @@ function buildMultiverseDance(): { world: WorldStateV9; rigSpec: DeclarativeRigS
         { timelineId: 42, frameTick: 140, weight: 0, minTick: 0, maxTick: 1000 },
         { timelineId: 43, frameTick: 140, weight: 0, minTick: 0, maxTick: 1000 },
       ],
-      collapseMode: 'simplex',
     },
     {
       kind: 'skeleton',
@@ -2973,7 +2971,6 @@ function buildExact3DProof(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec
         { timelineId: 11, frameTick: 520, weight: 1000, minTick: 0, maxTick: 1000 },
         { timelineId: 12, frameTick: 480, weight: 1000, minTick: 0, maxTick: 1000 },
       ],
-      collapseMode: 'additive',
     },
   ];
 

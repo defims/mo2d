@@ -38,14 +38,13 @@ import {
 import {
   blendScalars,
   composeLens,
-  computeEffectiveSlotWeights,
   createSimplexWeights,
   evalFrameSelectorCollapse,
   evalFrameSelectorCollapseF64,
   evalSphereDualSelector,
   evalWeightedDelta,
-  getFrameSelectorCollapseMode,
   getFrameSelectorEntries,
+  getSlotBlendMode,
   oneHotSimplex,
   projectPositiveWeight,
   SIMPLEX_SCALE,
@@ -54,7 +53,6 @@ import {
   TICKS_PER_SECOND,
   type ActionTimelineMatter,
   type BitmapMatter,
-  type CollapseMode,
   type FrameSelectorEntry,
   type FrameSelectorMatter,
   type LawfulLens,
@@ -62,6 +60,7 @@ import {
   type ParticleMatter,
   type SimplexWeights,
   type SkeletonMatter,
+  type SlotBlendMode,
   type SphereDualSelectorOutput,
   type SphereRigMatter,
   type Stage3DMatter,
@@ -104,11 +103,11 @@ export interface TimelineFilmstripSpec {
 export interface FrameSelectorSlotMeta {
   readonly selectorId: number;
   readonly selectorName: string;
-  readonly collapseMode: CollapseMode;
   readonly timelineId: number;
+  readonly slotIndex: number;
   readonly phase: number;
   readonly weight: number;
-  readonly effectiveWeight: number;
+  readonly blendMode: SlotBlendMode;
   readonly minTick: number;
   readonly maxTick: number;
   readonly isPrimary: boolean;
@@ -928,8 +927,6 @@ export function projectMatterVisuals(
       // Pure Slot Model (zero magic ID hardcoding, native many-to-many):
       // Each FrameSelector renders non-owning Reference Slots pointing to its referenced ActionTimelines.
       const entries = getFrameSelectorEntries(matter);
-      const collapseMode = getFrameSelectorCollapseMode(matter);
-      const effWeights = computeEffectiveSlotWeights(entries, collapseMode);
       const layout = resolveTimelineWorldLayout(ctx);
       const { x0, x1 } = layout;
 
@@ -957,7 +954,6 @@ export function projectMatterVisuals(
         const span = Math.max(1, hi - lo);
         const phase = Math.max(0, Math.min(1, (entry.frameTick - lo) / span));
         const weight = Math.max(0, Math.min(1000, Math.round(entry.weight)));
-        const effectiveWeight = effWeights[idx] ?? 0;
         const isActive = weight > 0;
         const y = baseY + idx * laneStep;
         const activeColor =
@@ -1001,11 +997,11 @@ export function projectMatterVisuals(
           slotMeta: {
             selectorId: matter.id,
             selectorName: matter.name,
-            collapseMode,
             timelineId: entry.timelineId,
+            slotIndex: idx,
             phase,
             weight,
-            effectiveWeight,
+            blendMode: getSlotBlendMode(entry),
             minTick: lo,
             maxTick: hi,
             isPrimary: idx === 0,
@@ -1068,7 +1064,7 @@ export const STD_STARTER_META: readonly StdStarterMeta[] = [
   {
     id: '@std/timeline_clip_rig',
     label: 'Timeline Clip Rig',
-    shortDesc: 'Multiverse ActionTimeline + FrameSelector weighted-delta clips',
+    shortDesc: 'Articulated buddy rig: Main walk + sparse Wave + ballistic Jump via FrameSelector',
     discreteLabels: { 2: ['Main', 'Wave', 'Jump'] },
   },
   {
@@ -1171,6 +1167,472 @@ function buildSharedTwoFaceComplex(
   };
 }
 
+type TimelineRigPart = 'shadow' | 'torso' | 'legL' | 'legR' | 'armL' | 'armR' | 'head';
+
+interface ClipRigPose {
+  readonly bodyX: number;
+  readonly bodyY: number;
+  readonly squashY: number;
+  readonly torsoRot: number;
+  readonly headTilt: number;
+  readonly armLAng: number;
+  readonly armRAng: number;
+  readonly legLAng: number;
+  readonly legRAng: number;
+}
+
+const ZERO_CLIP_RIG_POSE: ClipRigPose = {
+  bodyX: 0,
+  bodyY: 0,
+  squashY: 0,
+  torsoRot: 0,
+  headTilt: 0,
+  armLAng: 0,
+  armRAng: 0,
+  legLAng: 0,
+  legRAng: 0,
+};
+
+function timelineRigPartForVertex(vid: number): TimelineRigPart {
+  if (vid >= 11 && vid <= 14) return 'shadow';
+  if (vid >= 21 && vid <= 24) return 'legL';
+  if (vid >= 25 && vid <= 28) return 'legR';
+  if (vid >= 31 && vid <= 34) return 'armL';
+  if (vid >= 35 && vid <= 38) return 'armR';
+  if (vid >= 41 && vid <= 58) return 'head';
+  return 'torso'; // covers v1..v6 and v2-split vertex 99
+}
+
+/**
+ * Articulated vector character for `@std/timeline_clip_rig`:
+ * - Ground shadow (Face 1, v11..14) anchored on baseline y=548
+ * - Torso left/right harmonic diffusion halves (Faces 2 & 3, v1..6) sharing `EdgeId 2`
+ *   down the centerline so v1->v2 atomic subdivision (`v99`, `e101..102`) stays valid
+ * - Left & right legs (Faces 4 & 5, v21..28) pivoting from hips `(±72, 195)`
+ * - Left arm (Face 6, v31..34) & golden hero waving right arm (Face 10, v35..38) pivoting from `(±148, -112)`
+ * - Head + expressive eyes (Faces 7, 8, 9, v41..58) pivoting from neck `(0, -195)`
+ */
+function buildTimelineClipRigComplex(): CurveComplex {
+  const vertices: Vertex[] = [];
+  const edges: CurveEdge[] = [];
+  const faces: {
+    id: number;
+    halfEdges: { edge: number; forward: boolean }[];
+    fill: FillStyle;
+    topoEpoch: number;
+  }[] = [];
+
+  const w1 = createPosWeight(1.0);
+  const wArc = createPosWeight(Math.SQRT1_2);
+  const ink: RgbaF64 = [0.07, 0.10, 0.18, 0.94];
+  const litTeal: RgbaF64 = [0.20, 0.78, 0.72, 1.0];
+  const shadedTeal: RgbaF64 = [0.11, 0.50, 0.58, 1.0];
+  const seamCol = createBilateralColor(litTeal, shadedTeal, 10.0);
+  const torsoLeftInk = createBilateralColor(litTeal, ink, 5.0);
+  const torsoRightInk = createBilateralColor(shadedTeal, ink, 5.0);
+  const solidInk = createBilateralColor(ink, ink, 3.0);
+  const shadowCol = createBilateralColor([0.04, 0.08, 0.15, 0.55], [0.04, 0.08, 0.15, 0.55], 4.0);
+  const eyeCol = createBilateralColor([0.08, 0.12, 0.22, 1.0], [0.08, 0.12, 0.22, 1.0], 2.0);
+
+  const addV = (id: number, x: Scalar, y: Scalar, rho: Scalar): void => {
+    vertices.push(createVertex(id, x, y, rho, 1));
+  };
+  const addE = (
+    id: number,
+    vStart: number,
+    vEnd: number,
+    ctrlX: Scalar,
+    ctrlY: Scalar,
+    ctrlRho: Scalar,
+    posWeight: ReturnType<typeof createPosWeight>,
+    col: BilateralColor,
+  ): void => {
+    edges.push({
+      id,
+      vStart,
+      vEnd,
+      ctrlX,
+      ctrlY,
+      ctrlRho,
+      posWeight,
+      colorStart: col,
+      colorEnd: col,
+      topoEpoch: 1,
+    });
+  };
+  const addEllipseFace = (
+    faceId: number,
+    baseId: number,
+    cx: Scalar,
+    cy: Scalar,
+    rx: Scalar,
+    ry: Scalar,
+    rho: Scalar,
+    edgeCol: BilateralColor,
+    fill: FillStyle,
+  ): void => {
+    const v0 = baseId;
+    const v1 = baseId + 1;
+    const v2 = baseId + 2;
+    const v3 = baseId + 3;
+    addV(v0, cx - rx, cy, rho);
+    addV(v1, cx, cy - ry, rho);
+    addV(v2, cx + rx, cy, rho);
+    addV(v3, cx, cy + ry, rho);
+    addE(v0, v0, v1, cx - rx, cy - ry, rho, wArc, edgeCol);
+    addE(v1, v1, v2, cx + rx, cy - ry, rho, wArc, edgeCol);
+    addE(v2, v2, v3, cx + rx, cy + ry, rho, wArc, edgeCol);
+    addE(v3, v3, v0, cx - rx, cy + ry, rho, wArc, edgeCol);
+    faces.push({
+      id: faceId,
+      halfEdges: [
+        { edge: v0, forward: true },
+        { edge: v1, forward: true },
+        { edge: v2, forward: true },
+        { edge: v3, forward: true },
+      ],
+      fill,
+      topoEpoch: 1,
+    });
+  };
+  const addQuadFace = (
+    faceId: number,
+    baseId: number,
+    pts: readonly [
+      readonly [Scalar, Scalar],
+      readonly [Scalar, Scalar],
+      readonly [Scalar, Scalar],
+      readonly [Scalar, Scalar],
+    ],
+    ctrls: readonly [
+      readonly [Scalar, Scalar],
+      readonly [Scalar, Scalar],
+      readonly [Scalar, Scalar],
+      readonly [Scalar, Scalar],
+    ],
+    rho: Scalar,
+    edgeCol: BilateralColor,
+    fill: FillStyle,
+  ): void => {
+    for (let i = 0; i < 4; i++) {
+      addV(baseId + i, pts[i][0], pts[i][1], rho);
+    }
+    for (let i = 0; i < 4; i++) {
+      addE(
+        baseId + i,
+        baseId + i,
+        baseId + ((i + 1) % 4),
+        ctrls[i][0],
+        ctrls[i][1],
+        rho,
+        w1,
+        edgeCol,
+      );
+    }
+    faces.push({
+      id: faceId,
+      halfEdges: [
+        { edge: baseId, forward: true },
+        { edge: baseId + 1, forward: true },
+        { edge: baseId + 2, forward: true },
+        { edge: baseId + 3, forward: true },
+      ],
+      fill,
+      topoEpoch: 1,
+    });
+  };
+
+  // 1. Torso (v1..6, e1..7, Faces 2 & 3 sharing centerline EdgeId 2)
+  addV(1, -145, -165, 65);
+  addV(2, 0, -185, 55);
+  addV(3, 0, 215, 55);
+  addV(4, -125, 205, 65);
+  addV(5, 145, -165, 65);
+  addV(6, 125, 205, 65);
+
+  addE(1, 1, 2, -74, -188, 65, w1, torsoLeftInk);
+  addE(2, 2, 3, 0, 15, -130, w1, seamCol);
+  addE(3, 3, 4, -64, 224, 65, w1, torsoLeftInk);
+  addE(4, 4, 1, -168, 22, 65, w1, torsoLeftInk);
+  addE(5, 2, 5, 74, -188, 65, w1, torsoRightInk);
+  addE(6, 5, 6, 168, 22, 65, w1, torsoRightInk);
+  addE(7, 6, 3, 64, 224, 65, w1, torsoRightInk);
+
+  faces.push(
+    {
+      id: 2,
+      halfEdges: [
+        { edge: 1, forward: true },
+        { edge: 2, forward: true },
+        { edge: 3, forward: true },
+        { edge: 4, forward: true },
+      ],
+      fill: { kind: 'diffusionHarmonic' },
+      topoEpoch: 1,
+    },
+    {
+      id: 3,
+      halfEdges: [
+        { edge: 5, forward: true },
+        { edge: 6, forward: true },
+        { edge: 7, forward: true },
+        { edge: 2, forward: false },
+      ],
+      fill: { kind: 'diffusionHarmonic' },
+      topoEpoch: 1,
+    },
+  );
+
+  // 2. Ground Shadow (Face 1, v11..14)
+  addEllipseFace(1, 11, 0, 548, 190, 28, -220, shadowCol, {
+    kind: 'solid',
+    color: [0.04, 0.08, 0.16, 0.72],
+  });
+
+  // 3. Left Leg (Face 4, v21..24) & Right Leg (Face 5, v25..28)
+  addQuadFace(
+    4,
+    21,
+    [[-112, 195], [-34, 195], [-42, 534], [-124, 534]],
+    [[-73, 176], [-32, 366], [-83, 558], [-128, 366]],
+    60,
+    solidInk,
+    { kind: 'solid', color: [0.16, 0.25, 0.44, 1.0] },
+  );
+  addQuadFace(
+    5,
+    25,
+    [[34, 195], [112, 195], [124, 534], [42, 534]],
+    [[73, 176], [128, 366], [83, 558], [32, 366]],
+    60,
+    solidInk,
+    { kind: 'solid', color: [0.24, 0.38, 0.62, 1.0] },
+  );
+
+  // 4. Left Arm (Face 6, v31..34) & Hero Waving Right Arm (Face 10, v35..38)
+  addQuadFace(
+    6,
+    31,
+    [[-182, -116], [-116, -98], [-186, 134], [-254, 118]],
+    [[-146, -152], [-146, 20], [-234, 178], [-228, 4]],
+    58,
+    solidInk,
+    { kind: 'solid', color: [0.20, 0.56, 0.66, 1.0] },
+  );
+  addQuadFace(
+    10,
+    35,
+    [[116, -98], [182, -116], [254, 118], [186, 134]],
+    [[146, -152], [228, 4], [234, 178], [146, 20]],
+    62,
+    solidInk,
+    { kind: 'solid', color: [0.96, 0.74, 0.24, 1.0] },
+  );
+
+  // 5. Head (Face 7, v41..44) + Left Eye (Face 8, v51..54) + Right Eye (Face 9, v55..58)
+  addEllipseFace(7, 41, 0, -338, 132, 128, 65, solidInk, {
+    kind: 'solid',
+    color: [0.97, 0.84, 0.72, 1.0],
+  });
+  addEllipseFace(8, 51, -42, -346, 15, 21, -240, eyeCol, {
+    kind: 'solid',
+    color: [0.09, 0.13, 0.24, 1.0],
+  });
+  addEllipseFace(9, 55, 42, -346, 15, 21, -240, eyeCol, {
+    kind: 'solid',
+    color: [0.09, 0.13, 0.24, 1.0],
+  });
+
+  return {
+    ...emptyCurveComplex(),
+    vertices,
+    edges,
+    faces,
+  };
+}
+
+function smoothstep01(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Orthogonal semantic clip curves for `@std/timeline_clip_rig`:
+ * - Strict `Δ(0) = 0` rest pose across every timeline at `frameTick = 0`.
+ * - `Main` (40 / idx 0): full-body rhythmic walk cycle & bounce (all 9 channels keyed).
+ * - `Wave` (41 / idx 1): SPARSE upper-body-only friendly wave (`armRAng` + `headTilt` only;
+ *   all body/leg/left-arm channels return `undefined` so `=` absolute mode overrides only
+ *   the waving arm & head tilt without freezing walking legs or jump height!).
+ * - `Jump` (42 / idx 2): full-body ballistic jump (crouch squash -> parabolic leap -> landing cushion).
+ */
+export function evalTimelineClipRigSparse(
+  timelineId: number,
+  frameTick: number,
+  timelineIdx: number,
+): Partial<ClipRigPose> {
+  const u = Math.max(0, Math.min(1000, frameTick)) / 1000;
+  const clipKind =
+    timelineId === 40
+      ? 0
+      : timelineId === 41
+        ? 1
+        : timelineId === 42
+          ? 2
+          : ((timelineIdx % 3) + 3) % 3;
+
+  if (clipKind === 0) {
+    // Main: Full-body walk & upbeat bounce
+    if (u === 0) return { ...ZERO_CLIP_RIG_POSE };
+    const phase = u * Math.PI * 2;
+    const s = Math.sin(phase);
+    const bounce = s * s; // 0 at u=0, 0.5, 1; peaks at u=0.25, 0.75
+    return {
+      bodyX: s * 78,
+      bodyY: -bounce * 44,
+      squashY: bounce * 0.055,
+      torsoRot: s * 0.085,
+      headTilt: -s * 0.055,
+      armLAng: -s * 0.36,
+      armRAng: s * 0.36,
+      legLAng: s * 0.46,
+      legRAng: -s * 0.46,
+    };
+  }
+
+  if (clipKind === 1) {
+    // Wave: SPARSE local action — ONLY armRAng & headTilt are keyed!
+    if (u === 0) return { armRAng: 0, headTilt: 0 };
+    const env = smoothstep01(0.0, 0.18, u) * (1 - smoothstep01(0.82, 1.0, u));
+    const waveOsc = Math.sin(u * Math.PI * 6);
+    return {
+      armRAng: env * (-2.38 + waveOsc * 0.42),
+      headTilt: env * (0.20 + waveOsc * 0.05),
+    };
+  }
+
+  // Jump: Full-body ballistic crouch -> airborne star-leap -> landing cushion
+  if (u === 0 || u >= 1) return { ...ZERO_CLIP_RIG_POSE };
+  if (u <= 0.22) {
+    const crouch = Math.sin((u / 0.22) * Math.PI);
+    return {
+      bodyX: 0,
+      bodyY: 0,
+      squashY: -crouch * 0.24,
+      torsoRot: crouch * 0.13,
+      headTilt: -crouch * 0.10,
+      armLAng: -crouch * 0.52,
+      armRAng: crouch * 0.52,
+      legLAng: crouch * 0.22,
+      legRAng: -crouch * 0.22,
+    };
+  }
+  if (u < 0.78) {
+    const s = (u - 0.22) / 0.56;
+    const arc = 4 * s * (1 - s);
+    const stretch = Math.sin(s * Math.PI);
+    return {
+      bodyX: 0,
+      bodyY: -arc * 340,
+      squashY: stretch * 0.14,
+      torsoRot: Math.sin(s * Math.PI * 2) * -0.05,
+      headTilt: -stretch * 0.14,
+      armLAng: stretch * 2.18,
+      armRAng: -stretch * 2.18,
+      legLAng: stretch * 0.46,
+      legRAng: -stretch * 0.46,
+    };
+  }
+  const land = Math.sin(((u - 0.78) / 0.22) * Math.PI);
+  return {
+    bodyX: 0,
+    bodyY: 0,
+    squashY: -land * 0.18,
+    torsoRot: land * 0.09,
+    headTilt: -land * 0.08,
+    armLAng: -land * 0.36,
+    armRAng: land * 0.36,
+    legLAng: land * 0.18,
+    legRAng: -land * 0.18,
+  };
+}
+
+function rotateAround(
+  x: number,
+  y: number,
+  px: number,
+  py: number,
+  rad: number,
+): [number, number] {
+  if (rad === 0) return [x, y];
+  const dx = x - px;
+  const dy = y - py;
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  return [px + dx * c - dy * s, py + dx * s + dy * c];
+}
+
+function deformTimelineClipRigPoint(
+  part: TimelineRigPart,
+  x: number,
+  y: number,
+  pose: ClipRigPose,
+): [Scalar, Scalar] {
+  if (
+    pose.bodyX === 0 &&
+    pose.bodyY === 0 &&
+    pose.squashY === 0 &&
+    pose.torsoRot === 0 &&
+    pose.headTilt === 0 &&
+    pose.armLAng === 0 &&
+    pose.armRAng === 0 &&
+    pose.legLAng === 0 &&
+    pose.legRAng === 0
+  ) {
+    return [x, y];
+  }
+
+  if (part === 'shadow') {
+    const airRatio = Math.max(0, -pose.bodyY / 380);
+    const sx = Math.max(0.36, Math.min(1.22, 1 - airRatio * 0.56 - pose.squashY * 0.45));
+    const sy = Math.max(0.55, Math.min(1.15, 1 - airRatio * 0.35));
+    return [Math.round(x * sx + pose.bodyX), Math.round(548 + (y - 548) * sy)];
+  }
+
+  let px = x;
+  let py = y;
+  switch (part) {
+    case 'head':
+      [px, py] = rotateAround(px, py, 0, -195, pose.headTilt);
+      break;
+    case 'armL':
+      [px, py] = rotateAround(px, py, -148, -112, pose.armLAng);
+      break;
+    case 'armR':
+      [px, py] = rotateAround(px, py, 148, -112, pose.armRAng);
+      break;
+    case 'legL':
+      [px, py] = rotateAround(px, py, -72, 195, pose.legLAng);
+      break;
+    case 'legR':
+      [px, py] = rotateAround(px, py, 72, 195, pose.legRAng);
+      break;
+    case 'torso':
+      break;
+  }
+
+  // Upper body rotates coherently around the waist pivot (0, 200)
+  if (part !== 'legL' && part !== 'legR') {
+    [px, py] = rotateAround(px, py, 0, 200, pose.torsoRot);
+  }
+
+  // Volume-preserving squash & stretch anchored at ground baseline y=540
+  const sy = Math.max(0.65, Math.min(1.35, 1 + pose.squashY));
+  const sx = 1 / Math.sqrt(sy);
+  const qx = px * sx + pose.bodyX;
+  const qy = 540 + (py - 540) * sy + pose.bodyY;
+  return [Math.round(qx), Math.round(qy)];
+}
+
 export function createStarterAsset(id: StdStarterId | string): EncapsulatedAsset {
   let asset: EncapsulatedAsset;
   switch (id) {
@@ -1255,7 +1717,6 @@ export function createStarterAsset(id: StdStarterId | string): EncapsulatedAsset
               { timelineId: 11, frameTick: initSel.frameH, weight: initSel.weightH, minTick: 0, maxTick: 1000 },
               { timelineId: 12, frameTick: initSel.frameV, weight: initSel.weightV, minTick: 0, maxTick: 1000 },
             ],
-            collapseMode: 'additive',
           },
         ],
         publicPorts: [
@@ -1354,15 +1815,7 @@ export function createStarterAsset(id: StdStarterId | string): EncapsulatedAsset
       asset = {
         assetId: 105,
         name: id,
-        privateComplex: buildSharedTwoFaceComplex(
-          [[-760, -560], [0, -740], [0, 620], [-760, 560], [760, -560], [760, 560]],
-          [0.22, 0.72, 0.64, 1.0],
-          [0.16, 0.44, 0.56, 1.0],
-          [0.96, 0.78, 0.34, 1.0],
-          9.0,
-          { kind: 'diffusionHarmonic' },
-          { kind: 'diffusionHarmonic' },
-        ),
+        privateComplex: buildTimelineClipRigComplex(),
         privateMatters: [
           {
             kind: 'actionTimeline',
@@ -1411,7 +1864,6 @@ export function createStarterAsset(id: StdStarterId | string): EncapsulatedAsset
               { timelineId: 41, frameTick: 250, weight: 0, minTick: 0, maxTick: 1000 },
               { timelineId: 42, frameTick: 0, weight: 0, minTick: 0, maxTick: 1000 },
             ],
-            collapseMode: 'simplex',
           },
         ],
         publicPorts: [
@@ -1575,44 +2027,183 @@ export function materializeStarterWorld(id: StdStarterId | string): WorldStateV9
 
   const secondaryClip = id === '@std/portrait_diffusion_canvas' ? 1 : null;
 
-  const children: SceneNode[] = [
-    {
-      id: 1,
-      visible: true,
-      opacity: 1000,
-      blend: 'normal',
-      clipFace: null,
-      payload: { kind: 'faces', faceIds: [1] },
-      children: [],
-    },
-    {
-      id: 2,
-      visible: true,
-      opacity: id === '@std/portrait_diffusion_canvas' ? 620 : 920,
-      blend: secondaryBlend,
-      clipFace: secondaryClip,
-      payload: { kind: 'faces', faceIds: [2] },
-      children: [],
-    },
-    {
-      id: 3,
-      visible: true,
-      opacity: 1000,
-      blend: 'normal',
-      clipFace: null,
-      payload: { kind: 'edges', edgeIds: asset.privateComplex.edges.map((e) => e.id) },
-      children: [],
-    },
-    ...asset.privateMatters.map((m, idx): SceneNode => ({
-      id: 10 + idx,
-      visible: true,
-      opacity: 1000,
-      blend: 'normal',
-      clipFace: null,
-      payload: { kind: 'matterVisual', matterId: m.id },
-      children: [],
-    })),
-  ];
+  const children: SceneNode[] =
+    id === '@std/timeline_clip_rig'
+      ? [
+          {
+            id: 1,
+            visible: true,
+            opacity: 720,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'faces', faceIds: [1] },
+            children: [],
+          },
+          {
+            id: 2,
+            visible: true,
+            opacity: 1000,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'faces', faceIds: [4] },
+            children: [],
+          },
+          {
+            id: 3,
+            visible: true,
+            opacity: 1000,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'edges', edgeIds: [21, 22, 23, 24] },
+            children: [],
+          },
+          {
+            id: 4,
+            visible: true,
+            opacity: 1000,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'faces', faceIds: [6] },
+            children: [],
+          },
+          {
+            id: 5,
+            visible: true,
+            opacity: 1000,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'edges', edgeIds: [31, 32, 33, 34] },
+            children: [],
+          },
+          {
+            id: 6,
+            visible: true,
+            opacity: 1000,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'faces', faceIds: [5] },
+            children: [],
+          },
+          {
+            id: 7,
+            visible: true,
+            opacity: 1000,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'edges', edgeIds: [25, 26, 27, 28] },
+            children: [],
+          },
+          {
+            id: 8,
+            visible: true,
+            opacity: 1000,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'faces', faceIds: [2, 3] },
+            children: [],
+          },
+          {
+            id: 9,
+            visible: true,
+            opacity: 1000,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'edges', edgeIds: [1, 2, 3, 4, 5, 6, 7] },
+            children: [],
+          },
+          {
+            id: 10,
+            visible: true,
+            opacity: 1000,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'faces', faceIds: [7] },
+            children: [],
+          },
+          {
+            id: 11,
+            visible: true,
+            opacity: 1000,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'edges', edgeIds: [41, 42, 43, 44] },
+            children: [],
+          },
+          {
+            id: 12,
+            visible: true,
+            opacity: 1000,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'faces', faceIds: [8, 9] },
+            children: [],
+          },
+          {
+            id: 13,
+            visible: true,
+            opacity: 1000,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'faces', faceIds: [10] },
+            children: [],
+          },
+          {
+            id: 14,
+            visible: true,
+            opacity: 1000,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'edges', edgeIds: [35, 36, 37, 38] },
+            children: [],
+          },
+          ...asset.privateMatters.map((m, idx): SceneNode => ({
+            id: 20 + idx,
+            visible: true,
+            opacity: 1000,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'matterVisual', matterId: m.id },
+            children: [],
+          })),
+        ]
+      : [
+          {
+            id: 1,
+            visible: true,
+            opacity: 1000,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'faces', faceIds: [1] },
+            children: [],
+          },
+          {
+            id: 2,
+            visible: true,
+            opacity: id === '@std/portrait_diffusion_canvas' ? 620 : 920,
+            blend: secondaryBlend,
+            clipFace: secondaryClip,
+            payload: { kind: 'faces', faceIds: [2] },
+            children: [],
+          },
+          {
+            id: 3,
+            visible: true,
+            opacity: 1000,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'edges', edgeIds: asset.privateComplex.edges.map((e) => e.id) },
+            children: [],
+          },
+          ...asset.privateMatters.map((m, idx): SceneNode => ({
+            id: 10 + idx,
+            visible: true,
+            opacity: 1000,
+            blend: 'normal',
+            clipFace: null,
+            payload: { kind: 'matterVisual', matterId: m.id },
+            children: [],
+          })),
+        ];
 
   const base: WorldStateV9 = syncEpochsFromComplex({
     ...createEmptyWorldV9(),
@@ -1752,6 +2343,7 @@ export function evaluateWorldWithPorts(
   let bend = 0;
   let softnessScale = 1;
   let secondaryOpacityOverride: number | null = null;
+  let timelineRigPose: ClipRigPose | null = null;
 
   switch (assetId) {
     case '@std/portrait_diffusion_canvas': {
@@ -1782,22 +2374,19 @@ export function evaluateWorldWithPorts(
               { timelineId: 11, frameTick: dualSel.frameH, weight: dualSel.weightH, minTick: 0, maxTick: 1000 },
               { timelineId: 12, frameTick: dualSel.frameV, weight: dualSel.weightV, minTick: 0, maxTick: 1000 },
             ];
-      const collapseMode = headSel ? getFrameSelectorCollapseMode(headSel) : 'additive';
-      const eH = selEntries[0];
-      const eV = selEntries[1];
+      const eH = selEntries.find((e) => e.timelineId === 11) ?? selEntries[0];
+      const eV = selEntries.find((e) => e.timelineId === 12) ?? selEntries[1];
       const yawNorm = eH ? (eH.frameTick - 500) / 500 : yawMilli / 1000;
       const pitchNorm = eV ? (eV.frameTick - 500) / 500 : pitchMilli / 1000;
       const baseTx = evalFrameSelectorCollapse(
         0,
         selEntries,
-        (tlId, tick) => (tlId === eH?.timelineId ? Math.round(((tick - 500) / 500) * 260) : 0),
-        collapseMode,
+        (tlId, tick) => (tlId === eH?.timelineId ? Math.round(((tick - 500) / 500) * 260) : undefined),
       );
       const baseTy = evalFrameSelectorCollapse(
         0,
         selEntries,
-        (tlId, tick) => (tlId === eV?.timelineId ? Math.round(((tick - 500) / 500) * 190) : 0),
-        collapseMode,
+        (tlId, tick) => (tlId === eV?.timelineId ? Math.round(((tick - 500) / 500) * 190) : undefined),
       );
       const wCorr = Math.trunc(
         (Math.abs(Math.round(yawNorm * 1000)) * Math.abs(Math.round(pitchNorm * 1000))) / SIMPLEX_SCALE,
@@ -1885,88 +2474,62 @@ export function evaluateWorldWithPorts(
 
       if (clipSel && actionTimelines.length > 0) {
         const rawEntries = getFrameSelectorEntries(clipSel);
-        const hasMultiActive = rawEntries.filter((e) => e.weight > 0).length >= 2;
-        const primaryMatchesPorts =
-          activeAction !== undefined &&
-          clipSel.targetTimeline === activeAction.id &&
-          clipSel.frameTick === tickPort &&
-          clipSel.weight === selWeight;
-        const effectiveEntries: readonly FrameSelectorEntry[] =
-          hasMultiActive || primaryMatchesPorts
-            ? rawEntries
-            : rawEntries.map((e) => ({
-                ...e,
-                frameTick: e.timelineId === activeAction?.id ? tickPort : e.frameTick,
-                weight: e.timelineId === activeAction?.id ? selWeight : 0,
-              }));
-        const mode = getFrameSelectorCollapseMode(clipSel);
-        const tlIdxById = new Map(actionTimelines.map((a, idx) => [a.id, idx]));
-        const evalClipChannel = (
-          timelineId: number,
-          frameTick: number,
-        ): { waveX: number; waveY: number; rot: number } => {
-          const idx = tlIdxById.get(timelineId) ?? 0;
-          const refTl = actionTimelines[idx];
-          const dur = Math.max(1, refTl?.durationTicks ?? TICKS_PER_SECOND);
-          const normTick = Math.max(0, Math.min(1000, frameTick));
-          const ev = evalTimelineO1(
-            {
-              kind: 'timeline',
-              id: timelineId,
-              cursorTick: Math.round((normTick / 1000) * dur),
-              durationTicks: dur,
-              looping: refTl?.looping ?? true,
-            },
-            idx,
+        const firstTlId = actionTimelines[0]?.id;
+        const isPristineDefault =
+          clipSel.targetTimeline === firstTlId &&
+          clipSel.frameTick === 250 &&
+          clipSel.weight === 1000 &&
+          rawEntries.every((e) =>
+            e.blendMode !== 'absolute' &&
+            (e.timelineId === firstTlId
+              ? e.frameTick === 250 && e.weight === 1000
+              : e.weight === 0),
           );
-          return {
-            waveX: Math.round(ev.waveX),
-            waveY: Math.round(ev.waveY),
-            rot: Math.sin(ev.normalizedPhase * Math.PI * 2) * 0.22,
-          };
+        const hasStatelessPortOverride =
+          isPristineDefault &&
+          (tickPort !== 250 || clip !== 0 || selWeight !== 1000);
+        const effectiveEntries: readonly FrameSelectorEntry[] = hasStatelessPortOverride
+          ? rawEntries.map((e) => ({
+              ...e,
+              frameTick: e.timelineId === activeAction?.id ? tickPort : e.frameTick,
+              weight: e.timelineId === activeAction?.id ? selWeight : 0,
+            }))
+          : rawEntries;
+        const tlIdxById = new Map(actionTimelines.map((a, idx) => [a.id, idx]));
+        const foldCh = (key: keyof ClipRigPose): number =>
+          evalFrameSelectorCollapseF64(0, effectiveEntries, (tid, f) =>
+            evalTimelineClipRigSparse(tid, f, tlIdxById.get(tid) ?? 0)[key],
+          );
+        timelineRigPose = {
+          bodyX: foldCh('bodyX'),
+          bodyY: foldCh('bodyY'),
+          squashY: foldCh('squashY'),
+          torsoRot: foldCh('torsoRot'),
+          headTilt: foldCh('headTilt'),
+          armLAng: foldCh('armLAng'),
+          armRAng: foldCh('armRAng'),
+          legLAng: foldCh('legLAng'),
+          legRAng: foldCh('legRAng'),
         };
-
-        tx = evalFrameSelectorCollapse(
-          0,
-          effectiveEntries,
-          (tid, f) => evalClipChannel(tid, f).waveX,
-          mode,
-        );
-        ty = evalFrameSelectorCollapse(
-          0,
-          effectiveEntries,
-          (tid, f) => evalClipChannel(tid, f).waveY,
-          mode,
-        );
-        rotRad = evalFrameSelectorCollapseF64(
-          0,
-          effectiveEntries,
-          (tid, f) => evalClipChannel(tid, f).rot,
-          mode,
-        );
       } else {
         const tl = world.matters.find(
           (m): m is ActionTimelineMatter | TimelineMatter =>
             m.kind === 'actionTimeline' || m.kind === 'timeline',
         );
         if (tl) {
-          const legacyTl: TimelineMatter =
-            tl.kind === 'timeline'
-              ? tl
-              : {
-                  kind: 'timeline',
-                  id: tl.id,
-                  cursorTick: tl.cursorTick,
-                  durationTicks: tl.durationTicks,
-                  looping: tl.looping,
-                };
-          const ev = evalTimelineO1(
-            { ...legacyTl, cursorTick: Math.round((tickPort / 1000) * legacyTl.durationTicks) },
-            clip,
-          );
-          tx = evalWeightedDelta(0, Math.round(ev.waveX), selWeight);
-          ty = evalWeightedDelta(0, Math.round(ev.waveY), selWeight);
-          rotRad = (Math.sin(ev.normalizedPhase * Math.PI * 2) * 0.22 * selWeight) / 1000;
+          const sparse = evalTimelineClipRigSparse(tl.id, tickPort, clip);
+          const wFrac = selWeight / 1000;
+          timelineRigPose = {
+            bodyX: (sparse.bodyX ?? 0) * wFrac,
+            bodyY: (sparse.bodyY ?? 0) * wFrac,
+            squashY: (sparse.squashY ?? 0) * wFrac,
+            torsoRot: (sparse.torsoRot ?? 0) * wFrac,
+            headTilt: (sparse.headTilt ?? 0) * wFrac,
+            armLAng: (sparse.armLAng ?? 0) * wFrac,
+            armRAng: (sparse.armRAng ?? 0) * wFrac,
+            legLAng: (sparse.legLAng ?? 0) * wFrac,
+            legRAng: (sparse.legRAng ?? 0) * wFrac,
+          };
         }
       }
       break;
@@ -2038,11 +2601,20 @@ export function evaluateWorldWithPorts(
   };
 
   const vertices: Vertex[] = world.complex.vertices.map((v) => {
-    const [nx, ny] = xform(v.x, v.y);
+    const [nx, ny] = timelineRigPose
+      ? deformTimelineClipRigPoint(timelineRigPartForVertex(v.id), v.x, v.y, timelineRigPose)
+      : xform(v.x, v.y);
     return { ...v, x: nx, y: ny };
   });
   const edges: CurveEdge[] = world.complex.edges.map((e) => {
-    const [cx, cy] = xform(e.ctrlX, e.ctrlY);
+    const [cx, cy] = timelineRigPose
+      ? deformTimelineClipRigPoint(
+          timelineRigPartForVertex(e.vStart),
+          e.ctrlX,
+          e.ctrlY,
+          timelineRigPose,
+        )
+      : xform(e.ctrlX, e.ctrlY);
     const scaleCol = (c: BilateralColor): BilateralColor => ({
       ...c,
       softness: Math.max(0.5, c.softness * softnessScale),
@@ -2077,21 +2649,26 @@ export function evaluateWorldWithPorts(
       const actionTlsLocal = world.matters.filter(
         (x): x is ActionTimelineMatter => x.kind === 'actionTimeline',
       );
+      if (actionTlsLocal.length === 0) return m;
       const rawEntries = getFrameSelectorEntries(m);
-      if (rawEntries.filter((e) => e.weight > 0).length >= 2 || actionTlsLocal.length === 0) {
-        return m;
-      }
+      const firstTlId = actionTlsLocal[0]?.id;
       const tickPort = Math.max(0, Math.min(1000, Math.round(pv[1] ?? 250)));
       const clipIdx = Math.max(0, Math.min(actionTlsLocal.length - 1, Math.round(pv[2] ?? 0)));
       const selWeight = Math.max(0, Math.min(1000, Math.round(pv[3] ?? 1000)));
-      const activeTl = actionTlsLocal[clipIdx];
-      if (
-        m.targetTimeline === activeTl.id &&
-        m.frameTick === tickPort &&
-        m.weight === selWeight
-      ) {
+      const isPristineDefault =
+        m.targetTimeline === firstTlId &&
+        m.frameTick === 250 &&
+        m.weight === 1000 &&
+        rawEntries.every((e) =>
+          e.blendMode !== 'absolute' &&
+          (e.timelineId === firstTlId
+            ? e.frameTick === 250 && e.weight === 1000
+            : e.weight === 0),
+        );
+      if (!isPristineDefault || (tickPort === 250 && clipIdx === 0 && selWeight === 1000)) {
         return m;
       }
+      const activeTl = actionTlsLocal[clipIdx];
       const syncedEntries = rawEntries.map((e) => ({
         ...e,
         frameTick: e.timelineId === activeTl.id ? tickPort : e.frameTick,
@@ -2168,6 +2745,15 @@ export function evaluateWorldWithPorts(
     timelineSelectPort,
     timelineFilmstrip,
   };
+  if (assetId === '@std/timeline_clip_rig') {
+    guideLines.push({
+      tag: 'rig.ground',
+      colorHex: '#475569',
+      pts: [[-480, 548], [480, 548]],
+      closed: false,
+      dashed: true,
+    });
+  }
   for (const m of effectiveMatters) {
     guideLines.push(...projectMatterVisuals(m, pv, animTick, visualCtx));
   }
