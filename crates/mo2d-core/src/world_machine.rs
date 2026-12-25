@@ -180,13 +180,20 @@ impl WorldState {
                     }
                 }
                 Matter::FrameSelector(fs) => {
-                    if !timeline_ids.contains(&fs.target_timeline) {
-                        return Err(format!(
-                            "FrameSelector {} target_timeline {} does not reference a timeline",
-                            fs.id, fs.target_timeline
-                        ));
+                    let mut targets = BTreeSet::new();
+                    targets.insert(fs.target_timeline);
+                    for e in &fs.entries {
+                        targets.insert(e.timeline_id);
                     }
-                    combined_edges.push(WarpEdge::new(fs.id, fs.target_timeline));
+                    for tid in targets {
+                        if !timeline_ids.contains(&tid) {
+                            return Err(format!(
+                                "FrameSelector {} target_timeline {} does not reference a timeline",
+                                fs.id, tid
+                            ));
+                        }
+                        combined_edges.push(WarpEdge::new(fs.id, tid));
+                    }
                 }
                 _ => {}
             }

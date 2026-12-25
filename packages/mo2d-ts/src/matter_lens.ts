@@ -514,10 +514,24 @@ export const actionTimelineScrubLens: LawfulLens<ActionTimelineMatter, number> =
   put: (m, cursorTick) => ({ ...m, cursorTick }),
 };
 
+/** Single timeline selection slot contained inside a multi-timeline `FrameSelectorMatter`. */
+export interface FrameSelectorEntry {
+  readonly timelineId: MatterId;
+  readonly frameTick: number;
+  readonly weight: number;
+  readonly minTick?: number;
+  readonly maxTick?: number;
+}
+
+/** Collapse law governing how multiple timeline slots combine inside a `FrameSelector`. */
+export type CollapseMode = 'additive' | 'simplex';
+
 /**
- * v9.1 First-Class `FrameSelector` Line (`Visualizable` + `LawfulLens`):
- * Directly maps a control line onto `(frameTick, weight)` of a target `ActionTimeline`
- * without dummy UI proxy bones.
+ * v9.1 First-Class `FrameSelector` Container (`Visualizable` + `LawfulLens`):
+ * Contains one or more parallel `ActionTimeline` reference slots `(timelineId, frameTick, weight)`
+ * and collapses their weighted deltas into the observed world state without dummy UI bones.
+ * `entries` is the single source of truth; legacy scalar fields (`targetTimeline`, `frameTick`,
+ * `weight`, `minTick`, `maxTick`) are kept derived/synchronized for wire compatibility.
  */
 export interface FrameSelectorMatter {
   readonly kind: 'frameSelector';
@@ -528,16 +542,193 @@ export interface FrameSelectorMatter {
   readonly weight: number;
   readonly minTick: number;
   readonly maxTick: number;
+  /** Authoritative list of `ActionTimeline` reference slots inside this `FrameSelector`. */
+  readonly entries?: readonly FrameSelectorEntry[];
+  /** Collapse semantics: `'additive'` (relative delta superposition) or `'simplex'` (normalized convex blend). */
+  readonly collapseMode?: CollapseMode;
 }
 
+export function getFrameSelectorEntries(m: FrameSelectorMatter): readonly FrameSelectorEntry[] {
+  if (m.entries && m.entries.length > 0) return m.entries;
+  return [
+    {
+      timelineId: m.targetTimeline,
+      frameTick: m.frameTick,
+      weight: m.weight,
+      minTick: m.minTick,
+      maxTick: m.maxTick,
+    },
+  ];
+}
+
+export function getFrameSelectorCollapseMode(m: FrameSelectorMatter): CollapseMode {
+  return m.collapseMode ?? 'additive';
+}
+
+/**
+ * Compute effective integer weights (`0..=1000`) for each slot under the selector's `CollapseMode`.
+ * - `'additive'`: each slot keeps its raw weight `w_i`.
+ * - `'simplex'`: if `Σ w_i <= 1000`, blends smoothly from Frame 0 rest state; if `Σ w_i > 1000`,
+ *   normalizes `w_i' = round(w_i * 1000 / Σ w_i)` so total never overshoots 100%.
+ */
+export function computeEffectiveSlotWeights(
+  entries: readonly FrameSelectorEntry[],
+  mode: CollapseMode = 'additive',
+): readonly number[] {
+  const clamped = entries.map((e) => Math.max(0, Math.min(SIMPLEX_SCALE, Math.trunc(e.weight))));
+  if (mode === 'additive') return clamped;
+  let total = 0;
+  for (const w of clamped) total += w;
+  if (total <= SIMPLEX_SCALE || total === 0) return clamped;
+  return clamped.map((w) => Math.round((w * SIMPLEX_SCALE) / total));
+}
+
+function syncPrimaryFieldsFromEntries(
+  m: FrameSelectorMatter,
+  nextEntries: readonly FrameSelectorEntry[],
+): FrameSelectorMatter {
+  const primary =
+    nextEntries.find((e) => e.weight > 0) ??
+    nextEntries[0] ?? {
+      timelineId: m.targetTimeline,
+      frameTick: m.frameTick,
+      weight: m.weight,
+      minTick: m.minTick,
+      maxTick: m.maxTick,
+    };
+  return {
+    ...m,
+    targetTimeline: primary.timelineId,
+    frameTick: primary.frameTick,
+    weight: primary.weight,
+    entries: nextEntries,
+  };
+}
+
+export function putFrameSelectorEntry(
+  m: FrameSelectorMatter,
+  timelineId: MatterId,
+  frameTick: number,
+  weight: number,
+): FrameSelectorMatter {
+  const clampedTick = Math.max(m.minTick, Math.min(m.maxTick, Math.round(frameTick)));
+  const clampedWeight = Math.max(0, Math.min(SIMPLEX_SCALE, Math.round(weight)));
+  const curEntries = getFrameSelectorEntries(m);
+  let found = false;
+  const nextEntries = curEntries.map((e) => {
+    if (e.timelineId === timelineId) {
+      found = true;
+      const lo = e.minTick ?? m.minTick;
+      const hi = e.maxTick ?? m.maxTick;
+      return {
+        ...e,
+        frameTick: Math.max(lo, Math.min(hi, Math.round(frameTick))),
+        weight: clampedWeight,
+      };
+    }
+    return e;
+  });
+  if (!found) {
+    nextEntries.push({
+      timelineId,
+      frameTick: clampedTick,
+      weight: clampedWeight,
+      minTick: m.minTick,
+      maxTick: m.maxTick,
+    });
+  }
+  return syncPrimaryFieldsFromEntries(m, nextEntries);
+}
+
+/**
+ * Indexed `LawfulLens` addressing ANY `timelineId` slot inside a multi-timeline `FrameSelector`.
+ * Satisfies GetPut, PutGet, and PutPut across all timelines without touching sibling slots.
+ */
+export function frameSelectorEntryLens(
+  timelineId: MatterId,
+): LawfulLens<FrameSelectorMatter, readonly [number, number]> {
+  return {
+    get: (m) => {
+      const entry = getFrameSelectorEntries(m).find((e) => e.timelineId === timelineId);
+      return entry ? [entry.frameTick, entry.weight] : [m.frameTick, 0];
+    },
+    put: (m, [frameTick, weight]) => putFrameSelectorEntry(m, timelineId, frameTick, weight),
+  };
+}
+
+/** Full-container `LawfulLens` over all reference slots in a `FrameSelector`. */
+export const frameSelectorEntriesLens: LawfulLens<
+  FrameSelectorMatter,
+  readonly FrameSelectorEntry[]
+> = {
+  get: (m) => getFrameSelectorEntries(m),
+  put: (m, nextEntries) => syncPrimaryFieldsFromEntries(m, nextEntries),
+};
+
 export const frameSelectorLens: LawfulLens<FrameSelectorMatter, readonly [number, number]> = {
-  get: (m) => [m.frameTick, m.weight],
-  put: (m, [frameTick, weight]) => ({ ...m, frameTick, weight }),
+  get: (m) => {
+    const entries = getFrameSelectorEntries(m);
+    const primary = entries.find((e) => e.timelineId === m.targetTimeline) ?? entries[0];
+    return primary ? [primary.frameTick, primary.weight] : [m.frameTick, m.weight];
+  },
+  put: (m, [frameTick, weight]) => ({
+    ...m,
+    frameTick,
+    weight,
+    ...(m.entries && m.entries.length > 0
+      ? {
+          entries: m.entries.map((e, i) =>
+            e.timelineId === m.targetTimeline ||
+            (i === 0 && !m.entries!.some((x) => x.timelineId === m.targetTimeline))
+              ? { ...e, frameTick, weight }
+              : e,
+          ),
+        }
+      : {}),
+  }),
 };
 
 /** Weighted relative-delta superposition of a single parallel `ActionTimeline` branch over Frame 0. */
 export function evalWeightedDelta(restVal: Scalar, delta: Scalar, weight: number): Scalar {
   return restVal + Math.trunc((Math.trunc(weight) * delta) / SIMPLEX_SCALE);
+}
+
+/**
+ * Collapse all timeline slots contained inside a single `FrameSelector` over Frame 0 rest state.
+ * - `'additive'`: `restVal + Σ trunc(w_i * delta_i / 1000)`
+ * - `'simplex'`: normalized convex combination (capped at 100% total weight, no overshoot).
+ */
+export function evalFrameSelectorCollapse(
+  restVal: Scalar,
+  entries: readonly FrameSelectorEntry[],
+  evalDelta: (timelineId: MatterId, frameTick: number) => Scalar,
+  mode: CollapseMode = 'additive',
+): Scalar {
+  const effWeights = computeEffectiveSlotWeights(entries, mode);
+  let acc = restVal;
+  for (let i = 0; i < entries.length; i++) {
+    const w = effWeights[i];
+    if (w <= 0) continue;
+    acc += Math.trunc((w * evalDelta(entries[i].timelineId, entries[i].frameTick)) / SIMPLEX_SCALE);
+  }
+  return acc;
+}
+
+/** Floating-point variant of `evalFrameSelectorCollapse` for continuous angular/SVF channels. */
+export function evalFrameSelectorCollapseF64(
+  restVal: number,
+  entries: readonly FrameSelectorEntry[],
+  evalDelta: (timelineId: MatterId, frameTick: number) => number,
+  mode: CollapseMode = 'additive',
+): number {
+  const effWeights = computeEffectiveSlotWeights(entries, mode);
+  let acc = restVal;
+  for (let i = 0; i < entries.length; i++) {
+    const w = effWeights[i];
+    if (w <= 0) continue;
+    acc += (w / SIMPLEX_SCALE) * evalDelta(entries[i].timelineId, entries[i].frameTick);
+  }
+  return acc;
 }
 
 /** 3D Sphere Dual-Selector Fusion for 180° Free Head Turn (1:1 mirror of Lean 4 `evalSphereDualSelector`). */
@@ -771,6 +962,37 @@ export function validateMatter(m: Matter): void {
       }
       if (m.targetTimeline === m.id) {
         throw new Error(`FrameSelectorMatter ${m.id} cannot select itself`);
+      }
+      if (m.entries) {
+        const seenTl = new Set<number>();
+        for (const e of m.entries) {
+          if (e.timelineId === m.id) {
+            throw new Error(`FrameSelectorMatter ${m.id} entry cannot select itself`);
+          }
+          if (seenTl.has(e.timelineId)) {
+            throw new Error(`FrameSelectorMatter ${m.id} has duplicate timelineId ${e.timelineId}`);
+          }
+          seenTl.add(e.timelineId);
+          if (!Number.isSafeInteger(e.weight) || e.weight < 0 || e.weight > SIMPLEX_SCALE) {
+            throw new Error(
+              `FrameSelectorMatter ${m.id} entry timeline ${e.timelineId} weight (${e.weight}) out of [0, ${SIMPLEX_SCALE}]`,
+            );
+          }
+          const lo = e.minTick ?? m.minTick;
+          const hi = e.maxTick ?? m.maxTick;
+          if (!Number.isSafeInteger(lo) || !Number.isSafeInteger(hi) || lo > hi) {
+            throw new Error(
+              `FrameSelectorMatter ${m.id} entry timeline ${e.timelineId} minTick (${lo}) > maxTick (${hi})`,
+            );
+          }
+        }
+      }
+      if (
+        m.collapseMode !== undefined &&
+        m.collapseMode !== 'additive' &&
+        m.collapseMode !== 'simplex'
+      ) {
+        throw new Error(`FrameSelectorMatter ${m.id} invalid collapseMode: ${String(m.collapseMode)}`);
       }
       break;
     case 'particle':

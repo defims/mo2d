@@ -339,8 +339,8 @@ function serializeMatter(m: Matter): Record<string, unknown> {
       }
       return out;
     }
-    case 'frameSelector':
-      return {
+    case 'frameSelector': {
+      const out: Record<string, unknown> = {
         kind: 'frameSelector',
         id: m.id,
         name: m.name,
@@ -350,6 +350,20 @@ function serializeMatter(m: Matter): Record<string, unknown> {
         minTick: m.minTick,
         maxTick: m.maxTick,
       };
+      if (m.entries && m.entries.length > 0) {
+        out.entries = m.entries.map((e) => ({
+          timelineId: e.timelineId,
+          frameTick: e.frameTick,
+          weight: e.weight,
+          ...(e.minTick !== undefined ? { minTick: e.minTick } : {}),
+          ...(e.maxTick !== undefined ? { maxTick: e.maxTick } : {}),
+        }));
+      }
+      if (m.collapseMode !== undefined) {
+        out.collapseMode = m.collapseMode;
+      }
+      return out;
+    }
     case 'particle':
       return {
         kind: 'particle',
@@ -825,7 +839,41 @@ function parseMatter(v: unknown, ctx: string): Matter {
       };
       break;
     }
-    case 'frameSelector':
+    case 'frameSelector': {
+      let entries: {
+        timelineId: number;
+        frameTick: number;
+        weight: number;
+        minTick?: number;
+        maxTick?: number;
+      }[] = [];
+      if (o.entries !== undefined) {
+        if (!Array.isArray(o.entries)) {
+          throw new Error(`${ctx}.entries must be an array`);
+        }
+        entries = o.entries.map((ev, ei) => {
+          const eo = asObj(ev, `${ctx}.entries[${ei}]`);
+          return {
+            timelineId: asUInt(eo.timelineId, `${ctx}.entries[${ei}].timelineId`),
+            frameTick: asInt(eo.frameTick, `${ctx}.entries[${ei}].frameTick`),
+            weight: asUInt(eo.weight, `${ctx}.entries[${ei}].weight`),
+            ...(eo.minTick !== undefined
+              ? { minTick: asInt(eo.minTick, `${ctx}.entries[${ei}].minTick`) }
+              : {}),
+            ...(eo.maxTick !== undefined
+              ? { maxTick: asInt(eo.maxTick, `${ctx}.entries[${ei}].maxTick`) }
+              : {}),
+          };
+        });
+      }
+      let collapseMode: 'additive' | 'simplex' | undefined;
+      if (o.collapseMode !== undefined) {
+        const cm = asStr(o.collapseMode, `${ctx}.collapseMode`);
+        if (cm !== 'additive' && cm !== 'simplex') {
+          throw new Error(`${ctx}.collapseMode must be 'additive' or 'simplex', got '${cm}'`);
+        }
+        collapseMode = cm;
+      }
       m = {
         kind: 'frameSelector',
         id,
@@ -835,8 +883,11 @@ function parseMatter(v: unknown, ctx: string): Matter {
         weight: asUInt(o.weight, `${ctx}.weight`),
         minTick: asInt(o.minTick, `${ctx}.minTick`),
         maxTick: asInt(o.maxTick, `${ctx}.maxTick`),
+        ...(entries.length > 0 ? { entries } : {}),
+        ...(collapseMode !== undefined ? { collapseMode } : {}),
       };
       break;
+    }
     case 'particle':
       m = {
         kind: 'particle',

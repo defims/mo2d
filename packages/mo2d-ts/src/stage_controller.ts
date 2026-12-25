@@ -29,9 +29,12 @@ import {
 import { worldFromJsonString, worldToJsonString } from './format_v9.ts';
 import {
   evalSparseTrackAt,
+  frameSelectorEntryLens,
+  getFrameSelectorEntries,
   trackTargetCanonicalKey,
   validateAndToposortWarpDag,
   type ActionTimelineMatter,
+  type CollapseMode,
   type KeyframeAddress,
   type SparseKeyframe,
   type SparseTrack,
@@ -797,6 +800,87 @@ export class StageControllerV9 {
     next = syncMattersFromPorts(next, this.activeRigSpec);
     this.mvcc.committed = next;
     return { kind: 'ok', world: next };
+  }
+
+  /**
+   * Directly update a single reference slot `(selectorId, timelineId)` via `frameSelectorEntryLens`
+   * without touching sibling slots, enabling real-time multi-worldline weight collapse on canvas.
+   */
+  public setFrameSelectorSlot(
+    selectorId: MatterId,
+    timelineId: MatterId,
+    patch: { readonly frameTick?: number; readonly weight?: number },
+  ): boolean {
+    let changed = false;
+    const nextMatters = this.mvcc.committed.matters.map((m) => {
+      if (m.kind === 'frameSelector' && m.id === selectorId) {
+        const lens = frameSelectorEntryLens(timelineId);
+        const [curTick, curWeight] = lens.get(m);
+        const nextTick = patch.frameTick !== undefined ? Math.round(patch.frameTick) : curTick;
+        const nextWeight = patch.weight !== undefined ? Math.round(patch.weight) : curWeight;
+        if (nextTick !== curTick || nextWeight !== curWeight) {
+          changed = true;
+          return lens.put(m, [nextTick, nextWeight]);
+        }
+      }
+      return m;
+    });
+    if (!changed) return false;
+    this.mvcc.committed = { ...this.mvcc.committed, matters: nextMatters };
+    return true;
+  }
+
+  /**
+   * Click-toggle a `FrameSelector` slot:
+   * - `additiveToggle = true` (Shift+click): flip this slot's weight `0 <-> 1000` without touching siblings.
+   * - `additiveToggle = false`: solo-activate this slot (`1000`, siblings `0`), or restore if already solo.
+   */
+  public toggleFrameSelectorSlot(
+    selectorId: MatterId,
+    timelineId: MatterId,
+    additiveToggle = false,
+  ): boolean {
+    let changed = false;
+    const nextMatters = this.mvcc.committed.matters.map((m) => {
+      if (m.kind !== 'frameSelector' || m.id !== selectorId) return m;
+      const entries = getFrameSelectorEntries(m);
+      const target = entries.find((e) => e.timelineId === timelineId);
+      if (!target) return m;
+      changed = true;
+      if (additiveToggle) {
+        const nextW = target.weight > 0 ? 0 : 1000;
+        return frameSelectorEntryLens(timelineId).put(m, [target.frameTick, nextW]);
+      }
+      const nextEntries = entries.map((e) => ({
+        ...e,
+        weight: e.timelineId === timelineId ? 1000 : 0,
+      }));
+      return {
+        ...m,
+        targetTimeline: timelineId,
+        frameTick: target.frameTick,
+        weight: 1000,
+        entries: nextEntries,
+      };
+    });
+    if (!changed) return false;
+    this.mvcc.committed = { ...this.mvcc.committed, matters: nextMatters };
+    return true;
+  }
+
+  /** Switch a `FrameSelector`'s collapse law (`'additive'` superposition vs `'simplex'` normalized blend). */
+  public setFrameSelectorCollapseMode(selectorId: MatterId, mode: CollapseMode): boolean {
+    let changed = false;
+    const nextMatters = this.mvcc.committed.matters.map((m) => {
+      if (m.kind === 'frameSelector' && m.id === selectorId && m.collapseMode !== mode) {
+        changed = true;
+        return { ...m, collapseMode: mode };
+      }
+      return m;
+    });
+    if (!changed) return false;
+    this.mvcc.committed = { ...this.mvcc.committed, matters: nextMatters };
+    return true;
   }
 
   /** Begin interactive vertex drag (used by canvas pointerdown in Builder or Driver test). */
@@ -1836,5 +1920,57 @@ export class StageControllerV9 {
     }
 
     return { view, evalC, proposalView, proposalEvalC };
+  }
+
+  /**
+   * Pure, zero-mutation read-only sample evaluation for Driver-mode cached AE filmstrip thumbnails.
+   * When `isolatedSlot` is supplied, isolates that single timeline (`weight=1000`, all sibling
+   * slots `weight=0`) so thumbnails never cross-contaminate with other active worldlines.
+   */
+  public evaluateSampleFrame(
+    portOverrides: Readonly<Record<PortId, Scalar>>,
+    width: number,
+    height: number,
+    pxPerUnit: number,
+    isolatedSlot?: {
+      readonly selectorId: MatterId;
+      readonly timelineId: MatterId;
+      readonly frameTick: number;
+    },
+  ): { readonly view: EvaluatedShowcaseStageView; readonly evalC: EvaluatedComplex } {
+    const baseMatters = isolatedSlot
+      ? this.mvcc.committed.matters.map((m) => {
+          if (m.kind !== 'frameSelector' || m.id !== isolatedSlot.selectorId) return m;
+          const entries = getFrameSelectorEntries(m).map((e) => ({
+            ...e,
+            frameTick: e.timelineId === isolatedSlot.timelineId ? isolatedSlot.frameTick : e.frameTick,
+            weight: e.timelineId === isolatedSlot.timelineId ? 1000 : 0,
+          }));
+          return {
+            ...m,
+            targetTimeline: isolatedSlot.timelineId,
+            frameTick: isolatedSlot.frameTick,
+            weight: 1000,
+            entries,
+          };
+        })
+      : this.mvcc.committed.matters;
+    const sampledWorld: WorldStateV9 = {
+      ...this.mvcc.committed,
+      matters: baseMatters,
+      portValues: { ...this.mvcc.committed.portValues, ...portOverrides },
+    };
+    const view = this.evaluateActiveView(sampledWorld, 0);
+    const opts = createRenderOptsV9(width, height, {
+      originX: -width / (2 * pxPerUnit),
+      originY: -height / (2 * pxPerUnit),
+      pxPerUnit,
+      rUnitPx: Math.max(1.2, pxPerUnit * 0.03),
+      background: [11 / 255, 17 / 255, 32 / 255, 1.0],
+      extraHandles: view.svfHandles,
+      textures: view.textures,
+    });
+    const evalC = evaluateComplex(view.renderWorld, opts);
+    return { view, evalC };
   }
 }

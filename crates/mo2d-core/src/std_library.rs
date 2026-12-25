@@ -19,9 +19,10 @@ use super::curve_complex::{
 };
 use super::matter_lens::{
     eval_sphere_dual_selector, project_positive_weight, sphere_to_dual_selectors,
-    ActionTimelineMatter, BitmapMatter, BlendDomain, FrameSelectorMatter, LawfulLens, Matter,
-    ParticleMatter, PhysicsStepMatter, SimplexWeights, SkeletonMatter, SphereDualSelectorOutput,
-    SphereRigMatter, Stage3DMatter, TimelineMatter, WarpEdge, SIMPLEX_SCALE, TICKS_PER_SECOND,
+    ActionTimelineMatter, BitmapMatter, BlendDomain, FrameSelectorEntry, FrameSelectorMatter,
+    LawfulLens, Matter, ParticleMatter, PhysicsStepMatter, SimplexWeights, SkeletonMatter,
+    SphereDualSelectorOutput, SphereRigMatter, Stage3DMatter, TimelineMatter, WarpEdge,
+    SIMPLEX_SCALE, TICKS_PER_SECOND,
 };
 use super::scene_tree::{BlendMode, DrawPayload, SceneNode, VisualLine};
 use super::world_machine::WorldState;
@@ -752,72 +753,75 @@ pub fn project_matter_visuals(
             });
         }
         Matter::FrameSelector(fs) => {
-            if fs.target_timeline == 11 {
+            let entry_ids: Vec<u32> = if fs.entries.is_empty() {
+                vec![fs.target_timeline]
+            } else {
+                fs.entries.iter().map(|e| e.timeline_id).collect()
+            };
+            let has_hv = entry_ids.contains(&11) || entry_ids.contains(&12);
+            if has_hv {
                 let sel = sphere_to_dual_selectors(
                     *port_values.get(&1).unwrap_or(&180),
                     *port_values.get(&2).unwrap_or(&-80),
                     1000,
                     1000,
                 );
-                let x0 = origin.0 - 110.0;
-                let x1 = origin.0 + 110.0;
-                let y = origin.1 + 105.0;
-                let cx = x0 + (x1 - x0) * (sel.frame_h as f64 / 1000.0);
-                let w_half = ((x1 - x0) * 0.5) * (sel.weight_h as f64 / 1000.0);
-                lines.push(VisualGuideLine {
-                    tag: "frameSelector.h.rail",
-                    color_hex: "#38bdf8",
-                    pts: vec![(x0, y), (x1, y)],
-                    closed: false,
-                    dashed: false,
-                });
-                lines.push(VisualGuideLine {
-                    tag: "frameSelector.h.weight",
-                    color_hex: "#fbbf24",
-                    pts: vec![(origin.0 - w_half, y - 4.0), (origin.0 + w_half, y - 4.0)],
-                    closed: false,
-                    dashed: false,
-                });
-                lines.push(VisualGuideLine {
-                    tag: "frameSelector.h.cursor",
-                    color_hex: "#f8fafc",
-                    pts: vec![(cx, y - 9.0), (cx, y + 9.0)],
-                    closed: false,
-                    dashed: false,
-                });
-            } else if fs.target_timeline == 12 {
-                let sel = sphere_to_dual_selectors(
-                    *port_values.get(&1).unwrap_or(&180),
-                    *port_values.get(&2).unwrap_or(&-80),
-                    1000,
-                    1000,
-                );
-                let x = origin.0 + 115.0;
-                let y0 = origin.1 - 105.0;
-                let y1 = origin.1 + 105.0;
-                let cy = y0 + (y1 - y0) * (sel.frame_v as f64 / 1000.0);
-                let w_half = ((y1 - y0) * 0.5) * (sel.weight_v as f64 / 1000.0);
-                lines.push(VisualGuideLine {
-                    tag: "frameSelector.v.rail",
-                    color_hex: "#a78bfa",
-                    pts: vec![(x, y0), (x, y1)],
-                    closed: false,
-                    dashed: false,
-                });
-                lines.push(VisualGuideLine {
-                    tag: "frameSelector.v.weight",
-                    color_hex: "#34d399",
-                    pts: vec![(x + 4.0, origin.1 - w_half), (x + 4.0, origin.1 + w_half)],
-                    closed: false,
-                    dashed: false,
-                });
-                lines.push(VisualGuideLine {
-                    tag: "frameSelector.v.cursor",
-                    color_hex: "#f8fafc",
-                    pts: vec![(x - 9.0, cy), (x + 9.0, cy)],
-                    closed: false,
-                    dashed: false,
-                });
+                if entry_ids.contains(&11) {
+                    let x0 = origin.0 - 110.0;
+                    let x1 = origin.0 + 110.0;
+                    let y = origin.1 + 105.0;
+                    let cx = x0 + (x1 - x0) * (sel.frame_h as f64 / 1000.0);
+                    let w_half = ((x1 - x0) * 0.5) * (sel.weight_h as f64 / 1000.0);
+                    lines.push(VisualGuideLine {
+                        tag: "frameSelector.h.rail",
+                        color_hex: "#38bdf8",
+                        pts: vec![(x0, y), (x1, y)],
+                        closed: false,
+                        dashed: false,
+                    });
+                    lines.push(VisualGuideLine {
+                        tag: "frameSelector.h.weight",
+                        color_hex: "#fbbf24",
+                        pts: vec![(origin.0 - w_half, y - 4.0), (origin.0 + w_half, y - 4.0)],
+                        closed: false,
+                        dashed: false,
+                    });
+                    lines.push(VisualGuideLine {
+                        tag: "frameSelector.h.cursor",
+                        color_hex: "#f8fafc",
+                        pts: vec![(cx, y - 9.0), (cx, y + 9.0)],
+                        closed: false,
+                        dashed: false,
+                    });
+                }
+                if entry_ids.contains(&12) {
+                    let x = origin.0 + 115.0;
+                    let y0 = origin.1 - 105.0;
+                    let y1 = origin.1 + 105.0;
+                    let cy = y0 + (y1 - y0) * (sel.frame_v as f64 / 1000.0);
+                    let w_half = ((y1 - y0) * 0.5) * (sel.weight_v as f64 / 1000.0);
+                    lines.push(VisualGuideLine {
+                        tag: "frameSelector.v.rail",
+                        color_hex: "#a78bfa",
+                        pts: vec![(x, y0), (x, y1)],
+                        closed: false,
+                        dashed: false,
+                    });
+                    lines.push(VisualGuideLine {
+                        tag: "frameSelector.v.weight",
+                        color_hex: "#34d399",
+                        pts: vec![(x + 4.0, origin.1 - w_half), (x + 4.0, origin.1 + w_half)],
+                        closed: false,
+                        dashed: false,
+                    });
+                    lines.push(VisualGuideLine {
+                        tag: "frameSelector.v.cursor",
+                        color_hex: "#f8fafc",
+                        pts: vec![(x - 9.0, cy), (x + 9.0, cy)],
+                        closed: false,
+                        dashed: false,
+                    });
+                }
             } else {
                 let tick_phase = (*port_values.get(&1).unwrap_or(&(fs.frame_tick as i64)) as f64 / 1000.0).clamp(0.0, 1.0);
                 let weight_ratio = (*port_values.get(&3).unwrap_or(&(fs.weight as i64)) as f64 / 1000.0).clamp(0.0, 1.0);
@@ -1036,21 +1040,28 @@ pub fn create_starter_asset(id: &str) -> Result<EncapsulatedAsset, String> {
                     }),
                     Matter::FrameSelector(FrameSelectorMatter {
                         id: 13,
-                        name: "selector.horizontal".to_string(),
+                        name: "selector.head".to_string(),
                         target_timeline: 11,
                         frame_tick: init_sel.frame_h,
                         weight: init_sel.weight_h,
                         min_tick: 0,
                         max_tick: 1000,
-                    }),
-                    Matter::FrameSelector(FrameSelectorMatter {
-                        id: 14,
-                        name: "selector.vertical".to_string(),
-                        target_timeline: 12,
-                        frame_tick: init_sel.frame_v,
-                        weight: init_sel.weight_v,
-                        min_tick: 0,
-                        max_tick: 1000,
+                        entries: vec![
+                            FrameSelectorEntry {
+                                timeline_id: 11,
+                                frame_tick: init_sel.frame_h,
+                                weight: init_sel.weight_h,
+                                min_tick: Some(0),
+                                max_tick: Some(1000),
+                            },
+                            FrameSelectorEntry {
+                                timeline_id: 12,
+                                frame_tick: init_sel.frame_v,
+                                weight: init_sel.weight_v,
+                                min_tick: Some(0),
+                                max_tick: Some(1000),
+                            },
+                        ],
                     }),
                 ],
                 public_ports: vec![
@@ -1195,11 +1206,34 @@ pub fn create_starter_asset(id: &str) -> Result<EncapsulatedAsset, String> {
                     Matter::FrameSelector(FrameSelectorMatter {
                         id: 43,
                         name: "selector.clip".to_string(),
-                        target_timeline: 41,
+                        target_timeline: 40,
                         frame_tick: 250,
                         weight: 1000,
                         min_tick: 0,
                         max_tick: TICKS_PER_SECOND,
+                        entries: vec![
+                            FrameSelectorEntry {
+                                timeline_id: 40,
+                                frame_tick: 250,
+                                weight: 1000,
+                                min_tick: Some(0),
+                                max_tick: Some(TICKS_PER_SECOND),
+                            },
+                            FrameSelectorEntry {
+                                timeline_id: 41,
+                                frame_tick: 250,
+                                weight: 0,
+                                min_tick: Some(0),
+                                max_tick: Some(TICKS_PER_SECOND),
+                            },
+                            FrameSelectorEntry {
+                                timeline_id: 42,
+                                frame_tick: 0,
+                                weight: 0,
+                                min_tick: Some(0),
+                                max_tick: Some(TICKS_PER_SECOND),
+                            },
+                        ],
                     }),
                 ],
                 public_ports: vec![

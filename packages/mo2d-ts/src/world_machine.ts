@@ -187,12 +187,18 @@ export function validateWorldWellFormed(w: WorldStateV9): void {
       }
       combinedEdges.push({ driver: pid, target: m.id });
     } else if (m.kind === 'frameSelector') {
-      if (!timelineIds.has(m.targetTimeline)) {
-        throw new Error(
-          `FrameSelector ${m.id} targetTimeline ${m.targetTimeline} does not reference a timeline`,
-        );
+      const targetIds = new Set<number>([m.targetTimeline]);
+      if (m.entries) {
+        for (const e of m.entries) targetIds.add(e.timelineId);
       }
-      combinedEdges.push({ driver: m.id, target: m.targetTimeline });
+      for (const tid of targetIds) {
+        if (!timelineIds.has(tid)) {
+          throw new Error(
+            `FrameSelector ${m.id} targetTimeline ${tid} does not reference a timeline`,
+          );
+        }
+        combinedEdges.push({ driver: m.id, target: tid });
+      }
     }
   }
 

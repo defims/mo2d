@@ -724,6 +724,7 @@ fn v9_1_multiverse_action_timeline_and_dual_frame_selectors() {
         weight: 800,
         min_tick: 0,
         max_tick: TICKS_PER_SECOND,
+        entries: Vec::new(),
     };
     assert_eq!(FrameSelectorLens.put(&fs, FrameSelectorLens.get(&fs)), fs);
     assert_eq!(FrameSelectorLens.get(&FrameSelectorLens.put(&fs, (250, 950))), (250, 950));
@@ -772,6 +773,7 @@ fn v9_1_multiverse_action_timeline_and_dual_frame_selectors() {
         weight: 850,
         min_tick: 0,
         max_tick: 1000,
+        entries: Vec::new(),
     };
     mv.matters.push(Matter::ActionTimeline(main_tl));
     mv.matters.push(Matter::ActionTimeline(child_tl.clone()));
@@ -807,6 +809,7 @@ fn v9_1_multiverse_action_timeline_and_dual_frame_selectors() {
         weight: 500,
         min_tick: 0,
         max_tick: 1000,
+        entries: Vec::new(),
     }));
     assert!(bad_target.validate_well_formed().is_err());
 

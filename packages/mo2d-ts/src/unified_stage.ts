@@ -29,9 +29,13 @@ import {
 import {
   actionTimelineScrubLens,
   estZOrtho,
+  evalFrameSelectorCollapse,
+  evalFrameSelectorCollapseF64,
   evalSphereCarrierFusionF64,
   evalWeightedDelta,
   frameSelectorLens,
+  getFrameSelectorCollapseMode,
+  getFrameSelectorEntries,
   rotXYOrtho,
   skeletonAnglesLens,
   skeletonVariantLens,
@@ -39,6 +43,7 @@ import {
   sphereToDualSelectors,
   stage3DCamPosLens,
   type ActionTimelineMatter,
+  type FrameSelectorEntry,
   type FrameSelectorMatter,
   type Matter,
   type SkeletonMatter,
@@ -46,6 +51,7 @@ import {
 import { createSvfHandle, type BitmapTextureV9, type SvfHandle } from './render_v9.ts';
 import { type SceneNode } from './scene_tree.ts';
 import {
+  actionTimelineLaneY,
   evalParticlesSeeded,
   evalSkeletonPose,
   evalStage3DProjection,
@@ -637,7 +643,16 @@ export function syncMattersFromPorts(
         return skeletonVariantLens.put(m, clamped);
       }
       if (m.kind === 'frameSelector' && m.id === 44) {
-        return { ...frameSelectorLens.put(m, [tick, blendW]), targetTimeline: activeTlId };
+        const syncedEntries = getFrameSelectorEntries(m).map((e) => ({
+          ...e,
+          frameTick: tick,
+          weight: e.timelineId === activeTlId ? blendW : 0,
+        }));
+        return {
+          ...frameSelectorLens.put(m, [tick, blendW]),
+          targetTimeline: activeTlId,
+          entries: syncedEntries,
+        };
       }
       if (m.kind === 'actionTimeline') {
         if (m.isMainDefault) {
@@ -696,9 +711,19 @@ export function syncMattersFromPorts(
       return { ...m, damping: damp };
     }
     if (m.kind === 'frameSelector') {
-      const target = tlTickById.get(m.targetTimeline);
-      if (target) {
-        return frameSelectorLens.put(m, [target.tick, target.weight]);
+      const syncedEntries = getFrameSelectorEntries(m).map((e) => {
+        const target = tlTickById.get(e.timelineId);
+        return target ? { ...e, frameTick: target.tick, weight: target.weight } : e;
+      });
+      const primary = syncedEntries[0];
+      if (primary) {
+        return {
+          ...m,
+          targetTimeline: primary.timelineId,
+          frameTick: primary.frameTick,
+          weight: primary.weight,
+          entries: syncedEntries,
+        };
       }
     }
     if (m.kind === 'actionTimeline') {
@@ -750,17 +775,79 @@ export function evaluateDeclarativeStage(
   const mem = buildVertexGroupMembership(rig.tags);
 
   // Project baseline standard Matter visuals automatically (`Visualizable` Axiom 2)
+  const danceBranches = rig.multiverseDance
+    ? world.matters.filter(
+        (m): m is ActionTimelineMatter => m.kind === 'actionTimeline' && !m.isMainDefault,
+      )
+    : [];
+  const danceClipIdx = rig.multiverseDance
+    ? Math.max(0, Math.min(danceBranches.length - 1, pv[rig.multiverseDance.clipPort] ?? 0))
+    : 0;
+  const danceActiveTl = rig.multiverseDance ? danceBranches[danceClipIdx] : undefined;
+  const danceSelectPort =
+    rig.multiverseDance && danceBranches.length > 0
+      ? {
+          portId: rig.multiverseDance.clipPort,
+          valueByTimelineId: Object.fromEntries(danceBranches.map((b, idx) => [b.id, idx])),
+        }
+      : undefined;
+  const danceFilmstrip =
+    rig.multiverseDance && danceBranches.length > 0
+      ? {
+          defaultScrubPort: rig.multiverseDance.tickPort,
+          defaultWeight: Math.max(0, Math.min(1000, pv[rig.multiverseDance.blendWeightPort] ?? 880)),
+          sampleOverridesByTimelineId: Object.fromEntries(
+            danceBranches.map((b, idx) => [
+              b.id,
+              { [rig.multiverseDance!.clipPort]: idx, [rig.multiverseDance!.blendWeightPort]: 1000 },
+            ]),
+          ),
+        }
+      : undefined;
+
+  let headFilmstrip:
+    | { defaultScrubPort: number; scrubPortByTimelineId: Record<number, number> }
+    | undefined;
+  if (rig.stage3DHeadTurn) {
+    const scrubPortByTimelineId: Record<number, number> = {
+      11: rig.stage3DHeadTurn.yawPort,
+      12: rig.stage3DHeadTurn.pitchPort,
+    };
+    if (rig.stage3DHeadTurn.browMoodPort !== undefined) {
+      scrubPortByTimelineId[16] = rig.stage3DHeadTurn.browMoodPort;
+    }
+    if (rig.stage3DHeadTurn.blinkPort !== undefined) {
+      scrubPortByTimelineId[23] = rig.stage3DHeadTurn.blinkPort;
+    }
+    if (rig.stage3DHeadTurn.smilePort !== undefined) {
+      scrubPortByTimelineId[25] = rig.stage3DHeadTurn.smilePort;
+    }
+    if (rig.stage3DHeadTurn.mouthWeightPort !== undefined) {
+      scrubPortByTimelineId[18] = rig.stage3DHeadTurn.mouthWeightPort;
+      scrubPortByTimelineId[21] = rig.stage3DHeadTurn.mouthWeightPort;
+    }
+    headFilmstrip = {
+      defaultScrubPort: rig.stage3DHeadTurn.yawPort,
+      scrubPortByTimelineId,
+    };
+  }
+
   for (const m of world.matters) {
-    if (
-      rig.stage3DHeadTurn &&
-      (m.kind === 'sphereRig' || m.kind === 'stage3D' || m.kind === 'frameSelector')
-    ) {
+    if (rig.stage3DHeadTurn && (m.kind === 'sphereRig' || m.kind === 'stage3D')) {
       continue;
     }
     if (rig.multiverseDance && m.kind === 'skeleton') {
       continue;
     }
-    guideLines.push(...projectMatterVisuals(m, pv, animTick));
+    guideLines.push(
+      ...projectMatterVisuals(m, pv, animTick, {
+        matters: world.matters,
+        activeTimelineId: danceActiveTl?.id,
+        hasInteractiveHandleOnTimeline: false,
+        timelineSelectPort: danceSelectPort,
+        timelineFilmstrip: danceFilmstrip ?? headFilmstrip,
+      }),
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -1718,6 +1805,7 @@ export function evaluateDeclarativeStage(
         portX: sp.yawPort,
         mapX: { offset: 0, scale: 1000 / 760 },
         accent: isBackView ? 'violet' : 'cyan',
+        weightRing: dualSel.weightH,
       },
       {
         id: 'selector-v',
@@ -1727,6 +1815,7 @@ export function evaluateDeclarativeStage(
         portY: sp.pitchPort,
         mapY: { offset: -((vTrackTop + vTrackBot) / 2), scale: 2000 / (vTrackBot - vTrackTop) },
         accent: 'emerald',
+        weightRing: dualSel.weightV,
       },
     );
 
@@ -1734,28 +1823,16 @@ export function evaluateDeclarativeStage(
       const lipTrackLeft = -760;
       const lipTrackRight = 760;
       const lipCursorX = lipTrackLeft + (mouthWeight / 1000) * (lipTrackRight - lipTrackLeft);
-      guideLines.push(
-        {
-          tag: 'frameSelector.lipSync.track',
-          colorHex: 'rgba(167,139,250,0.45)',
-          pts: [
-            [lipTrackLeft, 955],
-            [lipTrackRight, 955],
-          ],
-          closed: false,
-          dashed: true,
-        },
-        {
-          tag: 'frameSelector.lipSync.weight',
-          colorHex: '#a78bfa',
-          pts: [
-            [lipTrackLeft, 955],
-            [lipCursorX, 955],
-          ],
-          closed: false,
-          dashed: false,
-        },
-      );
+      guideLines.push({
+        tag: 'frameSelector.lipSync.track',
+        colorHex: mouthWeight > 0 ? 'rgba(167,139,250,0.82)' : 'rgba(148,163,184,0.42)',
+        pts: [
+          [lipTrackLeft, 955],
+          [lipTrackRight, 955],
+        ],
+        closed: false,
+        dashed: mouthWeight <= 0,
+      });
       lensHandles.push({
         id: 'selector-lipsync',
         label: `口型 ${liveLipName} jaw=${liveJawTick} lip=${liveLipTick} w=${mouthWeight}`,
@@ -1764,6 +1841,7 @@ export function evaluateDeclarativeStage(
         portX: sp.mouthWeightPort,
         mapX: { offset: 760, scale: 1000 / 1520 },
         accent: 'violet',
+        weightRing: mouthWeight,
       });
     }
   }
@@ -1779,42 +1857,118 @@ export function evaluateDeclarativeStage(
     const blendW = Math.max(0, Math.min(1000, pv[md.blendWeightPort] ?? 880));
     const camFollow = (pv[md.camFollowPort] ?? 650) / 1000;
 
-    const phaseNorm = ((baseTick / 1000) + (animTick / 230)) % 1;
-    const theta = phaseNorm * Math.PI * 2;
-    const beat2 = theta * 2;
+    // Evaluate Multiverse weighted collapse directly from Dance_Selector.entries (`CollapseMode`)
+    const danceSel = world.matters.find(
+      (m): m is FrameSelectorMatter => m.kind === 'frameSelector',
+    );
+    const collapseMode = danceSel ? getFrameSelectorCollapseMode(danceSel) : 'simplex';
+    const rawEntries: readonly FrameSelectorEntry[] = danceSel
+      ? getFrameSelectorEntries(danceSel)
+      : [{ timelineId: 41 + clip, frameTick: baseTick, weight: blendW, minTick: 0, maxTick: 1000 }];
 
-    // Evaluate Multiverse weighted delta from Frame 0 rest pose (`evalWeightedDelta`)
-    const rawHipX =
-      (clip === 0 ? Math.sin(theta) * 145 : clip === 1 ? Math.sin(theta) * 215 : Math.cos(beat2) * 135) * amp;
-    const rawBounceY = -Math.abs(Math.sin(beat2)) * 96 * amp;
-    const hipX = evalWeightedDelta(0, Math.round(rawHipX), blendW);
-    const bounceY = evalWeightedDelta(0, Math.round(rawBounceY), blendW);
-    const wFrac = blendW / 1000;
+    // Per-timeline clip evaluator: maps `(timelineId, frameTick)` -> relative pose deltas from Frame 0
+    const evalDanceSlot = (timelineId: number, frameTick: number) => {
+      const slotPhase = ((frameTick / 1000) + (animTick / 230)) % 1;
+      const th = slotPhase * Math.PI * 2;
+      const b2 = th * 2;
+      const styleIdx = timelineId === 41 ? 0 : timelineId === 42 ? 1 : timelineId === 43 ? 2 : 0;
+      const styleScale = timelineId === 40 ? 0.55 : 1.0;
+      const hipX =
+        (styleIdx === 0
+          ? Math.sin(th) * 145
+          : styleIdx === 1
+            ? Math.sin(th) * 215
+            : Math.cos(b2) * 135) *
+        amp *
+        styleScale;
+      const bounceY = -Math.abs(Math.sin(b2)) * 96 * amp * styleScale;
+      const torsoLean = (styleIdx === 1 ? Math.sin(th) * 0.25 : Math.sin(th) * 0.15) * amp * styleScale;
+      const armLAng =
+        (styleIdx === 0
+          ? Math.sin(b2) * 0.78
+          : styleIdx === 1
+            ? Math.sin(th) * 1.18
+            : Math.cos(b2) * 0.98) *
+        amp *
+        styleScale;
+      const armRAng =
+        (styleIdx === 0
+          ? -Math.cos(b2) * 0.78
+          : styleIdx === 1
+            ? Math.sin(th + 0.65) * 1.12
+            : -Math.sin(b2) * 0.98) *
+        amp *
+        styleScale;
+      const legKick = Math.sin(th) * 0.36 * amp * styleScale;
+      const ribbonWave = Math.sin(b2 + 0.6) * 0.45 * amp * styleScale;
+      const armShiftY = Math.sin(b2) * 0.16 * amp * styleScale;
+      const armRShiftY = Math.cos(b2) * 0.16 * amp * styleScale;
+      const ribbonShiftX = Math.sin(th) * 0.1 * amp * styleScale;
+      const camZoomDelta =
+        (styleIdx === 2 ? Math.sin(b2) * 0.13 : Math.sin(th) * 0.045) * camFollow * styleScale;
+      const handLDx = Math.cos(th) * 55 * amp * styleScale;
+      const handLDy = -Math.sin(b2) * 240 * amp * styleScale;
+      const handRDx = -Math.cos(th) * 55 * amp * styleScale;
+      const handRDy = Math.cos(b2) * 240 * amp * styleScale;
+      const footDx = Math.sin(th) * 115 * amp * styleScale;
+      return {
+        hipX,
+        bounceY,
+        torsoLean,
+        armLAng,
+        armRAng,
+        legKick,
+        ribbonWave,
+        armShiftY,
+        armRShiftY,
+        ribbonShiftX,
+        camZoomDelta,
+        handLDx,
+        handLDy,
+        handRDx,
+        handRDy,
+        footDx,
+      };
+    };
 
-    const torsoLean = (clip === 1 ? Math.sin(theta) * 0.25 : Math.sin(theta) * 0.15) * amp * wFrac;
-    const armLAng =
-      (clip === 0 ? Math.sin(beat2) * 0.78 : clip === 1 ? Math.sin(theta) * 1.18 : Math.cos(beat2) * 0.98) *
-      amp *
-      wFrac;
-    const armRAng =
-      (clip === 0 ? -Math.cos(beat2) * 0.78 : clip === 1 ? Math.sin(theta + 0.65) * 1.12 : -Math.sin(beat2) * 0.98) *
-      amp *
-      wFrac;
-    const legKick = Math.sin(theta) * 0.36 * amp * wFrac;
-    const ribbonWave = Math.sin(beat2 + 0.6) * 0.45 * amp * wFrac;
+    const hipX = evalFrameSelectorCollapse(
+      0,
+      rawEntries,
+      (tid, f) => Math.round(evalDanceSlot(tid, f).hipX),
+      collapseMode,
+    );
+    const bounceY = evalFrameSelectorCollapse(
+      0,
+      rawEntries,
+      (tid, f) => Math.round(evalDanceSlot(tid, f).bounceY),
+      collapseMode,
+    );
+    const torsoLean = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).torsoLean, collapseMode);
+    const armLAng = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).armLAng, collapseMode);
+    const armRAng = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).armRAng, collapseMode);
+    const legKick = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).legKick, collapseMode);
+    const ribbonWave = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).ribbonWave, collapseMode);
+    const armShiftY = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).armShiftY, collapseMode);
+    const armRShiftY = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).armRShiftY, collapseMode);
+    const ribbonShiftX = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).ribbonShiftX, collapseMode);
+    const camZoom = 1 + evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).camZoomDelta, collapseMode);
+    const handLDx = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).handLDx, collapseMode);
+    const handLDy = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).handLDy, collapseMode);
+    const handRDx = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).handRDx, collapseMode);
+    const handRDy = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).handRDy, collapseMode);
+    const footDx = evalFrameSelectorCollapseF64(0, rawEntries, (tid, f) => evalDanceSlot(tid, f).footDx, collapseMode);
 
     // Single continuous operator: 16-step RK4 SE(2) SVF ODE flow (det(J) > 0 everywhere)
     svfHandles.push(
       createSvfHandle([0, -0.06], 0.96, torsoLean, [hipX / 1000, bounceY / 1000], 1.1),
-      createSvfHandle([-0.44, -0.18], 0.5, armLAng, [0, -Math.sin(beat2) * 0.16 * amp * wFrac], 1.25),
-      createSvfHandle([0.44, -0.18], 0.5, armRAng, [0, Math.cos(beat2) * 0.16 * amp * wFrac], 1.25),
+      createSvfHandle([-0.44, -0.18], 0.5, armLAng, [0, -armShiftY], 1.25),
+      createSvfHandle([0.44, -0.18], 0.5, armRAng, [0, armRShiftY], 1.25),
       createSvfHandle([-0.16, 0.54], 0.48, legKick, [0, 0], 0.95),
       createSvfHandle([0.16, 0.54], 0.48, -legKick, [0, 0], 0.95),
-      createSvfHandle([0, 0.32], 0.62, ribbonWave, [Math.sin(theta) * 0.1 * amp * wFrac, 0], 0.85),
+      createSvfHandle([0, 0.32], 0.62, ribbonWave, [ribbonShiftX, 0], 0.85),
     );
 
     // Stage3D camera dolly & pan
-    const camZoom = 1 + (clip === 2 ? Math.sin(beat2) * 0.13 : Math.sin(theta) * 0.045) * camFollow;
     const camPanX = -hipX * 0.36 * camFollow;
     vertices = vertices.map((v) => ({
       ...v,
@@ -1853,16 +2007,10 @@ export function evaluateDeclarativeStage(
     const sHipL: [number, number] = [-105 + hipX, 180 + bounceY * 0.6];
     const sHipR: [number, number] = [105 + hipX, 180 + bounceY * 0.6];
 
-    const targetHandL: [number, number] = [
-      -520 + hipX + Math.cos(theta) * 55 * amp * wFrac,
-      -120 - Math.sin(beat2) * 240 * amp * wFrac + bounceY,
-    ];
-    const targetHandR: [number, number] = [
-      520 + hipX - Math.cos(theta) * 55 * amp * wFrac,
-      -120 + Math.cos(beat2) * 240 * amp * wFrac + bounceY,
-    ];
-    const targetFootL: [number, number] = [-195 - Math.sin(theta) * 115 * amp * wFrac, 600 + bounceY * 0.15];
-    const targetFootR: [number, number] = [195 + Math.sin(theta) * 115 * amp * wFrac, 600 - bounceY * 0.15];
+    const targetHandL: [number, number] = [-520 + hipX + handLDx, -120 + handLDy + bounceY];
+    const targetHandR: [number, number] = [520 + hipX + handRDx, -120 + handRDy + bounceY];
+    const targetFootL: [number, number] = [-195 - footDx, 600 + bounceY * 0.15];
+    const targetFootR: [number, number] = [195 + footDx, 600 - bounceY * 0.15];
 
     const mkSkel = (bend: boolean): SkeletonMatter => ({
       kind: 'skeleton',
@@ -1913,8 +2061,6 @@ export function evaluateDeclarativeStage(
       );
     };
 
-    const railY = 940;
-    const px = -840 + phaseNorm * 1680;
     const armLProj = armLPose.joints.map(projPt);
     const armRProj = armRPose.joints.map(projPt);
     const legLProj = legLPose.joints.map(projPt);
@@ -1928,7 +2074,6 @@ export function evaluateDeclarativeStage(
       { tag: 'skeleton.arm.R', colorHex: '#fbbf24', pts: armRProj, closed: false, dashed: false },
       { tag: 'skeleton.leg.L', colorHex: '#34d399', pts: legLProj, closed: false, dashed: false },
       { tag: 'skeleton.leg.R', colorHex: '#34d399', pts: legRProj, closed: false, dashed: false },
-      { tag: 'timeline.playhead', colorHex: '#f59e0b', pts: [[px, railY - 56], [px, railY + 56]], closed: false, dashed: false },
     );
     addJointRing('skeleton.joint', sHead, 22, '#38bdf8');
     addJointRing('skeleton.joint', sNeck, 16, '#38bdf8');
@@ -1941,16 +2086,6 @@ export function evaluateDeclarativeStage(
     addIkCross(targetHandR, 'rgba(251,191,36,0.75)');
     addIkCross(targetFootL, 'rgba(52,211,153,0.7)');
     addIkCross(targetFootR, 'rgba(52,211,153,0.7)');
-
-    lensHandles.push({
-      id: 'timeline-playhead',
-      label: `骨骼变体 v${activeVariant} (one-hot) · w=${blendW}`,
-      worldX: px,
-      worldY: railY,
-      portX: md.tickPort,
-      mapX: { offset: 840, scale: 1000 / 1680 },
-      accent: 'amber',
-    });
   }
 
   // -------------------------------------------------------------------------
@@ -2416,10 +2551,14 @@ export function evaluateDeclarativeStage(
         return { ...m, cursorTick: tickV };
       }
       if (m.kind === 'frameSelector' && m.id === 21) {
-        return { ...m, frameTick: tickH };
-      }
-      if (m.kind === 'frameSelector' && m.id === 22) {
-        return { ...m, frameTick: tickV };
+        const syncedEntries = getFrameSelectorEntries(m).map((e) =>
+          e.timelineId === 11
+            ? { ...e, frameTick: tickH }
+            : e.timelineId === 12
+              ? { ...e, frameTick: tickV }
+              : e,
+        );
+        return { ...m, frameTick: tickH, entries: syncedEntries };
       }
       return m;
     });

@@ -43,6 +43,7 @@ import {
   drawSceneTreeProduction,
   worldMilliToCanvas,
 } from './stage_renderer.ts';
+import { drawAeFilmstrip, FilmstripCache } from './filmstrip_cache.ts';
 
 type ReviewTab = 'proof' | 'ai' | 'code' | 'tree';
 
@@ -102,9 +103,63 @@ let lastNotifiedText = controller.lastFeedback.message;
 let feedbackTimer: number | null = null;
 
 // Drag interaction state
-let dragMode: 'none' | 'vertex' | 'lens' = 'none';
+let dragMode: 'none' | 'vertex' | 'lens' | 'filmstrip' | 'slot_cursor' | 'slot_weight' = 'none';
 let activeLensHandle: InteractiveLensHandle | null = null;
 let lastPointerWorld: [number, number] = [0, 0];
+
+interface TrackHitZone {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly portId?: number;
+  readonly value?: number;
+  readonly selectorId?: number;
+  readonly timelineId?: number;
+  readonly key: string;
+}
+interface FilmstripScrubZone {
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+  readonly portId: number;
+  readonly selectorId?: number;
+  readonly timelineId?: number;
+  readonly minTick?: number;
+  readonly maxTick?: number;
+}
+interface SlotCursorHitZone {
+  readonly selectorId: number;
+  readonly timelineId: number;
+  readonly cx: number;
+  readonly cy: number;
+  readonly railX0: number;
+  readonly railX1: number;
+  readonly minTick: number;
+  readonly maxTick: number;
+  readonly weight: number;
+  readonly effectiveWeight: number;
+  readonly key: string;
+}
+interface SelectorModeBadgeZone {
+  readonly selectorId: number;
+  readonly collapseMode: 'additive' | 'simplex';
+  readonly x: number;
+  readonly y: number;
+  readonly w: number;
+  readonly h: number;
+}
+const filmstripCache = new FilmstripCache();
+let lastTrackHitZones: TrackHitZone[] = [];
+let lastFilmstripScrubZones: FilmstripScrubZone[] = [];
+let lastSlotCursorZones: SlotCursorHitZone[] = [];
+let lastSelectorModeBadges: SelectorModeBadgeZone[] = [];
+let activeFilmstripZone: FilmstripScrubZone | null = null;
+let activeSlotZone: SlotCursorHitZone | null = null;
+let lastHandleScreenPos = new Map<string, readonly [number, number]>();
+let hoveredTrackKey: string | null = null;
+let hoveredSlotKey: string | null = null;
 
 // Populate single non-redundant scene selector
 function populateAssetSelect(): void {
@@ -2481,47 +2536,496 @@ function drawFrame(): void {
     }
   }
 
-  // 2. Visualizable 2D Control Lines & Interactive LawfulLens Handles
-  if (showVisualGuides) {
-    for (const g of frame.view.guideLines) {
-      if (g.pts.length < 2) continue;
-      ctx.save();
-      ctx.strokeStyle = g.colorHex;
-      ctx.lineWidth =
-        g.tag.includes('weight') || g.tag.includes('cursor')
-          ? 2.6
-          : g.tag.includes('playhead') || g.tag.includes('dag') || g.tag.includes('actionTimeline.main')
-            ? 2.1
-            : 1.3;
-      ctx.globalAlpha = g.dashed ? 0.72 : 0.9;
-      if (g.dashed) ctx.setLineDash([5, 4]);
-      ctx.beginPath();
-      for (let i = 0; i < g.pts.length; i++) {
-        const [sx, sy] = worldMilliToCanvas(g.pts[i][0], g.pts[i][1], cssW, cssH, pxPerUnit);
-        if (i === 0) ctx.moveTo(sx, sy);
-        else ctx.lineTo(sx, sy);
+  // 2. Visualizable 2D Control Lines, Reference Slots, Keyframe Circles, Driver AE Filmstrips & Interactive LawfulLens Handles
+  lastTrackHitZones = [];
+  lastFilmstripScrubZones = [];
+  lastSlotCursorZones = [];
+  lastSelectorModeBadges = [];
+  lastHandleScreenPos = new Map();
+  filmstripCache.beginFrame();
+
+  const isDriverPreview = controller.capability === 'driver';
+  // In Driver preview mode, expand active/hovered FrameSelector slots (max 3) into cached,
+  // isolated AE camera filmstrips so 7-slot rigs never overwhelm the canvas.
+  const driverTimelineRowY = new Map<
+    number,
+    { readonly centerY: number; readonly expanded: boolean; readonly height: number }
+  >();
+  const driverFilmstripWorldYToScreenY = new Map<number, number>();
+  let hasDriverFilmstrip = false;
+
+  const isTimelineRailTag = (tag: string): boolean =>
+    tag === 'frameSelector.slot' ||
+    tag === 'actionTimeline.main' ||
+    tag === 'actionTimeline.branch';
+
+  if (showVisualGuides && isDriverPreview) {
+    const timelineLines = frame.view.guideLines
+      .map((g, idx) => ({ g, idx }))
+      .filter(({ g }) => isTimelineRailTag(g.tag) && g.pts.length >= 2);
+    const activeFilmstripCount = timelineLines.filter(({ g }) => !g.dashed && Boolean(g.filmstrip)).length;
+    if (activeFilmstripCount > 0 || timelineLines.some(({ g }) => Boolean(g.filmstrip))) {
+      const expandableCount = Math.min(3, Math.max(activeFilmstripCount, 0));
+      if (expandableCount > 0) {
+        hasDriverFilmstrip = true;
+        const expandedHeight = expandableCount > 1 ? 34 : 42;
+        const compactHeight = 20;
+        const rowGap = 4;
+        let expandedUsed = 0;
+        const rows = timelineLines.map(({ g, idx }) => {
+          const slotKey = g.slotMeta
+            ? `slot:${g.slotMeta.selectorId}:${g.slotMeta.timelineId}`
+            : g.selectPort
+              ? `${g.selectPort.portId}:${g.selectPort.value}`
+              : null;
+          const isHovered = slotKey !== null && (slotKey === hoveredTrackKey || slotKey === hoveredSlotKey);
+          const expand =
+            Boolean(g.filmstrip) &&
+            ((!g.dashed && expandedUsed < 3) || (isHovered && expandedUsed < 3));
+          if (expand) expandedUsed += 1;
+          return { g, idx, expanded: expand, height: expand ? expandedHeight : compactHeight };
+        });
+        const totalH =
+          rows.reduce((acc, r) => acc + r.height, 0) + Math.max(0, rows.length - 1) * rowGap;
+        const [, defaultTopY] = worldMilliToCanvas(0, 800, cssW, cssH, pxPerUnit);
+        let cursorY = Math.max(cssH * 0.50, Math.min(defaultTopY - 12, cssH - totalH - 12));
+        for (const r of rows) {
+          const centerY = cursorY + r.height / 2;
+          driverTimelineRowY.set(r.idx, { centerY, expanded: r.expanded, height: r.height });
+          driverFilmstripWorldYToScreenY.set(Math.round(r.g.pts[0][1]), centerY);
+          cursorY += r.height + rowGap;
+        }
       }
-      if (g.closed) ctx.closePath();
+    }
+  }
+
+  const selectorGroupBoxes = new Map<
+    number,
+    {
+      selectorId: number;
+      name: string;
+      collapseMode: 'additive' | 'simplex';
+      minX: number;
+      maxX: number;
+      minY: number;
+      maxY: number;
+      count: number;
+    }
+  >();
+
+  if (showVisualGuides) {
+    for (let gIdx = 0; gIdx < frame.view.guideLines.length; gIdx++) {
+      const g = frame.view.guideLines[gIdx];
+      if (g.pts.length < 2) continue;
+      if (
+        hasDriverFilmstrip &&
+        (g.tag === 'actionTimeline.origin' ||
+          g.tag === 'actionTimeline.fork' ||
+          g.tag === 'frameSelector.cursor')
+      ) {
+        continue;
+      }
+
+      const slotMeta = g.slotMeta;
+      const slotKey = slotMeta
+        ? `slot:${slotMeta.selectorId}:${slotMeta.timelineId}`
+        : null;
+      const trackKey =
+        slotKey ?? (g.selectPort ? `${g.selectPort.portId}:${g.selectPort.value}` : null);
+      const isHoveredTrack = trackKey !== null && trackKey === hoveredTrackKey;
+      const isHoveredSlot = slotKey !== null && slotKey === hoveredSlotKey;
+      const driverRow = driverTimelineRowY.get(gIdx);
+
+      ctx.save();
+      let sx0 = 0;
+      let sy0 = 0;
+      let sx1 = 0;
+      let sy1 = 0;
+
+      if (driverRow && driverRow.expanded && g.filmstrip) {
+        const [rawX0] = worldMilliToCanvas(g.pts[0][0], g.pts[0][1], cssW, cssH, pxPerUnit);
+        const [rawX1] = worldMilliToCanvas(
+          g.pts[g.pts.length - 1][0],
+          g.pts[g.pts.length - 1][1],
+          cssW,
+          cssH,
+          pxPerUnit,
+        );
+        sx0 = Math.min(rawX0, rawX1);
+        sx1 = Math.max(rawX0, rawX1);
+        sy0 = driverRow.centerY;
+        sy1 = driverRow.centerY;
+        const stripW = Math.max(120, sx1 - sx0);
+
+        drawAeFilmstrip({
+          ctx,
+          controller,
+          cache: filmstripCache,
+          spec: g.filmstrip,
+          x: sx0,
+          centerY: driverRow.centerY,
+          width: stripW,
+          height: driverRow.height,
+          colorHex: g.colorHex,
+          keyframes: g.keyframes,
+          dpr,
+          drawInlineRingCursor: false,
+          effectiveWeight: slotMeta?.effectiveWeight,
+        });
+
+        lastFilmstripScrubZones.push({
+          x: sx0,
+          y: driverRow.centerY - driverRow.height / 2,
+          w: stripW,
+          h: driverRow.height,
+          portId: g.filmstrip.scrubPort,
+          selectorId: slotMeta?.selectorId,
+          timelineId: slotMeta?.timelineId,
+          minTick: slotMeta?.minTick,
+          maxTick: slotMeta?.maxTick,
+        });
+      } else {
+        // Vector timeline / reference slot / guide line
+        ctx.strokeStyle = isHoveredTrack && g.dashed ? 'rgba(226, 232, 240, 0.85)' : g.colorHex;
+        ctx.lineWidth =
+          g.tag.includes('weight') || g.tag.includes('cursor')
+            ? 2.6
+            : g.tag.includes('playhead') || g.tag.includes('dag') || g.tag === 'actionTimeline.main'
+              ? 2.1
+              : isHoveredTrack
+                ? 1.9
+                : g.tag === 'frameSelector.slot' && !g.dashed
+                  ? 2.1
+                  : 1.3;
+        ctx.globalAlpha = g.dashed ? (isHoveredTrack ? 0.92 : 0.72) : 0.92;
+        if (g.dashed) ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        for (let i = 0; i < g.pts.length; i++) {
+          const [sx, rawSy] = worldMilliToCanvas(g.pts[i][0], g.pts[i][1], cssW, cssH, pxPerUnit);
+          const sy = driverRow ? driverRow.centerY : rawSy;
+          if (i === 0) {
+            sx0 = sx;
+            sy0 = sy;
+            ctx.moveTo(sx, sy);
+          } else {
+            if (i === g.pts.length - 1) {
+              sx1 = sx;
+              sy1 = sy;
+            }
+            ctx.lineTo(sx, sy);
+          }
+        }
+        if (g.closed) ctx.closePath();
+        ctx.stroke();
+
+        // Keyframe circles along the timeline rail
+        if (g.keyframes && g.keyframes.length > 0) {
+          ctx.setLineDash([]);
+          ctx.globalAlpha = 1;
+          const isActive = !g.dashed;
+          const kfR = isActive ? 3.5 : 2.5;
+          for (const kf of g.keyframes) {
+            const t = Math.max(0, Math.min(1, kf));
+            const kx = sx0 + (sx1 - sx0) * t;
+            const ky = sy0 + (sy1 - sy0) * t;
+            ctx.fillStyle = isActive ? '#0a0f19' : '#0f172a';
+            ctx.strokeStyle = isActive
+              ? g.colorHex
+              : isHoveredTrack
+                ? 'rgba(226, 232, 240, 0.82)'
+                : 'rgba(148, 163, 184, 0.56)';
+            ctx.lineWidth = isActive ? 1.6 : 1.2;
+            ctx.beginPath();
+            ctx.arc(kx, ky, kfR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Per-slot interactive cursor dot + 0°–360° outer weight ring (drag dot=frame, drag/wheel ring=weight)
+      if (slotMeta && slotKey) {
+        const cx = sx0 + Math.max(0, Math.min(1, slotMeta.phase)) * (sx1 - sx0);
+        const cy = sy0;
+        const rawRatio = Math.max(0, Math.min(1, slotMeta.weight / 1000));
+        const effRatio = Math.max(0, Math.min(1, slotMeta.effectiveWeight / 1000));
+        const ringR = isHoveredSlot ? 12.2 : 10.8;
+        const activeColor = rawRatio > 0.001 ? g.colorHex : 'rgba(148, 163, 184, 0.62)';
+
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+
+        // Subtle 360° track ring
+        ctx.strokeStyle = isHoveredSlot
+          ? 'rgba(226, 232, 240, 0.42)'
+          : 'rgba(148, 163, 184, 0.26)';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Dashed outer arc when simplex normalization caps requested raw weight
+        if (rawRatio > effRatio + 0.01) {
+          ctx.strokeStyle = 'rgba(248, 250, 252, 0.30)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([2, 2]);
+          ctx.beginPath();
+          ctx.arc(cx, cy, ringR + 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * rawRatio);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Effective weight arc starting at 12 o'clock
+        if (effRatio > 0.001) {
+          ctx.strokeStyle = activeColor;
+          ctx.lineWidth = isHoveredSlot ? 3.0 : 2.5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(cx, cy, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * effRatio);
+          ctx.stroke();
+        }
+
+        // Center frame cursor dot (hollow when weight === 0)
+        ctx.fillStyle = rawRatio <= 0.001 ? '#0f172a' : activeColor;
+        ctx.strokeStyle = rawRatio <= 0.001 ? 'rgba(148, 163, 184, 0.78)' : '#0a0f19';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(cx, cy, isHoveredSlot ? 6.2 : 5.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Show compact live percentage readout while hovering or dragging this slot
+        const isDraggingThis =
+          activeSlotZone?.key === slotKey &&
+          (dragMode === 'slot_cursor' || dragMode === 'slot_weight');
+        if (isHoveredSlot || isDraggingThis) {
+          const effPct = Math.round(effRatio * 100);
+          const rawPct = Math.round(rawRatio * 100);
+          const pctLabel = rawRatio > effRatio + 0.01 ? `${effPct}% (原${rawPct}%)` : `${effPct}%`;
+          ctx.font = '600 9.5px "JetBrains Mono", monospace';
+          ctx.textAlign = 'left';
+          ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+          ctx.fillText(pctLabel, cx + ringR + 6, cy + 3);
+        }
+
+        lastSlotCursorZones.push({
+          selectorId: slotMeta.selectorId,
+          timelineId: slotMeta.timelineId,
+          cx,
+          cy,
+          railX0: sx0,
+          railX1: sx1,
+          minTick: slotMeta.minTick,
+          maxTick: slotMeta.maxTick,
+          weight: slotMeta.weight,
+          effectiveWeight: slotMeta.effectiveWeight,
+          key: slotKey,
+        });
+      }
+
+      // Left-end right-aligned action name label (Click=Solo, Shift+Click=Multi-worldline Toggle)
+      if (g.label) {
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+        const isActive = !g.dashed;
+        ctx.font = isActive
+          ? '600 11px "Plus Jakarta Sans", sans-serif'
+          : '500 10.5px "Plus Jakarta Sans", sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillStyle = isActive
+          ? g.colorHex
+          : isHoveredTrack
+            ? 'rgba(226, 232, 240, 0.96)'
+            : 'rgba(148, 163, 184, 0.68)';
+        const labelX = sx0 - 10;
+        const labelY = sy0 + 3.5;
+        ctx.fillText(g.label, labelX, labelY);
+
+        if ((g.selectPort || slotMeta) && trackKey) {
+          const tw = ctx.measureText(g.label).width;
+          if (isHoveredTrack && !isActive) {
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(labelX - tw, sy0 + 6.5);
+            ctx.lineTo(labelX, sy0 + 6.5);
+            ctx.stroke();
+          }
+          lastTrackHitZones.push({
+            x: labelX - tw - 6,
+            y: sy0 - 9,
+            w: tw + 14,
+            h: 18,
+            portId: g.selectPort?.portId,
+            value: g.selectPort?.value,
+            selectorId: slotMeta?.selectorId,
+            timelineId: slotMeta?.timelineId,
+            key: trackKey,
+          });
+          if (!(driverRow && driverRow.expanded)) {
+            lastTrackHitZones.push({
+              x: Math.min(sx0, sx1),
+              y: Math.min(sy0, sy1) - 7,
+              w: Math.max(12, Math.abs(sx1 - sx0)),
+              h: Math.max(14, Math.abs(sy1 - sy0) + 14),
+              portId: g.selectPort?.portId,
+              value: g.selectPort?.value,
+              selectorId: slotMeta?.selectorId,
+              timelineId: slotMeta?.timelineId,
+              key: trackKey,
+            });
+          }
+        }
+      }
+
+      // Accumulate FrameSelector container bounds for all reference slots
+      if (g.selectorGroup && isTimelineRailTag(g.tag)) {
+        const halfH = driverRow && driverRow.expanded ? driverRow.height / 2 + 4 : 13;
+        const labelPadLeft = g.label ? Math.max(46, ctx.measureText(g.label).width + 20) : 16;
+        const gx0 = Math.min(sx0, sx1) - labelPadLeft;
+        const gx1 = Math.max(sx0, sx1) + 14;
+        const gy0 = Math.min(sy0, sy1) - halfH;
+        const gy1 = Math.max(sy0, sy1) + halfH;
+        const existing = selectorGroupBoxes.get(g.selectorGroup.id);
+        if (!existing) {
+          selectorGroupBoxes.set(g.selectorGroup.id, {
+            selectorId: g.selectorGroup.id,
+            name: g.selectorGroup.name,
+            collapseMode: slotMeta?.collapseMode ?? 'additive',
+            minX: gx0,
+            maxX: gx1,
+            minY: gy0,
+            maxY: gy1,
+            count: 1,
+          });
+        } else {
+          existing.minX = Math.min(existing.minX, gx0);
+          existing.maxX = Math.max(existing.maxX, gx1);
+          existing.minY = Math.min(existing.minY, gy0);
+          existing.maxY = Math.max(existing.maxY, gy1);
+          existing.count += 1;
+        }
+      }
+      ctx.restore();
+    }
+
+    // Draw minimalist FrameSelector container brackets + clickable collapse mode badge (`叠加` / `归一化`)
+    for (const box of selectorGroupBoxes.values()) {
+      ctx.save();
+      const bx = box.minX - 6;
+      const by = box.minY - 4;
+      const bw = Math.max(120, box.maxX - box.minX + 12);
+      const bh = Math.max(28, box.maxY - box.minY + 8);
+      ctx.strokeStyle = isDriverPreview ? 'rgba(56, 189, 248, 0.34)' : 'rgba(148, 163, 184, 0.24)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(bx, by, bw, bh, 6);
       ctx.stroke();
+
+      ctx.strokeStyle = isDriverPreview ? 'rgba(56, 189, 248, 0.72)' : 'rgba(251, 191, 36, 0.58)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(bx + 1, by + 6);
+      ctx.lineTo(bx + 1, by + bh - 6);
+      ctx.stroke();
+
+      ctx.font = '500 9.5px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'left';
+      const headerText = `帧选择器 · ${box.name}`;
+      ctx.fillStyle = isDriverPreview ? 'rgba(125, 211, 252, 0.88)' : 'rgba(148, 163, 184, 0.82)';
+      ctx.fillText(headerText, bx + 4, by - 5);
+
+      // Clickable collapseMode toggle right next to the container title
+      const titleW = ctx.measureText(headerText).width;
+      const modeText = box.collapseMode === 'simplex' ? '归一化' : '叠加';
+      ctx.font = '600 9px "Plus Jakarta Sans", sans-serif';
+      const badgeW = ctx.measureText(modeText).width + 10;
+      const badgeH = 14;
+      const badgeX = bx + titleW + 12;
+      const badgeY = by - 15;
+      ctx.fillStyle =
+        box.collapseMode === 'simplex'
+          ? 'rgba(56, 189, 248, 0.16)'
+          : 'rgba(251, 191, 36, 0.14)';
+      ctx.strokeStyle =
+        box.collapseMode === 'simplex'
+          ? 'rgba(56, 189, 248, 0.55)'
+          : 'rgba(251, 191, 36, 0.48)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle =
+        box.collapseMode === 'simplex'
+          ? 'rgba(186, 230, 253, 0.95)'
+          : 'rgba(254, 243, 199, 0.95)';
+      ctx.fillText(modeText, badgeX + 5, badgeY + 10);
+
+      lastSelectorModeBadges.push({
+        selectorId: box.selectorId,
+        collapseMode: box.collapseMode,
+        x: badgeX,
+        y: badgeY,
+        w: badgeW,
+        h: badgeH,
+      });
       ctx.restore();
     }
   }
 
+  // Schedule next progressive bake step if any filmstrip still has pending cells
+  if (filmstripCache.isBaking) {
+    needsRedraw = true;
+  }
+
   if (showVisualGuides || desc.alwaysShowHandles) {
     for (const h of frame.view.lensHandles) {
-      const [hx, hy] = worldMilliToCanvas(h.worldX, h.worldY, cssW, cssH, pxPerUnit);
+      const [hx, rawHy] = worldMilliToCanvas(h.worldX, h.worldY, cssW, cssH, pxPerUnit);
+      const mappedHy =
+        hasDriverFilmstrip && h.id === 'timeline-playhead'
+          ? driverFilmstripWorldYToScreenY.get(Math.round(h.worldY))
+          : undefined;
+      const hy = mappedHy ?? rawHy;
+      lastHandleScreenPos.set(h.id, [hx, hy]);
+
       const colors = handleAccentColors(h.accent);
+      const hasRing = h.weightRing !== undefined;
+      const ratio = hasRing ? Math.max(0, Math.min(1, h.weightRing! / 1000)) : 1;
       ctx.save();
-      ctx.fillStyle = colors.fill;
-      ctx.strokeStyle = '#0a0f19';
+      if (hasRing) {
+        const ringR = 12.5;
+        // Subtle 360° reference ring track
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(hx, hy, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Active 0°–360° weight gauge arc starting at 12 o'clock
+        if (ratio > 0.001) {
+          ctx.strokeStyle = colors.fill;
+          ctx.lineWidth = 2.8;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(hx, hy, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ratio);
+          ctx.stroke();
+        }
+      }
+
+      // Draggable cursor dot (hollow center when weightRing === 0)
+      ctx.fillStyle = hasRing && ratio <= 0.001 ? '#0f172a' : colors.fill;
+      ctx.strokeStyle = hasRing && ratio <= 0.001 ? 'rgba(148, 163, 184, 0.72)' : '#0a0f19';
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.arc(hx, hy, 7.5, 0, Math.PI * 2);
+      ctx.arc(hx, hy, 7.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+
       ctx.font = '500 11.5px "Plus Jakarta Sans", sans-serif';
-      ctx.fillStyle = colors.label;
-      ctx.fillText(h.label, hx + 12, hy + 4);
+      ctx.fillStyle = hasRing && ratio <= 0.001 ? 'rgba(148, 163, 184, 0.78)' : colors.label;
+      ctx.fillText(h.label, hx + (hasRing ? 18 : 12), hy + 4);
       ctx.restore();
     }
   }
@@ -2782,11 +3286,90 @@ canvas.addEventListener('pointerdown', (ev) => {
 
   // 1. Hit-test 2D LawfulLens handles first (active in BOTH Builder & Driver modes)
   for (const h of lastRenderedView.lensHandles) {
-    const [hx, hy] = worldMilliToCanvas(h.worldX, h.worldY, cssW, cssH, pxPerUnit);
-    if (Math.hypot(px - hx, py - hy) <= 18) {
+    const pos = lastHandleScreenPos.get(h.id) ?? worldMilliToCanvas(h.worldX, h.worldY, cssW, cssH, pxPerUnit);
+    if (Math.hypot(px - pos[0], py - pos[1]) <= 18) {
       dragMode = 'lens';
       activeLensHandle = h;
       canvas.setPointerCapture(ev.pointerId);
+      return;
+    }
+  }
+
+  // 1.1 Hit-test FrameSelector collapseMode toggle badge (`叠加` / `归一化`)
+  for (const badge of lastSelectorModeBadges) {
+    if (px >= badge.x && px <= badge.x + badge.w && py >= badge.y && py <= badge.y + badge.h) {
+      const nextMode = badge.collapseMode === 'simplex' ? 'additive' : 'simplex';
+      controller.setFrameSelectorCollapseMode(badge.selectorId, nextMode);
+      needsRedraw = true;
+      return;
+    }
+  }
+
+  // 1.15 Hit-test per-slot cursor dot (scrub frameTick) vs outer weight ring (drag weight 0..1000)
+  for (const sz of lastSlotCursorZones) {
+    const dist = Math.hypot(px - sz.cx, py - sz.cy);
+    if (dist <= 9.5) {
+      dragMode = 'slot_cursor';
+      activeSlotZone = sz;
+      canvas.setPointerCapture(ev.pointerId);
+      needsRedraw = true;
+      return;
+    }
+    if (dist <= 22) {
+      const angle = Math.atan2(py - sz.cy, px - sz.cx);
+      let norm = (angle + Math.PI / 2) / (Math.PI * 2);
+      if (norm < 0) norm += 1;
+      const nextW = Math.max(0, Math.min(1000, Math.round(norm * 1000)));
+      controller.setFrameSelectorSlot(sz.selectorId, sz.timelineId, { weight: nextW });
+      dragMode = 'slot_weight';
+      activeSlotZone = sz;
+      canvas.setPointerCapture(ev.pointerId);
+      needsRedraw = true;
+      return;
+    }
+  }
+
+  // 1.25 Hit-test Driver-mode AE filmstrip scrub bar (click or drag anywhere on filmstrip)
+  for (const fz of lastFilmstripScrubZones) {
+    if (px >= fz.x && px <= fz.x + fz.w && py >= fz.y && py <= fz.y + fz.h) {
+      const t = Math.max(0, Math.min(1, (px - fz.x) / Math.max(1, fz.w)));
+      if (fz.selectorId !== undefined && fz.timelineId !== undefined) {
+        const lo = fz.minTick ?? 0;
+        const hi = fz.maxTick ?? 1000;
+        const frameTick = Math.round(lo + (hi - lo) * t);
+        controller.setFrameSelectorSlot(fz.selectorId, fz.timelineId, { frameTick });
+      }
+      const portSpec = controller.world.publicPorts.find((p) => p.portId === fz.portId);
+      if (portSpec) {
+        const val = Math.round(portSpec.minVal + (portSpec.maxVal - portSpec.minVal) * t);
+        controller.drivePort(portSpec.portId, val);
+      }
+      dragMode = 'filmstrip';
+      activeFilmstripZone = fz;
+      canvas.setPointerCapture(ev.pointerId);
+      syncPortControlsInPlace();
+      needsRedraw = true;
+      return;
+    }
+  }
+
+  // 1.5 Hit-test clickable slot/timeline labels & rails (Click=Solo, Shift+Click=Multi-worldline Toggle)
+  for (const z of lastTrackHitZones) {
+    if (px >= z.x && px <= z.x + z.w && py >= z.y && py <= z.y + z.h) {
+      if (controller.descriptor.liveReadout === 'exact_3d_proof') pauseExact3DAutoPlay();
+      if (z.selectorId !== undefined && z.timelineId !== undefined) {
+        controller.toggleFrameSelectorSlot(z.selectorId, z.timelineId, ev.shiftKey);
+        if (!ev.shiftKey && z.portId !== undefined && z.value !== undefined) {
+          controller.drivePort(z.portId, z.value);
+        }
+      } else if (z.portId !== undefined && z.value !== undefined) {
+        controller.drivePort(z.portId, z.value);
+      }
+      syncPortControlsInPlace();
+      syncFeedbackIfChanged();
+      updateChrome();
+      needsRedraw = true;
+      if (activeTab !== null) renderDrawer();
       return;
     }
   }
@@ -2864,11 +3447,126 @@ canvas.addEventListener('pointerdown', (ev) => {
 });
 
 canvas.addEventListener('pointermove', (ev) => {
-  if (dragMode === 'none') return;
   const rect = canvas.getBoundingClientRect();
   const px = ev.clientX - rect.left;
   const py = ev.clientY - rect.top;
   const { cssW, cssH, pxPerUnit } = getStageMetrics();
+
+  if (dragMode === 'none') {
+    let overHandle = false;
+    if (lastRenderedView) {
+      for (const h of lastRenderedView.lensHandles) {
+        const pos =
+          lastHandleScreenPos.get(h.id) ?? worldMilliToCanvas(h.worldX, h.worldY, cssW, cssH, pxPerUnit);
+        if (Math.hypot(px - pos[0], py - pos[1]) <= 18) {
+          overHandle = true;
+          break;
+        }
+      }
+    }
+    let overBadge = false;
+    for (const badge of lastSelectorModeBadges) {
+      if (px >= badge.x && px <= badge.x + badge.w && py >= badge.y && py <= badge.y + badge.h) {
+        overBadge = true;
+        break;
+      }
+    }
+    let nextHoveredSlotKey: string | null = null;
+    let overSlotRing = false;
+    if (!overHandle && !overBadge) {
+      for (const sz of lastSlotCursorZones) {
+        const dist = Math.hypot(px - sz.cx, py - sz.cy);
+        if (dist <= 22) {
+          nextHoveredSlotKey = sz.key;
+          overSlotRing = dist > 9.5;
+          break;
+        }
+      }
+    }
+    let overFilmstrip = false;
+    if (!overHandle && !overBadge && !nextHoveredSlotKey) {
+      for (const fz of lastFilmstripScrubZones) {
+        if (px >= fz.x && px <= fz.x + fz.w && py >= fz.y && py <= fz.y + fz.h) {
+          overFilmstrip = true;
+          break;
+        }
+      }
+    }
+    let nextHoveredKey: string | null = null;
+    if (!overHandle && !overBadge && !nextHoveredSlotKey && !overFilmstrip) {
+      for (const z of lastTrackHitZones) {
+        if (px >= z.x && px <= z.x + z.w && py >= z.y && py <= z.y + z.h) {
+          nextHoveredKey = z.key;
+          break;
+        }
+      }
+    }
+    canvas.style.cursor = overHandle
+      ? 'grab'
+      : overBadge
+        ? 'pointer'
+        : nextHoveredSlotKey
+          ? overSlotRing
+            ? 'ns-resize'
+            : 'ew-resize'
+          : overFilmstrip
+            ? 'ew-resize'
+            : nextHoveredKey
+              ? 'pointer'
+              : '';
+    if (nextHoveredKey !== hoveredTrackKey || nextHoveredSlotKey !== hoveredSlotKey) {
+      hoveredTrackKey = nextHoveredKey;
+      hoveredSlotKey = nextHoveredSlotKey;
+      needsRedraw = true;
+    }
+    return;
+  }
+
+  if (dragMode === 'slot_cursor' && activeSlotZone) {
+    const t = Math.max(
+      0,
+      Math.min(1, (px - activeSlotZone.railX0) / Math.max(1, activeSlotZone.railX1 - activeSlotZone.railX0)),
+    );
+    const frameTick = Math.round(
+      activeSlotZone.minTick + (activeSlotZone.maxTick - activeSlotZone.minTick) * t,
+    );
+    controller.setFrameSelectorSlot(activeSlotZone.selectorId, activeSlotZone.timelineId, { frameTick });
+    needsRedraw = true;
+    return;
+  }
+
+  if (dragMode === 'slot_weight' && activeSlotZone) {
+    const angle = Math.atan2(py - activeSlotZone.cy, px - activeSlotZone.cx);
+    let norm = (angle + Math.PI / 2) / (Math.PI * 2);
+    if (norm < 0) norm += 1;
+    const nextW = Math.max(0, Math.min(1000, Math.round(norm * 1000)));
+    controller.setFrameSelectorSlot(activeSlotZone.selectorId, activeSlotZone.timelineId, { weight: nextW });
+    needsRedraw = true;
+    return;
+  }
+
+  if (dragMode === 'filmstrip' && activeFilmstripZone) {
+    const t = Math.max(0, Math.min(1, (px - activeFilmstripZone.x) / Math.max(1, activeFilmstripZone.w)));
+    if (activeFilmstripZone.selectorId !== undefined && activeFilmstripZone.timelineId !== undefined) {
+      const lo = activeFilmstripZone.minTick ?? 0;
+      const hi = activeFilmstripZone.maxTick ?? 1000;
+      const frameTick = Math.round(lo + (hi - lo) * t);
+      controller.setFrameSelectorSlot(
+        activeFilmstripZone.selectorId,
+        activeFilmstripZone.timelineId,
+        { frameTick },
+      );
+    }
+    const portSpec = controller.world.publicPorts.find((p) => p.portId === activeFilmstripZone!.portId);
+    if (portSpec) {
+      const val = Math.round(portSpec.minVal + (portSpec.maxVal - portSpec.minVal) * t);
+      controller.drivePort(portSpec.portId, val);
+    }
+    syncPortControlsInPlace();
+    needsRedraw = true;
+    return;
+  }
+
   const [wx, wy] = canvasToWorldMilli(px, py, cssW, cssH, pxPerUnit);
 
   if (dragMode === 'lens' && activeLensHandle) {
@@ -2910,6 +3608,8 @@ function finishPointerDrag(): void {
   const prevMode = dragMode;
   dragMode = 'none';
   activeLensHandle = null;
+  activeFilmstripZone = null;
+  activeSlotZone = null;
   if (prevMode === 'vertex') {
     const diff = controller.endVertexDrag();
     if (diff) {
@@ -2928,12 +3628,32 @@ function finishPointerDrag(): void {
 
 canvas.addEventListener('pointerup', finishPointerDrag);
 canvas.addEventListener('pointercancel', finishPointerDrag);
+canvas.addEventListener('pointerleave', () => {
+  if (hoveredTrackKey !== null || hoveredSlotKey !== null) {
+    hoveredTrackKey = null;
+    hoveredSlotKey = null;
+    needsRedraw = true;
+  }
+  if (dragMode === 'none') canvas.style.cursor = '';
+});
 
-// Native mouse-wheel zoom + double-click reset (replaces bottom - 100% + clutter)
+// Native mouse-wheel: fine-adjust slot weight when hovering a slot ring/dot, otherwise zoom stage
 canvas.addEventListener(
   'wheel',
   (ev) => {
     ev.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const px = ev.clientX - rect.left;
+    const py = ev.clientY - rect.top;
+    for (const sz of lastSlotCursorZones) {
+      if (Math.hypot(px - sz.cx, py - sz.cy) <= 22) {
+        const deltaW = ev.deltaY < 0 ? 50 : -50;
+        const nextW = Math.max(0, Math.min(1000, sz.weight + deltaW));
+        controller.setFrameSelectorSlot(sz.selectorId, sz.timelineId, { weight: nextW });
+        needsRedraw = true;
+        return;
+      }
+    }
     const factor = ev.deltaY < 0 ? 1.08 : 1 / 1.08;
     zoom = Math.max(0.55, Math.min(2.4, Number((zoom * factor).toFixed(3))));
     needsRedraw = true;

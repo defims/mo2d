@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import {
   applyAssetOp,
   applyAssetScript,
+  computeEffectiveSlotWeights,
   createAllStarterAssets,
   createPosWeight,
   createRenderOptsV9,
@@ -31,6 +32,7 @@ import {
   rotXYOrtho,
   evalTimelineO1,
   evaluateWorldWithPorts,
+  frameSelectorEntryLens,
   generateProceduralBitmap,
   materializeStarterWorld,
   PhysicsCheckpointCache,
@@ -44,8 +46,10 @@ import {
   upgradeMaterializedWorldV2,
   upgradeStarterAssetV2,
   validateWorldWellFormed,
+  type ActionTimelineMatter,
   type AssetOp,
   type BitmapMatter,
+  type FrameSelectorMatter,
   type ParticleMatter,
   type SkeletonMatter,
   type StageAndSphereRig,
@@ -249,15 +253,27 @@ test('M3.7 Automated worldUpgrade_preserves_driver_script across all 8 @std/* as
 });
 
 test('M3.8 v9.1 Dual-Selector 180° Head Turn (@std/avatar_sphere_head) & Multiverse (@std/timeline_clip_rig)', () => {
-  // 1. @std/avatar_sphere_head uses SphereRig + H/V ActionTimelines + H/V FrameSelectors (zero dummy bones!)
+  // 1. @std/avatar_sphere_head uses SphereRig + H/V ActionTimelines contained inside ONE FrameSelector (zero dummy bones!)
   const headWorld = materializeStarterWorld('@std/avatar_sphere_head');
   assert.equal(headWorld.matters.filter((m) => m.kind === 'skeleton').length, 0);
   assert.equal(headWorld.matters.filter((m) => m.kind === 'actionTimeline').length, 2);
-  assert.equal(headWorld.matters.filter((m) => m.kind === 'frameSelector').length, 2);
+  const headSelectors = headWorld.matters.filter((m) => m.kind === 'frameSelector');
+  assert.equal(headSelectors.length, 1);
+  assert.equal(headSelectors[0].kind === 'frameSelector' ? headSelectors[0].entries?.length : 0, 2);
 
   const headView = evaluateWorldWithPorts(headWorld, '@std/avatar_sphere_head', 0);
-  assert.ok(headView.guideLines.some((g) => g.tag === 'frameSelector.h.weight'));
-  assert.ok(headView.guideLines.some((g) => g.tag === 'frameSelector.v.weight'));
+  const headSlots = headView.guideLines.filter((g) => g.tag === 'frameSelector.slot');
+  assert.equal(headSlots.length, 2);
+  assert.equal(headView.guideLines.some((g) => g.tag.startsWith('actionTimeline.')), false);
+  for (const s of headSlots) {
+    assert.ok(s.slotMeta);
+    assert.equal(s.slotMeta.selectorId, 13);
+    assert.equal(s.slotMeta.collapseMode, 'additive');
+  }
+  assert.deepEqual(
+    headSlots.map((s) => s.slotMeta?.timelineId),
+    [11, 12],
+  );
 
   // Dual-selector math: rest pose exact, equator pure H, pole cos(±90°)=0 suppresses H
   const restPose = evalSphereDualHeadPose(0, 0, [10, 20], [0, 0], [0, 0], [50, 50]);
@@ -268,11 +284,13 @@ test('M3.8 v9.1 Dual-Selector 180° Head Turn (@std/avatar_sphere_head) & Multiv
   assert.equal(polePose.x, 25);
   assert.equal(polePose.y, -215);
 
-  // 2. @std/timeline_clip_rig models Main Timeline (isMainDefault=true) + forked child actions + FrameSelector
+  // 2. @std/timeline_clip_rig models Main Timeline (isMainDefault=true) + forked child actions inside ONE FrameSelector
   const tlWorld = materializeStarterWorld('@std/timeline_clip_rig');
   const mainTls = tlWorld.matters.filter((m) => m.kind === 'actionTimeline' && m.isMainDefault);
   assert.equal(mainTls.length, 1);
-  assert.ok(tlWorld.matters.some((m) => m.kind === 'frameSelector'));
+  const clipSel = tlWorld.matters.find((m) => m.kind === 'frameSelector');
+  assert.ok(clipSel && clipSel.kind === 'frameSelector' && clipSel.entries?.length === 3);
+  assert.equal(clipSel.collapseMode, 'simplex');
   const tlViewZero = evaluateWorldWithPorts(
     { ...tlWorld, portValues: { ...tlWorld.portValues, 3: 0 } },
     '@std/timeline_clip_rig',
@@ -280,6 +298,44 @@ test('M3.8 v9.1 Dual-Selector 180° Head Turn (@std/avatar_sphere_head) & Multiv
   );
   // Zero selector.weight reproduces exact Frame 0 vertices
   assert.deepEqual(tlViewZero.renderWorld.complex.vertices, tlWorld.complex.vertices);
+
+  // Pure Reference Slot projection: no duplicate actionTimeline.* or timeline-playhead handle,
+  // active slot solid & inactive dashed, left-end action labels with clickable selectPort,
+  // and slotMeta carrying collapseMode + raw/effective weights.
+  const expectedLabels = ['Main', 'Wave', 'Jump'] as const;
+  for (const [clipIdx, expectedY] of [[0, 800], [1, 856], [2, 912]] as const) {
+    const view = evaluateWorldWithPorts(
+      { ...tlWorld, portValues: { ...tlWorld.portValues, 2: clipIdx, 3: 650 } },
+      '@std/timeline_clip_rig',
+      0,
+    );
+    assert.equal(view.guideLines.some((g) => g.tag === 'frameSelector.rail'), false);
+    assert.equal(view.guideLines.some((g) => g.tag.startsWith('actionTimeline.')), false);
+    const slots = view.guideLines.filter((g) => g.tag === 'frameSelector.slot');
+    assert.equal(slots.length, 3);
+    assert.deepEqual(slots.map((g) => g.label), expectedLabels);
+    assert.deepEqual(
+      slots.map((g) => g.selectPort),
+      [
+        { portId: 2, value: 0 },
+        { portId: 2, value: 1 },
+        { portId: 2, value: 2 },
+      ],
+    );
+    assert.equal(slots.filter((g) => !g.dashed).length, 1);
+    assert.equal(slots.filter((g) => g.dashed).length, 2);
+    for (const r of slots) {
+      assert.ok(r.keyframes && r.keyframes.length >= 3 && r.keyframes[0] === 0);
+      assert.ok(r.filmstrip && r.filmstrip.scrubPort === 1 && r.filmstrip.selectorId === 43);
+      assert.ok(r.slotMeta && r.slotMeta.selectorId === 43 && r.slotMeta.collapseMode === 'simplex');
+      assert.deepEqual(r.selectorGroup, { id: 43, name: 'selector.clip' });
+    }
+    const activeSlot = slots.find((g) => !g.dashed);
+    assert.equal(activeSlot?.pts[0][1], expectedY);
+    assert.equal(activeSlot?.slotMeta?.weight, 650);
+    assert.equal(activeSlot?.slotMeta?.effectiveWeight, 650);
+    assert.equal(view.lensHandles.some((h) => h.id === 'timeline-playhead'), false);
+  }
 });
 
 test('M3.9 RFC-003 §2.3.1 Rigid SO(3) Carrier + Covariant Artistic Residual Fusion', () => {
@@ -324,4 +380,104 @@ test('M3.9 RFC-003 §2.3.1 Rigid SO(3) Carrier + Covariant Artistic Residual Fus
   assert.equal(flat[1], evalSphereDualSelector(20, -40, 1000, 25, 1000, -3, 400));
 });
 
+test('M3.10 frameSelectorEntryLens laws, CollapseMode normalization & many-to-many Reference Slots', () => {
+  const baseSel: FrameSelectorMatter = {
+    kind: 'frameSelector',
+    id: 90,
+    name: 'selector.multi',
+    targetTimeline: 1,
+    frameTick: 250,
+    weight: 800,
+    minTick: 0,
+    maxTick: 1000,
+    collapseMode: 'simplex',
+    entries: [
+      { timelineId: 1, frameTick: 250, weight: 800, minTick: 0, maxTick: 1000 },
+      { timelineId: 2, frameTick: 600, weight: 600, minTick: 0, maxTick: 1000 },
+    ],
+  };
+
+  // 1. LawfulLens laws on second slot without mutating sibling slot 1
+  const lens2 = frameSelectorEntryLens(2);
+  assert.deepEqual(lens2.put(baseSel, lens2.get(baseSel)), baseSel);
+  const updated2 = lens2.put(baseSel, [420, 900]);
+  assert.deepEqual(lens2.get(updated2), [420, 900]);
+  assert.deepEqual(frameSelectorEntryLens(1).get(updated2), [250, 800]);
+  assert.deepEqual(
+    lens2.put(updated2, [100, 300]),
+    lens2.put(baseSel, [100, 300]),
+  );
+
+  // 2. CollapseMode weight semantics
+  const overEntries = [
+    { timelineId: 1, frameTick: 200, weight: 1000 },
+    { timelineId: 2, frameTick: 800, weight: 1000 },
+  ] as const;
+  assert.deepEqual(computeEffectiveSlotWeights(overEntries, 'additive'), [1000, 1000]);
+  const simplexEff = computeEffectiveSlotWeights(overEntries, 'simplex');
+  assert.deepEqual(simplexEff, [500, 500]);
+  assert.ok(simplexEff[0] + simplexEff[1] <= 1000);
+
+  const subEntries = [
+    { timelineId: 1, frameTick: 200, weight: 300 },
+    { timelineId: 2, frameTick: 800, weight: 200 },
+  ] as const;
+  assert.deepEqual(computeEffectiveSlotWeights(subEntries, 'simplex'), [300, 200]);
+
+  // 3. Many-to-many Slot model: two FrameSelectors sharing the same ActionTimeline
+  const sharedTl: ActionTimelineMatter = {
+    kind: 'actionTimeline',
+    id: 70,
+    name: 'SharedWalk',
+    parentOrigin: null,
+    isMainDefault: true,
+    cursorTick: 0,
+    durationTicks: 1000,
+    looping: true,
+    topoEpoch: 0,
+  };
+  const selA: FrameSelectorMatter = {
+    kind: 'frameSelector',
+    id: 71,
+    name: 'selector.A',
+    targetTimeline: 70,
+    frameTick: 200,
+    weight: 1000,
+    minTick: 0,
+    maxTick: 1000,
+    collapseMode: 'additive',
+    entries: [{ timelineId: 70, frameTick: 200, weight: 1000, minTick: 0, maxTick: 1000 }],
+  };
+  const selB: FrameSelectorMatter = {
+    kind: 'frameSelector',
+    id: 72,
+    name: 'selector.B',
+    targetTimeline: 70,
+    frameTick: 750,
+    weight: 500,
+    minTick: 0,
+    maxTick: 1000,
+    collapseMode: 'simplex',
+    entries: [{ timelineId: 70, frameTick: 750, weight: 500, minTick: 0, maxTick: 1000 }],
+  };
+  const matters = [sharedTl, selA, selB] as const;
+  const ctx = { matters };
+  const tlGuides = projectMatterVisuals(sharedTl, {}, 0, ctx);
+  assert.equal(tlGuides.length, 0, 'referenced ActionTimeline must not emit duplicate rail');
+  const slotsA = projectMatterVisuals(selA, {}, 0, ctx);
+  const slotsB = projectMatterVisuals(selB, {}, 0, ctx);
+  assert.equal(slotsA.length, 1);
+  assert.equal(slotsB.length, 1);
+  assert.equal(slotsA[0].tag, 'frameSelector.slot');
+  assert.equal(slotsB[0].tag, 'frameSelector.slot');
+  assert.equal(slotsA[0].slotMeta?.selectorId, 71);
+  assert.equal(slotsB[0].slotMeta?.selectorId, 72);
+  assert.notEqual(
+    slotsA[0].pts[0][1],
+    slotsB[0].pts[0][1],
+    'two selectors sharing one timeline must render at distinct Y lanes',
+  );
+});
+
 console.log(`=== M3 Gate Complete: ${passed}/${passed} checks PASSED ===`);
+

@@ -456,8 +456,8 @@ function wireMatter(m: Matter): Record<string, unknown> {
       }
       return out;
     }
-    case 'frameSelector':
-      return {
+    case 'frameSelector': {
+      const out: Record<string, unknown> = {
         kind: 'frameSelector',
         id: m.id,
         name: m.name,
@@ -467,6 +467,20 @@ function wireMatter(m: Matter): Record<string, unknown> {
         minTick: m.minTick,
         maxTick: m.maxTick,
       };
+      if (m.entries && m.entries.length > 0) {
+        out.entries = m.entries.map((e) => ({
+          timelineId: e.timelineId,
+          frameTick: e.frameTick,
+          weight: e.weight,
+          ...(e.minTick !== undefined ? { minTick: e.minTick } : {}),
+          ...(e.maxTick !== undefined ? { maxTick: e.maxTick } : {}),
+        }));
+      }
+      if (m.collapseMode !== undefined) {
+        out.collapseMode = m.collapseMode;
+      }
+      return out;
+    }
     case 'particle':
       return {
         kind: 'particle',
@@ -554,7 +568,18 @@ function unwireMatter(raw: Record<string, unknown>): Matter {
         ...(tracks.length > 0 ? { tracks } : {}),
       };
     }
-    case 'frameSelector':
+    case 'frameSelector': {
+      const rawEntries = Array.isArray(raw.entries)
+        ? (raw.entries as Record<string, unknown>[]).map((e) => ({
+            timelineId: e.timelineId as number,
+            frameTick: e.frameTick as number,
+            weight: e.weight as number,
+            ...(e.minTick !== undefined ? { minTick: e.minTick as number } : {}),
+            ...(e.maxTick !== undefined ? { maxTick: e.maxTick as number } : {}),
+          }))
+        : [];
+      const cm = raw.collapseMode;
+      const collapseMode = cm === 'additive' || cm === 'simplex' ? cm : undefined;
       return {
         kind: 'frameSelector',
         id,
@@ -564,7 +589,10 @@ function unwireMatter(raw: Record<string, unknown>): Matter {
         weight: raw.weight as number,
         minTick: raw.minTick as number,
         maxTick: raw.maxTick as number,
+        ...(rawEntries.length > 0 ? { entries: rawEntries } : {}),
+        ...(collapseMode !== undefined ? { collapseMode } : {}),
       };
+    }
     case 'particle':
       return {
         kind: 'particle',

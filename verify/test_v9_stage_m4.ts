@@ -249,7 +249,13 @@ test('M4.7 All 5 unified high-density flagship showcases pass well-formedness, s
   const skel2 = ctrl.world.matters.find((m) => m.kind === 'skeleton');
   assert.ok(skel2 && skel2.kind === 'skeleton' && skel2.activeVariant === 2, 'clip port 2 must sync SkeletonMatter activeVariant=2');
   const danceSel = ctrl.world.matters.find((m) => m.kind === 'frameSelector' && m.id === 44);
-  assert.ok(danceSel && danceSel.kind === 'frameSelector' && danceSel.targetTimeline === 43, 'clip port 2 must sync Dance_Selector targetTimeline to 43');
+  assert.ok(
+    danceSel &&
+      danceSel.kind === 'frameSelector' &&
+      danceSel.targetTimeline === 43 &&
+      danceSel.entries?.length === 4,
+    'clip port 2 must sync Dance_Selector targetTimeline to 43 while containing all 4 timelines',
+  );
   const f3 = ctrl.evaluateInteractiveFrame(320, 240, 80, 10);
   assert.ok(f3.view.guideLines.some((g) => g.tag === 'skeleton.spine'), 'must project skeleton spine 2D line');
   assert.ok(f3.view.guideLines.some((g) => g.tag === 'skeleton.arm.L') && f3.view.guideLines.some((g) => g.tag === 'skeleton.arm.R'), 'must project 2-bone IK arm lines');
@@ -257,8 +263,8 @@ test('M4.7 All 5 unified high-density flagship showcases pass well-formedness, s
   ctrl.drivePort(3, 0);
 
   // Verify RFC-003 §2.4 orthogonal ActionTimeline architecture on Showcase 02:
-  // 1 root Main_Idle + 7 orthogonal 1D continuous manifolds (TurnH S^1, TurnV, BrowMood, Blink, MouthSmile, JawOpen, LipShape)
-  // + 7 FrameSelectors + SphereRig (heteromorphic Front/Back seam) + PhysicsStepMatter + live LawfulLens sync.
+  // 1 root Main_Idle + 7 orthogonal 1D continuous manifolds contained inside ONE unified FrameSelector
+  // + SphereRig (heteromorphic Front/Back seam) + PhysicsStepMatter + live LawfulLens sync.
   ctrl.selectAsset('showcase/sphere_doll');
   const sphereTimelines = ctrl.world.matters.filter((m) => m.kind === 'actionTimeline');
   const sphereSelectors = ctrl.world.matters.filter((m) => m.kind === 'frameSelector');
@@ -266,7 +272,12 @@ test('M4.7 All 5 unified high-density flagship showcases pass well-formedness, s
   const physMatters = ctrl.world.matters.filter((m) => m.kind === 'physicsStep');
   assert.equal(sphereTimelines.length, 8, 'sphere_doll must carry 8 ActionTimelines (Main_Idle + 7 orthogonal 1D manifolds)');
   assert.equal(mainTls.length, 1, 'sphere_doll must have exactly 1 isMainDefault root timeline');
-  assert.equal(sphereSelectors.length, 7, 'sphere_doll must carry 7 first-class FrameSelectors');
+  assert.equal(sphereSelectors.length, 1, 'sphere_doll must carry 1 unified multi-timeline FrameSelector');
+  assert.equal(
+    sphereSelectors[0].kind === 'frameSelector' ? sphereSelectors[0].entries?.length : 0,
+    7,
+    'Head_FrameSelector must contain all 7 orthogonal timeline entries',
+  );
   assert.equal(physMatters.length, 1, 'sphere_doll must explicitly declare PhysicsStepMatter');
   ctrl.drivePort(1, 880); // 3D Yaw (back hemisphere -> heteromorphic active=1)
   ctrl.drivePort(4, 1);   // Expression preset -> 惊讶
@@ -280,8 +291,12 @@ test('M4.7 All 5 unified high-density flagship showcases pass well-formedness, s
   if (sphereRig.blendMode.kind === 'heteromorphic') {
     assert.equal(sphereRig.blendMode.active, 1, 'yaw > 500 must switch heteromorphic domain to back hemisphere (active=1)');
   }
-  const blinkSel = ctrl.world.matters.find((m) => m.kind === 'frameSelector' && m.targetTimeline === 23);
-  assert.ok(blinkSel && blinkSel.kind === 'frameSelector' && blinkSel.frameTick === 1000, 'independent blink port must sync Selector_Blink');
+  const headSel = ctrl.world.matters.find((m) => m.kind === 'frameSelector' && m.id === 13);
+  const blinkEntry =
+    headSel && headSel.kind === 'frameSelector'
+      ? headSel.entries?.find((e) => e.timelineId === 23)
+      : undefined;
+  assert.ok(blinkEntry && blinkEntry.frameTick === 1000, 'independent blink port must sync Blink entry inside Head_FrameSelector');
   const f2 = ctrl.evaluateInteractiveFrame(320, 240, 80, 18);
   assert.ok(f2.view.lensHandles.length >= 3, 'sphere_doll exposes 360° sphere + H-selector + LipSync handles');
 
@@ -488,12 +503,13 @@ test('M4.8 Exact 3D proof showcase satisfies Lean Theorems 5.1-5.7 across 121-po
   assert.equal(pRigid.timelines[1].sampleTicks.length, 2, 'least-squares estZ must mark 2 V sample keyframes');
   const tlH = fRigid.view.renderWorld.matters.find((m) => m.kind === 'actionTimeline' && m.id === 11);
   const tlV = fRigid.view.renderWorld.matters.find((m) => m.kind === 'actionTimeline' && m.id === 12);
-  const selH = fRigid.view.renderWorld.matters.find((m) => m.kind === 'frameSelector' && m.id === 21);
-  const selV = fRigid.view.renderWorld.matters.find((m) => m.kind === 'frameSelector' && m.id === 22);
+  const sel = fRigid.view.renderWorld.matters.find((m) => m.kind === 'frameSelector' && m.id === 21);
+  const entryH = sel?.kind === 'frameSelector' ? sel.entries?.find((e) => e.timelineId === 11) : undefined;
+  const entryV = sel?.kind === 'frameSelector' ? sel.entries?.find((e) => e.timelineId === 12) : undefined;
   assert.equal(tlH?.kind === 'actionTimeline' ? tlH.cursorTick : -1, pRigid.timelines[0].tick);
-  assert.equal(selH?.kind === 'frameSelector' ? selH.frameTick : -1, pRigid.timelines[0].tick);
+  assert.equal(entryH?.frameTick ?? -1, pRigid.timelines[0].tick);
   assert.equal(tlV?.kind === 'actionTimeline' ? tlV.cursorTick : -1, pRigid.timelines[1].tick);
-  assert.equal(selV?.kind === 'frameSelector' ? selV.frameTick : -1, pRigid.timelines[1].tick);
+  assert.equal(entryV?.frameTick ?? -1, pRigid.timelines[1].tick);
 
   // 2) Full 121-point rigid hemisphere sweep (both least-squares estZ and minimal H-only lift)
   const sweepRigid = runExact3DGridSweep(pRigid.rigRef, 0, 0, 0);

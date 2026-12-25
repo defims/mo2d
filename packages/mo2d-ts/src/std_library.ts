@@ -38,9 +38,14 @@ import {
 import {
   blendScalars,
   composeLens,
+  computeEffectiveSlotWeights,
   createSimplexWeights,
+  evalFrameSelectorCollapse,
+  evalFrameSelectorCollapseF64,
   evalSphereDualSelector,
   evalWeightedDelta,
+  getFrameSelectorCollapseMode,
+  getFrameSelectorEntries,
   oneHotSimplex,
   projectPositiveWeight,
   SIMPLEX_SCALE,
@@ -49,6 +54,8 @@ import {
   TICKS_PER_SECOND,
   type ActionTimelineMatter,
   type BitmapMatter,
+  type CollapseMode,
+  type FrameSelectorEntry,
   type FrameSelectorMatter,
   type LawfulLens,
   type Matter,
@@ -80,12 +87,51 @@ import {
 // ---------------------------------------------------------------------------
 
 /** Styled 2D control/guide line projected from an invisible `Matter` onto the 2D stage. */
+export interface TimelineFilmstripSpec {
+  readonly selectorId?: number;
+  readonly timelineId: number;
+  /** Port driven across `[minVal..maxVal]` to bake cached thumbnails along `[0..1]`. */
+  readonly scrubPort: PortId;
+  /** Optional port overrides applied while sampling this timeline (e.g. force `clip.active` and `weight=1000`). */
+  readonly sampleOverrides?: Readonly<Record<PortId, Scalar>>;
+  /** Current normalized selected frame position (`0..1`). */
+  readonly phase: number;
+  /** Current selector weight (`0..1000`) collapsing this worldline into the observed pose. */
+  readonly weight: number;
+}
+
+/** Reference Slot metadata rendered inside a `FrameSelector` (non-owning reference to an `ActionTimeline`). */
+export interface FrameSelectorSlotMeta {
+  readonly selectorId: number;
+  readonly selectorName: string;
+  readonly collapseMode: CollapseMode;
+  readonly timelineId: number;
+  readonly phase: number;
+  readonly weight: number;
+  readonly effectiveWeight: number;
+  readonly minTick: number;
+  readonly maxTick: number;
+  readonly isPrimary: boolean;
+}
+
 export interface VisualGuideLine {
   readonly tag: string;
   readonly colorHex: string;
   readonly pts: readonly (readonly [number, number])[];
   readonly closed: boolean;
   readonly dashed: boolean;
+  /** Optional left-end track header label rendered beside the rail start point. */
+  readonly label?: string;
+  /** Optional click action on the track label/rail to select this action via a discrete port. */
+  readonly selectPort?: { readonly portId: PortId; readonly value: Scalar };
+  /** Normalized `[0..1]` keyframe circle positions drawn directly along the timeline rail. */
+  readonly keyframes?: readonly number[];
+  /** Optional Driver-mode (read-only preview) AE filmstrip descriptor for cached thumbnail playback. */
+  readonly filmstrip?: TimelineFilmstripSpec;
+  /** Reference slot metadata when this rail is projected as a non-owning Slot inside a `FrameSelector`. */
+  readonly slotMeta?: FrameSelectorSlotMeta;
+  /** Owning `FrameSelector` container that groups and collapses this slot with its siblings. */
+  readonly selectorGroup?: { readonly id: number; readonly name: string };
 }
 
 /** Declarative affine mapping from world milli-unit coordinate `w` to port scalar: `round((w + offset) * scale)`. */
@@ -105,6 +151,30 @@ export interface InteractiveLensHandle {
   readonly mapX?: LensAxisMapping;
   readonly mapY?: LensAxisMapping;
   readonly accent?: 'amber' | 'cyan' | 'violet' | 'emerald';
+  /** Optional `FrameSelector` weight (`0..=1000`) rendered as an outer `0°–360°` ring gauge around the cursor dot. */
+  readonly weightRing?: number;
+}
+
+/** Optional sibling context so `ActionTimeline` & `FrameSelector` project onto shared rails without duplicate lines. */
+export interface MatterVisualContext {
+  readonly matters?: readonly Matter[];
+  readonly activeTimelineId?: number;
+  readonly hasInteractiveHandleOnTimeline?: boolean;
+  /** Optional discrete port mapping so clicking a timeline label/rail switches active action directly. */
+  readonly timelineSelectPort?: {
+    readonly portId: PortId;
+    readonly valueByTimelineId: Readonly<Record<number, Scalar>>;
+  };
+  /** Optional Driver-mode filmstrip sampling rules per timeline. */
+  readonly timelineFilmstrip?: {
+    readonly defaultScrubPort: PortId;
+    readonly scrubPortByTimelineId?: Readonly<Record<number, PortId>>;
+    readonly weightByTimelineId?: Readonly<Record<number, number>>;
+    readonly defaultWeight?: number;
+    readonly sampleOverridesByTimelineId?: Readonly<
+      Record<number, Readonly<Record<PortId, Scalar>>>
+    >;
+  };
 }
 
 export function guideLineToVisualLine(g: VisualGuideLine, tagId: number): VisualLine {
@@ -495,10 +565,57 @@ export class PhysicsCheckpointCache {
  * Project all invisible `Matter` modules onto pure 2D control lines in world milli-unit space
  * (`[-1000, 1000]` matching `CurveComplex` `Scalar` coordinates).
  */
+export function actionTimelineLaneY(
+  matter: ActionTimelineMatter,
+  matters?: readonly Matter[],
+): number {
+  if (matter.isMainDefault) return 800;
+  if (matters) {
+    const ordered = matters.filter(
+      (m): m is ActionTimelineMatter => m.kind === 'actionTimeline',
+    );
+    const hasMain = ordered.some((m) => m.isMainDefault);
+    const branches = ordered.filter((m) => !m.isMainDefault);
+    const idx = branches.findIndex((b) => b.id === matter.id);
+    const step = ordered.length > 4 ? 42 : 56;
+    if (idx >= 0) return 800 + (hasMain ? idx + 1 : idx) * step;
+  }
+  const laneIdx = (matter.id % 4) + 1;
+  return 800 + laneIdx * 56;
+}
+
+const SLOT_PALETTE = ['#f59e0b', '#38bdf8', '#a78bfa', '#34d399', '#fb7185', '#f97316', '#22d3ee'] as const;
+
+function formatActionTimelineLabel(matter: ActionTimelineMatter): string {
+  if (matter.name === 'main.global') return 'Main';
+  if (matter.name.startsWith('action.')) {
+    const stem = matter.name.slice('action.'.length);
+    return stem.length > 0 ? stem[0].toUpperCase() + stem.slice(1) : matter.name;
+  }
+  return matter.name;
+}
+
+function collectTimelineKeyframes(matter: ActionTimelineMatter): readonly number[] {
+  const dur = Math.max(1, matter.durationTicks);
+  const ticks = new Set<number>([0]);
+  if (matter.tracks && matter.tracks.length > 0) {
+    for (const tr of matter.tracks) {
+      for (const kf of tr.keys) {
+        ticks.add(Math.max(0, Math.min(1, kf.tick / dur)));
+      }
+    }
+  }
+  if (ticks.size <= 1) {
+    return matter.looping ? [0, 0.25, 0.5, 0.75, 1] : [0, 0.5, 1];
+  }
+  return [...ticks].sort((a, b) => a - b);
+}
+
 export function projectMatterVisuals(
   matter: Matter,
   portValues: Readonly<Record<number, Scalar>>,
   animTick = 0,
+  ctx?: MatterVisualContext,
 ): VisualGuideLine[] {
   const lines: VisualGuideLine[] = [];
   switch (matter.kind) {
@@ -667,158 +784,170 @@ export function projectMatterVisuals(
       break;
     }
     case 'actionTimeline': {
-      // Multiverse ActionTimeline 2D line projection (v9.1 §4.2):
-      // Main global universe renders in warm amber; child action branches fork in cyan/violet.
-      let phase =
-        matter.durationTicks > 0 ? Math.max(0, Math.min(1, matter.cursorTick / matter.durationTicks)) : 0;
-      if (matter.id === 11) {
-        const sel = sphereToDualSelectors(portValues[1] ?? 180, portValues[2] ?? -80, 1000, 1000);
-        phase = sel.frameH / 1000;
-      } else if (matter.id === 12) {
-        const sel = sphereToDualSelectors(portValues[1] ?? 180, portValues[2] ?? -80, 1000, 1000);
-        phase = sel.frameV / 1000;
-      } else if (portValues[1] !== undefined) {
-        phase = Math.max(0, Math.min(1, portValues[1] / 1000));
+      // Pure autonomous ActionTimeline: if referenced by any FrameSelector, each referencing
+      // FrameSelector renders its own non-owning Reference Slot (supporting many-to-many without
+      // seizing ownership of the timeline or emitting duplicate colliding rails).
+      const referencedBySelector = Boolean(
+        ctx?.matters?.some(
+          (o) =>
+            o.kind === 'frameSelector' &&
+            getFrameSelectorEntries(o).some((e) => e.timelineId === matter.id),
+        ),
+      );
+      if (referencedBySelector) {
+        break;
       }
 
+      const phase =
+        matter.durationTicks > 0
+          ? Math.max(0, Math.min(1, matter.cursorTick / matter.durationTicks))
+          : 0;
       const x0 = -840;
       const x1 = 840;
-      const laneIdx = matter.isMainDefault ? 0 : (matter.id % 4) + 1;
-      const y = matter.id === 11 ? 915 : matter.id === 12 ? 955 : 800 + laneIdx * 42;
-      const trackColor = matter.isMainDefault
-        ? '#f59e0b'
-        : matter.id === 12
-          ? '#a78bfa'
-          : '#38bdf8';
+      const y = actionTimelineLaneY(matter, ctx?.matters);
+      const isSelected =
+        ctx?.activeTimelineId !== undefined
+          ? matter.id === ctx.activeTimelineId
+          : matter.isMainDefault;
+      const activeColor = matter.isMainDefault ? '#f59e0b' : '#38bdf8';
+      const trackColor = isSelected ? activeColor : 'rgba(148, 163, 184, 0.42)';
+      const selectVal = ctx?.timelineSelectPort?.valueByTimelineId[matter.id];
 
       lines.push({
         tag: matter.isMainDefault ? 'actionTimeline.main' : 'actionTimeline.branch',
         colorHex: trackColor,
         pts: [[x0, y], [x1, y]],
         closed: false,
-        dashed: !matter.isMainDefault,
+        dashed: !isSelected,
+        label: formatActionTimelineLabel(matter),
+        selectPort:
+          ctx?.timelineSelectPort && selectVal !== undefined
+            ? { portId: ctx.timelineSelectPort.portId, value: selectVal }
+            : undefined,
+        keyframes: collectTimelineKeyframes(matter),
       });
-      // Frame-0 multiverse origin marker (W_0)
-      lines.push({
-        tag: 'actionTimeline.origin',
-        colorHex: '#e2e8f0',
-        pts: [[x0, y - 18], [x0, y + 18]],
-        closed: false,
-        dashed: false,
-      });
-      // Fork stem back to parent timeline if forked
-      if (matter.parentOrigin !== null) {
+
+      if (matter.isMainDefault) {
+        lines.push({
+          tag: 'actionTimeline.origin',
+          colorHex: isSelected ? '#e2e8f0' : 'rgba(148, 163, 184, 0.35)',
+          pts: [[x0, y - 12], [x0, y + 12]],
+          closed: false,
+          dashed: false,
+        });
+      } else if (matter.parentOrigin !== null) {
         const forkX =
-          x0 + Math.max(0, Math.min(1, matter.parentOrigin[1] / Math.max(1, matter.durationTicks))) * (x1 - x0);
+          x0 +
+          Math.max(0, Math.min(1, matter.parentOrigin[1] / Math.max(1, matter.durationTicks))) *
+            (x1 - x0);
         lines.push({
           tag: 'actionTimeline.fork',
-          colorHex: '#64748b',
+          colorHex: isSelected ? 'rgba(56, 189, 248, 0.55)' : 'rgba(100, 116, 139, 0.35)',
           pts: [[forkX, 800], [forkX, y]],
           closed: false,
           dashed: true,
         });
       }
-      // Playhead cursor on timeline line
-      const px = x0 + (x1 - x0) * phase;
-      lines.push({
-        tag: 'actionTimeline.playhead',
-        colorHex: matter.isMainDefault ? '#fbbf24' : '#34d399',
-        pts: [[px, y - 24], [px, y + 24]],
-        closed: false,
-        dashed: false,
-      });
+
+      if (isSelected && !ctx?.hasInteractiveHandleOnTimeline) {
+        const px = x0 + (x1 - x0) * phase;
+        lines.push({
+          tag: 'actionTimeline.playhead',
+          colorHex: matter.isMainDefault ? '#fbbf24' : '#34d399',
+          pts: [[px, y - 18], [px, y + 18]],
+          closed: false,
+          dashed: false,
+        });
+      }
       break;
     }
     case 'frameSelector': {
-      // First-class 2D FrameSelector control line (v9.1 §4.3):
-      // Displays both selected frame cursor and active relative-delta weight bar (0..1000).
-      if (matter.targetTimeline === 11) {
-        // Horizontal L<->R selector coupled to SphereRigMatter (bottom rail)
-        const sel = sphereToDualSelectors(portValues[1] ?? 180, portValues[2] ?? -80, 1000, 1000);
-        const x0 = -760;
-        const x1 = 760;
-        const y = 830;
-        const cx = x0 + (x1 - x0) * (sel.frameH / 1000);
-        const wHalf = ((x1 - x0) * 0.5) * (sel.weightH / 1000);
+      // Pure Slot Model (zero magic ID hardcoding, native many-to-many):
+      // Each FrameSelector renders non-owning Reference Slots pointing to its referenced ActionTimelines.
+      const entries = getFrameSelectorEntries(matter);
+      const collapseMode = getFrameSelectorCollapseMode(matter);
+      const effWeights = computeEffectiveSlotWeights(entries, collapseMode);
+      const x0 = -840;
+      const x1 = 840;
+
+      // Stack multiple FrameSelectors cleanly without colliding when two selectors share timelines
+      let baseY = 800;
+      if (ctx?.matters) {
+        for (const prev of ctx.matters) {
+          if (prev.kind !== 'frameSelector') continue;
+          if (prev.id === matter.id) break;
+          const prevCount = getFrameSelectorEntries(prev).length;
+          const prevStep = prevCount > 4 ? 42 : 56;
+          baseY += prevCount * prevStep + 34;
+        }
+      }
+      const laneStep = entries.length > 4 ? 42 : 56;
+
+      for (let idx = 0; idx < entries.length; idx++) {
+        const entry = entries[idx];
+        const refTl = ctx?.matters?.find(
+          (o): o is ActionTimelineMatter =>
+            o.kind === 'actionTimeline' && o.id === entry.timelineId,
+        );
+        const lo = entry.minTick ?? matter.minTick;
+        const hi = entry.maxTick ?? matter.maxTick;
+        const span = Math.max(1, hi - lo);
+        const phase = Math.max(0, Math.min(1, (entry.frameTick - lo) / span));
+        const weight = Math.max(0, Math.min(1000, Math.round(entry.weight)));
+        const effectiveWeight = effWeights[idx] ?? 0;
+        const isActive = weight > 0;
+        const y = baseY + idx * laneStep;
+        const activeColor =
+          refTl?.isMainDefault
+            ? '#f59e0b'
+            : SLOT_PALETTE[(idx + (refTl ? 0 : 1)) % SLOT_PALETTE.length];
+        const trackColor = isActive ? activeColor : 'rgba(148, 163, 184, 0.42)';
+
+        const selectVal = ctx?.timelineSelectPort?.valueByTimelineId[entry.timelineId];
+        const fsCfg = ctx?.timelineFilmstrip;
+        const filmstrip: TimelineFilmstripSpec | undefined = fsCfg
+          ? {
+              selectorId: matter.id,
+              timelineId: entry.timelineId,
+              scrubPort: fsCfg.scrubPortByTimelineId?.[entry.timelineId] ?? fsCfg.defaultScrubPort,
+              sampleOverrides: fsCfg.sampleOverridesByTimelineId?.[entry.timelineId],
+              phase,
+              weight,
+            }
+          : {
+              selectorId: matter.id,
+              timelineId: entry.timelineId,
+              scrubPort: 1,
+              phase,
+              weight,
+            };
+
         lines.push({
-          tag: 'frameSelector.h.rail',
-          colorHex: '#38bdf8',
+          tag: 'frameSelector.slot',
+          colorHex: trackColor,
           pts: [[x0, y], [x1, y]],
           closed: false,
-          dashed: false,
-        });
-        // Weight bar shows cos(phi) spherical contraction around center
-        lines.push({
-          tag: 'frameSelector.h.weight',
-          colorHex: '#fbbf24',
-          pts: [[-wHalf, y - 16], [wHalf, y - 16]],
-          closed: false,
-          dashed: false,
-        });
-        lines.push({
-          tag: 'frameSelector.h.cursor',
-          colorHex: '#f8fafc',
-          pts: [[cx, y - 34], [cx, y + 34]],
-          closed: false,
-          dashed: false,
-        });
-      } else if (matter.targetTimeline === 12) {
-        // Vertical D<->U selector coupled to SphereRigMatter (right rail)
-        const sel = sphereToDualSelectors(portValues[1] ?? 180, portValues[2] ?? -80, 1000, 1000);
-        const x = 860;
-        const y0 = -740;
-        const y1 = 740;
-        const cy = y0 + (y1 - y0) * (sel.frameV / 1000);
-        const wHalf = ((y1 - y0) * 0.5) * (sel.weightV / 1000);
-        lines.push({
-          tag: 'frameSelector.v.rail',
-          colorHex: '#a78bfa',
-          pts: [[x, y0], [x, y1]],
-          closed: false,
-          dashed: false,
-        });
-        lines.push({
-          tag: 'frameSelector.v.weight',
-          colorHex: '#34d399',
-          pts: [[x + 16, -wHalf], [x + 16, wHalf]],
-          closed: false,
-          dashed: false,
-        });
-        lines.push({
-          tag: 'frameSelector.v.cursor',
-          colorHex: '#f8fafc',
-          pts: [[x - 34, cy], [x + 34, cy]],
-          closed: false,
-          dashed: false,
-        });
-      } else {
-        // Generic FrameSelector rail (e.g., @std/timeline_clip_rig)
-        const tickPhase = Math.max(0, Math.min(1, (portValues[1] ?? matter.frameTick) / 1000));
-        const weightRatio = Math.max(0, Math.min(1, (portValues[3] ?? matter.weight) / 1000));
-        const x0 = -840;
-        const x1 = 840;
-        const y = 740;
-        const cx = x0 + (x1 - x0) * tickPhase;
-        lines.push({
-          tag: 'frameSelector.rail',
-          colorHex: '#2dd4bf',
-          pts: [[x0, y], [x1, y]],
-          closed: false,
-          dashed: false,
-        });
-        lines.push({
-          tag: 'frameSelector.weight',
-          colorHex: '#fbbf24',
-          pts: [[x0, y - 18], [x0 + (x1 - x0) * weightRatio, y - 18]],
-          closed: false,
-          dashed: false,
-        });
-        lines.push({
-          tag: 'frameSelector.cursor',
-          colorHex: '#f8fafc',
-          pts: [[cx, y - 34], [cx, y + 34]],
-          closed: false,
-          dashed: false,
+          dashed: !isActive,
+          label: refTl ? formatActionTimelineLabel(refTl) : `TL #${entry.timelineId}`,
+          selectPort:
+            ctx?.timelineSelectPort && selectVal !== undefined
+              ? { portId: ctx.timelineSelectPort.portId, value: selectVal }
+              : undefined,
+          keyframes: refTl ? collectTimelineKeyframes(refTl) : [0, 0.5, 1],
+          filmstrip,
+          slotMeta: {
+            selectorId: matter.id,
+            selectorName: matter.name,
+            collapseMode,
+            timelineId: entry.timelineId,
+            phase,
+            weight,
+            effectiveWeight,
+            minTick: lo,
+            maxTick: hi,
+            isPrimary: idx === 0,
+          },
+          selectorGroup: { id: matter.id, name: matter.name },
         });
       }
       break;
@@ -1053,22 +1182,17 @@ export function createStarterAsset(id: StdStarterId | string): EncapsulatedAsset
           {
             kind: 'frameSelector',
             id: 13,
-            name: 'selector.horizontal',
+            name: 'selector.head',
             targetTimeline: 11,
             frameTick: initSel.frameH,
             weight: initSel.weightH,
             minTick: 0,
             maxTick: 1000,
-          },
-          {
-            kind: 'frameSelector',
-            id: 14,
-            name: 'selector.vertical',
-            targetTimeline: 12,
-            frameTick: initSel.frameV,
-            weight: initSel.weightV,
-            minTick: 0,
-            maxTick: 1000,
+            entries: [
+              { timelineId: 11, frameTick: initSel.frameH, weight: initSel.weightH, minTick: 0, maxTick: 1000 },
+              { timelineId: 12, frameTick: initSel.frameV, weight: initSel.weightV, minTick: 0, maxTick: 1000 },
+            ],
+            collapseMode: 'additive',
           },
         ],
         publicPorts: [
@@ -1214,11 +1338,17 @@ export function createStarterAsset(id: StdStarterId | string): EncapsulatedAsset
             kind: 'frameSelector',
             id: 43,
             name: 'selector.clip',
-            targetTimeline: 41,
+            targetTimeline: 40,
             frameTick: 250,
             weight: 1000,
             minTick: 0,
-            maxTick: TICKS_PER_SECOND,
+            maxTick: 1000,
+            entries: [
+              { timelineId: 40, frameTick: 250, weight: 1000, minTick: 0, maxTick: 1000 },
+              { timelineId: 41, frameTick: 250, weight: 0, minTick: 0, maxTick: 1000 },
+              { timelineId: 42, frameTick: 0, weight: 0, minTick: 0, maxTick: 1000 },
+            ],
+            collapseMode: 'simplex',
           },
         ],
         publicPorts: [
@@ -1571,21 +1701,46 @@ export function evaluateWorldWithPorts(
       const pitchMilli = pv[2] ?? -80;
       const roll = (pv[3] ?? 0) / 1000;
       const mouth = (pv[4] ?? 150) / 1000;
-      // v9.1 Dual-Selector 180° spherical fusion:
-      // Couple Horizontal L<->R FrameSelector (cos(phi) weighted) + Vertical D<->U FrameSelector
-      // + 45° corner corrective delta around Frame 0 rest pose.
-      const yawNorm = yawMilli / 1000;
-      const pitchNorm = pitchMilli / 1000;
-      const pose = evalSphereDualHeadPose(
-        yawMilli,
-        pitchMilli,
-        [0, 0],
-        [Math.round(yawNorm * 260), 0],
-        [0, Math.round(pitchNorm * 190)],
-        [Math.round(Math.sign(yawNorm) * 28), Math.round(Math.sign(pitchNorm) * 20)],
+      const sphereMatter = world.matters.find(
+        (m): m is SphereRigMatter => m.kind === 'sphereRig',
       );
-      tx = pose.x;
-      ty = pose.y;
+      const headSel = world.matters.find(
+        (m): m is FrameSelectorMatter => m.kind === 'frameSelector',
+      );
+      const portsMatchMatter =
+        sphereMatter !== undefined &&
+        sphereMatter.yaw === yawMilli &&
+        sphereMatter.pitch === pitchMilli;
+      const dualSel = sphereToDualSelectors(yawMilli, pitchMilli, 1000, 1000);
+      const selEntries: readonly FrameSelectorEntry[] =
+        headSel && portsMatchMatter
+          ? getFrameSelectorEntries(headSel)
+          : [
+              { timelineId: 11, frameTick: dualSel.frameH, weight: dualSel.weightH, minTick: 0, maxTick: 1000 },
+              { timelineId: 12, frameTick: dualSel.frameV, weight: dualSel.weightV, minTick: 0, maxTick: 1000 },
+            ];
+      const collapseMode = headSel ? getFrameSelectorCollapseMode(headSel) : 'additive';
+      const eH = selEntries[0];
+      const eV = selEntries[1];
+      const yawNorm = eH ? (eH.frameTick - 500) / 500 : yawMilli / 1000;
+      const pitchNorm = eV ? (eV.frameTick - 500) / 500 : pitchMilli / 1000;
+      const baseTx = evalFrameSelectorCollapse(
+        0,
+        selEntries,
+        (tlId, tick) => (tlId === eH?.timelineId ? Math.round(((tick - 500) / 500) * 260) : 0),
+        collapseMode,
+      );
+      const baseTy = evalFrameSelectorCollapse(
+        0,
+        selEntries,
+        (tlId, tick) => (tlId === eV?.timelineId ? Math.round(((tick - 500) / 500) * 190) : 0),
+        collapseMode,
+      );
+      const wCorr = Math.trunc(
+        (Math.abs(Math.round(yawNorm * 1000)) * Math.abs(Math.round(pitchNorm * 1000))) / SIMPLEX_SCALE,
+      );
+      tx = baseTx + Math.trunc((wCorr * Math.round(Math.sign(yawNorm) * 28)) / SIMPLEX_SCALE);
+      ty = baseTy + Math.trunc((wCorr * Math.round(Math.sign(pitchNorm) * 20)) / SIMPLEX_SCALE);
       rotRad = roll * 0.45;
       scaleY = 1 + mouth * 0.14;
       svfHandles.push(
@@ -1593,32 +1748,21 @@ export function evaluateWorldWithPorts(
           [0, 0],
           1.15,
           roll * 0.3,
-          [(pose.x / 260) * 0.18, (pose.y / 190) * 0.14],
+          [(tx / 260) * 0.18, (ty / 190) * 0.14],
           1.0,
         ),
       );
-      lensHandles.push(
-        {
-          id: 'sphere-gaze',
-          label: `head.yaw / pitch (wH=${pose.selectors.weightH} wC=${pose.selectors.weightCorr})`,
-          worldX: Math.sin(yawNorm * 0.9) * 740 * 0.85,
-          worldY: Math.sin(pitchNorm * 0.7) * 740 * 0.85,
-          portX: 1,
-          portY: 2,
-          mapX: { offset: 0, scale: 1000 / 560 },
-          mapY: { offset: 0, scale: 1000 / 520 },
-          accent: 'amber',
-        },
-        {
-          id: 'selector-h',
-          label: `H-Selector f=${pose.selectors.frameH} w=${pose.selectors.weightH}`,
-          worldX: -760 + (pose.selectors.frameH / 1000) * 1520,
-          worldY: 830,
-          portX: 1,
-          mapX: { offset: 0, scale: 1000 / 760 },
-          accent: 'cyan',
-        },
-      );
+      lensHandles.push({
+        id: 'sphere-gaze',
+        label: `head.yaw / pitch (wH=${eH?.weight ?? dualSel.weightH} wC=${wCorr})`,
+        worldX: Math.sin(yawNorm * 0.9) * 740 * 0.85,
+        worldY: Math.sin(pitchNorm * 0.7) * 740 * 0.85,
+        portX: 1,
+        portY: 2,
+        mapX: { offset: 0, scale: 1000 / 560 },
+        mapY: { offset: 0, scale: 1000 / 520 },
+        accent: 'amber',
+      });
       break;
     }
     case '@std/character_multiskeleton': {
@@ -1665,40 +1809,102 @@ export function evaluateWorldWithPorts(
       break;
     }
     case '@std/timeline_clip_rig': {
-      const tl = world.matters.find(
-        (m): m is ActionTimelineMatter | TimelineMatter =>
-          m.kind === 'actionTimeline' || m.kind === 'timeline',
+      const actionTimelines = world.matters.filter(
+        (m): m is ActionTimelineMatter => m.kind === 'actionTimeline',
       );
-      const tickPort = pv[1] ?? 250;
-      const clip = pv[2] ?? 0;
+      const clipSel = world.matters.find(
+        (m): m is FrameSelectorMatter => m.kind === 'frameSelector',
+      );
+      const tickPort = Math.max(0, Math.min(1000, Math.round(pv[1] ?? 250)));
+      const clip = Math.max(0, Math.min(Math.max(0, actionTimelines.length - 1), Math.round(pv[2] ?? 0)));
       const selWeight = Math.max(0, Math.min(1000, Math.round(pv[3] ?? 1000)));
-      if (tl) {
-        const legacyTl: TimelineMatter =
-          tl.kind === 'timeline'
-            ? tl
-            : {
-                kind: 'timeline',
-                id: tl.id,
-                cursorTick: tl.cursorTick,
-                durationTicks: tl.durationTicks,
-                looping: tl.looping,
-              };
-        const ev = evalTimelineO1(
-          { ...legacyTl, cursorTick: Math.round((tickPort / 1000) * legacyTl.durationTicks) },
-          clip,
+      const activeAction = actionTimelines[clip];
+
+      if (clipSel && actionTimelines.length > 0) {
+        const rawEntries = getFrameSelectorEntries(clipSel);
+        const hasMultiActive = rawEntries.filter((e) => e.weight > 0).length >= 2;
+        const primaryMatchesPorts =
+          activeAction !== undefined &&
+          clipSel.targetTimeline === activeAction.id &&
+          clipSel.frameTick === tickPort &&
+          clipSel.weight === selWeight;
+        const effectiveEntries: readonly FrameSelectorEntry[] =
+          hasMultiActive || primaryMatchesPorts
+            ? rawEntries
+            : rawEntries.map((e) => ({
+                ...e,
+                frameTick: e.timelineId === activeAction?.id ? tickPort : e.frameTick,
+                weight: e.timelineId === activeAction?.id ? selWeight : 0,
+              }));
+        const mode = getFrameSelectorCollapseMode(clipSel);
+        const tlIdxById = new Map(actionTimelines.map((a, idx) => [a.id, idx]));
+        const evalClipChannel = (
+          timelineId: number,
+          frameTick: number,
+        ): { waveX: number; waveY: number; rot: number } => {
+          const idx = tlIdxById.get(timelineId) ?? 0;
+          const refTl = actionTimelines[idx];
+          const dur = Math.max(1, refTl?.durationTicks ?? TICKS_PER_SECOND);
+          const normTick = Math.max(0, Math.min(1000, frameTick));
+          const ev = evalTimelineO1(
+            {
+              kind: 'timeline',
+              id: timelineId,
+              cursorTick: Math.round((normTick / 1000) * dur),
+              durationTicks: dur,
+              looping: refTl?.looping ?? true,
+            },
+            idx,
+          );
+          return {
+            waveX: Math.round(ev.waveX),
+            waveY: Math.round(ev.waveY),
+            rot: Math.sin(ev.normalizedPhase * Math.PI * 2) * 0.22,
+          };
+        };
+
+        tx = evalFrameSelectorCollapse(
+          0,
+          effectiveEntries,
+          (tid, f) => evalClipChannel(tid, f).waveX,
+          mode,
         );
-        tx = evalWeightedDelta(0, Math.round(ev.waveX), selWeight);
-        ty = evalWeightedDelta(0, Math.round(ev.waveY), selWeight);
-        rotRad = (Math.sin(ev.normalizedPhase * Math.PI * 2) * 0.22 * selWeight) / 1000;
-        lensHandles.push({
-          id: 'timeline-playhead',
-          label: `timeline.tick (w=${selWeight})`,
-          worldX: -840 + ev.normalizedPhase * 1680,
-          worldY: 740,
-          portX: 1,
-          mapX: { offset: 840, scale: 1000 / 1680 },
-          accent: 'amber',
-        });
+        ty = evalFrameSelectorCollapse(
+          0,
+          effectiveEntries,
+          (tid, f) => evalClipChannel(tid, f).waveY,
+          mode,
+        );
+        rotRad = evalFrameSelectorCollapseF64(
+          0,
+          effectiveEntries,
+          (tid, f) => evalClipChannel(tid, f).rot,
+          mode,
+        );
+      } else {
+        const tl = world.matters.find(
+          (m): m is ActionTimelineMatter | TimelineMatter =>
+            m.kind === 'actionTimeline' || m.kind === 'timeline',
+        );
+        if (tl) {
+          const legacyTl: TimelineMatter =
+            tl.kind === 'timeline'
+              ? tl
+              : {
+                  kind: 'timeline',
+                  id: tl.id,
+                  cursorTick: tl.cursorTick,
+                  durationTicks: tl.durationTicks,
+                  looping: tl.looping,
+                };
+          const ev = evalTimelineO1(
+            { ...legacyTl, cursorTick: Math.round((tickPort / 1000) * legacyTl.durationTicks) },
+            clip,
+          );
+          tx = evalWeightedDelta(0, Math.round(ev.waveX), selWeight);
+          ty = evalWeightedDelta(0, Math.round(ev.waveY), selWeight);
+          rotRad = (Math.sin(ev.normalizedPhase * Math.PI * 2) * 0.22 * selWeight) / 1000;
+        }
       }
       break;
     }
@@ -1800,9 +2006,107 @@ export function evaluateWorldWithPorts(
     scene: patchOpacity(world.scene),
   };
 
+  // Keep FrameSelector matters synchronized with direct portValues overrides (e.g. headless calls)
+  // while preserving explicit multi-slot blends edited via frameSelectorEntryLens / canvas rings.
+  const effectiveMatters: readonly Matter[] = world.matters.map((m): Matter => {
+    if (m.kind !== 'frameSelector') return m;
+    if (assetId === '@std/timeline_clip_rig') {
+      const actionTlsLocal = world.matters.filter(
+        (x): x is ActionTimelineMatter => x.kind === 'actionTimeline',
+      );
+      const rawEntries = getFrameSelectorEntries(m);
+      if (rawEntries.filter((e) => e.weight > 0).length >= 2 || actionTlsLocal.length === 0) {
+        return m;
+      }
+      const tickPort = Math.max(0, Math.min(1000, Math.round(pv[1] ?? 250)));
+      const clipIdx = Math.max(0, Math.min(actionTlsLocal.length - 1, Math.round(pv[2] ?? 0)));
+      const selWeight = Math.max(0, Math.min(1000, Math.round(pv[3] ?? 1000)));
+      const activeTl = actionTlsLocal[clipIdx];
+      if (
+        m.targetTimeline === activeTl.id &&
+        m.frameTick === tickPort &&
+        m.weight === selWeight
+      ) {
+        return m;
+      }
+      const syncedEntries = rawEntries.map((e) => ({
+        ...e,
+        frameTick: e.timelineId === activeTl.id ? tickPort : e.frameTick,
+        weight: e.timelineId === activeTl.id ? selWeight : 0,
+      }));
+      return {
+        ...m,
+        targetTimeline: activeTl.id,
+        frameTick: tickPort,
+        weight: selWeight,
+        entries: syncedEntries,
+      };
+    }
+    if (assetId === '@std/avatar_sphere_head') {
+      const sphereMatter = world.matters.find((x): x is SphereRigMatter => x.kind === 'sphereRig');
+      const yawMilli = pv[1] ?? 180;
+      const pitchMilli = pv[2] ?? -80;
+      if (sphereMatter && sphereMatter.yaw === yawMilli && sphereMatter.pitch === pitchMilli) {
+        return m;
+      }
+      const dualSel = sphereToDualSelectors(yawMilli, pitchMilli, 1000, 1000);
+      const rawEntries = getFrameSelectorEntries(m);
+      const syncedEntries = rawEntries.map((e, i) =>
+        i === 0
+          ? { ...e, frameTick: dualSel.frameH, weight: dualSel.weightH }
+          : i === 1
+            ? { ...e, frameTick: dualSel.frameV, weight: dualSel.weightV }
+            : e,
+      );
+      return {
+        ...m,
+        frameTick: dualSel.frameH,
+        weight: dualSel.weightH,
+        entries: syncedEntries,
+      };
+    }
+    return m;
+  });
+
   const guideLines: VisualGuideLine[] = [];
-  for (const m of world.matters) {
-    guideLines.push(...projectMatterVisuals(m, pv, animTick));
+  const actionTls = effectiveMatters.filter(
+    (m): m is ActionTimelineMatter => m.kind === 'actionTimeline',
+  );
+  const activeTimelineId =
+    assetId === '@std/timeline_clip_rig' && actionTls.length > 0
+      ? actionTls[Math.max(0, Math.min(actionTls.length - 1, pv[2] ?? 0))].id
+      : undefined;
+  const timelineSelectPort =
+    assetId === '@std/timeline_clip_rig' && actionTls.length > 0
+      ? {
+          portId: 2,
+          valueByTimelineId: Object.fromEntries(actionTls.map((tlItem, idx) => [tlItem.id, idx])),
+        }
+      : undefined;
+  let timelineFilmstrip: MatterVisualContext['timelineFilmstrip'];
+  if (assetId === '@std/timeline_clip_rig' && actionTls.length > 0) {
+    timelineFilmstrip = {
+      defaultScrubPort: 1,
+      sampleOverridesByTimelineId: Object.fromEntries(
+        actionTls.map((tlItem, idx) => [tlItem.id, { 2: idx, 3: 1000 }]),
+      ),
+    };
+  } else if (assetId === '@std/avatar_sphere_head') {
+    timelineFilmstrip = {
+      defaultScrubPort: 1,
+      scrubPortByTimelineId: { 11: 1, 12: 2 },
+      sampleOverridesByTimelineId: { 11: { 2: 0 }, 12: { 1: 0 } },
+    };
+  }
+  const visualCtx: MatterVisualContext = {
+    matters: effectiveMatters,
+    activeTimelineId,
+    hasInteractiveHandleOnTimeline: false,
+    timelineSelectPort,
+    timelineFilmstrip,
+  };
+  for (const m of effectiveMatters) {
+    guideLines.push(...projectMatterVisuals(m, pv, animTick, visualCtx));
   }
 
   return { renderWorld, guideLines, svfHandles, textures, lensHandles };

@@ -1602,42 +1602,51 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
       ],
     },
     { kind: 'actionTimeline', id: 12, name: 'HeadPitch_DU', isMainDefault: false, parentOrigin: [20, 0], cursorTick: 455, durationTicks: 1000, looping: false, topoEpoch: 0 },
-    { kind: 'frameSelector', id: 13, name: 'Selector_H', targetTimeline: 11, frameTick: 620, minTick: 0, maxTick: 1000, weight: 980 },
-    { kind: 'frameSelector', id: 14, name: 'Selector_V', targetTimeline: 12, frameTick: 455, minTick: 0, maxTick: 1000, weight: 1000 },
     { kind: 'stage3D', id: 15, camX: 0, camY: 0, camZ: 960, camYaw: 0, camPitch: 0, focusDist: 960, zNear: 120 },
-    // Orthogonal facial expression manifolds (concurrently composable via evalWeightedDelta)
+    // Orthogonal facial expression manifolds (contained inside ONE unified FrameSelector for multiverse collapse)
     { kind: 'actionTimeline', id: 16, name: 'Brow_Mood', isMainDefault: false, parentOrigin: [20, 0], cursorTick: 500, durationTicks: 1000, looping: false, topoEpoch: 0 },
-    { kind: 'frameSelector', id: 17, name: 'Selector_Brow', targetTimeline: 16, frameTick: 500, minTick: 0, maxTick: 1000, weight: 1000 },
     { kind: 'actionTimeline', id: 23, name: 'Blink', isMainDefault: false, parentOrigin: [20, 0], cursorTick: 0, durationTicks: 1000, looping: false, topoEpoch: 0 },
-    { kind: 'frameSelector', id: 24, name: 'Selector_Blink', targetTimeline: 23, frameTick: 0, minTick: 0, maxTick: 1000, weight: 1000 },
     { kind: 'actionTimeline', id: 25, name: 'Mouth_Smile', isMainDefault: false, parentOrigin: [20, 0], cursorTick: 750, durationTicks: 1000, looping: false, topoEpoch: 0 },
-    { kind: 'frameSelector', id: 26, name: 'Selector_Smile', targetTimeline: 25, frameTick: 750, minTick: 0, maxTick: 1000, weight: 1000 },
     // 2D orthogonal vowel basis (zero 1D sprite-sheet cross-through artifacts)
     { kind: 'actionTimeline', id: 18, name: 'Jaw_Open', isMainDefault: false, parentOrigin: [20, 0], cursorTick: 0, durationTicks: 1000, looping: false, topoEpoch: 0 },
-    { kind: 'frameSelector', id: 19, name: 'Selector_Jaw', targetTimeline: 18, frameTick: 0, minTick: 0, maxTick: 1000, weight: 860 },
     { kind: 'actionTimeline', id: 21, name: 'Lip_Shape', isMainDefault: false, parentOrigin: [20, 0], cursorTick: 500, durationTicks: 1000, looping: false, topoEpoch: 0 },
-    { kind: 'frameSelector', id: 22, name: 'Selector_LipShape', targetTimeline: 21, frameTick: 500, minTick: 0, maxTick: 1000, weight: 860 },
+    // Single multi-timeline FrameSelector containing all 7 orthogonal 1D action timelines
+    {
+      kind: 'frameSelector',
+      id: 13,
+      name: 'Head_FrameSelector',
+      targetTimeline: 11,
+      frameTick: 620,
+      minTick: 0,
+      maxTick: 1000,
+      weight: 980,
+      entries: [
+        { timelineId: 11, frameTick: 620, weight: 980, minTick: 0, maxTick: 1000 },
+        { timelineId: 12, frameTick: 455, weight: 1000, minTick: 0, maxTick: 1000 },
+        { timelineId: 16, frameTick: 500, weight: 1000, minTick: 0, maxTick: 1000 },
+        { timelineId: 23, frameTick: 0, weight: 1000, minTick: 0, maxTick: 1000 },
+        { timelineId: 25, frameTick: 750, weight: 1000, minTick: 0, maxTick: 1000 },
+        { timelineId: 18, frameTick: 0, weight: 860, minTick: 0, maxTick: 1000 },
+        { timelineId: 21, frameTick: 500, weight: 860, minTick: 0, maxTick: 1000 },
+      ],
+      collapseMode: 'additive',
+    },
     // Explicit secondary twin-tail spring physics decoupled from O(1) timeline scrub
     { kind: 'physicsStep', id: 27, damping: 0.84, checkpointTick: 0 },
   ];
   // Strictly causal acyclic WarpDAG:
-  // Main_Idle drives idle selectors -> SphereRig drives H/V selectors -> selectors sample timelines -> Stage3D projects downstream.
+  // Main_Idle -> SphereRig -> single Head_FrameSelector -> all 7 timelines -> Stage3D & PhysicsStep downstream.
   const warpEdges: WarpEdge[] = [
     { driver: 20, target: 10 },
-    { driver: 20, target: 17 },
-    { driver: 20, target: 19 },
-    { driver: 20, target: 22 },
-    { driver: 20, target: 24 },
-    { driver: 20, target: 26 },
+    { driver: 20, target: 13 },
     { driver: 10, target: 13 },
-    { driver: 10, target: 14 },
     { driver: 13, target: 11 },
-    { driver: 14, target: 12 },
-    { driver: 17, target: 16 },
-    { driver: 19, target: 18 },
-    { driver: 22, target: 21 },
-    { driver: 24, target: 23 },
-    { driver: 26, target: 25 },
+    { driver: 13, target: 12 },
+    { driver: 13, target: 16 },
+    { driver: 13, target: 18 },
+    { driver: 13, target: 21 },
+    { driver: 13, target: 23 },
+    { driver: 13, target: 25 },
     { driver: 11, target: 15 },
     { driver: 12, target: 15 },
     { driver: 11, target: 27 },
@@ -1647,12 +1656,6 @@ function buildSphereDoll(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec }
     20: 0,
     10: 1,
     13: 2,
-    14: 2,
-    17: 2,
-    19: 2,
-    22: 2,
-    24: 2,
-    26: 2,
     11: 3,
     12: 3,
     16: 3,
@@ -2085,7 +2088,23 @@ function buildMultiverseDance(): { world: WorldStateV9; rigSpec: DeclarativeRigS
     },
     { kind: 'actionTimeline', id: 42, name: 'Spin_Sleeves', isMainDefault: false, parentOrigin: [40, 0], cursorTick: 140, durationTicks: 1000, looping: true, topoEpoch: 0 },
     { kind: 'actionTimeline', id: 43, name: 'Camera_HitBeat', isMainDefault: false, parentOrigin: [40, 0], cursorTick: 140, durationTicks: 1000, looping: true, topoEpoch: 0 },
-    { kind: 'frameSelector', id: 44, name: 'Dance_Selector', targetTimeline: 41, frameTick: 140, minTick: 0, maxTick: 1000, weight: 900 },
+    {
+      kind: 'frameSelector',
+      id: 44,
+      name: 'Dance_Selector',
+      targetTimeline: 41,
+      frameTick: 140,
+      minTick: 0,
+      maxTick: 1000,
+      weight: 900,
+      entries: [
+        { timelineId: 40, frameTick: 140, weight: 0, minTick: 0, maxTick: 1000 },
+        { timelineId: 41, frameTick: 140, weight: 900, minTick: 0, maxTick: 1000 },
+        { timelineId: 42, frameTick: 140, weight: 0, minTick: 0, maxTick: 1000 },
+        { timelineId: 43, frameTick: 140, weight: 0, minTick: 0, maxTick: 1000 },
+      ],
+      collapseMode: 'simplex',
+    },
     {
       kind: 'skeleton',
       id: 45,
@@ -2101,6 +2120,8 @@ function buildMultiverseDance(): { world: WorldStateV9; rigSpec: DeclarativeRigS
     { driver: 40, target: 42 },
     { driver: 40, target: 43 },
     { driver: 44, target: 41 },
+    { driver: 44, target: 42 },
+    { driver: 44, target: 43 },
     { driver: 44, target: 45 },
   ];
   const warpRank: Record<number, number> = { 40: 0, 44: 0, 41: 1, 42: 1, 43: 1, 45: 2 };
@@ -2942,32 +2963,26 @@ function buildExact3DProof(): { world: WorldStateV9; rigSpec: DeclarativeRigSpec
     {
       kind: 'frameSelector',
       id: 21,
-      name: 'Selector_H',
+      name: 'Exact3D_FrameSelector',
       targetTimeline: 11,
       frameTick: 520,
       weight: 1000,
       minTick: 0,
       maxTick: 1000,
-    },
-    {
-      kind: 'frameSelector',
-      id: 22,
-      name: 'Selector_V',
-      targetTimeline: 12,
-      frameTick: 480,
-      weight: 1000,
-      minTick: 0,
-      maxTick: 1000,
+      entries: [
+        { timelineId: 11, frameTick: 520, weight: 1000, minTick: 0, maxTick: 1000 },
+        { timelineId: 12, frameTick: 480, weight: 1000, minTick: 0, maxTick: 1000 },
+      ],
+      collapseMode: 'additive',
     },
   ];
 
   const warpEdges: WarpEdge[] = [
     { driver: 2, target: 21 },
-    { driver: 2, target: 22 },
     { driver: 21, target: 11 },
-    { driver: 22, target: 12 },
+    { driver: 21, target: 12 },
   ];
-  const warpRank: Record<number, number> = { 2: 0, 21: 1, 22: 1, 11: 2, 12: 2 };
+  const warpRank: Record<number, number> = { 2: 0, 21: 1, 11: 2, 12: 2 };
 
   const world = finalizeFlagshipWorld(
     'showcase/exact_3d_proof',

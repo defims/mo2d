@@ -47,10 +47,10 @@ use super::curve_complex::{
     VertexDelta, VertexId,
 };
 use super::matter_lens::{
-    ActionTimelineMatter, BitmapMatter, BlendDomain, FrameSelectorMatter, KeyframeAddress, Matter,
-    ParticleMatter, PhysicsStepMatter, SimplexWeights, SkeletonMatter, SparseKeyframe, SparseTrack,
-    SphereRigMatter, Stage3DMatter, TimelineMatter, TrackDomain, TrackEasing, TrackKeyValue,
-    TrackTarget, WarpEdge,
+    ActionTimelineMatter, BitmapMatter, BlendDomain, FrameSelectorEntry, FrameSelectorMatter,
+    KeyframeAddress, Matter, ParticleMatter, PhysicsStepMatter, SimplexWeights, SkeletonMatter,
+    SparseKeyframe, SparseTrack, SphereRigMatter, Stage3DMatter, TimelineMatter, TrackDomain,
+    TrackEasing, TrackKeyValue, TrackTarget, WarpEdge,
 };
 use super::scene_tree::{BlendMode, DrawPayload, SceneNode};
 use super::world_machine::{ProtectedResidual, WorldOp, WorldState};
@@ -707,6 +707,23 @@ fn matter_to_value(m: &Matter) -> Value {
             o.set("weight", Value::Int(fs.weight as i64));
             o.set("minTick", Value::Int(fs.min_tick));
             o.set("maxTick", Value::Int(fs.max_tick));
+            if !fs.entries.is_empty() {
+                let mut arr = Vec::with_capacity(fs.entries.len());
+                for e in &fs.entries {
+                    let mut eo = JsonObject::new();
+                    eo.set("timelineId", Value::Int(e.timeline_id as i64));
+                    eo.set("frameTick", Value::Int(e.frame_tick));
+                    eo.set("weight", Value::Int(e.weight as i64));
+                    if let Some(lo) = e.min_tick {
+                        eo.set("minTick", Value::Int(lo));
+                    }
+                    if let Some(hi) = e.max_tick {
+                        eo.set("maxTick", Value::Int(hi));
+                    }
+                    arr.push(Value::Obj(eo));
+                }
+                o.set("entries", Value::Arr(arr));
+            }
         }
         Matter::Particle(p) => {
             o.set("kind", Value::Str("particle".into()));
@@ -842,22 +859,81 @@ fn matter_from_value(v: &Value, idx: usize) -> Result<Matter, String> {
                 tracks,
             })
         }
-        "frameSelector" => Matter::FrameSelector(FrameSelectorMatter {
-            id,
-            name: v
-                .get("name")
-                .and_then(|s| s.as_str())
-                .unwrap_or("selector")
-                .to_string(),
-            target_timeline: parse_u32(
-                v.get("targetTimeline").ok_or_else(|| format!("{}: missing targetTimeline", ctx))?,
-                &ctx,
-            )?,
-            frame_tick: parse_i64(v.get("frameTick").ok_or_else(|| format!("{}: missing frameTick", ctx))?, &ctx)?,
-            weight: parse_u32(v.get("weight").ok_or_else(|| format!("{}: missing weight", ctx))?, &ctx)?,
-            min_tick: parse_i64(v.get("minTick").ok_or_else(|| format!("{}: missing minTick", ctx))?, &ctx)?,
-            max_tick: parse_i64(v.get("maxTick").ok_or_else(|| format!("{}: missing maxTick", ctx))?, &ctx)?,
-        }),
+        "frameSelector" => {
+            let mut entries = Vec::new();
+            if let Some(raw_entries) = v.get("entries") {
+                let arr = raw_entries
+                    .as_arr()
+                    .ok_or_else(|| format!("{}.entries: expected array", ctx))?;
+                for (ei, ev) in arr.iter().enumerate() {
+                    let ectx = format!("{}.entries[{}]", ctx, ei);
+                    let timeline_id = parse_u32(
+                        ev.get("timelineId")
+                            .ok_or_else(|| format!("{}: missing timelineId", ectx))?,
+                        &ectx,
+                    )?;
+                    let frame_tick = parse_i64(
+                        ev.get("frameTick")
+                            .ok_or_else(|| format!("{}: missing frameTick", ectx))?,
+                        &ectx,
+                    )?;
+                    let weight = parse_u32(
+                        ev.get("weight")
+                            .ok_or_else(|| format!("{}: missing weight", ectx))?,
+                        &ectx,
+                    )?;
+                    let min_tick = ev
+                        .get("minTick")
+                        .map(|val| parse_i64(val, &ectx))
+                        .transpose()?;
+                    let max_tick = ev
+                        .get("maxTick")
+                        .map(|val| parse_i64(val, &ectx))
+                        .transpose()?;
+                    entries.push(FrameSelectorEntry {
+                        timeline_id,
+                        frame_tick,
+                        weight,
+                        min_tick,
+                        max_tick,
+                    });
+                }
+            }
+            Matter::FrameSelector(FrameSelectorMatter {
+                id,
+                name: v
+                    .get("name")
+                    .and_then(|s| s.as_str())
+                    .unwrap_or("selector")
+                    .to_string(),
+                target_timeline: parse_u32(
+                    v.get("targetTimeline")
+                        .ok_or_else(|| format!("{}: missing targetTimeline", ctx))?,
+                    &ctx,
+                )?,
+                frame_tick: parse_i64(
+                    v.get("frameTick")
+                        .ok_or_else(|| format!("{}: missing frameTick", ctx))?,
+                    &ctx,
+                )?,
+                weight: parse_u32(
+                    v.get("weight")
+                        .ok_or_else(|| format!("{}: missing weight", ctx))?,
+                    &ctx,
+                )?,
+                min_tick: parse_i64(
+                    v.get("minTick")
+                        .ok_or_else(|| format!("{}: missing minTick", ctx))?,
+                    &ctx,
+                )?,
+                max_tick: parse_i64(
+                    v.get("maxTick")
+                        .ok_or_else(|| format!("{}: missing maxTick", ctx))?,
+                    &ctx,
+                )?,
+                entries,
+            })
+        }
         "particle" => Matter::Particle(ParticleMatter {
             id,
             seed: parse_u64(v.get("seed").ok_or_else(|| format!("{}: missing seed", ctx))?, &ctx)?,

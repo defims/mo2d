@@ -587,9 +587,19 @@ impl LawfulLens<ActionTimelineMatter, i64> for ActionTimelineScrubLens {
     }
 }
 
-/// v9.1 First-Class `FrameSelector` Line (`Visualizable` + `LawfulLens`):
-/// Directly maps a control line onto `(frame_tick, weight)` of a target `ActionTimeline`
-/// without dummy UI proxy bones.
+/// Single timeline selection slot contained inside a multi-timeline `FrameSelectorMatter`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FrameSelectorEntry {
+    pub timeline_id: MatterId,
+    pub frame_tick: i64,
+    pub weight: u32,
+    pub min_tick: Option<i64>,
+    pub max_tick: Option<i64>,
+}
+
+/// v9.1 First-Class `FrameSelector` Container (`Visualizable` + `LawfulLens`):
+/// Contains one or more parallel `ActionTimeline` entries `(timeline_id, frame_tick, weight)`
+/// and collapses their weighted deltas into the observed world state without dummy UI bones.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FrameSelectorMatter {
     pub id: MatterId,
@@ -599,6 +609,7 @@ pub struct FrameSelectorMatter {
     pub weight: u32,
     pub min_tick: i64,
     pub max_tick: i64,
+    pub entries: Vec<FrameSelectorEntry>,
 }
 
 pub struct FrameSelectorLens;
@@ -609,11 +620,18 @@ impl LawfulLens<FrameSelectorMatter, (i64, u32)> for FrameSelectorLens {
     }
 
     fn put(&self, m: &FrameSelectorMatter, fw: (i64, u32)) -> FrameSelectorMatter {
-        FrameSelectorMatter {
-            frame_tick: fw.0,
-            weight: fw.1,
-            ..m.clone()
+        let mut next = m.clone();
+        next.frame_tick = fw.0;
+        next.weight = fw.1;
+        if let Some(entry) = next
+            .entries
+            .iter_mut()
+            .find(|e| e.timeline_id == next.target_timeline)
+        {
+            entry.frame_tick = fw.0;
+            entry.weight = fw.1;
         }
+        next
     }
 }
 
@@ -899,6 +917,35 @@ impl Matter {
                         "FrameSelectorMatter {} cannot select itself",
                         m.id
                     ));
+                }
+                let mut seen_tl = BTreeSet::new();
+                for e in &m.entries {
+                    if e.timeline_id == m.id {
+                        return Err(format!(
+                            "FrameSelectorMatter {} entry cannot select itself",
+                            m.id
+                        ));
+                    }
+                    if !seen_tl.insert(e.timeline_id) {
+                        return Err(format!(
+                            "FrameSelectorMatter {} has duplicate timeline_id {}",
+                            m.id, e.timeline_id
+                        ));
+                    }
+                    if e.weight > SIMPLEX_SCALE {
+                        return Err(format!(
+                            "FrameSelectorMatter {} entry timeline {} weight {} exceeds SIMPLEX_SCALE {}",
+                            m.id, e.timeline_id, e.weight, SIMPLEX_SCALE
+                        ));
+                    }
+                    let lo = e.min_tick.unwrap_or(m.min_tick);
+                    let hi = e.max_tick.unwrap_or(m.max_tick);
+                    if lo > hi {
+                        return Err(format!(
+                            "FrameSelectorMatter {} entry timeline {} min_tick {} > max_tick {}",
+                            m.id, e.timeline_id, lo, hi
+                        ));
+                    }
                 }
                 Ok(())
             }

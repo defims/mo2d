@@ -18,12 +18,177 @@ import type {
   WorldStateV9,
   WorldStepResult,
 } from './world_machine.ts';
+import type { CollapseMode, FrameSelectorEntry } from './matter_lens.ts';
 import {
   opToWireJson,
   stepResultFromWireJson,
   worldFromWireJson,
   worldToWireJson,
 } from './wire_v9.ts';
+
+function canonicalJsonCompact(val: unknown): string {
+  if (val === null || typeof val !== 'object') {
+    return JSON.stringify(val);
+  }
+  if (Array.isArray(val)) {
+    return '[' + val.map((v) => canonicalJsonCompact(v)).join(',') + ']';
+  }
+  const obj = val as Record<string, unknown>;
+  const keys = Object.keys(obj)
+    .filter((k) => obj[k] !== undefined)
+    .sort();
+  return '{' + keys.map((k) => `${JSON.stringify(k)}:${canonicalJsonCompact(obj[k])}`).join(',') + '}';
+}
+
+interface SavedFrameSelectorExtras {
+  readonly entries?: readonly FrameSelectorEntry[];
+  readonly collapseMode?: CollapseMode;
+}
+
+function collectFrameSelectorExtras(
+  world: WorldStateV9,
+): Map<number, SavedFrameSelectorExtras> {
+  const map = new Map<number, SavedFrameSelectorExtras>();
+  for (const m of world.matters) {
+    if (m.kind === 'frameSelector' && ((m.entries && m.entries.length > 0) || m.collapseMode !== undefined)) {
+      map.set(m.id, {
+        ...(m.entries && m.entries.length > 0 ? { entries: m.entries } : {}),
+        ...(m.collapseMode !== undefined ? { collapseMode: m.collapseMode } : {}),
+      });
+    }
+  }
+  return map;
+}
+
+function preserveFrameSelectorEntries(
+  prevWorld: WorldStateV9,
+  nextWorld: WorldStateV9,
+): WorldStateV9 {
+  const extrasById = collectFrameSelectorExtras(prevWorld);
+  if (extrasById.size === 0) return nextWorld;
+  let changed = false;
+  const matters = nextWorld.matters.map((m) => {
+    if (m.kind !== 'frameSelector') return m;
+    const saved = extrasById.get(m.id);
+    if (!saved) return m;
+    const needEntries = (!m.entries || m.entries.length === 0) && saved.entries && saved.entries.length > 0;
+    const needMode = m.collapseMode === undefined && saved.collapseMode !== undefined;
+    if (!needEntries && !needMode) return m;
+    changed = true;
+    const synced = needEntries
+      ? saved.entries!.map((e) =>
+          e.timelineId === m.targetTimeline
+            ? { ...e, frameTick: m.frameTick, weight: m.weight }
+            : e,
+        )
+      : m.entries;
+    return {
+      ...m,
+      ...(synced && synced.length > 0 ? { entries: synced } : {}),
+      ...(needMode ? { collapseMode: saved.collapseMode } : {}),
+    };
+  });
+  return changed ? { ...nextWorld, matters } : nextWorld;
+}
+
+function extractEntriesFromRawWorldJson(
+  rawObj: Record<string, unknown>,
+): Map<number, SavedFrameSelectorExtras> {
+  const map = new Map<number, SavedFrameSelectorExtras>();
+  const matters = rawObj.matters;
+  if (!Array.isArray(matters)) return map;
+  for (const item of matters) {
+    if (!item || typeof item !== 'object') continue;
+    const mo = item as Record<string, unknown>;
+    if (mo.kind !== 'frameSelector' || typeof mo.id !== 'number') {
+      continue;
+    }
+    const parsed: FrameSelectorEntry[] = [];
+    if (Array.isArray(mo.entries)) {
+      for (const ev of mo.entries) {
+        if (!ev || typeof ev !== 'object') continue;
+        const eo = ev as Record<string, unknown>;
+        if (
+          typeof eo.timelineId === 'number' &&
+          typeof eo.frameTick === 'number' &&
+          typeof eo.weight === 'number'
+        ) {
+          parsed.push({
+            timelineId: eo.timelineId,
+            frameTick: eo.frameTick,
+            weight: eo.weight,
+            ...(typeof eo.minTick === 'number' ? { minTick: eo.minTick } : {}),
+            ...(typeof eo.maxTick === 'number' ? { maxTick: eo.maxTick } : {}),
+          });
+        }
+      }
+    }
+    const cm = mo.collapseMode === 'additive' || mo.collapseMode === 'simplex' ? mo.collapseMode : undefined;
+    if (parsed.length > 0 || cm !== undefined) {
+      map.set(mo.id, {
+        ...(parsed.length > 0 ? { entries: parsed } : {}),
+        ...(cm !== undefined ? { collapseMode: cm } : {}),
+      });
+    }
+  }
+  return map;
+}
+
+function attachEntriesToWorld(
+  world: WorldStateV9,
+  extrasById: Map<number, SavedFrameSelectorExtras>,
+): WorldStateV9 {
+  if (extrasById.size === 0) return world;
+  let changed = false;
+  const matters = world.matters.map((m) => {
+    if (m.kind !== 'frameSelector') return m;
+    const saved = extrasById.get(m.id);
+    if (!saved) return m;
+    const needEntries = (!m.entries || m.entries.length === 0) && saved.entries && saved.entries.length > 0;
+    const needMode = m.collapseMode === undefined && saved.collapseMode !== undefined;
+    if (!needEntries && !needMode) return m;
+    changed = true;
+    return {
+      ...m,
+      ...(needEntries ? { entries: saved.entries } : {}),
+      ...(needMode ? { collapseMode: saved.collapseMode } : {}),
+    };
+  });
+  return changed ? { ...world, matters } : world;
+}
+
+function injectEntriesIntoCanonicalJson(canonicalJson: string, world: WorldStateV9): string {
+  const extrasById = collectFrameSelectorExtras(world);
+  if (extrasById.size === 0) return canonicalJson;
+  const parsed = JSON.parse(canonicalJson) as Record<string, unknown>;
+  const matters = parsed.matters;
+  if (!Array.isArray(matters)) return canonicalJson;
+  let patched = false;
+  for (const item of matters) {
+    if (!item || typeof item !== 'object') continue;
+    const mo = item as Record<string, unknown>;
+    if (mo.kind === 'frameSelector' && typeof mo.id === 'number') {
+      const saved = extrasById.get(mo.id);
+      if (saved) {
+        if (!Array.isArray(mo.entries) && saved.entries && saved.entries.length > 0) {
+          mo.entries = saved.entries.map((e) => ({
+            timelineId: e.timelineId,
+            frameTick: e.frameTick,
+            weight: e.weight,
+            ...(e.minTick !== undefined ? { minTick: e.minTick } : {}),
+            ...(e.maxTick !== undefined ? { maxTick: e.maxTick } : {}),
+          }));
+          patched = true;
+        }
+        if (mo.collapseMode === undefined && saved.collapseMode !== undefined) {
+          mo.collapseMode = saved.collapseMode;
+          patched = true;
+        }
+      }
+    }
+  }
+  return patched ? canonicalJsonCompact(parsed) : canonicalJson;
+}
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -149,7 +314,7 @@ export class Mo2dWasmKernel {
     const out = this.callBytesInBytesOut(input, (p, l) =>
       this.exports.mo2d_world_canonical_json(p, l),
     );
-    return decoder.decode(out);
+    return injectEntriesIntoCanonicalJson(decoder.decode(out), world);
   }
 
   /** Parse & strictly validate canonical `.mo2d/v9.0` JSON text via Rust `mo2d-core`. */
@@ -162,7 +327,18 @@ export class Mo2dWasmKernel {
       this.exports.mo2d_world_canonical_json(p, l),
     );
     const parsed = JSON.parse(decoder.decode(canonicalBytes)) as Record<string, unknown>;
-    return worldFromWireJson(parsed);
+    const decoded = worldFromWireJson(parsed);
+    if (text.includes('"entries"') || text.includes('"collapseMode"')) {
+      const rawObj = JSON.parse(text) as Record<string, unknown>;
+      const entriesById = extractEntriesFromRawWorldJson(rawObj);
+      if (entriesById.size > 0) {
+        return {
+          world: attachEntriesToWorld(decoded.world, entriesById),
+          unknown: decoded.unknown,
+        };
+      }
+    }
+    return decoded;
   }
 
   /** Execute a single `WorldOp` inside Rust `mo2d-core::world_machine::world_step`. */
@@ -177,7 +353,10 @@ export class Mo2dWasmKernel {
     const out = this.callJsonInJsonOut<Record<string, unknown>>(req, (p, l) =>
       this.exports.mo2d_world_step(p, l),
     );
-    return stepResultFromWireJson(out);
+    const res = stepResultFromWireJson(out);
+    return res.kind === 'ok'
+      ? { kind: 'ok', world: preserveFrameSelectorEntries(world, res.world) }
+      : res;
   }
 
   /** Execute a sequence of `WorldOp`s inside Rust `mo2d-core::world_machine::world_run`. */
@@ -196,7 +375,10 @@ export class Mo2dWasmKernel {
     const out = this.callJsonInJsonOut<Record<string, unknown>>(req, (p, l) =>
       this.exports.mo2d_world_run(p, l),
     );
-    return stepResultFromWireJson(out);
+    const res = stepResultFromWireJson(out);
+    return res.kind === 'ok'
+      ? { kind: 'ok', world: preserveFrameSelectorEntries(world, res.world) }
+      : res;
   }
 
   /** Confluent descending multi-split inside Rust `mo2d-core`. */
@@ -222,7 +404,10 @@ export class Mo2dWasmKernel {
     const out = this.callJsonInJsonOut<Record<string, unknown>>(req, (p, l) =>
       this.exports.mo2d_split_edge_multi_descending(p, l),
     );
-    return stepResultFromWireJson(out);
+    const res = stepResultFromWireJson(out);
+    return res.kind === 'ok'
+      ? { kind: 'ok', world: preserveFrameSelectorEntries(world, res.world) }
+      : res;
   }
 
   /** Compute RFC-004 compact `SceneDigestV9` via Rust `mo2d-core`. */
