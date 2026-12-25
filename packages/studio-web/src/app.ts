@@ -21,6 +21,7 @@ import {
   isKeyframeHumanProtected,
   isVertexHumanProtected,
   runExact3DGridSweep,
+  SCALAR_UNIT,
   StageControllerV9,
   STD_ASSETS,
   trackTargetCanonicalKey,
@@ -2545,15 +2546,10 @@ function drawFrame(): void {
   filmstripCache.beginFrame();
 
   const isDriverPreview = controller.capability === 'driver';
-  // In Driver preview mode, expand active/hovered FrameSelector slots (max 3) into cached,
-  // isolated AE camera filmstrips so 7-slot rigs never overwhelm the canvas.
-  const driverTimelineRowY = new Map<
-    number,
-    { readonly centerY: number; readonly expanded: boolean; readonly height: number }
-  >();
-  const driverFilmstripWorldYToScreenY = new Map<number, number>();
-  let hasDriverFilmstrip = false;
-
+  // Pure Single World Coordinate System (RFC-004 §5.2):
+  // Never remap timeline/filmstrip Y into screen-pixel space. Derive filmstrip row height
+  // strictly from world-space lane spacing and let camera zoom drive semantic LOD in place.
+  const driverFilmstripWorldHeight = new Map<number, number>();
   const isTimelineRailTag = (tag: string): boolean =>
     tag === 'frameSelector.slot' ||
     tag === 'actionTimeline.main' ||
@@ -2562,38 +2558,34 @@ function drawFrame(): void {
   if (showVisualGuides && isDriverPreview) {
     const timelineLines = frame.view.guideLines
       .map((g, idx) => ({ g, idx }))
-      .filter(({ g }) => isTimelineRailTag(g.tag) && g.pts.length >= 2);
-    const activeFilmstripCount = timelineLines.filter(({ g }) => !g.dashed && Boolean(g.filmstrip)).length;
-    if (activeFilmstripCount > 0 || timelineLines.some(({ g }) => Boolean(g.filmstrip))) {
-      const expandableCount = Math.min(3, Math.max(activeFilmstripCount, 0));
-      if (expandableCount > 0) {
-        hasDriverFilmstrip = true;
-        const expandedHeight = expandableCount > 1 ? 34 : 42;
-        const compactHeight = 20;
-        const rowGap = 4;
-        let expandedUsed = 0;
-        const rows = timelineLines.map(({ g, idx }) => {
-          const slotKey = g.slotMeta
-            ? `slot:${g.slotMeta.selectorId}:${g.slotMeta.timelineId}`
-            : g.selectPort
-              ? `${g.selectPort.portId}:${g.selectPort.value}`
-              : null;
-          const isHovered = slotKey !== null && (slotKey === hoveredTrackKey || slotKey === hoveredSlotKey);
-          const expand =
-            Boolean(g.filmstrip) &&
-            ((!g.dashed && expandedUsed < 3) || (isHovered && expandedUsed < 3));
-          if (expand) expandedUsed += 1;
-          return { g, idx, expanded: expand, height: expand ? expandedHeight : compactHeight };
-        });
-        const totalH =
-          rows.reduce((acc, r) => acc + r.height, 0) + Math.max(0, rows.length - 1) * rowGap;
-        const [, defaultTopY] = worldMilliToCanvas(0, 800, cssW, cssH, pxPerUnit);
-        let cursorY = Math.max(cssH * 0.50, Math.min(defaultTopY - 12, cssH - totalH - 12));
-        for (const r of rows) {
-          const centerY = cursorY + r.height / 2;
-          driverTimelineRowY.set(r.idx, { centerY, expanded: r.expanded, height: r.height });
-          driverFilmstripWorldYToScreenY.set(Math.round(r.g.pts[0][1]), centerY);
-          cursorY += r.height + rowGap;
+      .filter(({ g }) => isTimelineRailTag(g.tag) && g.pts.length >= 2)
+      .sort((a, b) => a.g.pts[0][1] - b.g.pts[0][1]);
+    let expandedUsed = 0;
+    for (let i = 0; i < timelineLines.length; i++) {
+      const { g, idx } = timelineLines[i];
+      if (!g.filmstrip) continue;
+      const slotKey = g.slotMeta
+        ? `slot:${g.slotMeta.selectorId}:${g.slotMeta.timelineId}`
+        : g.selectPort
+          ? `${g.selectPort.portId}:${g.selectPort.value}`
+          : null;
+      const isHovered =
+        slotKey !== null && (slotKey === hoveredTrackKey || slotKey === hoveredSlotKey);
+      if ((!g.dashed || isHovered) && expandedUsed < 3) {
+        const prevDy =
+          i > 0 ? Math.abs(g.pts[0][1] - timelineLines[i - 1].g.pts[0][1]) : Infinity;
+        const nextDy =
+          i + 1 < timelineLines.length
+            ? Math.abs(timelineLines[i + 1].g.pts[0][1] - g.pts[0][1])
+            : Infinity;
+        const minGap = Math.min(prevDy, nextDy);
+        const worldStep = Number.isFinite(minGap) && minGap > 0 ? minGap : 56;
+        const worldH = Math.max(24, worldStep * 0.86);
+        const projH = (worldH / SCALAR_UNIT) * pxPerUnit;
+        // Semantic LOD: reveal cached filmstrip frames in place only when zoomed close enough
+        if (projH >= 14) {
+          driverFilmstripWorldHeight.set(idx, worldH);
+          expandedUsed += 1;
         }
       }
     }
@@ -2617,14 +2609,6 @@ function drawFrame(): void {
     for (let gIdx = 0; gIdx < frame.view.guideLines.length; gIdx++) {
       const g = frame.view.guideLines[gIdx];
       if (g.pts.length < 2) continue;
-      if (
-        hasDriverFilmstrip &&
-        (g.tag === 'actionTimeline.origin' ||
-          g.tag === 'actionTimeline.fork' ||
-          g.tag === 'frameSelector.cursor')
-      ) {
-        continue;
-      }
 
       const slotMeta = g.slotMeta;
       const slotKey = slotMeta
@@ -2634,7 +2618,9 @@ function drawFrame(): void {
         slotKey ?? (g.selectPort ? `${g.selectPort.portId}:${g.selectPort.value}` : null);
       const isHoveredTrack = trackKey !== null && trackKey === hoveredTrackKey;
       const isHoveredSlot = slotKey !== null && slotKey === hoveredSlotKey;
-      const driverRow = driverTimelineRowY.get(gIdx);
+      const filmWorldH = driverFilmstripWorldHeight.get(gIdx);
+      const filmProjH =
+        filmWorldH !== undefined ? (filmWorldH / SCALAR_UNIT) * pxPerUnit : undefined;
 
       ctx.save();
       let sx0 = 0;
@@ -2642,9 +2628,9 @@ function drawFrame(): void {
       let sx1 = 0;
       let sy1 = 0;
 
-      if (driverRow && driverRow.expanded && g.filmstrip) {
-        const [rawX0] = worldMilliToCanvas(g.pts[0][0], g.pts[0][1], cssW, cssH, pxPerUnit);
-        const [rawX1] = worldMilliToCanvas(
+      if (filmProjH !== undefined && g.filmstrip) {
+        const [rawX0, rawY0] = worldMilliToCanvas(g.pts[0][0], g.pts[0][1], cssW, cssH, pxPerUnit);
+        const [rawX1, rawY1] = worldMilliToCanvas(
           g.pts[g.pts.length - 1][0],
           g.pts[g.pts.length - 1][1],
           cssW,
@@ -2653,9 +2639,9 @@ function drawFrame(): void {
         );
         sx0 = Math.min(rawX0, rawX1);
         sx1 = Math.max(rawX0, rawX1);
-        sy0 = driverRow.centerY;
-        sy1 = driverRow.centerY;
-        const stripW = Math.max(120, sx1 - sx0);
+        sy0 = rawY0;
+        sy1 = rawY1;
+        const stripW = Math.max(1, sx1 - sx0);
 
         drawAeFilmstrip({
           ctx,
@@ -2663,9 +2649,9 @@ function drawFrame(): void {
           cache: filmstripCache,
           spec: g.filmstrip,
           x: sx0,
-          centerY: driverRow.centerY,
+          centerY: sy0,
           width: stripW,
-          height: driverRow.height,
+          height: filmProjH,
           colorHex: g.colorHex,
           keyframes: g.keyframes,
           dpr,
@@ -2675,9 +2661,9 @@ function drawFrame(): void {
 
         lastFilmstripScrubZones.push({
           x: sx0,
-          y: driverRow.centerY - driverRow.height / 2,
+          y: sy0 - filmProjH / 2,
           w: stripW,
-          h: driverRow.height,
+          h: filmProjH,
           portId: g.filmstrip.scrubPort,
           selectorId: slotMeta?.selectorId,
           timelineId: slotMeta?.timelineId,
@@ -2701,8 +2687,7 @@ function drawFrame(): void {
         if (g.dashed) ctx.setLineDash([5, 4]);
         ctx.beginPath();
         for (let i = 0; i < g.pts.length; i++) {
-          const [sx, rawSy] = worldMilliToCanvas(g.pts[i][0], g.pts[i][1], cssW, cssH, pxPerUnit);
-          const sy = driverRow ? driverRow.centerY : rawSy;
+          const [sx, sy] = worldMilliToCanvas(g.pts[i][0], g.pts[i][1], cssW, cssH, pxPerUnit);
           if (i === 0) {
             sx0 = sx;
             sy0 = sy;
@@ -2862,7 +2847,7 @@ function drawFrame(): void {
             timelineId: slotMeta?.timelineId,
             key: trackKey,
           });
-          if (!(driverRow && driverRow.expanded)) {
+          if (filmProjH === undefined) {
             lastTrackHitZones.push({
               x: Math.min(sx0, sx1),
               y: Math.min(sy0, sy1) - 7,
@@ -2880,7 +2865,7 @@ function drawFrame(): void {
 
       // Accumulate FrameSelector container bounds for all reference slots
       if (g.selectorGroup && isTimelineRailTag(g.tag)) {
-        const halfH = driverRow && driverRow.expanded ? driverRow.height / 2 + 4 : 13;
+        const halfH = filmProjH !== undefined ? filmProjH / 2 + 4 : 13;
         const labelPadLeft = g.label ? Math.max(46, ctx.measureText(g.label).width + 20) : 16;
         const gx0 = Math.min(sx0, sx1) - labelPadLeft;
         const gx1 = Math.max(sx0, sx1) + 14;
@@ -2982,12 +2967,7 @@ function drawFrame(): void {
 
   if (showVisualGuides || desc.alwaysShowHandles) {
     for (const h of frame.view.lensHandles) {
-      const [hx, rawHy] = worldMilliToCanvas(h.worldX, h.worldY, cssW, cssH, pxPerUnit);
-      const mappedHy =
-        hasDriverFilmstrip && h.id === 'timeline-playhead'
-          ? driverFilmstripWorldYToScreenY.get(Math.round(h.worldY))
-          : undefined;
-      const hy = mappedHy ?? rawHy;
+      const [hx, hy] = worldMilliToCanvas(h.worldX, h.worldY, cssW, cssH, pxPerUnit);
       lastHandleScreenPos.set(h.id, [hx, hy]);
 
       const colors = handleAccentColors(h.accent);

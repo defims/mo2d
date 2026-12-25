@@ -52,6 +52,7 @@ import { createSvfHandle, type BitmapTextureV9, type SvfHandle } from './render_
 import { type SceneNode } from './scene_tree.ts';
 import {
   actionTimelineLaneY,
+  computeCurveComplexBBox,
   evalParticlesSeeded,
   evalSkeletonPose,
   evalStage3DProjection,
@@ -832,6 +833,7 @@ export function evaluateDeclarativeStage(
     };
   }
 
+  const subjectLayoutBBox = computeCurveComplexBBox(world.complex);
   for (const m of world.matters) {
     if (rig.stage3DHeadTurn && (m.kind === 'sphereRig' || m.kind === 'stage3D')) {
       continue;
@@ -844,6 +846,7 @@ export function evaluateDeclarativeStage(
         matters: world.matters,
         activeTimelineId: danceActiveTl?.id,
         hasInteractiveHandleOnTimeline: false,
+        layoutBBox: subjectLayoutBBox,
         timelineSelectPort: danceSelectPort,
         timelineFilmstrip: danceFilmstrip ?? headFilmstrip,
       }),

@@ -155,11 +155,28 @@ export interface InteractiveLensHandle {
   readonly weightRing?: number;
 }
 
+/** Axis-aligned bounding box in world milli-unit space (`Scalar` coordinates). */
+export interface WorldBBox {
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+}
+
+/** World-space timeline desk placement derived from a subject's rest bounding box. */
+export interface TimelineWorldLayout {
+  readonly x0: number;
+  readonly x1: number;
+  readonly baseY: number;
+}
+
 /** Optional sibling context so `ActionTimeline` & `FrameSelector` project onto shared rails without duplicate lines. */
 export interface MatterVisualContext {
   readonly matters?: readonly Matter[];
   readonly activeTimelineId?: number;
   readonly hasInteractiveHandleOnTimeline?: boolean;
+  /** Optional subject rest bounding box in world milli-units so timelines sit cleanly below artwork. */
+  readonly layoutBBox?: WorldBBox;
   /** Optional discrete port mapping so clicking a timeline label/rail switches active action directly. */
   readonly timelineSelectPort?: {
     readonly portId: PortId;
@@ -562,14 +579,60 @@ export class PhysicsCheckpointCache {
 // ---------------------------------------------------------------------------
 
 /**
+ * Compute the rest axis-aligned bounding box of a `CurveComplex` in world milli-units.
+ * Returns `undefined` when the complex has no vertices.
+ */
+export function computeCurveComplexBBox(complex: CurveComplex): WorldBBox | undefined {
+  if (complex.vertices.length === 0) return undefined;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const v of complex.vertices) {
+    if (v.x < minX) minX = v.x;
+    if (v.y < minY) minY = v.y;
+    if (v.x > maxX) maxX = v.x;
+    if (v.y > maxY) maxY = v.y;
+  }
+  for (const e of complex.edges) {
+    if (e.ctrlX < minX) minX = e.ctrlX;
+    if (e.ctrlY < minY) minY = e.ctrlY;
+    if (e.ctrlX > maxX) maxX = e.ctrlX;
+    if (e.ctrlY > maxY) maxY = e.ctrlY;
+  }
+  if (!Number.isFinite(minX) || !Number.isFinite(minY)) return undefined;
+  return { minX, minY, maxX, maxY };
+}
+
+/**
+ * Resolve world-space timeline placement purely inside the unified `Scalar × Scalar` desk.
+ * When `ctx?.layoutBBox` is provided, places timelines cleanly below the subject's rest
+ * bounding box; otherwise falls back to `[-840, 840], baseY = 800`.
+ */
+export function resolveTimelineWorldLayout(ctx?: MatterVisualContext): TimelineWorldLayout {
+  const bbox = ctx?.layoutBBox;
+  if (!bbox) {
+    return { x0: -840, x1: 840, baseY: 800 };
+  }
+  const spanX = Math.max(0, bbox.maxX - bbox.minX);
+  const spanY = Math.max(0, bbox.maxY - bbox.minY);
+  const cx = Math.round((bbox.minX + bbox.maxX) / 2);
+  const halfW = Math.max(480, Math.min(920, Math.round(spanX * 0.56)));
+  const gapY = Math.max(96, Math.round(spanY * 0.14));
+  const baseY = Math.round(bbox.maxY + gapY);
+  return { x0: cx - halfW, x1: cx + halfW, baseY };
+}
+
+/**
  * Project all invisible `Matter` modules onto pure 2D control lines in world milli-unit space
  * (`[-1000, 1000]` matching `CurveComplex` `Scalar` coordinates).
  */
 export function actionTimelineLaneY(
   matter: ActionTimelineMatter,
   matters?: readonly Matter[],
+  baseY = 800,
 ): number {
-  if (matter.isMainDefault) return 800;
+  if (matter.isMainDefault) return baseY;
   if (matters) {
     const ordered = matters.filter(
       (m): m is ActionTimelineMatter => m.kind === 'actionTimeline',
@@ -578,10 +641,10 @@ export function actionTimelineLaneY(
     const branches = ordered.filter((m) => !m.isMainDefault);
     const idx = branches.findIndex((b) => b.id === matter.id);
     const step = ordered.length > 4 ? 42 : 56;
-    if (idx >= 0) return 800 + (hasMain ? idx + 1 : idx) * step;
+    if (idx >= 0) return baseY + (hasMain ? idx + 1 : idx) * step;
   }
   const laneIdx = (matter.id % 4) + 1;
-  return 800 + laneIdx * 56;
+  return baseY + laneIdx * 56;
 }
 
 const SLOT_PALETTE = ['#f59e0b', '#38bdf8', '#a78bfa', '#34d399', '#fb7185', '#f97316', '#22d3ee'] as const;
@@ -699,9 +762,9 @@ export function projectMatterVisuals(
         { ...matter, cursorTick: Math.round((tickPort / 1000) * matter.durationTicks) },
         clipPort,
       );
-      const x0 = -840;
-      const x1 = 840;
-      const y = 840;
+      const layout = resolveTimelineWorldLayout(ctx);
+      const { x0, x1 } = layout;
+      const y = layout.baseY + 40;
       lines.push({ tag: 'timeline.rail', colorHex: '#64748b', pts: [[x0, y], [x1, y]], closed: false, dashed: false });
       const px = x0 + (x1 - x0) * ev.normalizedPhase;
       lines.push({ tag: 'timeline.playhead', colorHex: '#f59e0b', pts: [[px, y - 90], [px, y + 90]], closed: false, dashed: false });
@@ -802,9 +865,9 @@ export function projectMatterVisuals(
         matter.durationTicks > 0
           ? Math.max(0, Math.min(1, matter.cursorTick / matter.durationTicks))
           : 0;
-      const x0 = -840;
-      const x1 = 840;
-      const y = actionTimelineLaneY(matter, ctx?.matters);
+      const layout = resolveTimelineWorldLayout(ctx);
+      const { x0, x1 } = layout;
+      const y = actionTimelineLaneY(matter, ctx?.matters, layout.baseY);
       const isSelected =
         ctx?.activeTimelineId !== undefined
           ? matter.id === ctx.activeTimelineId
@@ -843,7 +906,7 @@ export function projectMatterVisuals(
         lines.push({
           tag: 'actionTimeline.fork',
           colorHex: isSelected ? 'rgba(56, 189, 248, 0.55)' : 'rgba(100, 116, 139, 0.35)',
-          pts: [[forkX, 800], [forkX, y]],
+          pts: [[forkX, layout.baseY], [forkX, y]],
           closed: false,
           dashed: true,
         });
@@ -867,11 +930,11 @@ export function projectMatterVisuals(
       const entries = getFrameSelectorEntries(matter);
       const collapseMode = getFrameSelectorCollapseMode(matter);
       const effWeights = computeEffectiveSlotWeights(entries, collapseMode);
-      const x0 = -840;
-      const x1 = 840;
+      const layout = resolveTimelineWorldLayout(ctx);
+      const { x0, x1 } = layout;
 
       // Stack multiple FrameSelectors cleanly without colliding when two selectors share timelines
-      let baseY = 800;
+      let baseY = layout.baseY;
       if (ctx?.matters) {
         for (const prev of ctx.matters) {
           if (prev.kind !== 'frameSelector') continue;
