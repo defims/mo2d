@@ -4,7 +4,7 @@ title: "docs/ 知识库维护规程(OKF v0.2)"
 description: 本目录按 Open Knowledge Format v0.2 组织;任何会话(人或代理)对 docs/ 下 .md 的增删改必须遵守本规程并以 check-okf.py 校验。
 tags: [okf, governance, workflow]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T03:28:36Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: okf-spec
     resource: https://github.com/GoogleCloudPlatform/open-knowledge-format
@@ -54,7 +54,7 @@ sources:
 
 1. 改文档正文 → 更新其 frontmatter `generated`(实质性内容变更时;纯格式微调可不更新但要在 log 记录)。
 2. 新建/删除/更名文档 → 同步更新 `index.md`(描述取自该文档 `description`)。
-3. 在 `log.md` 追加当日条目(当日已有日期组就并入该组)。
+3. 在 `log.md` 追加当日条目(当日已有日期组就并入该组);每条精炼为 1–3 行,聚焦文档变更本身而非代码级 diff。
 4. 跑 `python3 docs/check-okf.py` —— 必须 0 error 才算完成。
 5. owner 评审通过的文档把 `status: draft` 翻成 `stable` 并补 `verified`。
 

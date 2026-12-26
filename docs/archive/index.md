@@ -35,4 +35,5 @@ Archived documents from the first-generation flecs-style bootstrapped ECS & `Lin
 
 ## Historical Logs (`history/`)
 
-* [log-2026-11-12.md](history/log-2026-11-12.md) - Archived `docs/log.md` entries (`2026-11-11` – `2026-12-19`), retained verbatim for provenance
+* [log-2026-11-12.md](history/log-2026-11-12.md) - Archived `docs/log.md` entries (`2026-11-11` – `2026-12-25`), retained verbatim for provenance
+* [milestones-m0-m6.md](history/milestones-m0-m6.md) - Completed M0–M6 execution milestones archived from `docs/architecture.md`

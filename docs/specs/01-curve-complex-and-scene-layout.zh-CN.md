@@ -1,23 +1,23 @@
 ---
 type: Design Document
-title: "RFC-001 (v9.0)：CurveComplex 内存布局、归纳 SceneTree、WorldMachine 与三元 Op"
-description: mo2d v9.0 公理一、二、四的底层工程规范——纯二维共边半边 CurveComplex、静态正权 PosWeight > 0、双边色 BilateralColor、内禀无环 SceneTree、WorldMachine 不变量及三元平权 Op（Deform / Edit / Branch）。
-tags: [rfc-001, v9.1, v9.0, curve-complex, half-edge, scene-tree, world-machine, op, mvcc, arena, sparse-track, zh-CN]
+title: "RFC-001：CurveComplex 内存布局、归纳 SceneTree、WorldMachine 与三元 Op"
+description: mo2d 公理一、二、四的底层工程规范——纯二维共边半边 CurveComplex、静态正权 PosWeight > 0、双边色 BilateralColor、内禀无环 SceneTree、WorldMachine 不变量及三元平权 Op（Deform / Edit / Branch）。
+tags: [rfc-001, v9.1, curve-complex, half-edge, scene-tree, world-machine, op, mvcc, arena, sparse-track, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-25T15:11:37Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
-    title: "本 bundle:技术白皮书 v9.0"
+    title: "本 bundle:技术白皮书 v9.1"
 ---
 
 [English](01-curve-complex-and-scene-layout.md) | **简体中文**
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# RFC-001 (v9.0)：`CurveComplex` 内存布局、归纳 `SceneTree`、`WorldMachine` 与三元 `Op`
+# RFC-001：`CurveComplex` 内存布局、归纳 `SceneTree`、`WorldMachine` 与三元 `Op`
 
-**状态：** 生效规范（`v9.0`） | **形式化镜像：** `formal/Mo2dV9/{CurveComplex,SceneTree,CoCreateAndCaps,WorldMachine}.lean`[^whitepaper-v9]
+**状态：** 生效规范 | **形式化镜像：** `formal/Mo2dV9/{CurveComplex,SceneTree,CoCreateAndCaps,WorldMachine}.lean`[^whitepaper-v9]
 
 ---
 

@@ -22,11 +22,11 @@ mo2d 官方文档库。
 
 * [whitepaper-v9.zh-CN.md](whitepaper-v9.zh-CN.md) - **从这里开始 —— 《mo2d 技术白皮书 v9.1（五公理正交内核、多元宇宙动作时间线与 Lean 4 构造性机证版）》**：纯 2D `CurveComplex`、内禀无环 `SceneTree`、可复合 `LawfulLens`、多元宇宙 `ActionTimeline`（主时间线即默认全局动作）、一级 `FrameSelector` 线与 3D 球形双选择器 180° 转头融合、统一 `SimplexWeights` `BlendSpace` 驱动的无形 `Matter` + 无环 16 步 RK4 $SE(2)$ SVF `WarpDAG`、三元平权 `Op`（`Deform`/`Edit`/`Branch`）与人机往复共创 / 造车开车 `Capability` 封装，由 Lean 4.14.0（`formal/Mo2dV9/`）构造性机证
 * [specs/index.zh-CN.md](specs/index.zh-CN.md) - **v9.x 核心工程规格（`docs/specs/`）**：
-  * [RFC-001 (v9.0)：`CurveComplex` 内存布局、归纳 `SceneTree`、`WorldMachine` 与三元 `Op`](specs/01-curve-complex-and-scene-layout.zh-CN.md)
-  * [RFC-002 (v9.0)：双边扩散曲线 / SDF 渲染、四态 `BlendMode`、`clipFace` 与 16 步 RK4 $SE(2)$ SVF `WarpDAG` GPU 管线](specs/02-diffusion-render-and-warp-gpu.zh-CN.md)
-  * [RFC-003 (v9.1)：标准 `Matter` 库、可复合 `LawfulLens`、多元宇宙 `ActionTimeline`、帧选择器线、统一 `BlendSpace` 与 `@std/*` 开箱预置资产](specs/03-matter-library-and-blendspace.zh-CN.md)
-  * [RFC-004 (v9.0)：人机往复共创、舞台交互、`SemanticDiff`、MVCC `Branch` 与造车/开车端口协议](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md)
-* [architecture.zh-CN.md](architecture.zh-CN.md) - **v9.1 系统架构与演进路线图**：从 `formal/Mo2dV9/`（7 模块）形式化内核到 Rust/WebGPU 运行时的模块映射、CPU 确定性预言机 + GPU 一致性加速、增量脏区渲染、显式非目标与 M0–M6 里程碑
+  * [RFC-001：`CurveComplex` 内存布局、归纳 `SceneTree`、`WorldMachine` 与三元 `Op`](specs/01-curve-complex-and-scene-layout.zh-CN.md)
+  * [RFC-002：双边扩散曲线 / SDF 渲染、四态 `BlendMode`、`clipFace` 与 16 步 RK4 $SE(2)$ SVF `WarpDAG` GPU 管线](specs/02-diffusion-render-and-warp-gpu.zh-CN.md)
+  * [RFC-003：标准 `Matter` 库、可复合 `LawfulLens`、多元宇宙 `ActionTimeline`、帧选择器线、统一 `BlendSpace` 与 `@std/*` 开箱预置资产](specs/03-matter-library-and-blendspace.zh-CN.md)
+  * [RFC-004：人机往复共创、舞台交互、`SemanticDiff`、MVCC `Branch` 与造车/开车端口协议](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md)
+* [architecture.zh-CN.md](architecture.zh-CN.md) - **v9.1 系统架构与数据流**：仓库包依赖拓扑、`formal/Mo2dV9/`（7 模块）形式化内核到 Rust/WebGPU 运行时的模块映射、单帧确定性数据流、CPU 确定性预言机 + GPU 一致性加速、增量脏区渲染与显式非目标
 * [file-format.zh-CN.md](file-format.zh-CN.md) - **v9.1 文件格式（`.mo2d`）**：`CurveComplex`、`SceneTree`（零空间变换）、`Matter`（含稀疏 `Track<τ>` 与多槽位 `FrameSelector`）、`EncapsulatedAsset`（私有库 + `PublicInterface`）与 `Op` 日志的目录工程 / 单文件包双形态规范
 
 # 产品全景、创作者指南与术语表

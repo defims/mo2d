@@ -4,7 +4,7 @@ title: "Animation Software Landscape & AI-Era Replacement Audit"
 description: Consolidated first-principles survey of 20+ traditional & AI-era animation tools alongside the SVML-pattern AI-era replacement audit (14 pipeline stages + 16 mechanisms), informing mo2d v9.0 positioning and creator concepts.
 tags: [research, landscape, ai-era, svml, survey, first-principles, essential-incidental, ai-tools, replacement-audit]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: adobe-animate
     resource: https://helpx.adobe.com/animate/desktop.html
@@ -745,5 +745,5 @@ pointer events to script words/beats.
 
 ### 5. Sources
 
-Hypit custom-components + docs (fetched 2026-11-22); Open Trend listing; the mo2d bundle docs
-(vision §6.1, landscape, line-model, relations, [decisions.md](../archive/ecs-v1/decisions.md) D7/D10). See frontmatter `sources`.
+Hypit custom-components[^hypit-components] + docs[^hypit-docs] (fetched 2026-11-22); Open Trend listing[^opentrend-hypit]; Remotion[^remotion]; the mo2d bundle docs
+(vision §6.1[^vision-doc], landscape, line-model[^line-model-doc], relations[^relations-doc], [decisions.md](../archive/ecs-v1/decisions.md)[^decisions-doc] D7/D10). See frontmatter `sources`.

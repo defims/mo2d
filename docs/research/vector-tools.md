@@ -4,7 +4,7 @@ title: "Mainstream Vector Editors: Tool Inventory Comparison and the Minimal Too
 description: Tool-by-tool inventory of the mainstream vector editors (Illustrator ~35 tools, Inkscape ~22, Affinity/CorelDRAW ~25, Figma ~10, Boxy SVG ~14, Vectr ~8), the cross-editor intersection, and the derived minimal tool set — six interaction tools + four panels + undo — each mapped to mo2d's primitives with landed/pending status; in mo2d the four panels are four on-demand projection-line groups, never resident UI (§4).
 tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison, d34, d38, d39, d41, d42, d44]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: adobe-tools
     resource: https://helpx.adobe.com/illustrator/desktop/get-started/learn-the-basics/select-and-use-tools-in-the-toolbar.html
@@ -42,20 +42,20 @@ sources:
 > - **Layers / Clipping Masks / Blend Modes** → Intrinsically acyclic `SceneTree`, orthogonal `clipFace : Option FaceId`, 4-state `BlendMode` (`Normal | Multiply | Screen | Add`)
 > - **Warp / Puppet / Transform Panels** → Invisible `Matter` (`SkeletonMatter`, `SphereRigMatter`, `Stage3DMatter`) + `Visualizable` 2D lines + bidirectional `LawfulLens` + RK4 $SE(2)$ SVF `WarpDAG`
 
-Companion to [landscape.md](landscape-and-ai-era.md) (which covers *animation* software). Here: *vector
+Companion to [landscape.md](landscape-and-ai-era.md)[^landscape-doc] (which covers *animation* software). Here: *vector
 editors* — what tools they ship, what the cross-editor intersection is, and the derived
-**minimal tool set** with the mo2d mapping. Survey date 2026-11-22.
+**minimal tool set** with the mo2d mapping. Survey date 2026-11-22.[^wiki-comparison]
 
 ## 1. Inventory by editor
 
 | Editor | Tool count (approx) | Tools (grouped) |
 |---|---|---|
-| Illustrator (full toolbar) | ~35 | **Select** (selection V · direct A · group · artboard · slice) · **Draw** (pen P · add/delete/switch anchor · curvature · pencil N · smooth · brush B · width Shift+W · type T +7 variants · line · arc · spiral · rect grid · polar grid · rect M · rounded rect · ellipse L · polygon · star · flare) · **Modify** (rotate R · reflect O · scale S · shear · reshape · free transform E · blend W · graph J · eyedropper I · measure · mesh U · gradient G · eraser Shift+E · scissors C · knife) · **Nav** (hand H · zoom Z) · paint modes (normal/behind/inside) |
-| Inkscape | ~22 | selector S · node N · tweak W · spray A · measure M · zoom Z · rect R · 3D box · ellipse E · star * · spiral I · pencil P · bezier pen B · calligraphy C · eraser E · paint bucket U · text T · connector O · gradient G · mesh · dropper D · dialogs |
+| Illustrator (full toolbar)[^adobe-tools] | ~35 | **Select** (selection V · direct A · group · artboard · slice) · **Draw** (pen P · add/delete/switch anchor · curvature · pencil N · smooth · brush B · width Shift+W · type T +7 variants · line · arc · spiral · rect grid · polar grid · rect M · rounded rect · ellipse L · polygon · star · flare) · **Modify** (rotate R · reflect O · scale S · shear · reshape · free transform E · blend W · graph J · eyedropper I · measure · mesh U · gradient G · eraser Shift+E · scissors C · knife) · **Nav** (hand H · zoom Z) · paint modes (normal/behind/inside) |
+| Inkscape[^inkscape-glossary][^inkscape-wikibooks] | ~22 | selector S · node N · tweak W · spray A · measure M · zoom Z · rect R · 3D box · ellipse E · star * · spiral I · pencil P · bezier pen B · calligraphy C · eraser E · paint bucket U · text T · connector O · gradient G · mesh · dropper D · dialogs |
 | Affinity Designer / CorelDRAW | ~25 each | move · node · pen/pencil/brush · shape builder · frame/artistic text · gradient · transparency · fill · colour picker · vector crop · corner · point transform · measure/dimension · artistic media · smear/twirl/attract/repel · erase/virtual-segment-delete · free-transform · zoom/view (Corel adds: polydraw, B-spline, 3-point curve, dimension, connector) |
-| Figma | ~10 | move V · frame F · region shapes (R rect / O ellipse / L line / polygon) · pen P · pencil B · text T · comment C · hand H · scale K + **vector networks** (unique), components/auto-layout (panel-level) |
-| Boxy SVG (minimalist) | ~14 tools + 6 panels | select · node · pencil · pen · **14 parametric shapes** (rect · circle · ellipse · ring · pie · crescent · triangle · n-gon · star · cog · arrow · cross · line · polyline) · text · gradient · eyedropper · zoom/pan; panels: Fill&Stroke · Compositing (layers) · Arrangement (align/transform/z-order) · Typography · View |
-| Vectr (minimalist) | ~8 | move · pen/pencil path · rect/ellipse/line · text · background · pages |
+| Figma[^figma-dev] | ~10 | move V · frame F · region shapes (R rect / O ellipse / L line / polygon) · pen P · pencil B · text T · comment C · hand H · scale K + **vector networks** (unique), components/auto-layout (panel-level) |
+| Boxy SVG (minimalist)[^boxy-press] | ~14 tools + 6 panels | select · node · pencil · pen · **14 parametric shapes** (rect · circle · ellipse · ring · pie · crescent · triangle · n-gon · star · cog · arrow · cross · line · polyline) · text · gradient · eyedropper · zoom/pan; panels: Fill&Stroke · Compositing (layers) · Arrangement (align/transform/z-order) · Typography · View |
+| Vectr (minimalist)[^vectr] | ~8 | move · pen/pencil path · rect/ellipse/line · text · background · pages |
 
 ## 2. The intersection — what every editor ships
 

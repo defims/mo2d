@@ -1,29 +1,29 @@
 ---
 type: Design Document
-title: "RFC-003 (v9.1): Standard Matter Library, Composable LawfulLens, Multiverse ActionTimelines, FrameSelector Lines, Unified BlendSpace & Starter Assets"
-description: Normative specification for mo2d v9.1 Axiom 3 — invisible high-dimensional Matter modules (Multiverse ActionTimeline & FrameSelector lines, SphereRig dual-selector 180° fusion, Skeleton, Stage3D, Particle, Bitmap, decoupled PhysicsStep), bidirectional LawfulLens composition, unified SimplexWeights BlendSpace, acyclic WarpDAG, and the 8 canonical @std/* EncapsulatedAsset starter presets.
-tags: [rfc-003, v9.1, v9.0, matter, lawful-lens, blend-space, simplex-weights, sphere-rig, sphere-fusion, skeleton, stage3d, timeline, multiverse-timeline, frame-selector, physics-step, standard-library, encapsulated-asset]
+title: "RFC-003: Standard Matter Library, Composable LawfulLens, Multiverse ActionTimelines, FrameSelector Lines, Unified BlendSpace & Starter Assets"
+description: Normative specification for Axiom 3 — invisible high-dimensional Matter modules (Multiverse ActionTimeline & FrameSelector lines, SphereRig dual-selector 180° fusion, Skeleton, Stage3D, Particle, Bitmap, decoupled PhysicsStep), bidirectional LawfulLens composition, unified SimplexWeights BlendSpace, acyclic WarpDAG, and the 8 canonical @std/* EncapsulatedAsset starter presets.
+tags: [rfc-003, v9.1, matter, lawful-lens, blend-space, simplex-weights, sphere-rig, sphere-fusion, skeleton, stage3d, timeline, multiverse-timeline, frame-selector, physics-step, standard-library, encapsulated-asset]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T03:38:04Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
     title: "This bundle: Technical Whitepaper v9.1"
   - id: rfc-001
     resource: /specs/01-curve-complex-and-scene-layout.md
-    title: "This bundle: RFC-001 (v9.0)"
+    title: "This bundle: RFC-001"
   - id: rfc-004
     resource: /specs/04-cocreate-diff-and-asset-protocol.md
-    title: "This bundle: RFC-004 (v9.0)"
+    title: "This bundle: RFC-004"
 ---
 
 **English** | [简体中文](03-matter-library-and-blendspace.zh-CN.md)
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# RFC-003 (v9.1): Standard `Matter` Library, Multiverse `ActionTimeline`s, `FrameSelector` Lines & Unified `BlendSpace`
+# RFC-003: Standard `Matter` Library, Multiverse `ActionTimeline`s, `FrameSelector` Lines & Unified `BlendSpace`
 
-**Status:** Normative (`v9.1`) | **Formal Mirror:** `formal/Mo2dV9/{MatterLens,WorldMachine}.lean`[^whitepaper-v9][^rfc-001]
+**Status:** Normative | **Formal Mirror:** `formal/Mo2dV9/{MatterLens,WorldMachine}.lean`[^whitepaper-v9][^rfc-001]
 
 ---
 

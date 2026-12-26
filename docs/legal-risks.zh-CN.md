@@ -4,14 +4,11 @@ title: "法务风险登记册(2026-11-12 审计)"
 description: mo2d 项目法务风险十项——GPL 隔离(BUI/Blender)、Moho 商标与"mo"命名、EULA/净室纪律、教程语料红线、格式事实表版权、参照许可证(已盘面验证 MIT/Apache)、专利未检索声明、自身 MIT OR Apache-2.0 双许可 + NOTICE 已落地、AI 隐私远期;各附等级/缓解/红线与待办清单。
 tags: [legal, risk-register, license, gpl, trademark, clean-room]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T03:28:36Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: bui-repo
     resource: https://github.com/ppmpreetham/BUI
     title: "BUI(GPL-3.0,含 Blender GPL-2+ 衍生代码——仅设计参照)"
-  - id: arch-doc
-    resource: /architecture.zh-CN.md
-    title: "本 bundle:v9.0 系统架构（§2 净室损伤渲染红线）"
 ---
 
 [English](legal-risks.md) | **简体中文**

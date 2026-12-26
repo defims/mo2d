@@ -4,7 +4,7 @@ title: "主流矢量编辑器工具清单对比与最小工具集"
 description: 主流矢量编辑器逐个工具清单(Illustrator ~35、Inkscape ~22、Affinity/CorelDRAW ~25、Figma ~10、Boxy SVG ~14、Vectr ~8),跨编辑器交集,以及推导出的最小工具集——六个交互工具+四个面板+撤销,每个都映射到 mo2d 原语并标注落地状态;在 mo2d 中四面板即四组按需展开的投影线,绝不是常驻界面(§4)。
 tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison, d34, d38, d39, d41, d42, d44]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: adobe-tools
     resource: https://helpx.adobe.com/illustrator/desktop/get-started/learn-the-basics/select-and-use-tools-in-the-toolbar.html
@@ -42,18 +42,18 @@ sources:
 > - **图层 / 剪切蒙版 / 混合模式** → 内禀无环 `SceneTree`、正交 `clipFace : Option FaceId` 与四态 `BlendMode`（`Normal | Multiply | Screen | Add`）
 > - **网格变形 / 操控变形 / 变换面板** → 无形 `Matter`（`SkeletonMatter`/`SphereRigMatter`/`Stage3DMatter`）+ `Visualizable` 二维控制线 + 双向 `LawfulLens` + RK4 $SE(2)$ SVF `WarpDAG`
 
-[landscape.md](landscape-and-ai-era.zh-CN.md)(动画软件)的姊妹篇:这里是**矢量编辑器**——各家装了什么工具、跨编辑器交集是什么、推导出的**最小工具集**与 mo2d 映射。调研日期 2026-11-22。
+[landscape.md](landscape-and-ai-era.zh-CN.md)[^landscape-doc](动画软件)的姊妹篇:这里是**矢量编辑器**——各家装了什么工具、跨编辑器交集是什么、推导出的**最小工具集**与 mo2d 映射。调研日期 2026-11-22。[^wiki-comparison]
 
 ## 1. 逐编辑器清单
 
 | 编辑器 | 工具数(约) | 工具(分组) |
 |---|---|---|
-| Illustrator(完整工具栏) | ~35 | **选择**(选择 V · 直接选择 A · 组选择 · 画板 · 切片) · **绘制**(钢笔 P · 添加/删除/切换锚点 · 曲率 · 铅笔 N · 平滑 · 画笔 B · 宽度 Shift+W · 文字 T+7 变体 · 直线 · 弧线 · 螺旋 · 矩形网格 · 极坐标网格 · 矩形 M · 圆角矩形 · 椭圆 L · 多边形 · 星形 · 光晕) · **修改**(旋转 R · 镜像 O · 缩放 S · 倾斜 · 重塑 · 自由变换 E · 混合 W · 图表 J · 吸管 I · 测量 · 网格 U · 渐变 G · 橡皮 Shift+E · 剪刀 C · 刻刀) · **导航**(抓手 H · 缩放 Z) · 绘制模式(正常/后方/内部) |
-| Inkscape | ~22 | 选择器 S · 节点 N · 微调 W · 喷涂 A · 测量 M · 缩放 Z · 矩形 R · 3D 盒 · 椭圆 E · 星形 * · 螺旋 I · 铅笔 P · 贝塞尔笔 B · 书法 C · 橡皮 E · 油漆桶 U · 文字 T · 连接器 O · 渐变 G · 网格 · 取色 D · 对话框 |
+| Illustrator(完整工具栏)[^adobe-tools] | ~35 | **选择**(选择 V · 直接选择 A · 组选择 · 画板 · 切片) · **绘制**(钢笔 P · 添加/删除/切换锚点 · 曲率 · 铅笔 N · 平滑 · 画笔 B · 宽度 Shift+W · 文字 T+7 变体 · 直线 · 弧线 · 螺旋 · 矩形网格 · 极坐标网格 · 矩形 M · 圆角矩形 · 椭圆 L · 多边形 · 星形 · 光晕) · **修改**(旋转 R · 镜像 O · 缩放 S · 倾斜 · 重塑 · 自由变换 E · 混合 W · 图表 J · 吸管 I · 测量 · 网格 U · 渐变 G · 橡皮 Shift+E · 剪刀 C · 刻刀) · **导航**(抓手 H · 缩放 Z) · 绘制模式(正常/后方/内部) |
+| Inkscape[^inkscape-glossary][^inkscape-wikibooks] | ~22 | 选择器 S · 节点 N · 微调 W · 喷涂 A · 测量 M · 缩放 Z · 矩形 R · 3D 盒 · 椭圆 E · 星形 * · 螺旋 I · 铅笔 P · 贝塞尔笔 B · 书法 C · 橡皮 E · 油漆桶 U · 文字 T · 连接器 O · 渐变 G · 网格 · 取色 D · 对话框 |
 | Affinity Designer / CorelDRAW | 各 ~25 | 移动 · 节点 · 钢笔/铅笔/画笔 · 形状生成器 · 框架/美术文本 · 渐变 · 透明度 · 填充 · 取色器 · 矢量裁剪 · 圆角 · 点变换 · 测量/标注 · 艺术笔 · 涂抹/扭曲/吸引/排斥 · 擦除/虚拟段删除 · 自由变换 · 缩放/视图(Corel 另有:多段绘制、B 样条、三点曲线、标注、连接器) |
-| Figma | ~10 | 移动 V · 框架 F · 区域形状(矩形 R/椭圆 O/直线 L/多边形) · 钢笔 P · 铅笔 B · 文字 T · 评论 C · 抓手 H · 缩放 K + **矢量网络**(独有)、组件/自动布局(面板层) |
-| Boxy SVG(极简派) | ~14 工具+6 面板 | 选择 · 节点 · 铅笔 · 钢笔 · **14 种参数形状**(矩形 · 圆 · 椭圆 · 环 · 扇形 · 弓形 · 三角 · n 边形 · 星 · 齿轮 · 箭头 · 十字 · 直线 · 折线) · 文字 · 渐变 · 取色 · 缩放/平移;面板:填充描边 · 合成(层) · 排列(对齐/变换/次序) · 排版 · 视图 |
-| Vectr(极简派) | ~8 | 移动 · 路径(钢笔/铅笔) · 矩形/椭圆/直线 · 文字 · 背景 · 页面 |
+| Figma[^figma-dev] | ~10 | 移动 V · 框架 F · 区域形状(矩形 R/椭圆 O/直线 L/多边形) · 钢笔 P · 铅笔 B · 文字 T · 评论 C · 抓手 H · 缩放 K + **矢量网络**(独有)、组件/自动布局(面板层) |
+| Boxy SVG(极简派)[^boxy-press] | ~14 工具+6 面板 | 选择 · 节点 · 铅笔 · 钢笔 · **14 种参数形状**(矩形 · 圆 · 椭圆 · 环 · 扇形 · 弓形 · 三角 · n 边形 · 星 · 齿轮 · 箭头 · 十字 · 直线 · 折线) · 文字 · 渐变 · 取色 · 缩放/平移;面板:填充描边 · 合成(层) · 排列(对齐/变换/次序) · 排版 · 视图 |
+| Vectr(极简派)[^vectr] | ~8 | 移动 · 路径(钢笔/铅笔) · 矩形/椭圆/直线 · 文字 · 背景 · 页面 |
 
 ## 2. 交集——每个编辑器都装的
 

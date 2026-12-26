@@ -4,7 +4,7 @@ title: "动画软件全景调研与 AI 时代替代审视"
 description: 合并传统与 AI 时代 20+ 款动画工具第一性原理调研及基于 SVML 范式的 AI 时代替代审视（14 环节 + 16 机制），作为 mo2d v9.0 产品定位与创作概念层的参考调研依据。
 tags: [research, landscape, ai-era, svml, survey, first-principles, essential-incidental, ai-tools, replacement-audit, zh-CN]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: adobe-animate
     resource: https://helpx.adobe.com/animate/desktop.html
@@ -518,4 +518,4 @@ render in bulk"),交互式 Studio 预览,开源核心+公司付费授权。
 
 ### 5. 来源
 
-Hypit custom-components + docs(2026-11-22 抓取);Open Trend 条目;mo2d bundle 文档(vision §6.1、landscape、line-model、relations、[decisions.md](../archive/ecs-v1/decisions.md) D7/D10)。见 frontmatter `sources`。
+Hypit custom-components[^hypit-components] + docs[^hypit-docs](2026-11-22 抓取);Open Trend 条目[^opentrend-hypit];Remotion[^remotion];mo2d bundle 文档(vision §6.1[^vision-doc]、landscape、line-model[^line-model-doc]、relations[^relations-doc]、[decisions.md](../archive/ecs-v1/decisions.md)[^decisions-doc] D7/D10)。见 frontmatter `sources`。

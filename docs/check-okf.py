@@ -10,6 +10,10 @@
 6. sources(若存在)每条必须含 resource。
 7. 双语成对完整性(2026-11-12):每个非保留 .md 必须有语言孪生
    (X.md ↔ X.zh-CN.md;index.md ↔ index.zh-CN.md;log.md 豁免——日志不翻译)。
+8. 现役文档与根文档的相对链接有效性(豁免 log.md 与 archive/ 子目录历史档案)。
+9. 现役规范文档中英双语标题数量一致。
+10. 现役概念文档 frontmatter sources[].id 与正文 [^id] 闭环(接受正文 [^id]: 定义)。
+11. 双语行数比 [0.80, 1.25](normative 报错, research/ 仅 WARN)。
 
 用法:python3 docs/check-okf.py   (在仓库任意位置运行;退出码 0=通过)
 """
@@ -122,7 +126,7 @@ def main() -> int:
         if not twin.exists():
             errors.append(f"{rel}: 缺少语言孪生 {twin.name}(双语成对完整性)")
     # 规则 8: 现役文档与根文档的相对链接有效性(豁免 log.md 与 archive/ 子目录历史档案)
-    link_re = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
+    link_re = re.compile(r"\[(?!\^)[^\]]*\]\(([^)]+)\)")
     link_targets = [
         p
         for p in sorted(BUNDLE.rglob("*.md"))
@@ -135,8 +139,9 @@ def main() -> int:
             link_targets.append(candidate)
     for path in link_targets:
         text = path.read_text(encoding="utf-8")
-        # 跳过 fenced code block
+        # 跳过 fenced code block 与行内代码
         text_no_code = re.sub(r"```[\s\S]*?```", "", text)
+        text_no_code = re.sub(r"`[^`\n]*`", "", text_no_code)
         for m in link_re.finditer(text_no_code):
             target = m.group(1).strip()
             if target.startswith(("http://", "https://", "mailto:", "#", "file://")):
@@ -149,6 +154,7 @@ def main() -> int:
                 disp = path.relative_to(BUNDLE.parent)
                 errors.append(f"{disp}: 断链 {target}")
     # 规则 9: 现役规范文档中英双语标题数量一致
+    warnings: list[str] = []
     for path in sorted(BUNDLE.rglob("*.md")):
         rel = path.relative_to(BUNDLE)
         if rel == Path("log.md") or path.name.endswith(".zh-CN.md"):
@@ -157,11 +163,46 @@ def main() -> int:
             continue
         twin = path.with_name(path.stem + ".zh-CN.md")
         if twin.exists():
-            en_h = sum(1 for l in path.read_text(encoding="utf-8").splitlines() if l.startswith("#"))
-            zh_h = sum(1 for l in twin.read_text(encoding="utf-8").splitlines() if l.startswith("#"))
+            en_lines = path.read_text(encoding="utf-8").splitlines()
+            zh_lines = twin.read_text(encoding="utf-8").splitlines()
+            en_h = sum(1 for l in en_lines if l.startswith("#"))
+            zh_h = sum(1 for l in zh_lines if l.startswith("#"))
             if en_h != zh_h:
                 errors.append(f"{rel}: 双语标题数量不一致 (EN={en_h}, ZH={zh_h})")
+            # 规则 11: 双语行数比 [0.80, 1.25](normative 报错, research 仅 WARN)
+            if en_lines:
+                ratio = len(zh_lines) / len(en_lines)
+                if ratio < 0.80 or ratio > 1.25:
+                    msg = f"{rel}: 双语行数比偏离 [0.80, 1.25] (EN={len(en_lines)}, ZH={len(zh_lines)}, ratio={ratio:.2f})"
+                    if rel.parts[0] == "research":
+                        warnings.append(msg)
+                    else:
+                        errors.append(msg)
+    # 规则 10: 现役概念文档 frontmatter sources[].id 与正文 [^id] 闭环(豁免 archive/)
+    for path in sorted(BUNDLE.rglob("*.md")):
+        rel = path.relative_to(BUNDLE)
+        if rel.parts[0] == "archive" or path.name in ("index.md", "index.zh-CN.md", "log.md"):
+            continue
+        text = path.read_text(encoding="utf-8")
+        m_fm = re.match(r"^---\n(.*?)\n---\n(.*)$", text, flags=re.DOTALL)
+        if not m_fm:
+            continue
+        fm_block, body = m_fm.group(1), m_fm.group(2)
+        src_ids = re.findall(r"^\s*-\s*id:\s*([A-Za-z0-9_.-]+)\s*$", fm_block, flags=re.MULTILINE)
+        body_clean = re.sub(r"```[\s\S]*?```", "", body)
+        body_clean = re.sub(r"`[^`\n]*`", "", body_clean)
+        def_ids = set(re.findall(r"^\[\^([A-Za-z0-9_.-]+)\]:", body_clean, flags=re.MULTILINE))
+        body_no_defs = re.sub(r"^\[\^([A-Za-z0-9_.-]+)\]:", "", body_clean, flags=re.MULTILINE)
+        used_ids = set(re.findall(r"\[\^([A-Za-z0-9_.-]+)\]", body_no_defs))
+        unused_src = [sid for sid in src_ids if sid not in used_ids]
+        missing_src = sorted(used_ids - set(src_ids) - def_ids)
+        if unused_src:
+            errors.append(f"{rel}: frontmatter sources 未在正文引用: {unused_src}")
+        if missing_src:
+            errors.append(f"{rel}: 正文脚注缺少 sources/本地定义: {missing_src}")
     print(f"OKF v0.2 check on {BUNDLE}: {concepts} concept docs, reserved files: {sorted(reserved_seen)}")
+    for w in warnings:
+        print(f"WARN: {w}")
     if errors:
         print(f"FAIL ({len(errors)}):")
         for e in errors:

@@ -1,29 +1,29 @@
 ---
 type: Design Document
-title: "RFC-004 (v9.0): Human-AI Round-Trip Co-Creation, Stage Interaction, SemanticDiff, MVCC Branch & Builder/Driver Protocol"
-description: Normative collaboration, stage interaction, Semantic Zoom expansion, and AI protocol for mo2d v9.1 Axiom 4 — compact topology digests, direct Visualizable canvas interaction, 3-domain Fractal Semantic Zoom (SceneTree [hosting native EncapsulatedAsset nodes], CurveComplex, ActionTimeline+WarpDAG), lossless drag coalescing into SemanticDiff, disjoint auto-rebase, human_protected_safety, topoEpoch guards, MVCC Branch overlays, and Builder vs. Driver PublicInterface capability isolation.
-tags: [rfc-004, v9.1, v9.0, ai-protocol, ai-interaction, cocreation, semantic-diff, semantic-zoom, mvcc, capabilities, builder-driver, encapsulated-asset, ux]
+title: "RFC-004: Human-AI Round-Trip Co-Creation, Stage Interaction, SemanticDiff, MVCC Branch & Builder/Driver Protocol"
+description: Normative collaboration, stage interaction, Semantic Zoom expansion, and AI protocol for Axiom 4 — compact topology digests, direct Visualizable canvas interaction, 3-domain Fractal Semantic Zoom (SceneTree, CurveComplex, ActionTimeline+WarpDAG), lossless drag coalescing into SemanticDiff, disjoint auto-rebase, human_protected_safety, topoEpoch guards, MVCC Branch overlays, and Builder vs. Driver PublicInterface capability isolation.
+tags: [rfc-004, v9.1, ai-protocol, ai-interaction, cocreation, semantic-diff, semantic-zoom, mvcc, capabilities, builder-driver, encapsulated-asset, ux]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-25T15:45:40Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
     title: "This bundle: Technical Whitepaper v9.1"
   - id: rfc-001
     resource: /specs/01-curve-complex-and-scene-layout.md
-    title: "This bundle: RFC-001 (v9.0)"
+    title: "This bundle: RFC-001"
   - id: rfc-003
     resource: /specs/03-matter-library-and-blendspace.md
-    title: "This bundle: RFC-003 (v9.1)"
+    title: "This bundle: RFC-003"
 ---
 
 **English** | [简体中文](04-cocreate-diff-and-asset-protocol.zh-CN.md)
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# RFC-004 (v9.0): Human↔AI Round-Trip Co-Creation, `SemanticDiff`, MVCC `Branch` & Builder/Driver `EncapsulatedAsset` Protocol
+# RFC-004: Human↔AI Round-Trip Co-Creation, `SemanticDiff`, MVCC `Branch` & Builder/Driver `EncapsulatedAsset` Protocol
 
-**Status:** Normative (`v9.0`) | **Formal Mirror:** `formal/Mo2dV9/{CoCreateAndCaps,WorldMachine}.lean`[^whitepaper-v9][^rfc-001]
+**Status:** Normative | **Formal Mirror:** `formal/Mo2dV9/{CoCreateAndCaps,WorldMachine}.lean`[^whitepaper-v9][^rfc-001]
 
 ---
 
@@ -96,16 +96,14 @@ pub struct EncapsulatedAsset {
 
 ## 5. Stage Interaction Model & Structural Semantic Zoom
 
-Because mo2d treats the 2D canvas itself as the primary shared interface for humans and AI alike, expand/collapse is modeled not as permanent docked panel clutter—nor as a separate global Builder/Driver mode switch or manual seal lock—but as unified **Three-Domain Fractal Semantic Zoom** across the three orthogonal domains (`SceneTree` [hosting owned branch nodes & external-reference leaf nodes], `CurveComplex`, and `ActionTimeline`/`WarpDAG`, paired with MVCC `Branch` diff review)[^rfc-003]:
+Because mo2d treats the 2D canvas itself as the primary shared interface for humans and AI alike, expand/collapse is modeled as unified **Three-Domain Fractal Semantic Zoom** across the three orthogonal domains (`SceneTree`, `CurveComplex`, and `ActionTimeline`/`WarpDAG`, paired with MVCC `Branch` diff review)[^rfc-003]:
 
-### 5.1 Fractal Tree Expansion & Orthogonal Detail Domains (Zero Extra Wrapper Shell)
+### 5.1 Fractal Tree Expansion & Orthogonal Detail Domains
 Every expandable structure in the studio maps directly onto the inductive `SceneTree` (hosting native `EncapsulatedAsset` nodes) and its orthogonal leaf detail domains:
 
-1. **`SceneTree` with Native `EncapsulatedAsset` Nodes (Structural Leaf vs. Branch Expansion)**:
-   - *Standing Outside a Node (Parent Scope)*: whether viewing a top-level owned asset from `World` or a nested child node from inside its parent, standing outside node `N` exposes only its clean silhouette and `PublicInterface` port control lines—naturally yielding read-only `Capability::Driver` safety with zero vertex noise.
-   - *External Reference Asset (Port-Bearing Leaf `SceneNode`)*: a referenced external asset (`assetRef` + `children: []`) is structurally a leaf in the current `SceneTree`. Because it has no inline subtree to dive into, it can only be driven via its exposed port control lines (`driver_preserves_private_rig`), guaranteeing independent upstream v1 → v2 upgrades never break parent or external scripts (`upgrade_preserves_driver_script`).
-   - *Owned Asset / Branch (Current-Scope Diving)*: double-clicking an owned node `N` pushes `N` onto the fractal zoom path (`World > Character > Head`), granting `Capability::Builder` editing strictly over the **current node `N`**; its child nodes remain read-only until you dive further into them, and pressing `Esc` pops back out one `SceneNode` at a time.
-   - *Boundary*: `SceneTree` governs hierarchy, occlusion order, clipping, blending, visibility, and leaf-vs-branch asset structure—it never absorbs bone kinematics, animation tracks, or parent-child spatial transforms (cross-asset placement frames belong to `WarpDAG` spatial mounting anchors / sockets).
+1. **`SceneTree` with Native `EncapsulatedAsset` Nodes**:
+   - *Ownership & Scope*: See **§4** for the authoritative `assetKind` (`external` vs. `owned`) and current-node-only diving rules (`Double-Click` enters an owned node for `Capability::Builder` edits; `Esc` pops back out to the parent's `Capability::Driver` view).
+   - *Boundary*: `SceneTree` governs hierarchy, occlusion order, clipping, blending, visibility, and asset ownership—never bone kinematics, animation tracks, or parent-child spatial transforms (cross-asset placement frames belong to `WarpDAG` spatial mounting anchors / sockets).
 2. **`CurveComplex` (Geometric Precision Expansion)**:
    - *Collapsed*: clean drawn silhouettes and shaded `Face` regions with zero handle clutter.
    - *Expanded*: exposes shared `HalfEdge`s, vertices, quadratic rational Bézier handles, log-radius `rho` envelopes, and `BilateralColor` diffusion boundaries within the active owned node scope.
@@ -119,9 +117,8 @@ Every expandable structure in the studio maps directly onto the inductive `Scene
 2. **Uniform Fractal "Double-Click Dive / `Esc` Collapse" + Breadcrumb**: Every owned node and leaf detail domain shares one muscle memory—single-click selects and surfaces the current level's `LawfulLens` handles; double-click steps one level deeper along the `SceneTree` path (`World > SphereDoll > Head > HeadTurn_360`); `Esc` or clicking any breadcrumb ancestor (including `World`) steps back out. Active cognitive load stays $O(1)$ regardless of nesting depth.
 3. **Selection-Driven Sparse Sync (Canvas ↔ `SceneTree` ↔ `Track<τ>`)**: By default, `SceneTree` expands only the path to the active selection, and `ActionTimeline` expands only targets actually keyed on that timeline. Selecting an eye on canvas highlights its `SceneTree` node and filters its sparse tracks (`Blink`, `visible`); clicking a keyframe in a sparse track jumps the playhead and highlights the target entity on canvas.
 4. **Structural Scope = Capability & Preview**:
-   - **Current-Node-Only Editing**: Standing inside node `A` lets you edit `A` (`Builder`), while every child node `B` inside `A` is read-only driven via its port control lines (`Driver`) until you dive into `B`; `Esc` steps back out to `A`'s parent.
-   - **External Reference = Port-Bearing Leaf**: External library assets are structurally leaves (`assetRef`, `children: []`)—non-drillable by topology rather than by a manual lock switch—guaranteeing `driver_preserves_private_rig` and v1 → v2 compatibility (`upgrade_preserves_driver_script`).
-   - **Pure `World` Preview & Native `SceneNode.visible`**: No global "show/hide control lines" viewport toggle is needed. Standing at `World` with no active selection (clicking empty canvas or pressing `Esc`) is natively a zero-overlay pure artwork preview; selecting an asset surfaces its public port control lines, and hiding any specific `MatterVisual` control line belongs strictly to that `SceneNode.visible` in `SceneTree`.
+   - Editing scope and `assetKind` (`external` vs. `owned`) follow **§4** strictly—no global Builder/Driver switch or manual seal lock.
+   - **Pure `World` Preview & Native `SceneNode.visible`**: Standing at `World` with no active selection is natively a zero-overlay pure artwork preview; selecting an asset surfaces its public port control lines, and hiding any specific `MatterVisual` control line belongs strictly to that `SceneNode.visible` in `SceneTree`.
    - Whether a user drags a handle on canvas or adjusts a keyframe in an expanded track, both emit the exact same typed `Op` (`Deform`/`Edit`/`Branch`) and `AssetOp` stream—preserving full undoability, lossless `Coalesce → SemanticDiff` feedback to AI, `human_protected_safety`, and zero host-script attack surface.
 5. **Single World Coordinate System**: Never introduce a second viewport/UI coordinate system for zooming timelines or `FrameSelector` filmstrips. Every rail, filmstrip cell, playhead, fork line, and `WarpDAG` link lives purely in world coordinates (`Scalar × Scalar`) and transforms rigidly with the camera. Layout derives from the active focused node's world bounding box (`bbox.maxY + gap`), while zoom drives **semantic LOD** in place (collapsing to a clean 1D rail when zoomed far out, revealing cached filmstrip frames and ticks when zoomed in).
 

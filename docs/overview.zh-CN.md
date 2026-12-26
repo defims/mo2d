@@ -4,14 +4,14 @@ title: "mo2d v9.1 产品全景、愿景与核心亮点"
 description: mo2d v9.1 统一产品愿景、定位与场景矩阵——涵盖视觉一元论/本体正交论原则、v9.1 多元宇宙动作时间线与双帧选择器 180° 球面转头、14 项核心宣传卖点、formal/Mo2dV9/ Lean 4 定理溯源与诚实技术边界。
 tags: [overview, vision, highlights, scenarios, positioning, v9.1, visual-monism, ontological-orthogonality, live2d, cocreation, video-retargeting, builder-driver, gpu-isomorphism, 2d-raytracing, action-timeline, frame-selector, sparse-track, semantic-zoom, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-25T15:11:37Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
     title: "本 bundle:技术白皮书 v9.1"
   - id: architecture-doc
     resource: /architecture.zh-CN.md
-    title: "本 bundle:v9.1 系统架构与路线图"
+    title: "本 bundle:系统架构与数据流"
   - id: legal-risks-doc
     resource: /legal-risks.zh-CN.md
     title: "本 bundle:法律风险登记表"
@@ -101,7 +101,16 @@ mo2d v9.1 用一条核心法则破局[^whitepaper-v9]：
 
 ---
 
-## 四、命名与边界口径备忘
+## 四、两条生产级共创工作流（3D 载波 × 2D 艺术）
+
+将公理 3 已机证的「刚体载波 $\oplus$ 协变残差」、公理 2 的「单一风格化渲染出口」与公理 4 的「保护关键帧共创」串联后，自然解锁两条兼顾效率、零变形与画风统一的生产管线[^whitepaper-v9]：
+
+1. **工作流 A — 参考 3D 角色 → 叠加 2D 非精确艺术**：将现成 3D 角色或代理网格仅作为隐形刚体载波 $\Phi_{\text{3D}}$，复用其体积、深度排序、3D 摄像机与法线光影；美术直接在之上绘制二次元修型、夸张发梢与手绘轮廓残差 $\delta_H / \delta_V$，最终与 2D 背景共同经过唯一一套扩散笔触出口出片，彻底消除“3D 硬贴 2D 背景”的割裂感。
+2. **工作流 B — 设定图 → 草稿 3D / 精确 H·V 时间线 → 人类保护精修**：单张设定图推演 3D 在背面与自遮挡层存在数学欠定性，因此 AI 图生 3D 产物**严禁直接当作终稿像素**，而是仅作为**草稿载波**导出正交 `OrthoView_H` / `OrthoView_V` 时间线与闭式深度 `ẑ`，再由人经 MVCC `Branch` 审阅、叠加手绘残差 $\delta$ 并用 `HumanProtectionSet` 锁定精修关键帧——以 AI 扛下结构底稿、以人类掌握最终画风与审美拍板。
+
+---
+
+## 五、命名与边界口径备忘
 
 * **`2d`（名实俱为 2D）**：几何本体（`CurveComplex`）与人机交互投影（`Visualizable`）永远是纯 2D；3D 参考球与 3D 相机仅作为驱动纯 2D 内容的无形参考[^whitepaper-v9]。
 * **`mo`（工程代号）**：按《法律风险登记表》R2，`mo2d` 定位为引擎工程代号（正式商业品牌后续另定，避开 `mo-` 词根商标风险）；在技术语义上自然呼应 **Motion**（受控动力系统 $\mathcal{W}_{t+1} = \mathsf{Step}(\mathcal{W}_t, \Delta t, \mathcal{I}_t)$）与 **Morph**（连续 `Deform` 与 `BlendSpace`）[^legal-risks-doc]。

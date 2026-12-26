@@ -4,14 +4,14 @@ title: "mo2d v9.1 Product Overview, Vision & Flagship Highlights"
 description: Unified product vision, positioning, 14 flagship selling points & target scenarios (including v9.1 multiverse ActionTimelines, first-class FrameSelector lines, and 3D sphere dual-selector 180° head turns), formal Lean 4 traceability (formal/Mo2dV9/), and honest architectural boundaries of mo2d v9.1.
 tags: [overview, vision, highlights, scenarios, positioning, v9.1, visual-monism, ontological-orthogonality, live2d, cocreation, video-retargeting, builder-driver, gpu-isomorphism, 2d-raytracing, action-timeline, frame-selector, sparse-track, semantic-zoom]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-25T15:11:37Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
     title: "This bundle: Technical Whitepaper v9.1"
   - id: architecture-doc
     resource: /architecture.md
-    title: "This bundle: v9.1 System Architecture & Roadmap"
+    title: "This bundle: System Architecture & Dataflow"
   - id: legal-risks-doc
     resource: /legal-risks.md
     title: "This bundle: Legal Risk Register"
@@ -101,7 +101,16 @@ Every claim below traces directly to the Five Orthogonal Axioms and machine-chec
 
 ---
 
-## Part IV — Naming & Scope Discipline
+## Part IV — Two Production Co-Creation Workflows (3D Carrier × 2D Artistry)
+
+Combining Axiom 3's verified `Carrier ⊕ Residual` decomposition with Axiom 2's Single Stylized Rendering Sink and Axiom 4's protected-keyframe co-creation unlocks two high-efficiency authoring pipelines with zero style seam[^whitepaper-v9]:
+
+1. **Workflow A — Reference 3D Character → Covariant 2D Artistic Overlay**: Existing 3D characters or proxy meshes serve purely as invisible rigid carriers $\Phi_{\text{3D}}$ supplying volume, depth ordering, 3D camera projection, and surface normals. Artists sculpt stylized 2D profiles, exaggerated silhouettes, and painterly strokes as covariant residuals $\delta_H / \delta_V$, rendered through the exact same 2D diffusion/brush sink as the background.
+2. **Workflow B — Concept Sheet → Draft 3D / Exact H·V Timelines → Human-Protected Refinement**: Single-image-to-3D inference is mathematically under-constrained on occluded rear geometry and hair layers. Rather than treating generated 3D meshes as final pixels, AI-generated assets act strictly as **draft carriers** that bootstrap orthogonal `OrthoView_H` / `OrthoView_V` timelines and closed-form depth `ẑ`. Humans then refine linework, residuals $\delta$, and `.heteromorphic` handoffs through MVCC `Branch` previews and `HumanProtectionSet` keyframe pinning—giving AI structural leverage while keeping final artistic judgment firmly human-owned.
+
+---
+
+## Part V — Naming & Scope Discipline
 
 * **`2d` ("2D in Name and in Fact")**: Geometric truth (`CurveComplex`) and human/AI interaction (`Visualizable`) are strictly 2D; 3D reference rigs (`SphereRigMatter`, `Stage3DMatter`) exist solely to guide 2D output[^whitepaper-v9].
 * **`mo` (Engineering Codename)**: Per the Legal Risk Register (`R2`), `mo2d` is positioned as the engine engineering codename (product branding to be selected separately outside `mo-` root collisions), while semantically echoing **Motion** (controlled dynamical system $\mathcal{W}_{t+1} = \mathsf{Step}(\mathcal{W}_t, \Delta t, \mathcal{I}_t)$) and **Morph** (continuous `Deform` & `BlendSpace`)[^legal-risks-doc].

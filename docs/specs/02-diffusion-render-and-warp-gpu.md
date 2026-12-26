@@ -1,26 +1,26 @@
 ---
 type: Design Document
-title: "RFC-002 (v9.0): Bilateral Diffusion Curve Rendering, SceneTree Compositing & 16-Step RK4 SE(2) SVF WarpDAG GPU Pipeline"
-description: GPU and CPU-oracle rendering specification for mo2d v9.0 — single-pass gradient brushstrokes, bilateral Diffusion Curves across shared-edge Faces, orthogonal clipFace & 4-state BlendMode compositing, and 16-step RK4 SE(2) SVF ODE flow over an acyclic WarpDAG.
-tags: [rfc-002, v9.0, gpu, wgsl, diffusion-curves, sdf, blend-mode, clip-face, rk4, se2-ode-flow, warp-dag]
+title: "RFC-002: Bilateral Diffusion Curve Rendering, SceneTree Compositing & 16-Step RK4 SE(2) SVF WarpDAG GPU Pipeline"
+description: GPU and CPU-oracle rendering specification — single-pass gradient brushstrokes, bilateral Diffusion Curves across shared-edge Faces, orthogonal clipFace & 4-state BlendMode compositing, and 16-step RK4 SE(2) SVF ODE flow over an acyclic WarpDAG.
+tags: [rfc-002, v9.1, gpu, wgsl, diffusion-curves, sdf, blend-mode, clip-face, rk4, se2-ode-flow, warp-dag]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
-    title: "This bundle: Technical Whitepaper v9.0"
+    title: "This bundle: Technical Whitepaper v9.1"
   - id: rfc-001
     resource: /specs/01-curve-complex-and-scene-layout.md
-    title: "This bundle: RFC-001 (v9.0)"
+    title: "This bundle: RFC-001"
 ---
 
 **English** | [简体中文](02-diffusion-render-and-warp-gpu.zh-CN.md)
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# RFC-002 (v9.0): Bilateral Diffusion Curve Rendering, `SceneTree` Compositing & 16-Step RK4 $SE(2)$ SVF `WarpDAG` GPU Pipeline
+# RFC-002: Bilateral Diffusion Curve Rendering, `SceneTree` Compositing & 16-Step RK4 $SE(2)$ SVF `WarpDAG` GPU Pipeline
 
-**Status:** Normative (`v9.0`) | **Continuous Gate:** `verify/falsify_continuous.ts`[^whitepaper-v9][^rfc-001]
+**Status:** Normative | **Continuous Gate:** `verify/falsify_continuous.ts`[^whitepaper-v9][^rfc-001]
 
 ---
 

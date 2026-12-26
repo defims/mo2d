@@ -1,26 +1,26 @@
 ---
 type: Design Document
-title: "RFC-002 (v9.0)：双边扩散曲线渲染、SceneTree 合成与 16 步 RK4 SE(2) SVF WarpDAG GPU 管线"
-description: mo2d v9.0 的 GPU 与 CPU 预言机渲染规范——单遍渐变笔刷、共边半边面零缝隙填色与双边扩散曲线、正交 clipFace 与四态 BlendMode 合成，以及无环 WarpDAG 上的 16 步 RK4 SE(2) SVF 速度场 ODE 流。
-tags: [rfc-002, v9.0, gpu, wgsl, diffusion-curves, sdf, blend-mode, clip-face, rk4, se2-ode-flow, warp-dag, zh-CN]
+title: "RFC-002：双边扩散曲线渲染、SceneTree 合成与 16 步 RK4 SE(2) SVF WarpDAG GPU 管线"
+description: mo2d 的 GPU 与 CPU 预言机渲染规范——单遍渐变笔刷、共边半边面零缝隙填色与双边扩散曲线、正交 clipFace 与四态 BlendMode 合成，以及无环 WarpDAG 上的 16 步 RK4 SE(2) SVF 速度场 ODE 流。
+tags: [rfc-002, v9.1, gpu, wgsl, diffusion-curves, sdf, blend-mode, clip-face, rk4, se2-ode-flow, warp-dag, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
-    title: "本 bundle:技术白皮书 v9.0"
+    title: "本 bundle:技术白皮书 v9.1"
   - id: rfc-001
     resource: /specs/01-curve-complex-and-scene-layout.zh-CN.md
-    title: "本 bundle:RFC-001 (v9.0)"
+    title: "本 bundle:RFC-001"
 ---
 
 [English](02-diffusion-render-and-warp-gpu.md) | **简体中文**
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# RFC-002 (v9.0)：双边扩散曲线渲染、`SceneTree` 合成与 16 步 RK4 $SE(2)$ SVF `WarpDAG` GPU 管线
+# RFC-002：双边扩散曲线渲染、`SceneTree` 合成与 16 步 RK4 $SE(2)$ SVF `WarpDAG` GPU 管线
 
-**状态：** 生效规范（`v9.0`） | **连续数值门禁：** `verify/falsify_continuous.ts`[^whitepaper-v9][^rfc-001]
+**状态：** 生效规范 | **连续数值门禁：** `verify/falsify_continuous.ts`[^whitepaper-v9][^rfc-001]
 
 ---
 

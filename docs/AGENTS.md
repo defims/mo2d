@@ -4,7 +4,7 @@ title: "docs/ Knowledge Base Maintenance Playbook (OKF v0.2)"
 description: This directory is organized per Open Knowledge Format v0.2; any session (human or agent) that adds, deletes, or modifies .md files under docs/ must follow this playbook and validate with check-okf.py.
 tags: [okf, governance, workflow]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T03:28:36Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: okf-spec
     resource: https://github.com/GoogleCloudPlatform/open-knowledge-format
@@ -50,7 +50,7 @@ The entire `docs/` directory (the project's official documentation library). **A
 
 1. Modify a document body → update its frontmatter `generated` (for substantive content changes; pure formatting tweaks may skip it but must be recorded in the log).
 2. Create/delete/rename a document → update `index.md` in sync (the description is taken from that document's `description`).
-3. Append an entry for the day to `log.md` (merge into the day's existing date group if one already exists).
+3. Append an entry for the day to `log.md` (merge into the day's existing date group if one already exists). Keep each entry to 1–3 concise lines focused on documentation changes rather than code-level diffs.
 4. Run `python3 docs/check-okf.py` — it must report 0 errors before the change counts as done.
 5. Documents that pass owner review flip `status: draft` to `stable` and gain `verified`.
 

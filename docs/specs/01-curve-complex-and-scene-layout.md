@@ -1,23 +1,23 @@
 ---
 type: Design Document
-title: "RFC-001 (v9.0): CurveComplex Arena Layout, Inductive SceneTree, WorldMachine & Tri-Equal Op"
-description: Normative memory layout and state-transition specification for mo2d v9.0 Axioms 1, 2 & 4 — pure 2D CurveComplex with shared-edge half-edge faces, static PosWeight > 0, BilateralColor, intrinsically acyclic SceneTree, WorldMachine invariants, and tri-equal Op (Deform, Edit, Branch).
-tags: [rfc-001, v9.1, v9.0, curve-complex, half-edge, scene-tree, world-machine, op, mvcc, arena, sparse-track]
+title: "RFC-001: CurveComplex Arena Layout, Inductive SceneTree, WorldMachine & Tri-Equal Op"
+description: Normative memory layout and state-transition specification for Axioms 1, 2 & 4 — pure 2D CurveComplex with shared-edge half-edge faces, static PosWeight > 0, BilateralColor, intrinsically acyclic SceneTree, WorldMachine invariants, and tri-equal Op (Deform, Edit, Branch).
+tags: [rfc-001, v9.1, curve-complex, half-edge, scene-tree, world-machine, op, mvcc, arena, sparse-track]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-25T15:11:37Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
-    title: "This bundle: Technical Whitepaper v9.0"
+    title: "This bundle: Technical Whitepaper v9.1"
 ---
 
 **English** | [简体中文](01-curve-complex-and-scene-layout.zh-CN.md)
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# RFC-001 (v9.0): `CurveComplex` Arena Layout, Inductive `SceneTree`, `WorldMachine` & Tri-Equal `Op`
+# RFC-001: `CurveComplex` Arena Layout, Inductive `SceneTree`, `WorldMachine` & Tri-Equal `Op`
 
-**Status:** Normative (`v9.0`) | **Formal Mirror:** `formal/Mo2dV9/{CurveComplex,SceneTree,CoCreateAndCaps,WorldMachine}.lean`[^whitepaper-v9]
+**Status:** Normative | **Formal Mirror:** `formal/Mo2dV9/{CurveComplex,SceneTree,CoCreateAndCaps,WorldMachine}.lean`[^whitepaper-v9]
 
 ---
 

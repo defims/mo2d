@@ -1,29 +1,29 @@
 ---
 type: Design Document
-title: "RFC-003 (v9.1)：标准 Matter 库、可复合 LawfulLens、多元宇宙动作时间线、帧选择器线、大一统 BlendSpace 与开箱预置资产"
-description: mo2d v9.1 公理三的底层规范——无形高维 Matter 标准库（多元宇宙 ActionTimeline 与一级 FrameSelector 线、SphereRig 双选择器 180° 转头融合、Skeleton、Stage3D、Particle、Bitmap 与诚实解耦的 PhysicsStep）、可复合双向 LawfulLens、统一 SimplexWeights BlendSpace、无环 WarpDAG 及 8 套 @std/* 标准 EncapsulatedAsset 预置资产。
-tags: [rfc-003, v9.1, v9.0, matter, lawful-lens, blend-space, simplex-weights, sphere-rig, sphere-fusion, skeleton, stage3d, timeline, multiverse-timeline, frame-selector, physics-step, standard-library, encapsulated-asset, zh-CN]
+title: "RFC-003：标准 Matter 库、可复合 LawfulLens、多元宇宙动作时间线、帧选择器线、大一统 BlendSpace 与开箱预置资产"
+description: mo2d 公理三的底层规范——无形高维 Matter 标准库（多元宇宙 ActionTimeline 与一级 FrameSelector 线、SphereRig 双选择器 180° 转头融合、Skeleton、Stage3D、Particle、Bitmap 与诚实解耦的 PhysicsStep）、可复合双向 LawfulLens、统一 SimplexWeights BlendSpace、无环 WarpDAG 及 8 套 @std/* 标准 EncapsulatedAsset 预置资产。
+tags: [rfc-003, v9.1, matter, lawful-lens, blend-space, simplex-weights, sphere-rig, sphere-fusion, skeleton, stage3d, timeline, multiverse-timeline, frame-selector, physics-step, standard-library, encapsulated-asset, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T03:38:04Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
     title: "本 bundle:技术白皮书 v9.1"
   - id: rfc-001
     resource: /specs/01-curve-complex-and-scene-layout.zh-CN.md
-    title: "本 bundle:RFC-001 (v9.0)"
+    title: "本 bundle:RFC-001"
   - id: rfc-004
     resource: /specs/04-cocreate-diff-and-asset-protocol.zh-CN.md
-    title: "本 bundle:RFC-004 (v9.0)"
+    title: "本 bundle:RFC-004"
 ---
 
 [English](03-matter-library-and-blendspace.md) | **简体中文**
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# RFC-003 (v9.1)：标准 `Matter` 库、多元宇宙 `ActionTimeline`、帧选择器线与大一统 `BlendSpace`
+# RFC-003：标准 `Matter` 库、多元宇宙 `ActionTimeline`、帧选择器线与大一统 `BlendSpace`
 
-**状态：** 生效规范（`v9.1`） | **形式化镜像：** `formal/Mo2dV9/{MatterLens,WorldMachine}.lean`[^whitepaper-v9][^rfc-001]
+**状态：** 生效规范 | **形式化镜像：** `formal/Mo2dV9/{MatterLens,WorldMachine}.lean`[^whitepaper-v9][^rfc-001]
 
 ---
 

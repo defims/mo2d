@@ -35,4 +35,5 @@
 
 ## 历史变更日志（`history/`）
 
-* [log-2026-11-12.md](history/log-2026-11-12.md) - 自 `docs/log.md` 切分归档的早期日志（`2026-11-11` – `2026-12-19`，原文保留）
+* [log-2026-11-12.md](history/log-2026-11-12.md) - 自 `docs/log.md` 切分归档的早期日志（`2026-11-11` – `2026-12-25`，原文保留）
+* [milestones-m0-m6.md](history/milestones-m0-m6.md) - 自 `docs/architecture.md` 归档的已完成 M0–M6 工程里程碑

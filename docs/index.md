@@ -25,11 +25,11 @@ editing any `.md` here) and [log.md](log.md) for the change journal.
 
 * [whitepaper-v9.md](whitepaper-v9.md) - **Start here — Technical Whitepaper v9.1 (Five-Axiom Orthogonal Core, Multiverse Action Timelines & Constructively Verified Edition)**: Pure 2D `CurveComplex`, intrinsically acyclic `SceneTree`, invisible `Matter` with composable `LawfulLens`, Multiverse `ActionTimeline`s (Main Timeline = default global action), first-class `FrameSelector` lines & 3D sphere dual-selector 180° fusion over unified `SimplexWeights` `BlendSpace` and an acyclic 16-step RK4 $SE(2)$ SVF `WarpDAG`, tri-equal `Op` (`Deform`/`Edit`/`Branch`) with Human↔AI round-trip co-creation & Builder/Driver `Capability` encapsulation, constructively verified in Lean 4.14.0 (`formal/Mo2dV9/`)
 * [specs/index.md](specs/index.md) - **v9.x Engineering Specifications (`docs/specs/`)**:
-  * [RFC-001 (v9.0): `CurveComplex` SoA Layout, Inductive `SceneTree`, `WorldMachine` & Tri-Equal `Op`](specs/01-curve-complex-and-scene-layout.md)
-  * [RFC-002 (v9.0): Bilateral Diffusion Curve / SDF Rendering, 4-State `BlendMode`, `clipFace` & 16-Step RK4 $SE(2)$ SVF `WarpDAG` GPU Pipeline](specs/02-diffusion-render-and-warp-gpu.md)
-  * [RFC-003 (v9.1): Standard `Matter` Library, Composable `LawfulLens`, Multiverse `ActionTimeline`s, `FrameSelector` Lines, Unified `BlendSpace` & `@std/*` Starter Assets](specs/03-matter-library-and-blendspace.md)
-  * [RFC-004 (v9.0): Human↔AI Round-Trip Co-Creation, Stage Interaction, `SemanticDiff`, MVCC `Branch` & Builder/Driver Protocol](specs/04-cocreate-diff-and-asset-protocol.md)
-* [architecture.md](architecture.md) - **v9.1 System Architecture & Execution Roadmap**: Formal-to-runtime mapping (`formal/Mo2dV9/` 7 modules → Rust/WebGPU engine), CPU deterministic oracle + GPU parity, incremental damage rendering, explicit non-goals & M0–M6 milestones
+  * [RFC-001: `CurveComplex` SoA Layout, Inductive `SceneTree`, `WorldMachine` & Tri-Equal `Op`](specs/01-curve-complex-and-scene-layout.md)
+  * [RFC-002: Bilateral Diffusion Curve / SDF Rendering, 4-State `BlendMode`, `clipFace` & 16-Step RK4 $SE(2)$ SVF `WarpDAG` GPU Pipeline](specs/02-diffusion-render-and-warp-gpu.md)
+  * [RFC-003: Standard `Matter` Library, Composable `LawfulLens`, Multiverse `ActionTimeline`s, `FrameSelector` Lines, Unified `BlendSpace` & `@std/*` Starter Assets](specs/03-matter-library-and-blendspace.md)
+  * [RFC-004: Human↔AI Round-Trip Co-Creation, Stage Interaction, `SemanticDiff`, MVCC `Branch` & Builder/Driver Protocol](specs/04-cocreate-diff-and-asset-protocol.md)
+* [architecture.md](architecture.md) - **v9.1 System Architecture & Dataflow**: Workspace dependency topology, formal-to-runtime mapping (`formal/Mo2dV9/` 7 modules → Rust/WebGPU engine), single-frame deterministic dataflow, CPU oracle + GPU parity, incremental damage rendering & explicit non-goals
 * [file-format.md](file-format.md) - **v9.1 File Format (`.mo2d`)**: Canonical serialization of `CurveComplex`, `SceneTree` (zero spatial transform), `Matter` (`ActionTimeline` sparse `Track<τ>` & multi-slot `FrameSelector`), `EncapsulatedAsset` (`privateComplex` + `PublicInterface`) & `Op` logs in directory-project and single-file package forms
 
 # Product Overview, Creator Guide & Glossary

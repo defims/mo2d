@@ -4,7 +4,7 @@ title: "mo2d 技术白皮书 v9.1：五公理正交内核、多元宇宙动作�
 description: mo2d v9.1 独立架构宪法——围绕五条正交公理构建：支持共边零缝隙填色与双边扩散曲线的纯 2D 曲线复形、内禀无环 SceneTree 与正交 Clip/四态 BlendMode、以可复合 LawfulLens、多元宇宙动作时间线（主时间线即默认全局动作）、一级帧选择器线与 3D 球形参考双选择器 180° 转头融合、统一 SimplexWeights BlendSpace 驱动的无形 Matter 与无环 SVF RK4 WarpDAG、支持人机往复共创与造车/开车能力封装的三元平权 Op，以及 100% 构造性零 sorry Lean 4.14.0 形式化内核（formal/Mo2dV9/）与连续数值反例门禁。
 tags: [whitepaper, v9.1, v9.0, orthogonal-core, five-axioms, lean4, formal-verification, curve-complex, shared-edge, diffusion-curves, scene-tree, blend-mode, lawful-lens, blend-space, simplex-weights, warp-dag, se2-ode-flow, stage3d, timeline-matter, multiverse-timeline, frame-selector, sparse-track, sphere-fusion, human-ai-cocreation, capabilities, builder-driver, semantic-zoom]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T03:28:36Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: vision-doc
     resource: /overview.zh-CN.md
@@ -68,8 +68,8 @@ v9.x 最关键的架构跃迁，是将**“呈现形态”**与**“代数本体
 
 - **视觉一元论（`class Visualizable`）**：mo2d 中的一切实体——角色笔触、共边填色面、骨架、3D 参考球、3D 相机视锥、**动作时间线**与**帧选择器线（`FrameSelector`）**——都统一投影为舞台上的 2D 可视化线。人类直接看线改线，AI 直接读写结构化线与端口语义。
 - **本体正交论**：在统一的 2D 线投影之下，几何复形（`CurveComplex`）、渲染合成树（`SceneTree`）、高维驱动与时间载体（`Matter` / `ActionTimeline` / `FrameSelector`）与事务分支（`Op` / `Branch`）各自保持独立纯净的类型与代数公理。时间轴与帧选择器以“线”的形态在画布交互，却绝不污染 `CurveComplex` 几何拓扑，更绝不需要拿毫无解剖学意义的假骨骼去客串动作滑杆。
-- **分形语义缩放（渐进展开 / 收起）**：舞台不再常驻杂乱的多重面板，也不在 `SceneTree` 外另造过渡外壳——每个 `EncapsulatedAsset` 原生即为归纳 `SceneTree` 中的 `SceneNode`（带 `assetRef`），创作者沿 `SceneTree`（`World > 角色资产 > 头部 > 眼睛`）逐级下钻至叶子 `CurveComplex` 解剖与三级 `ActionTimeline` / `WarpDAG` 视图，全部收敛为**画布优先的分形「双击下钻 / `Esc` 退层」+ 顶层面包屑**（详见 [RFC-004 §5](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md)）。
-- **唯一世界坐标系（无限二维桌面，严禁新造 UI 坐标系）**：绝不为缩放而新造第二套视口/UI 坐标系。角色画稿、3D 参考球、`ActionTimeline` 轨道、`FrameSelector` 胶片底片、操控手柄与 `WarpDAG` 连线全部严格共存于**同一个世界坐标系**（`Visualizable.projectLines` 的纯 `Scalar × Scalar` 平面）。相机平移/缩放对桌面上的所有图元做等比例刚性投影，严禁“X 走世界坐标、Y 走屏幕像素”的混合重排；时间线与底片相对当前聚焦节点的世界包围盒（`bbox`）排布（避免硬编码魔法常量与角色几何重叠），相机缩放仅在原地驱动**语义细节密度（LOD）**（拉远退化为干净细线，拉近原地显露底片缩略图与刻度）。
+- **分形语义缩放（渐进展开 / 收起）**：每个 `EncapsulatedAsset` 原生即为 `SceneTree` 中的 `SceneNode`（带 `assetRef`），舞台沿 `SceneTree`、`CurveComplex` 与 `ActionTimeline` / `WarpDAG` 以统一层级作用域交互按需展开（详见 [RFC-004 §5](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md)）。
+- **唯一世界坐标系（无限二维桌面，严禁新造 UI 坐标系）**：绝不为缩放而新造第二套视口/UI 坐标系。角色画稿、3D 参考球、`ActionTimeline` 轨道、`FrameSelector` 线、操控手柄与 `WarpDAG` 连线全部严格共存于**同一个世界坐标系**（`Visualizable.projectLines` 的 `Scalar × Scalar` 平面），相对聚焦节点世界包围盒排布并由缩放驱动原地语义 LOD（详见 [RFC-004 §5.2](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md)）。
 
 ---
 
@@ -162,7 +162,7 @@ v9.x 最关键的架构跃迁，是将**“呈现形态”**与**“代数本体
    - 每条 `ActionTimeline` 内部仅以统一泛型稀疏函数 `Track<τ> = (target: Address<τ>, keys: SortedMap<Tick, Key<τ>>)` 记录实际打过帧的增量，零冗余复用公理 1–3 的目标寻址（`CurveComplex` 顶点/边/色彩、`SceneTree` 显隐/透明度/裁剪/混合模式、`Matter` 与 `PublicInterface` 端口），保持 $O(\log K)$ 稀疏存储而不必按属性类别枚举几十种死轨道。
    - **按域分型的插值代数**：连续 `.isomorphic` 轨道支持贝塞尔缓动曲线插值并参与 `evalWeightedDelta` 加权叠加；离散 `.heteromorphic` 轨道（如前后 180° 半球交接时的 `SceneNode.visible`、表情/手势/骨架变体切换）静态锁定为 Step / `oneHotSimplex` 阶跃切换，且连续 `opacity` 与离散 `visible` 严格正交。
    - **三元平权寻址与外部媒体边界**：任一关键帧均由 `(timelineId, targetAddress, tick)` 唯一寻址，人、代码与 AI 通过同一套 `Op` 精细编辑并支持关键帧级 `HumanProtectionSet` 钉选锁定；虽然在数学上同构于随时间采样的函数（类似音频/视频流），但 `Track<τ>` 是 `ActionTimeline` 内部可实时编辑的稀疏世界参数，与只读外部媒体块（`BitmapMatter` / 音频）在本体上严格分离。
-   - **三级渐进展开**：舞台上 `ActionTimeline` 默认折叠为 **Level 0** 一维线轨（`Visualizable` + `FrameSelector`），按需展开至 **Level 1**（仅列出当前选中目标已打帧的稀疏轨道列表 / 摄影表），再下钻至 **Level 2**（`.isomorphic` 二维贝塞尔缓动曲线或 `.heteromorphic` 离散阶跃色条；详见 [RFC-003 §2.5](specs/03-matter-library-and-blendspace.zh-CN.md)）。
+   - **渐进展开**：`Track<τ>` 视图的舞台分级展开（线轨 → 稀疏表 → 曲线/阶跃编辑器）详见 [RFC-003 §2.5](specs/03-matter-library-and-blendspace.zh-CN.md) 与 [RFC-004 §5](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md)。
 
 #### 4.3 双选择器线 + 3D 球形参考融合（`SphereSelectorFusion` → 180° 自由转头）
 正因为帧选择器本身也是线，两条正交 1D 帧选择器线可直接与 `SphereRigMatter` 3D 参考球组合，以极低手绘成本融合成平滑且可控的 **180° 自由转头**：
@@ -179,7 +179,7 @@ $$P(\theta, \phi) = P_0 + \frac{w_H(\theta, \phi)}{1000}\,\Delta_H\big(t_H(\thet
 2. **抑制极点发散 + 零负担斜角手修**：3D 球面高纬度纬圈按 $\cos\phi$ 收缩，抬头/低头趋近极点时水平权重 $w_H \propto \cos\phi$ 自然衰减，彻底消除纯线性相加的过冲炸裂；画师在任意 45° 斜角直接拽线精修的透视细节，自动沉淀为局部球面修正锚点 $\Delta^{\text{corr}}_k$（主轴上恒为 0、仅在精修斜角附近隆起），彻底告别繁琐的手动修正骨骼。
 3. **Lean 4 机证保障**：`MatterLens.lean` 构造性机证 **`sphereDualSelector_axis_exact`**（0 帧原点、纯水平赤道线与纯垂直子午线上 100% 比特精确复现画师原稿）与 **`sphereDualSelector_commute`**（水平/垂直双选择器叠加严格满足交换律、与求值顺序无关）。
 4. **零新增公理扩展至全 360°**：从 180° 迈向完整 360° 绕转无需引入任何新原语——仅需将水平 `ActionTimeline` 设为首尾闭合的循环圆 $S^1$（`-180° ≡ +180°`），在 `±90°` 侧面轮廓线经 `.heteromorphic` 完成前半球（正脸五官）与后半球（后脑发旋/后颈/后领）的异构接力，并依据 `Stage3DMatter` 的 3D 相机深度（$z_{\text{cam}}$）动态切换 `SceneTree` 前后遮挡序态即可。
-5. **精确性边界与已机证刚体 $SO(3)$ 载波 $\oplus$ 协变艺术残差（RFC-003 §2.3.1）**：当 $\Delta^{\text{corr}} = 0$ 时，纯加法 `evalSphereDualSelector` 仅在主轴精确，斜角会缺失非交换 $SO(3)$ 交叉项（精确产生误差 $\Delta_{\text{err}} = (0, \sin\beta(\sin\alpha\,x_0 + (1-\cos\alpha)\,z_0))$）。通过分解出刚体 3D 载波 $\Phi(\theta,\phi)$（配闭式最小二乘深度反解 `estZ` 与 `zRef` 回退）加上协变残差传输 $W_H(\phi)\delta_H + W_V(\theta)\delta_V$，可彻底消除奇异的 `1 / weightCorr` 反填除法、释放 $\Delta_k^{\text{corr}}$ 槽位给画师精修，并同时实现刚体投影零误差还原 3D、非刚体手绘双主轴忠实且斜角有界（`‖P - Φ‖² ≤ 2(‖δ_H‖² + ‖δ_V‖²)`）。全部 7 条核心定理（`rotXYF_isometry`、`dual_angle_lift_exact`、`least_squares_depth_exact`、`carrier_exact_on_rigid_projections`、`carrier_interpolates_artistic_axes`、`carrier_diagonal_residual_bound_sq`、`naive_additive_exact_error`）现已在 **`formal/Mo2dV9/MatterLens.lean`** 中完成 Lean 4.14.0 构造性机证（零 `sorry`、零 `Classical.choice`），并在旗舰示例 **`showcase/exact_3d_proof`** 中通过实时双时间线 `OrthoView_H` / `OrthoView_V` 融合动画与 121 点半球热力图交互实证。
+5. **精确性边界与已机证刚体 $SO(3)$ 载波 $\oplus$ 协变艺术残差（RFC-003 §2.3.1）**：当 $\Delta^{\text{corr}} = 0$ 时，纯加法 `evalSphereDualSelector` 仅在主轴精确，斜角会缺失非交换 $SO(3)$ 交叉项（精确产生误差 $\Delta_{\text{err}} = (0, \sin\beta(\sin\alpha\,x_0 + (1-\cos\alpha)\,z_0))$）。通过分解出刚体 3D 载波 $\Phi(\theta,\phi)$（配闭式最小二乘深度反解 `estZ` 与 `zRef` 回退）加上协变残差传输 $W_H(\phi)\delta_H + W_V(\theta)\delta_V$，可彻底消除奇异的 `1 / weightCorr` 反填除法、释放 $\Delta_k^{\text{corr}}$ 槽位给画师精修，并同时实现刚体投影零误差还原 3D、非刚体手绘双主轴忠实且斜角有界（`‖P - Φ‖² ≤ 2(‖δ_H‖² + ‖δ_V‖²)`）。全部 7 条核心定理（`rotXYF_isometry`、`dual_angle_lift_exact`、`least_squares_depth_exact`、`carrier_exact_on_rigid_projections`、`carrier_interpolates_artistic_axes`、`carrier_diagonal_residual_bound_sq`、`naive_additive_exact_error`）已在 **`formal/Mo2dV9/MatterLens.lean`** 中完成 Lean 4.14.0 构造性机证（零 `sorry`、零 `Classical.choice`），并在双时间线 `OrthoView_H` / `OrthoView_V` 融合与半球扫测门禁中通过数值验证。
 
 #### 4.4 统一 `BlendSpace`：连续单纯形与离散独热权重的大一统（`BlendDomain` + `topoEpoch`）
 3D 球头自由转向、翻面自叠、互斥多骨架热切换与离散表情/遮挡切换统一收口为 **`SimplexWeights k`**（$\sum w_i = 1000$，$w_i \ge 0$），并由 **`BlendDomain k`** 与逐实体 **`topoEpoch`** 联合守卫：
@@ -221,11 +221,7 @@ $$P(\theta, \phi) = P_0 + \frac{w_H(\theta, \phi)}{1000}\,\Delta_H\big(t_H(\thet
 - **`driver_preserves_private_rig`**：任意有限长外部/父层 `driver` 脚本绝不可能改动资产的私有 `CurveComplex` 或端口签名；
 - **`upgrade_preserves_driver_script`**：彻底升级任意资产的内部几何或内部动作时间线（v1 → v2）而保持 `publicPorts` 不变时，所有以叶子节点引用它的父级组合与既有外部动画/游戏驱动脚本 100% 保证合法执行、零报错。
 
-#### 5.4 两条生产级共创工作流（3D 载波 × 2D 艺术）
-将公理 3 已机证的「刚体载波 $\oplus$ 协变残差」、公理 2 的「单一风格化渲染出口」与公理 4 的「保护关键帧共创」串联后，自然解锁两条兼顾效率、零变形与画风统一的生产管线：
-
-1. **工作流 A — 参考 3D 角色 → 叠加 2D 非精确艺术**：将现成 3D 角色或代理网格仅作为隐形刚体载波 $\Phi_{\text{3D}}$，复用其体积、深度排序、3D 摄像机与法线光影；美术直接在之上绘制二次元修型、夸张发梢与手绘轮廓残差 $\delta_H / \delta_V$，最终与 2D 背景共同经过唯一一套扩散笔触出口出片，彻底消除“3D 硬贴 2D 背景”的割裂感。
-2. **工作流 B — 设定图 → 草稿 3D / 精确 H·V 时间线 → 人类保护精修**：单张设定图推演 3D 在背面与自遮挡层存在数学欠定性，因此 AI 图生 3D 产物**严禁直接当作终稿像素**，而是仅作为**草稿载波**导出正交 `OrthoView_H` / `OrthoView_V` 时间线与闭式深度 `ẑ`，再由人经 MVCC `Branch` 审阅、叠加手绘残差 $\delta$ 并用 `HumanProtectionSet` 锁定精修关键帧——以 AI 扛下结构底稿、以人类掌握最终画风与审美拍板。
+*（结合 3D 载波、单一风格化渲染出口与保护关键帧的两条生产级共创工作流，详见 [`overview.zh-CN.md`](overview.zh-CN.md) 第四节。）*
 
 ---
 

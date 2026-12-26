@@ -4,7 +4,7 @@ title: "Renderer survey: Rive pipeline & Grease Pencil comparison"
 description: Deep source-level survey of Rive's runtime and renderer (load/advance/draw pipeline, interlock modes, coverage encoding, feathering, ore binding layer) and Grease Pencil v3's data model — with the reference division of labor for mo2d (deformation → Rive; assets/timeline → GPv3; semantics → Moho) and the executable borrow list.
 tags: [renderer, rive, grease-pencil, reference, survey]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: rive-runtime
     resource: https://github.com/rive-app/rive-runtime
@@ -36,9 +36,7 @@ sources:
 
 > **v9.0 Alignment Note (2026-12-20):** The Rive and GPv3 source/architecture findings below remain valid engineering reference. Under **[Whitepaper v9.0](../whitepaper-v9.md)** and **[RFC-002](../specs/02-diffusion-render-and-warp-gpu.md)**, mo2d's target renderer shifts from Era 1 3D-vertex polygons to pure-2D `CurveComplex` tile-culled quadratic rational Bézier SDFs (`PosWeight > 0`), shared-edge zero-gap `Face` fills, bilateral **Diffusion Curves** (`BilateralColor`), 4-state `BlendMode`, orthogonal `clipFace`, and a 16-step RK4 $SE(2)$ SVF `WarpDAG` compute pass—retaining Rive's tile/coverage discipline and clean-room incremental damage-tile principles.
 
-Source-level survey (public Rive runtime repositories; both MIT — verified in-tree, on the
-trees — legally reference-able per [AGENTS.md](../AGENTS.md)). Blender/GPv3 material is
-public documentation only (GPL: design ideas, zero code).
+Source-level survey (public Rive repositories[^rive-runtime][^rive-renderer][^rive-rs]; MIT — verified in-tree — legally reference-able per [AGENTS.md](../AGENTS.md)). Blender/GPv3 material is public documentation only[^gp3-design][^gp-arch][^gp-migration][^gp51] (GPL: design ideas, zero code).
 
 ## 1. Why these two references — the division of labor
 

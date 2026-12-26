@@ -4,14 +4,11 @@ title: "Legal Risk Register (2026-11-12 audit)"
 description: Ten legal risks for the mo2d project — GPL isolation (BUI/Blender), the Moho trademark and "mo" naming, EULA/clean-room discipline, the tutorial-corpus redline, copyright in format fact tables, reference-project licenses (MIT/Apache verified on disk), a no-patent-search disclosure, the landed MIT OR Apache-2.0 dual license + NOTICE, AI privacy as a long-term item; each with level/mitigation/redline and a to-do list.
 tags: [legal, risk-register, license, gpl, trademark, clean-room]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T03:28:36Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
 sources:
   - id: bui-repo
     resource: https://github.com/ppmpreetham/BUI
     title: "BUI(GPL-3.0,含 Blender GPL-2+ 衍生代码——仅设计参照)"
-  - id: arch-doc
-    resource: /architecture.md
-    title: "This bundle: v9.0 System Architecture (§2 clean-room damage-rendering redline)"
 ---
 
 **English** | [简体中文](legal-risks.zh-CN.md)
