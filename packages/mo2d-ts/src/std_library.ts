@@ -69,6 +69,7 @@ import {
 } from './matter_lens.ts';
 import { type BitmapTextureV9, createSvfHandle, type SvfHandle } from './render_v9.ts';
 import {
+  collectHiddenMatterVisualIds,
   rewriteSceneForSplit,
   type BlendMode,
   type SceneNode,
@@ -190,6 +191,17 @@ export interface MatterVisualContext {
     readonly sampleOverridesByTimelineId?: Readonly<
       Record<number, Readonly<Record<PortId, Scalar>>>
     >;
+  };
+  /** Optional MatterIds whose explicit MatterVisual SceneNode is hidden in the SceneTree. */
+  readonly hiddenMatterIds?: ReadonlySet<number>;
+  /** Optional explicit 3D pose & world placement for a `SphereRigMatter` Loomis reference globe. */
+  readonly spherePose?: {
+    readonly yaw: Scalar;
+    readonly pitch: Scalar;
+    readonly roll?: Scalar;
+    readonly cx?: number;
+    readonly cy?: number;
+    readonly radius?: number;
   };
 }
 
@@ -682,34 +694,175 @@ export function projectMatterVisuals(
   const lines: VisualGuideLine[] = [];
   switch (matter.kind) {
     case 'sphereRig': {
-      const r = 740;
-      const yaw = ((portValues[1] ?? matter.yaw) / 1000) * 0.9;
-      const pitch = ((portValues[2] ?? matter.pitch) / 1000) * 0.7;
+      const cx = ctx?.spherePose?.cx ?? 0;
+      const cy = ctx?.spherePose?.cy ?? 0;
+      const r = ctx?.spherePose?.radius ?? 580;
+      const yawMilli = ctx?.spherePose?.yaw ?? (portValues[1] ?? matter.yaw);
+      const pitchMilli = ctx?.spherePose?.pitch ?? (portValues[2] ?? matter.pitch);
+      const rollMilli = ctx?.spherePose?.roll ?? (portValues[3] ?? matter.roll);
+      const yawRad = (Math.max(-1000, Math.min(1000, yawMilli)) / 1000) * (Math.PI * 0.48);
+      const pitchRad = (Math.max(-1000, Math.min(1000, pitchMilli)) / 1000) * (Math.PI * 0.42);
+      const rollRad = (Math.max(-1000, Math.min(1000, rollMilli)) / 1000) * (Math.PI * 0.28);
+
+      // 1. Outer silhouette rim of the 3D Loomis reference sphere
       const ring: [number, number][] = [];
-      for (let i = 0; i < 36; i++) {
-        const a = (i / 36) * Math.PI * 2;
-        ring.push([Math.cos(a) * r, Math.sin(a) * r]);
+      for (let i = 0; i < 48; i++) {
+        const a = (i / 48) * Math.PI * 2;
+        ring.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
       }
       lines.push({ tag: 'sphere.rim', colorHex: '#38bdf8', pts: ring, closed: true, dashed: false });
 
-      const merid: [number, number][] = [];
-      for (let i = 0; i <= 16; i++) {
-        const t = (i / 16) * Math.PI - Math.PI / 2;
-        merid.push([Math.cos(t) * Math.sin(yaw) * r, Math.sin(t) * r]);
-      }
-      lines.push({ tag: 'sphere.meridian', colorHex: '#7dd3fc', pts: merid, closed: false, dashed: true });
+      // Helper: project a 3D unit-sphere polyline via exact SO(3) rotation, splitting
+      // cleanly into solid front hemisphere (z >= 0) and dashed back hemisphere (z < 0).
+      const pushSphereArc = (
+        pts3D: readonly (readonly [number, number, number])[],
+        frontTag: string,
+        frontColor: string,
+        backTag: string,
+        backColor: string,
+      ): void => {
+        if (pts3D.length < 2) return;
+        const proj = pts3D.map(([ux, uy, uz]) =>
+          rotLoomisSphere3D(ux * r, uy * r, uz * r, yawRad, pitchRad, rollRad),
+        );
+        let curFront: [number, number][] = [];
+        let curBack: [number, number][] = [];
+        const flushFront = () => {
+          if (curFront.length >= 2) {
+            lines.push({ tag: frontTag, colorHex: frontColor, pts: curFront, closed: false, dashed: false });
+          }
+          curFront = [];
+        };
+        const flushBack = () => {
+          if (curBack.length >= 2) {
+            lines.push({ tag: backTag, colorHex: backColor, pts: curBack, closed: false, dashed: true });
+          }
+          curBack = [];
+        };
 
-      const eq: [number, number][] = [];
-      for (let i = 0; i <= 16; i++) {
-        const t = (i / 16) * Math.PI - Math.PI / 2;
-        eq.push([Math.sin(t) * r, Math.cos(t) * Math.sin(pitch) * r]);
-      }
-      lines.push({ tag: 'sphere.equator', colorHex: '#7dd3fc', pts: eq, closed: false, dashed: true });
+        for (let i = 0; i < proj.length; i++) {
+          const [px, py, pz] = proj[i];
+          const isFront = pz >= 0;
+          if (i === 0) {
+            if (isFront) curFront.push([cx + px, cy + py]);
+            else curBack.push([cx + px, cy + py]);
+            continue;
+          }
+          const [prevX, prevY, prevZ] = proj[i - 1];
+          const prevFront = prevZ >= 0;
+          if (isFront === prevFront) {
+            if (isFront) curFront.push([cx + px, cy + py]);
+            else curBack.push([cx + px, cy + py]);
+          } else {
+            const denom = prevZ - pz;
+            const t = Math.abs(denom) > 1e-6 ? prevZ / denom : 0.5;
+            const ix = cx + prevX + (px - prevX) * t;
+            const iy = cy + prevY + (py - prevY) * t;
+            if (prevFront) {
+              curFront.push([ix, iy]);
+              flushFront();
+              curBack.push([ix, iy], [cx + px, cy + py]);
+            } else {
+              curBack.push([ix, iy]);
+              flushBack();
+              curFront.push([ix, iy], [cx + px, cy + py]);
+            }
+          }
+        }
+        flushFront();
+        flushBack();
+      };
 
-      const gx = Math.sin(yaw) * r * 0.85;
-      const gy = Math.sin(pitch) * r * 0.85;
-      lines.push({ tag: 'sphere.gaze', colorHex: '#f59e0b', pts: [[gx - 70, gy], [gx + 70, gy]], closed: false, dashed: false });
-      lines.push({ tag: 'sphere.gaze', colorHex: '#f59e0b', pts: [[gx, gy - 70], [gx, gy + 70]], closed: false, dashed: false });
+      const steps = 48;
+      // 2. Primary vertical meridian (face centerline through (0, 0, +1))
+      const meridianPts: [number, number, number][] = [];
+      for (let i = 0; i <= steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        meridianPts.push([0, Math.sin(a), Math.cos(a)]);
+      }
+      pushSphereArc(
+        meridianPts,
+        'sphere.meridian',
+        '#38bdf8',
+        'sphere.meridian_back',
+        'rgba(125, 211, 252, 0.30)',
+      );
+
+      // 3. Primary horizontal equator (eye-line through (0, 0, +1))
+      const equatorPts: [number, number, number][] = [];
+      for (let i = 0; i <= steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        equatorPts.push([Math.sin(a), 0, Math.cos(a)]);
+      }
+      pushSphereArc(
+        equatorPts,
+        'sphere.equator',
+        '#34d399',
+        'sphere.equator_back',
+        'rgba(52, 211, 153, 0.28)',
+      );
+
+      // 4. Loomis latitude rings (±36° brow/chin planes) & temple side rings (±54° longitude)
+      for (const latDeg of [-36, 36]) {
+        const latRad = (latDeg * Math.PI) / 180;
+        const cosL = Math.cos(latRad);
+        const sinL = Math.sin(latRad);
+        const ringPts: [number, number, number][] = [];
+        for (let i = 0; i <= 36; i++) {
+          const a = (i / 36) * Math.PI * 2;
+          ringPts.push([Math.sin(a) * cosL, sinL, Math.cos(a) * cosL]);
+        }
+        pushSphereArc(
+          ringPts,
+          'sphere.grid',
+          'rgba(148, 163, 184, 0.42)',
+          'sphere.grid_back',
+          'rgba(148, 163, 184, 0.16)',
+        );
+      }
+      for (const lonDeg of [-54, 54]) {
+        const lonRad = (lonDeg * Math.PI) / 180;
+        const sinLon = Math.sin(lonRad);
+        const cosLon = Math.cos(lonRad);
+        const sidePts: [number, number, number][] = [];
+        for (let i = 0; i <= 36; i++) {
+          const a = (i / 36) * Math.PI * 2;
+          sidePts.push([Math.cos(a) * sinLon, Math.sin(a), Math.cos(a) * cosLon]);
+        }
+        pushSphereArc(
+          sidePts,
+          'sphere.grid',
+          'rgba(148, 163, 184, 0.36)',
+          'sphere.grid_back',
+          'rgba(148, 163, 184, 0.14)',
+        );
+      }
+
+      // 5. Forward gaze pole crosshair + subtle 3D normal vector stem
+      const [gx, gy] = rotLoomisSphere3D(0, 0, r, yawRad, pitchRad, rollRad);
+      const [nx, ny] = rotLoomisSphere3D(0, 0, r * 1.15, yawRad, pitchRad, rollRad);
+      const cross = Math.max(24, Math.round(r * 0.085));
+      lines.push({
+        tag: 'sphere.gaze',
+        colorHex: '#f59e0b',
+        pts: [[cx + gx - cross, cy + gy], [cx + gx + cross, cy + gy]],
+        closed: false,
+        dashed: false,
+      });
+      lines.push({
+        tag: 'sphere.gaze',
+        colorHex: '#f59e0b',
+        pts: [[cx + gx, cy + gy - cross], [cx + gx, cy + gy + cross]],
+        closed: false,
+        dashed: false,
+      });
+      lines.push({
+        tag: 'sphere.normal',
+        colorHex: '#fbbf24',
+        pts: [[cx + gx, cy + gy], [cx + nx, cy + ny]],
+        closed: false,
+        dashed: false,
+      });
       break;
     }
     case 'skeleton': {
@@ -926,7 +1079,10 @@ export function projectMatterVisuals(
     case 'frameSelector': {
       // Pure Slot Model (zero magic ID hardcoding, native many-to-many):
       // Each FrameSelector renders non-owning Reference Slots pointing to its referenced ActionTimelines.
-      const entries = getFrameSelectorEntries(matter);
+      const entries = getFrameSelectorEntries(matter).filter(
+        (e) => !ctx?.hiddenMatterIds?.has(e.timelineId),
+      );
+      if (entries.length === 0) break;
       const layout = resolveTimelineWorldLayout(ctx);
       const { x0, x1 } = layout;
 
@@ -936,7 +1092,11 @@ export function projectMatterVisuals(
         for (const prev of ctx.matters) {
           if (prev.kind !== 'frameSelector') continue;
           if (prev.id === matter.id) break;
-          const prevCount = getFrameSelectorEntries(prev).length;
+          if (ctx?.hiddenMatterIds?.has(prev.id)) continue;
+          const prevCount = getFrameSelectorEntries(prev).filter(
+            (e) => !ctx?.hiddenMatterIds?.has(e.timelineId),
+          ).length;
+          if (prevCount === 0) continue;
           const prevStep = prevCount > 4 ? 42 : 56;
           baseY += prevCount * prevStep + 34;
         }
@@ -1035,6 +1195,7 @@ export type StdStarterId = (typeof STD_STARTER_IDS)[number];
 export interface StdStarterMeta {
   readonly id: StdStarterId;
   readonly label: string;
+  readonly zhLabel: string;
   readonly shortDesc: string;
   readonly discreteLabels?: Readonly<Record<number, readonly string[]>>;
 }
@@ -1043,46 +1204,405 @@ export const STD_STARTER_META: readonly StdStarterMeta[] = [
   {
     id: '@std/portrait_diffusion_canvas',
     label: 'Portrait Diffusion Canvas',
+    zhLabel: '扩散曲线人像',
     shortDesc: 'Shared-edge bilateral diffusion + Multiply shadow clipFace',
   },
   {
     id: '@std/avatar_sphere_head',
     label: 'Avatar Sphere Head',
-    shortDesc: 'SphereRigMatter + Dual FrameSelector (H+V) 180° spherical fusion',
+    zhLabel: '3D 球面转头',
+    shortDesc: 'Loomis 3D SphereRigMatter + Dual FrameSelector (H+V) 180° SO(3) head turn',
   },
   {
     id: '@std/character_multiskeleton',
     label: 'Character Multi-Skeleton',
+    zhLabel: '多骨架 IK 角色',
     shortDesc: 'SkeletonMatter 2-bone IK + heteromorphic Fin(3) pose variants',
     discreteLabels: { 3: ['Front', '3/4', 'Side'] },
   },
   {
     id: '@std/stage3d_parallax_camera',
     label: 'Stage3D Spatial Camera',
+    zhLabel: '3D 透视相机',
     shortDesc: 'Stage3DMatter 3D perspective camera driving SphereRig dual-axis 3D fusion + PosWeight guard',
   },
   {
     id: '@std/timeline_clip_rig',
     label: 'Timeline Clip Rig',
+    zhLabel: '多元宇宙时间线',
     shortDesc: 'Articulated buddy rig: Main walk + sparse Wave + ballistic Jump via FrameSelector',
     discreteLabels: { 2: ['Main', 'Wave', 'Jump'] },
   },
   {
     id: '@std/bitmap_warp_card',
     label: 'Bitmap Warp Card',
+    zhLabel: '位图 SVF 变形卡',
     shortDesc: 'BitmapMatter procedural texture + SE(2) SVF warp cage',
   },
   {
     id: '@std/particle_fx_emitter',
     label: 'Particle FX Emitter',
+    zhLabel: '确定性粒子发射器',
     shortDesc: 'ParticleMatter deterministic seeded sparks outside opLog',
   },
   {
     id: '@std/hair_ribbon_physics',
     label: 'Hair Ribbon Physics',
+    zhLabel: '发丝次级物理',
     shortDesc: 'SkeletonMatter + decoupled stateful PhysicsStep checkpoint replay',
   },
 ];
+
+/** Exact 3D SO(3) rotation shared by `SphereRigMatter` Loomis reference globe and `@std/avatar_sphere_head`. */
+function rotLoomisSphere3D(
+  x: number,
+  y: number,
+  z: number,
+  yawRad: number,
+  pitchRad: number,
+  rollRad: number,
+): readonly [number, number, number] {
+  const cy = Math.cos(yawRad);
+  const sy = Math.sin(yawRad);
+  const x1 = x * cy + z * sy;
+  const y1 = y;
+  const z1 = -x * sy + z * cy;
+  const cp = Math.cos(pitchRad);
+  const sp = Math.sin(pitchRad);
+  const x2 = x1;
+  const y2 = y1 * cp + z1 * sp;
+  const z2 = -y1 * sp + z1 * cp;
+  const cr = Math.cos(rollRad);
+  const sr = Math.sin(rollRad);
+  return [x2 * cr - y2 * sr, x2 * sr + y2 * cr, z2];
+}
+
+type AvatarHeadPart =
+  | 'cranium'
+  | 'neck'
+  | 'earL'
+  | 'earR'
+  | 'hair'
+  | 'eyeL'
+  | 'eyeR'
+  | 'mouth'
+  | 'browL'
+  | 'browR'
+  | 'nose';
+
+interface AvatarHeadPose {
+  readonly yawRad: number;
+  readonly pitchRad: number;
+  readonly rollRad: number;
+  readonly mouthOpen: number;
+  readonly blinkLeft: number;
+  readonly blinkRight: number;
+  readonly wCorr: number;
+  readonly yawSign: number;
+  readonly pitchSign: number;
+}
+
+function avatarHeadPartForVertex(vid: number): AvatarHeadPart {
+  if (vid >= 11 && vid <= 14) return 'neck';
+  if (vid >= 15 && vid <= 18) return 'earL';
+  if (vid >= 19 && vid <= 22) return 'earR';
+  if (vid >= 23 && vid <= 28) return 'hair';
+  if (vid >= 31 && vid <= 34) return 'eyeL';
+  if (vid >= 35 && vid <= 38) return 'eyeR';
+  if (vid >= 41 && vid <= 44) return 'mouth';
+  if (vid >= 51 && vid <= 52) return 'browL';
+  if (vid >= 53 && vid <= 54) return 'browR';
+  if (vid >= 55 && vid <= 57) return 'nose';
+  return 'cranium';
+}
+
+function avatarHeadRestDepth(part: AvatarHeadPart, x: number, y: number): number {
+  const rSq = 435 * 435;
+  const surfaceZ = Math.sqrt(Math.max(0, rSq - x * x - y * y * 0.88));
+  switch (part) {
+    case 'neck':
+      return -95;
+    case 'earL':
+    case 'earR':
+      return -35;
+    case 'hair':
+      return Math.max(45, surfaceZ * 0.78 + 38);
+    case 'eyeL':
+    case 'eyeR':
+      return Math.max(260, surfaceZ * 0.94 + 28);
+    case 'browL':
+    case 'browR':
+      return Math.max(270, surfaceZ * 0.95 + 34);
+    case 'mouth':
+      return Math.max(255, surfaceZ * 0.92 + 26);
+    case 'nose':
+      return y > 50 ? 485 : 445;
+    case 'cranium':
+    default:
+      // Silhouette stays volumetric while centerline rides forward on the facial ellipsoid
+      return Math.max(0, surfaceZ * 0.62);
+  }
+}
+
+function deformAvatarSphereHeadPoint(
+  part: AvatarHeadPart,
+  x0: number,
+  y0: number,
+  pose: AvatarHeadPose,
+): [Scalar, Scalar] {
+  let x = x0;
+  let y = y0;
+
+  // Parametric local facial ports (blink.left, blink.right, mouth.open) before 3D SO(3) carrier
+  if (part === 'eyeL') {
+    const cy = -18;
+    const closeScale = Math.max(0.08, 1 - pose.blinkLeft * 0.92);
+    y = cy + (y - cy) * closeScale;
+  } else if (part === 'eyeR') {
+    const cy = -18;
+    const closeScale = Math.max(0.08, 1 - pose.blinkRight * 0.92);
+    y = cy + (y - cy) * closeScale;
+  } else if (part === 'mouth') {
+    const cy = 198;
+    const openScale = 0.42 + pose.mouthOpen * 1.45;
+    y = cy + (y - cy) * openScale;
+  }
+
+  const z0 = avatarHeadRestDepth(part, x, y);
+  if (part === 'neck') {
+    // Neck pivots softly beneath the cranium without swinging wildly upside down
+    const [rx, ry] = rotLoomisSphere3D(x, y, z0, pose.yawRad * 0.35, pose.pitchRad * 0.25, pose.rollRad * 0.35);
+    return [Math.round(rx), Math.round(ry)];
+  }
+
+  const [rx, ry] = rotLoomisSphere3D(x, y, z0, pose.yawRad, pose.pitchRad, pose.rollRad);
+  // Subtle diagonal artistic residual term (zero on principal axes)
+  const corrScale = part === 'cranium' || part === 'hair' ? 1 : 0.45;
+  const corrDx = (pose.wCorr / SIMPLEX_SCALE) * pose.yawSign * 14 * corrScale;
+  const corrDy = (pose.wCorr / SIMPLEX_SCALE) * pose.pitchSign * 10 * corrScale;
+  return [Math.round(rx + corrDx), Math.round(ry + corrDy)];
+}
+
+/**
+ * Pure `CurveComplex` Loomis 2D Avatar Head for `@std/avatar_sphere_head`:
+ *   - Shared-edge bilateral diffusion cranium (`Faces 1 & 2`, shared seam `EdgeId 2`, vertex `v1`)
+ *   - Depth-sortable Left/Right Ears (`Faces 4 & 5`), Neck (`Face 3`), Stylized Hair Cap (`Face 6`)
+ *   - Expressive Eyes (`Faces 7 & 8`, blink ports), Mouth (`Face 9`, open port), Brows & 3D Nose (`Edges 51..54`)
+ *   - All vertex/edge IDs < 99 so `upgradeStarterAssetV2` (`EdgeId 2` -> `v99, e101, e102`) works cleanly.
+ */
+function buildAvatarSphereHeadComplex(): CurveComplex {
+  const w1 = createPosWeight(1.0);
+  const wArc = createPosWeight(0.76);
+  const ink: RgbaF64 = [0.09, 0.13, 0.22, 1.0];
+  const skinLit: RgbaF64 = [0.97, 0.85, 0.76, 1.0];
+  const skinMid: RgbaF64 = [0.92, 0.75, 0.65, 1.0];
+  const skinShade: RgbaF64 = [0.81, 0.61, 0.54, 1.0];
+  const earTone: RgbaF64 = [0.90, 0.72, 0.63, 1.0];
+  const neckTone: RgbaF64 = [0.78, 0.60, 0.54, 1.0];
+  const hairDark: RgbaF64 = [0.16, 0.22, 0.36, 1.0];
+  const hairSheen: RgbaF64 = [0.27, 0.41, 0.64, 1.0];
+  const eyeFill: RgbaF64 = [0.10, 0.17, 0.30, 1.0];
+  const mouthFill: RgbaF64 = [0.84, 0.36, 0.44, 1.0];
+
+  const col = (left: RgbaF64, right: RgbaF64, softness: number): BilateralColor =>
+    createBilateralColor(left, right, softness);
+
+  const vertices: Vertex[] = [];
+  const edges: CurveEdge[] = [];
+  const faces: {
+    id: number;
+    halfEdges: { edge: number; forward: boolean }[];
+    fill: FillStyle;
+    topoEpoch: number;
+  }[] = [];
+
+  const addV = (id: number, x: Scalar, y: Scalar, rho: Scalar): void => {
+    vertices.push(createVertex(id, x, y, rho, 1));
+  };
+  const addE = (
+    id: number,
+    vStart: number,
+    vEnd: number,
+    ctrlX: Scalar,
+    ctrlY: Scalar,
+    ctrlRho: Scalar,
+    posWeight: PosWeight,
+    c: BilateralColor,
+  ): void => {
+    edges.push({
+      id,
+      vStart,
+      vEnd,
+      ctrlX,
+      ctrlY,
+      ctrlRho,
+      posWeight,
+      colorStart: c,
+      colorEnd: c,
+      topoEpoch: 1,
+    });
+  };
+  const addEllipseFace = (
+    faceId: number,
+    baseId: number,
+    cx: Scalar,
+    cy: Scalar,
+    rx: Scalar,
+    ry: Scalar,
+    rho: Scalar,
+    edgeCol: BilateralColor,
+    fill: FillStyle,
+  ): void => {
+    const v0 = baseId;
+    const v1 = baseId + 1;
+    const v2 = baseId + 2;
+    const v3 = baseId + 3;
+    addV(v0, cx, cy - ry, rho);
+    addV(v1, cx + rx, cy, rho);
+    addV(v2, cx, cy + ry, rho);
+    addV(v3, cx - rx, cy, rho);
+    addE(v0, v0, v1, cx + rx, cy - ry, rho, wArc, edgeCol);
+    addE(v1, v1, v2, cx + rx, cy + ry, rho, wArc, edgeCol);
+    addE(v2, v2, v3, cx - rx, cy + ry, rho, wArc, edgeCol);
+    addE(v3, v3, v0, cx - rx, cy - ry, rho, wArc, edgeCol);
+    faces.push({
+      id: faceId,
+      halfEdges: [
+        { edge: v0, forward: true },
+        { edge: v1, forward: true },
+        { edge: v2, forward: true },
+        { edge: v3, forward: true },
+      ],
+      fill,
+      topoEpoch: 1,
+    });
+  };
+
+  // 1. Cranium (v1..6, e1..7, Faces 1 & 2 sharing vertical centerline seam EdgeId 2)
+  const craniumLitEdge = col(skinLit, ink, 7.5);
+  const craniumShadeEdge = col(skinShade, ink, 7.5);
+  const seamCol = col(skinLit, skinMid, 12.0);
+  addV(1, -355, -235, 56);
+  addV(2, 0, -455, 52);
+  addV(3, 0, 445, 52);
+  addV(4, -315, 225, 56);
+  addV(5, 355, -235, 56);
+  addV(6, 315, 225, 56);
+
+  addE(1, 1, 2, -235, -445, 56, wArc, craniumLitEdge);
+  addE(2, 2, 3, 0, -5, -140, w1, seamCol);
+  addE(3, 3, 4, -205, 415, 56, wArc, craniumLitEdge);
+  addE(4, 4, 1, -408, 0, 56, wArc, craniumLitEdge);
+  addE(5, 2, 5, 235, -445, 56, wArc, craniumShadeEdge);
+  addE(6, 5, 6, 408, 0, 56, wArc, craniumShadeEdge);
+  addE(7, 6, 3, 205, 415, 56, wArc, craniumShadeEdge);
+
+  faces.push(
+    {
+      id: 1,
+      halfEdges: [
+        { edge: 1, forward: true },
+        { edge: 2, forward: true },
+        { edge: 3, forward: true },
+        { edge: 4, forward: true },
+      ],
+      fill: { kind: 'diffusionHarmonic' },
+      topoEpoch: 1,
+    },
+    {
+      id: 2,
+      halfEdges: [
+        { edge: 5, forward: true },
+        { edge: 6, forward: true },
+        { edge: 7, forward: true },
+        { edge: 2, forward: false },
+      ],
+      fill: { kind: 'diffusionHarmonic' },
+      topoEpoch: 1,
+    },
+  );
+
+  // 2. Neck (v11..14, e11..14, Face 3)
+  const neckEdge = col(neckTone, ink, 6.0);
+  addV(11, -122, 365, 48);
+  addV(12, 122, 365, 48);
+  addV(13, 152, 555, 48);
+  addV(14, -152, 555, 48);
+  addE(11, 11, 12, 0, 385, 48, w1, neckEdge);
+  addE(12, 12, 13, 142, 462, 48, w1, neckEdge);
+  addE(13, 13, 14, 0, 580, 48, w1, neckEdge);
+  addE(14, 14, 11, -142, 462, 48, w1, neckEdge);
+  faces.push({
+    id: 3,
+    halfEdges: [
+      { edge: 11, forward: true },
+      { edge: 12, forward: true },
+      { edge: 13, forward: true },
+      { edge: 14, forward: true },
+    ],
+    fill: { kind: 'solid', color: neckTone },
+    topoEpoch: 1,
+  });
+
+  // 3. Left & Right Ears (Faces 4 & 5 — depth-sorted dynamically with yaw)
+  const earEdge = col(earTone, ink, 5.5);
+  addEllipseFace(4, 15, -388, 22, 60, 102, 46, earEdge, { kind: 'solid', color: earTone });
+  addEllipseFace(5, 19, 388, 22, 60, 102, 46, earEdge, { kind: 'solid', color: skinShade });
+
+  // 4. Stylized Hair Cap & Swept Bangs (v23..28, e23..28, Face 6)
+  const hairEdge = col(hairDark, ink, 7.0);
+  const hairTopEdge = col(hairSheen, ink, 8.5);
+  addV(23, -382, -142, 56);
+  addV(24, -242, -418, 56);
+  addV(25, 0, -492, 56);
+  addV(26, 242, -418, 56);
+  addV(27, 382, -142, 56);
+  addV(28, 36, -238, 52);
+  addE(23, 23, 24, -365, -315, 56, wArc, hairTopEdge);
+  addE(24, 24, 25, -135, -495, 56, wArc, hairTopEdge);
+  addE(25, 25, 26, 135, -495, 56, wArc, hairTopEdge);
+  addE(26, 26, 27, 365, -315, 56, wArc, hairEdge);
+  addE(27, 27, 28, 212, -252, 52, w1, hairEdge);
+  addE(28, 28, 23, -182, -295, 52, w1, hairEdge);
+  faces.push({
+    id: 6,
+    halfEdges: [
+      { edge: 23, forward: true },
+      { edge: 24, forward: true },
+      { edge: 25, forward: true },
+      { edge: 26, forward: true },
+      { edge: 27, forward: true },
+      { edge: 28, forward: true },
+    ],
+    fill: { kind: 'diffusionHarmonic' },
+    topoEpoch: 1,
+  });
+
+  // 5. Left & Right Eyes (Faces 7 & 8) + Mouth (Face 9)
+  const eyeEdge = col(eyeFill, ink, 4.0);
+  addEllipseFace(7, 31, -152, -18, 54, 44, 42, eyeEdge, { kind: 'solid', color: eyeFill });
+  addEllipseFace(8, 35, 152, -18, 54, 44, 42, eyeEdge, { kind: 'solid', color: eyeFill });
+
+  const mouthEdge = col(mouthFill, ink, 4.5);
+  addEllipseFace(9, 41, 0, 198, 74, 28, 42, mouthEdge, { kind: 'solid', color: mouthFill });
+
+  // 6. Open Ink Features: Brows (e51, e52) + 3D Protruding Nose Bridge & Tip (e53, e54)
+  const featureInk = col(ink, ink, 3.0);
+  addV(51, -218, -102, 58);
+  addV(52, -84, -108, 58);
+  addV(53, 84, -108, 58);
+  addV(54, 218, -102, 58);
+  addV(55, 0, -54, 50);
+  addV(56, 0, 74, 56);
+  addV(57, -26, 96, 52);
+
+  addE(51, 51, 52, -152, -132, 58, w1, featureInk);
+  addE(52, 53, 54, 152, -132, 58, w1, featureInk);
+  addE(53, 55, 56, 12, 12, 52, w1, featureInk);
+  addE(54, 56, 57, -6, 98, 52, w1, featureInk);
+
+  return { vertices, edges, faces };
+}
 
 function portCont(portId: PortId, name: string, minVal: Scalar, maxVal: Scalar): PortSpec {
   return { portId, name, minVal, maxVal, domain: { kind: 'continuous' } };
@@ -1663,15 +2183,7 @@ export function createStarterAsset(id: StdStarterId | string): EncapsulatedAsset
       asset = {
         assetId: 102,
         name: id,
-        privateComplex: buildSharedTwoFaceComplex(
-          [[-780, -760], [100, -880], [100, 820], [-740, 680], [880, -680], [820, 640]],
-          [0.96, 0.82, 0.72, 1.0],
-          [0.88, 0.66, 0.58, 1.0],
-          [0.24, 0.64, 0.88, 1.0],
-          10.0,
-          { kind: 'diffusionHarmonic' },
-          { kind: 'diffusionHarmonic' },
-        ),
+        privateComplex: buildAvatarSphereHeadComplex(),
         privateMatters: [
           {
             kind: 'sphereRig',
@@ -1994,11 +2506,10 @@ export function materializeStarterWorld(id: StdStarterId | string): WorldStateV9
   const warpEdges: WarpEdge[] = [];
   const warpRank: Record<number, number> = {};
   if (id === '@std/avatar_sphere_head') {
-    // SphereRig(10) -> Dual FrameSelectors(13,14) -> ActionTimelines(11,12)
-    warpEdges.push({ driver: 10, target: 13 }, { driver: 10, target: 14 });
+    // SphereRig(10) -> FrameSelector(13) -> Dual ActionTimelines(11,12)
+    warpEdges.push({ driver: 10, target: 13 }, { driver: 13, target: 11 }, { driver: 13, target: 12 });
     warpRank[10] = 1;
     warpRank[13] = 2;
-    warpRank[14] = 2;
     warpRank[11] = 3;
     warpRank[12] = 3;
   } else if (id === '@std/timeline_clip_rig') {
@@ -2166,7 +2677,100 @@ export function materializeStarterWorld(id: StdStarterId | string): WorldStateV9
             children: [],
           })),
         ]
-      : [
+      : id === '@std/avatar_sphere_head'
+        ? [
+            {
+              id: 1,
+              visible: true,
+              opacity: 1000,
+              blend: 'normal',
+              clipFace: null,
+              payload: { kind: 'faces', faceIds: [3] },
+              children: [],
+            },
+            {
+              id: 2,
+              visible: true,
+              opacity: 1000,
+              blend: 'normal',
+              clipFace: null,
+              payload: { kind: 'faces', faceIds: [4] },
+              children: [],
+            },
+            {
+              id: 3,
+              visible: true,
+              opacity: 1000,
+              blend: 'normal',
+              clipFace: null,
+              payload: { kind: 'faces', faceIds: [5] },
+              children: [],
+            },
+            {
+              id: 4,
+              visible: true,
+              opacity: 1000,
+              blend: 'normal',
+              clipFace: null,
+              payload: { kind: 'faces', faceIds: [1] },
+              children: [],
+            },
+            {
+              id: 5,
+              visible: true,
+              opacity: 1000,
+              blend: 'normal',
+              clipFace: null,
+              payload: { kind: 'faces', faceIds: [2] },
+              children: [],
+            },
+            {
+              id: 6,
+              visible: true,
+              opacity: 1000,
+              blend: 'normal',
+              clipFace: null,
+              payload: { kind: 'edges', edgeIds: [1, 2, 3, 4, 5, 6, 7] },
+              children: [],
+            },
+            {
+              id: 7,
+              visible: true,
+              opacity: 1000,
+              blend: 'normal',
+              clipFace: null,
+              payload: { kind: 'faces', faceIds: [6] },
+              children: [],
+            },
+            {
+              id: 8,
+              visible: true,
+              opacity: 1000,
+              blend: 'normal',
+              clipFace: null,
+              payload: { kind: 'faces', faceIds: [7, 8, 9] },
+              children: [],
+            },
+            {
+              id: 9,
+              visible: true,
+              opacity: 1000,
+              blend: 'normal',
+              clipFace: null,
+              payload: { kind: 'edges', edgeIds: [51, 52, 53, 54] },
+              children: [],
+            },
+            ...asset.privateMatters.map((m, idx): SceneNode => ({
+              id: 10 + idx,
+              visible: true,
+              opacity: 1000,
+              blend: 'normal',
+              clipFace: null,
+              payload: { kind: 'matterVisual', matterId: m.id },
+              children: [],
+            })),
+          ]
+        : [
           {
             id: 1,
             visible: true,
@@ -2344,6 +2948,9 @@ export function evaluateWorldWithPorts(
   let softnessScale = 1;
   let secondaryOpacityOverride: number | null = null;
   let timelineRigPose: ClipRigPose | null = null;
+  let avatarHeadPose: AvatarHeadPose | null = null;
+  let spherePoseOverride: MatterVisualContext['spherePose'];
+  let layoutBBoxOverride: WorldBBox | undefined;
 
   switch (assetId) {
     case '@std/portrait_diffusion_canvas': {
@@ -2354,8 +2961,10 @@ export function evaluateWorldWithPorts(
     case '@std/avatar_sphere_head': {
       const yawMilli = pv[1] ?? 180;
       const pitchMilli = pv[2] ?? -80;
-      const roll = (pv[3] ?? 0) / 1000;
-      const mouth = (pv[4] ?? 150) / 1000;
+      const rollMilli = pv[3] ?? 0;
+      const mouth = Math.max(0, Math.min(1, (pv[4] ?? 150) / 1000));
+      const blinkLeft = Math.max(0, Math.min(1, (pv[5] ?? 0) / 1000));
+      const blinkRight = Math.max(0, Math.min(1, (pv[6] ?? 0) / 1000));
       const sphereMatter = world.matters.find(
         (m): m is SphereRigMatter => m.kind === 'sphereRig',
       );
@@ -2378,41 +2987,54 @@ export function evaluateWorldWithPorts(
       const eV = selEntries.find((e) => e.timelineId === 12) ?? selEntries[1];
       const yawNorm = eH ? (eH.frameTick - 500) / 500 : yawMilli / 1000;
       const pitchNorm = eV ? (eV.frameTick - 500) / 500 : pitchMilli / 1000;
-      const baseTx = evalFrameSelectorCollapse(
-        0,
-        selEntries,
-        (tlId, tick) => (tlId === eH?.timelineId ? Math.round(((tick - 500) / 500) * 260) : undefined),
-      );
-      const baseTy = evalFrameSelectorCollapse(
-        0,
-        selEntries,
-        (tlId, tick) => (tlId === eV?.timelineId ? Math.round(((tick - 500) / 500) * 190) : undefined),
-      );
+      const effYawMilli = Math.round(yawNorm * 1000);
+      const effPitchMilli = Math.round(pitchNorm * 1000);
       const wCorr = Math.trunc(
-        (Math.abs(Math.round(yawNorm * 1000)) * Math.abs(Math.round(pitchNorm * 1000))) / SIMPLEX_SCALE,
+        (Math.abs(effYawMilli) * Math.abs(effPitchMilli)) / SIMPLEX_SCALE,
       );
-      tx = baseTx + Math.trunc((wCorr * Math.round(Math.sign(yawNorm) * 28)) / SIMPLEX_SCALE);
-      ty = baseTy + Math.trunc((wCorr * Math.round(Math.sign(pitchNorm) * 20)) / SIMPLEX_SCALE);
-      rotRad = roll * 0.45;
-      scaleY = 1 + mouth * 0.14;
-      svfHandles.push(
-        createSvfHandle(
-          [0, 0],
-          1.15,
-          roll * 0.3,
-          [(tx / 260) * 0.18, (ty / 190) * 0.14],
-          1.0,
-        ),
-      );
+      const yawRad = yawNorm * (Math.PI * 0.48);
+      const pitchRad = pitchNorm * (Math.PI * 0.42);
+      const rollRad = (rollMilli / 1000) * (Math.PI * 0.28);
+
+      avatarHeadPose = {
+        yawRad,
+        pitchRad,
+        rollRad,
+        mouthOpen: mouth,
+        blinkLeft,
+        blinkRight,
+        wCorr,
+        yawSign: Math.sign(yawNorm),
+        pitchSign: Math.sign(pitchNorm),
+      };
+
+      const sphereR = 560;
+      const sphereCy = -10;
+      spherePoseOverride = {
+        yaw: effYawMilli,
+        pitch: effPitchMilli,
+        roll: rollMilli,
+        cx: 0,
+        cy: sphereCy,
+        radius: sphereR,
+      };
+      layoutBBoxOverride = {
+        minX: -sphereR,
+        maxX: sphereR,
+        minY: sphereCy - sphereR,
+        maxY: sphereCy + sphereR + 30,
+      };
+
+      const [gx, gy] = rotLoomisSphere3D(0, 0, sphereR, yawRad, pitchRad, rollRad);
       lensHandles.push({
         id: 'sphere-gaze',
-        label: `head.yaw / pitch (wH=${eH?.weight ?? dualSel.weightH} wC=${wCorr})`,
-        worldX: Math.sin(yawNorm * 0.9) * 740 * 0.85,
-        worldY: Math.sin(pitchNorm * 0.7) * 740 * 0.85,
+        label: `3D 球面朝向 (yaw=${effYawMilli} pitch=${effPitchMilli})`,
+        worldX: gx,
+        worldY: sphereCy + gy,
         portX: 1,
         portY: 2,
-        mapX: { offset: 0, scale: 1000 / 560 },
-        mapY: { offset: 0, scale: 1000 / 520 },
+        mapX: { offset: 0, scale: 1000 / sphereR },
+        mapY: { offset: -sphereCy, scale: 1000 / sphereR },
         accent: 'amber',
       });
       break;
@@ -2447,6 +3069,15 @@ export function evaluateWorldWithPorts(
       const zScale = Math.max(0.65, Math.min(1.35, (950 / camZ) * (fov / 600)));
       scaleX = zScale;
       scaleY = zScale;
+      // Offset cascaded SphereRig cleanly into the upper-right of the camera frustum so it never collides with cam-pan
+      spherePoseOverride = {
+        yaw: Math.max(-1000, Math.min(1000, Math.round(140 + camX * 420))),
+        pitch: Math.max(-1000, Math.min(1000, Math.round(-60 + camY * 360))),
+        roll: 0,
+        cx: Math.round(-camX * 220 + 440 * zScale),
+        cy: Math.round(-camY * 180 - 210 * zScale),
+        radius: Math.round(210 * zScale),
+      };
       lensHandles.push({
         id: 'cam-pan',
         label: 'cam.x / cam.y',
@@ -2603,7 +3234,9 @@ export function evaluateWorldWithPorts(
   const vertices: Vertex[] = world.complex.vertices.map((v) => {
     const [nx, ny] = timelineRigPose
       ? deformTimelineClipRigPoint(timelineRigPartForVertex(v.id), v.x, v.y, timelineRigPose)
-      : xform(v.x, v.y);
+      : avatarHeadPose
+        ? deformAvatarSphereHeadPoint(avatarHeadPartForVertex(v.id), v.x, v.y, avatarHeadPose)
+        : xform(v.x, v.y);
     return { ...v, x: nx, y: ny };
   });
   const edges: CurveEdge[] = world.complex.edges.map((e) => {
@@ -2614,7 +3247,14 @@ export function evaluateWorldWithPorts(
           e.ctrlY,
           timelineRigPose,
         )
-      : xform(e.ctrlX, e.ctrlY);
+      : avatarHeadPose
+        ? deformAvatarSphereHeadPoint(
+            avatarHeadPartForVertex(e.vStart),
+            e.ctrlX,
+            e.ctrlY,
+            avatarHeadPose,
+          )
+        : xform(e.ctrlX, e.ctrlY);
     const scaleCol = (c: BilateralColor): BilateralColor => ({
       ...c,
       softness: Math.max(0.5, c.softness * softnessScale),
@@ -2628,17 +3268,41 @@ export function evaluateWorldWithPorts(
     };
   });
 
-  const patchOpacity = (node: SceneNode): SceneNode => ({
-    ...node,
-    opacity:
-      secondaryOpacityOverride !== null && node.id === 2 ? secondaryOpacityOverride : node.opacity,
-    children: node.children.map(patchOpacity),
-  });
+  const patchScene = (node: SceneNode): SceneNode => {
+    let kids = node.children.map(patchScene);
+    // Dynamic ear occlusion depth-sort for @std/avatar_sphere_head based on yaw rotation
+    if (avatarHeadPose && node.id === 0) {
+      const earL = kids.find((c) => c.id === 2);
+      const earR = kids.find((c) => c.id === 3);
+      if (earL && earR) {
+        const rest = kids.filter((c) => c.id !== 2 && c.id !== 3);
+        const craniumIdx = rest.findIndex((c) => c.id === 4);
+        const outlineIdx = rest.findIndex((c) => c.id === 6);
+        if (craniumIdx >= 0 && outlineIdx >= craniumIdx) {
+          const nearEar = avatarHeadPose.yawRad > 0.12 ? earL : avatarHeadPose.yawRad < -0.12 ? earR : null;
+          const backEars = nearEar === earL ? [earR] : nearEar === earR ? [earL] : [earL, earR];
+          kids = [
+            ...rest.slice(0, craniumIdx),
+            ...backEars,
+            ...rest.slice(craniumIdx, outlineIdx + 1),
+            ...(nearEar ? [nearEar] : []),
+            ...rest.slice(outlineIdx + 1),
+          ];
+        }
+      }
+    }
+    return {
+      ...node,
+      opacity:
+        secondaryOpacityOverride !== null && node.id === 2 ? secondaryOpacityOverride : node.opacity,
+      children: kids,
+    };
+  };
 
   const renderWorld: WorldStateV9 = {
     ...world,
     complex: { ...world.complex, vertices, edges },
-    scene: patchOpacity(world.scene),
+    scene: patchScene(world.scene),
   };
 
   // Keep FrameSelector matters synchronized with direct portValues overrides (e.g. headless calls)
@@ -2738,12 +3402,16 @@ export function evaluateWorldWithPorts(
       sampleOverridesByTimelineId: { 11: { 2: 0 }, 12: { 1: 0 } },
     };
   }
+  const hiddenMatterIds = collectHiddenMatterVisualIds(renderWorld.scene);
   const visualCtx: MatterVisualContext = {
     matters: effectiveMatters,
     activeTimelineId,
     hasInteractiveHandleOnTimeline: false,
+    layoutBBox: layoutBBoxOverride,
     timelineSelectPort,
     timelineFilmstrip,
+    hiddenMatterIds,
+    spherePose: spherePoseOverride,
   };
   if (assetId === '@std/timeline_clip_rig') {
     guideLines.push({
@@ -2755,6 +3423,7 @@ export function evaluateWorldWithPorts(
     });
   }
   for (const m of effectiveMatters) {
+    if (hiddenMatterIds.has(m.id)) continue;
     guideLines.push(...projectMatterVisuals(m, pv, animTick, visualCtx));
   }
 

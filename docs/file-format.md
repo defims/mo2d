@@ -4,7 +4,7 @@ title: "mo2d v9.1 File Format (.mo2d)"
 description: Canonical byte-deterministic file format for mo2d v9.1 — dual directory-project and single-file package container serializing CurveComplex, inductive SceneTree, Matter library (including multiverse ActionTimeline with sparse Track<τ> keyframes and first-class FrameSelector), EncapsulatedAsset, Op logs, keyframe protection sets, and immutable media blobs.
 tags: [file-format, mo2d, v9.1, serialization, determinism, curve-complex, scene-tree, encapsulated-asset, action-timeline, frame-selector, sparse-track]
 status: stable
-generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T09:27:47Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-25T15:11:37Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -159,7 +159,7 @@ The `.mo2d` format persists a complete v9.1 `WorldState` with **byte-level deter
 ```
 
 Optional canonical fields omitted when empty/default for minimal byte output:
-- On any `SceneNode`: `"assetRef"` (`u32`, omitted when `null`) and `"sealed"` (`bool`, omitted when `false`).
+- On any `SceneNode`: `"assetRef"` (`u32`, omitted when `null`; on a leaf with `"children": []` denotes a non-drillable external reference asset exposing only port control lines, whereas on a branch node denotes an owned drillable asset) and legacy `"sealed"` (`bool`, omitted when `false`, retained solely for `.mo2d/v9.0` wire compatibility).
 - On the root envelope: `"warpRank"`, `"publicPorts"`, `"portValues"`, `"humanProtectedKeyframes"`, and `"exact3DResiduals"` (each entry `{ vertexId, dx, dy, yawDeg?, pitchDeg? }`).
 
 Legacy v9.0 `"kind": "timeline"` entries remain accepted identically on load and map cleanly onto single-universe timeline evaluation[^rfc-003].
@@ -171,14 +171,14 @@ Legacy v9.0 `"kind": "timeline"` entries remain accepted identically on load and
 Every loader enforces the v9.1 Lean 4 invariants before accepting a document:
 1. **`PosWeight > 0`**: Every `CurveEdge.posWeight` is strictly positive; negative/zero/NaN weights fail validation immediately.
 2. **`StrictFaceClosed`**: Every `Face.halfEdges` list is non-empty and forms a closed head-to-tail vertex cycle.
-3. **Inductive `SceneTree` (Zero Spatial Transform)**: `scene` is parsed strictly as nested `children` JSON objects (no flat `parentId` pointers, making cycles impossible on load, and zero spatial `transform`/`offset` fields). Every `clipFace` must reference an existing `Face.id`, and optional `assetRef` / `sealed` declare native per-node `EncapsulatedAsset` boundaries.
+3. **Inductive `SceneTree` (Zero Spatial Transform)**: `scene` is parsed strictly as nested `children` JSON objects (no flat `parentId` pointers, making cycles impossible on load, and zero spatial `transform`/`offset` fields). Every `clipFace` must reference an existing `Face.id`, and optional `assetRef` distinguishes port-bearing external reference leaves (`children: []`, non-drillable) from owned drillable branch assets (legacy `sealed` is accepted for `.mo2d/v9.0` wire compatibility).
 4. **`WarpDagAcyclic` (Extended for Multiverse & Selectors)**: Directed edges from `warpDag` combined with implicit cross-timeline dependency edges (`ActionTimeline.parentOrigin -> ActionTimeline.id`, `FrameSelector.id -> FrameSelector.targetTimeline`, and `FrameSelector.id -> entries[].timelineId`) undergo a unified topological cycle check (`warpDag_no_cycle`); any cycle of length $k \ge 1$ (including mutual action recursion $A \to B \to A$) is rejected.
 5. **Multiverse `ActionTimeline` & `FrameSelector` Integrity**:
    - At most one `ActionTimeline` in a world may set `"isMainDefault": true`.
    - Every non-null `parentOrigin: [parentId, forkTick]` must reference an existing `ActionTimeline` or `Timeline` in `matters[]`.
    - Every `FrameSelector` requires `minTick <= maxTick`, `weight` bounded in `[0, 1000]`, and `targetTimeline` referencing an existing `ActionTimeline` or `Timeline` in `matters[]` (never itself).
    - Optional `entries[]` non-owning reference slots (`{ timelineId, frameTick, weight, minTick?, maxTick? }`) forbid self-reference (`timelineId != selector.id`) and duplicate `timelineId`s within the same selector; every slot must reference an existing timeline in `matters[]`, with `weight` in `[0, 1000]` and resolved `minTick <= maxTick`.
-6. **`EncapsulatedAsset` Boundary**: Each item in `assets[]` separates `publicPorts` (`List PortSpec`) from sealed `privateComplex`/`privateMatters` so `Capability::Driver` hosts can load and animate assets without exposing internal rig edits[^rfc-004].
+6. **`EncapsulatedAsset` Boundary**: Each item in `assets[]` separates `publicPorts` (`List PortSpec`) from private `privateComplex`/`privateMatters` so `Capability::Driver` hosts (parent scopes and external reference leaves) can load and animate assets strictly through public ports without exposing internal rig edits[^rfc-004].
 7. **Canonical Time**: `ActionTimeline` and legacy `TimelineMatter` keyframes use exact integer `Tick` (`254,016,000,000 ticks/sec`, divisible cleanly by 24, 25, 30, 48, 50, 60, 120, 240 fps and 44.1/48 kHz audio).
 8. **Sparse `Track<τ>` & Keyframe Protection Integrity**:
    - `ActionTimeline.tracks` is optional on load (defaults to `[]` for full backward compatibility).

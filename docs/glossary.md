@@ -4,7 +4,7 @@ title: "mo2d v9.1 Creator Guide & Glossary (EN / 中文)"
 description: Everyday zero-jargon creator guide (vernacular layer + six-step loop), canonical v9.1 terminology covering all Five Orthogonal Axioms, single world coordinate system, and a legacy-to-v9.x translation table.
 tags: [glossary, vernacular, creator-guide, ux, v9.1, v9.0, terminology, reference, sparse-track, semantic-zoom]
 status: stable
-generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T09:27:47Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-25T15:11:37Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -35,7 +35,7 @@ mo2d's math is proven in Lean 4 so creators **never have to think about the math
 | Drag a 3D reference ball, timeline, selector, or bone directly on the drawing | **Live Control Line** | `Visualizable` 2D line + composable bidirectional `LawfulLens` (`frameSelectorLens`, `sphereLens`) |
 | Bend an elbow 180° without pinching or collapsing the sleeve | **Smooth Bend** | 16-step RK4 $SE(2)$ SVF flow on acyclic `WarpDAG` |
 | Let AI draft, tweak it by hand, and have AI respect your hand-drawn edits | **Safe Co-Drawing** | `Coalesce → SemanticDiff`, MVCC `Branch`, `human_protected_safety` |
-| Hand a finished character or nested sub-rig to an animator or game without letting them break internals | **Asset Node & Per-Node Seal** | `EncapsulatedAsset` as a native `SceneNode` (`assetRef` + per-node `sealed`): outside = drive ports, double-click = enter node (`Builder`), per-node seal = read-only `Capability::Driver` |
+| Hand a finished character or nested sub-rig to an animator or game without letting them break internals | **External Reference Leaf & Drill-In Scope** | External reference = port-bearing leaf `SceneNode` (`assetRef`, no inline children → non-drillable, ports only); owned asset = branch `SceneNode` (outside = read-only port drive `Driver`; double-click = enter node for current-node-only `Builder` edits; child nodes require drilling in) |
 
 ### Six-Step Creator Loop
 
@@ -44,7 +44,7 @@ mo2d's math is proven in Lean 4 so creators **never have to think about the math
 3. **Group & Clip**: Organize regions cleanly in the tree, attach a face mask (`clipFace`), and pick `Multiply` for shadows or `Add` for glow.
 4. **Rig & Animate**: Branch actions from Frame 0 (Left↔Right, Down↔Up, blinks, walks) and bind them directly to `FrameSelector` lines or a 3D `SphereRig`—zero dummy UI proxy bones, and every hand-drawn anchor pose stays 100% crisp.
 5. **Co-Create with AI**: Ask AI to propose variations on a safe `Branch`; tweak any curve yourself knowing your hand edits are locked against silent AI overwrite.
-6. **Package & Drive**: Seal your finished character behind clean control dials (`PublicInterface`) so animators, performers, and games can drive it safely—and upgrade your v2 artwork later without breaking any existing animation.
+6. **Package & Drive**: Publish your finished character behind clean control dials (`PublicInterface`) so downstream scenes mount it as a port-bearing external reference leaf (`Capability::Driver`)—and upgrade your v2 artwork later without breaking any existing animation.
 
 ---
 
@@ -63,7 +63,7 @@ mo2d's math is proven in Lean 4 so creators **never have to think about the math
 
 ## 2. Axiom 2 — `SceneTree` (Compositing, Projection & Single World Space)
 
-- **`SceneTree` / `SceneNode`** (*归纳无环场景树*): Algebraic tree (`children : List SceneNode`) making parent cycles unrepresentable in the type system; optionally carries `assetRef` and per-node `sealed` so `EncapsulatedAsset`s live natively inside the tree.
+- **`SceneTree` / `SceneNode`** (*归纳无环场景树*): Algebraic tree (`children : List SceneNode`) making parent cycles unrepresentable in the type system; optionally carries `assetRef` so external reference assets live as non-drillable port-bearing leaves (`children = []`) and owned assets live as drillable branch nodes.
 - **`SceneNode` Zero Spatial Transform** (*场景树零空间变换*): `SceneNode` intentionally omits any `transform`/`offset` field so adjacent nodes sharing a `CurveComplex` edge never break `shared_edge_deform_zero_gap` or shift when draw order changes; cross-asset placement frames belong strictly to `WarpDAG` spatial mounting anchors / sockets.
 - **Single World Coordinate System** (*唯一世界坐标系*): Infinite 2D desk (`Scalar × Scalar` in `Visualizable.projectLines`) uniting artwork, 3D reference spheres, `ActionTimeline` rails, `FrameSelector` filmstrips, handles, and `WarpDAG` links under one rigid camera projection—forbidding separate UI/viewport coordinate remapping and using camera zoom strictly for in-place semantic LOD. Intrinsic mathematical operator frames (curve `(u*, v)` tubular fiber, Frame-0 snapshot delta basis, `SE(2)` `SvfHandle` pivot, 3D rigid carrier pivot, inverse-warped `Face.rest_bbox` UV) remain local solely inside their pure evaluators.
 - **`clipFace`** (*正交裁剪面*): `Option FaceId` referencing strictly a closed `Face` (never open edges, never physics colliders).
@@ -87,8 +87,8 @@ mo2d's math is proven in Lean 4 so creators **never have to think about the math
 - **Tri-Equal `Op`** (*三元平权操作集*): `Deform` (Abelian snapshot deltas), `Edit` (per-entity `topoEpoch` & descending multi-split confluence), and `Branch` (MVCC isolated overlays + checked 3-way merge).
 - **`Coalesce → SemanticDiff`** (*无损折叠语义差分*): Algebraic folding of hundreds of drag frames into one exact net delta for AI understanding (`coalesce_deform_exact`).
 - **`human_protected_safety`** (*人类精修防覆盖保护*): Formal invariant ensuring AI merges can never silently overwrite human-edited or pinned entities (vertices and keyframes).
-- **`EncapsulatedAsset` & Per-Node Seal (`Capability`)** (*资产节点与节点级封口*): Native `SceneNode` boundary (`assetRef` + `sealed`) separating private `privateComplex`/`privateMatters` from stable typed `PublicInterface` ports. Standing outside a node drives ports (`Driver`); double-clicking an unsealed node enters its interior (`Builder`, while nested child assets remain `Driver` until entered); sealing any node locks its subtree to read-only `Capability::Driver` (`worldDriver_preserves_rig`, `worldUpgrade_preserves_driver_script`).
-- **Three-Domain Fractal Semantic Zoom (Expand / Collapse)** (*三域分形语义缩放展开/收起*): Canvas-first progressive disclosure across the three orthogonal domains—(1) `SceneTree` (hosting native `EncapsulatedAsset` nodes & per-node `sealed` boundaries), (2) `CurveComplex`, and (3) `ActionTimeline`/`WarpDAG` (paired with MVCC `Branch` diff review)—using one uniform **Double-Click Dive / `Esc` Collapse** + top breadcrumb interaction.
+- **`EncapsulatedAsset` & Structural Scope (`Capability`)** (*资产节点与结构作用域*): Native `SceneNode` boundary (`assetRef`) separating private `privateComplex`/`privateMatters` from stable typed `PublicInterface` ports with zero manual lock button. An **external reference asset** is a port-bearing leaf `SceneNode` (`children = []`)—non-drillable and strictly `Capability::Driver`. An **owned asset** is a drillable branch `SceneNode`: standing outside drives ports read-only (`Driver`), while double-clicking enters the node for **current-node-only** `Builder` edits (child nodes remain read-only until drilled into; `worldDriver_preserves_rig`, `worldUpgrade_preserves_driver_script`).
+- **Three-Domain Fractal Semantic Zoom (Expand / Collapse)** (*三域分形语义缩放展开/收起*): Canvas-first progressive disclosure across the three orthogonal domains—(1) `SceneTree` (hosting owned drillable assets and non-drillable external-reference leaf nodes), (2) `CurveComplex`, and (3) `ActionTimeline`/`WarpDAG` (paired with MVCC `Branch` diff review)—using one uniform **Double-Click Dive / `Esc` Collapse** + top breadcrumb interaction.
 
 ## 5. Legacy-to-v9.x Translation Table (For Reading Archived Docs & `log.md`)
 

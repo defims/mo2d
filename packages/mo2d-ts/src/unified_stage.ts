@@ -48,7 +48,7 @@ import {
   type SkeletonMatter,
 } from './matter_lens.ts';
 import { createSvfHandle, type BitmapTextureV9, type SvfHandle } from './render_v9.ts';
-import { type SceneNode } from './scene_tree.ts';
+import { collectHiddenMatterVisualIds, type SceneNode } from './scene_tree.ts';
 import {
   actionTimelineLaneY,
   computeCurveComplexBBox,
@@ -207,12 +207,6 @@ export interface Exact3DArrowAnnotation {
   readonly color: string;
 }
 
-export interface Exact3DFilmFrame {
-  readonly tick: number;
-  readonly deg: number;
-  readonly segments: readonly (readonly [number, number, number, number])[];
-}
-
 export interface Exact3DTimelineStrip {
   readonly id: 'H' | 'V';
   readonly name: 'OrthoView_H' | 'OrthoView_V';
@@ -230,8 +224,6 @@ export interface Exact3DTimelineStrip {
   readonly boxCenterY: number;
   readonly boxHalfW: number;
   readonly boxHalfH: number;
-  readonly filmY: number;
-  readonly filmFrames: readonly Exact3DFilmFrame[];
 }
 
 export interface Exact3DFlowBeam {
@@ -307,7 +299,6 @@ export interface EvaluatedShowcaseStageView extends EvaluatedStageView {
 }
 
 export type StageActionKind =
-  | 'toggle_guides'
   | 'split_edge'
   | 'reset_view'
   | 'cycle_mood'
@@ -468,9 +459,6 @@ export interface UnifiedAssetDescriptor {
   readonly guideHint: string;
   readonly defaultCapability: Capability;
   readonly autoAnimate: boolean;
-  readonly defaultShowGuides: boolean;
-  readonly alwaysShowHandles: boolean;
-  readonly showVerticesInDriver?: boolean;
   readonly portLabels: Readonly<Record<PortId, string>>;
   readonly discreteLabels?: Readonly<Record<PortId, readonly string[]>>;
   readonly actions: readonly StageActionSpec[];
@@ -833,11 +821,24 @@ export function evaluateDeclarativeStage(
   }
 
   const subjectLayoutBBox = computeCurveComplexBBox(world.complex);
+  const hiddenMatterIds = collectHiddenMatterVisualIds(world.scene);
   for (const m of world.matters) {
+    if (hiddenMatterIds.has(m.id)) {
+      continue;
+    }
     if (rig.stage3DHeadTurn && (m.kind === 'sphereRig' || m.kind === 'stage3D')) {
       continue;
     }
     if (rig.multiverseDance && m.kind === 'skeleton') {
+      continue;
+    }
+    if (
+      rig.exact3DProof &&
+      (m.kind === 'sphereRig' ||
+        m.kind === 'stage3D' ||
+        m.kind === 'actionTimeline' ||
+        m.kind === 'frameSelector')
+    ) {
       continue;
     }
     guideLines.push(
@@ -848,6 +849,7 @@ export function evaluateDeclarativeStage(
         layoutBBox: subjectLayoutBBox,
         timelineSelectPort: danceSelectPort,
         timelineFilmstrip: danceFilmstrip ?? headFilmstrip,
+        hiddenMatterIds,
       }),
     );
   }
@@ -2575,36 +2577,11 @@ export function evaluateDeclarativeStage(
         ? ep.vSampleAnglesRad.map((rad) => degToTickV((rad * 180) / Math.PI))
         : [];
 
-    const buildFilmFrames = (
-      axis: 'H' | 'V',
-      degs: readonly number[],
-    ): Exact3DFilmFrame[] =>
-      degs.map((deg) => {
-        const rad = (deg * Math.PI) / 180;
-        const segments: (readonly [number, number, number, number])[] = [];
-        for (const [vA, vB] of ep.wireEdges) {
-          const dA = ep.vertices3D[vA];
-          const dB = ep.vertices3D[vB];
-          if (!dA || !dB) continue;
-          const [ax, ay] =
-            axis === 'H'
-              ? rotXYOrtho(dA.x0, dA.y0, dA.z0, rad, 0)
-              : rotXYOrtho(dA.x0, dA.y0, dA.z0, 0, rad);
-          const [bx, by] =
-            axis === 'H'
-              ? rotXYOrtho(dB.x0, dB.y0, dB.z0, rad, 0)
-              : rotXYOrtho(dB.x0, dB.y0, dB.z0, 0, rad);
-          segments.push([ax, ay, bx, by]);
-        }
-        return {
-          tick: axis === 'H' ? degToTickH(deg) : degToTickV(deg),
-          deg,
-          segments,
-        };
-      });
-
     const timelines: Exact3DTimelineStrip[] = [];
     const flowBeams: Exact3DFlowBeam[] = [];
+    const showH = !hiddenMatterIds.has(11) && !hiddenMatterIds.has(21);
+    const showV = !hiddenMatterIds.has(12) && !hiddenMatterIds.has(21);
+    const showSphere = !hiddenMatterIds.has(2);
 
     if (mode === 0) {
       // Overlay Error Field: Ground Truth (emerald) + Naive 2D Additive (rose dashed) + exact error arrows
@@ -2624,7 +2601,7 @@ export function evaluateDeclarativeStage(
         });
       }
 
-      // Live dual 2D ActionTimeline cards with authentic filmstrip keyframes + Selector playheads
+      // Live dual 2D ActionTimeline viewports + single canonical Selector rails (zero redundant filmstrip)
       const witScale = 0.255;
       const witHx = -1030;
       const witHy = -375;
@@ -2633,13 +2610,14 @@ export function evaluateDeclarativeStage(
       const boxHalfW = 215;
       const boxHalfH = 185;
       const stripHalf = 215;
-      const filmY = -125;
-      const trackY = -15;
+      const trackY = -142;
 
-      for (const [wx, wy, caption, borderHex] of [
-        [witHx, witHy, '时间线 1 · OrthoView_H (纯 2D X/Y)', 'rgba(56, 189, 248, 0.42)'],
-        [witVx, witVy, '时间线 2 · OrthoView_V (纯 2D X/Y)', 'rgba(52, 211, 153, 0.42)'],
-      ] as const) {
+      const witnessCards: readonly (readonly [boolean, number, number, string, string])[] = [
+        [showH, witHx, witHy, '时间线 1 · OrthoView_H (纯 2D X/Y)', 'rgba(56, 189, 248, 0.42)'],
+        [showV, witVx, witVy, '时间线 2 · OrthoView_V (纯 2D X/Y)', 'rgba(52, 211, 153, 0.42)'],
+      ];
+      for (const [vis, wx, wy, caption, borderHex] of witnessCards) {
+        if (!vis) continue;
         guideLines.push({
           tag: 'proof.witness_box',
           colorHex: borderHex,
@@ -2662,8 +2640,12 @@ export function evaluateDeclarativeStage(
         });
       }
 
-      pushWire('proof.witness_h', 'rgba(56, 189, 248, 0.88)', false, witHx, witHy, witScale, (r) => r.axisHXY);
-      pushWire('proof.witness_v', 'rgba(52, 211, 153, 0.88)', false, witVx, witVy, witScale, (r) => r.axisVXY);
+      if (showH) {
+        pushWire('proof.witness_h', 'rgba(56, 189, 248, 0.88)', false, witHx, witHy, witScale, (r) => r.axisHXY);
+      }
+      if (showV) {
+        pushWire('proof.witness_v', 'rgba(52, 211, 153, 0.88)', false, witVx, witVy, witScale, (r) => r.axisVXY);
+      }
 
       const hLeft = witHx - stripHalf;
       const hRight = witHx + stripHalf;
@@ -2672,111 +2654,108 @@ export function evaluateDeclarativeStage(
       const playheadHx = Math.round(hLeft + (tickH / 1000) * (hRight - hLeft));
       const playheadVx = Math.round(vLeft + (tickV / 1000) * (vRight - vLeft));
 
-      timelines.push({
-        id: 'H',
-        name: 'OrthoView_H',
-        selectorName: 'Selector_H',
-        color: '#38bdf8',
-        tick: tickH,
-        deg: yawDeg,
-        minDeg: -90,
-        maxDeg: 90,
-        sampleTicks: sampleTicksH,
-        xLeft: hLeft,
-        xRight: hRight,
-        yTrack: trackY,
-        boxCenterX: witHx,
-        boxCenterY: witHy,
-        boxHalfW,
-        boxHalfH,
-        filmY,
-        filmFrames: buildFilmFrames('H', [-60, 0, 60]),
-      });
-      timelines.push({
-        id: 'V',
-        name: 'OrthoView_V',
-        selectorName: 'Selector_V',
-        color: '#34d399',
-        tick: tickV,
-        deg: pitchDeg,
-        minDeg: -75,
-        maxDeg: 75,
-        sampleTicks: sampleTicksV,
-        xLeft: vLeft,
-        xRight: vRight,
-        yTrack: trackY,
-        boxCenterX: witVx,
-        boxCenterY: witVy,
-        boxHalfW,
-        boxHalfH,
-        filmY,
-        filmFrames: buildFilmFrames('V', [-45, 0, 45]),
-      });
+      if (showH) {
+        timelines.push({
+          id: 'H',
+          name: 'OrthoView_H',
+          selectorName: 'Selector_H',
+          color: '#38bdf8',
+          tick: tickH,
+          deg: yawDeg,
+          minDeg: -90,
+          maxDeg: 90,
+          sampleTicks: sampleTicksH,
+          xLeft: hLeft,
+          xRight: hRight,
+          yTrack: trackY,
+          boxCenterX: witHx,
+          boxCenterY: witHy,
+          boxHalfW,
+          boxHalfH,
+        });
+        flowBeams.push({
+          id: 'H',
+          fromX: playheadHx,
+          fromY: trackY + 12,
+          ctrl1X: playheadHx + 110,
+          ctrl1Y: trackY + 150,
+          ctrl2X: -430,
+          ctrl2Y: 145,
+          toX: -225,
+          toY: 25,
+          color: '#38bdf8',
+          label: `Selector_H(${tickH})`,
+        });
+        lensHandles.push({
+          id: 'exact3d-h',
+          label: `Selector_H · α ${yawDeg.toFixed(0)}°`,
+          worldX: playheadHx,
+          worldY: trackY,
+          portX: ep.yawPort,
+          mapX: { offset: -witHx, scale: 1000 / stripHalf },
+          accent: 'cyan',
+        });
+        labels.push({
+          worldX: witHx,
+          worldY: trackY + 46,
+          text: `tick ${tickH}/1000 · α = ${yawDeg.toFixed(1)}°`,
+          color: '#38bdf8',
+          align: 'center',
+          size: 10,
+        });
+      }
 
-      // WarpDAG fusion beams directly linking each timeline's active Selector playhead into the center 3D model
-      flowBeams.push({
-        id: 'H',
-        fromX: playheadHx,
-        fromY: trackY + 12,
-        ctrl1X: playheadHx + 110,
-        ctrl1Y: trackY + 150,
-        ctrl2X: -430,
-        ctrl2Y: 145,
-        toX: -225,
-        toY: 25,
-        color: '#38bdf8',
-        label: `Selector_H(${tickH})`,
-      });
-      flowBeams.push({
-        id: 'V',
-        fromX: playheadVx,
-        fromY: trackY + 12,
-        ctrl1X: playheadVx - 110,
-        ctrl1Y: trackY + 150,
-        ctrl2X: 430,
-        ctrl2Y: 145,
-        toX: 225,
-        toY: 25,
-        color: '#34d399',
-        label: `Selector_V(${tickV})`,
-      });
+      if (showV) {
+        timelines.push({
+          id: 'V',
+          name: 'OrthoView_V',
+          selectorName: 'Selector_V',
+          color: '#34d399',
+          tick: tickV,
+          deg: pitchDeg,
+          minDeg: -75,
+          maxDeg: 75,
+          sampleTicks: sampleTicksV,
+          xLeft: vLeft,
+          xRight: vRight,
+          yTrack: trackY,
+          boxCenterX: witVx,
+          boxCenterY: witVy,
+          boxHalfW,
+          boxHalfH,
+        });
+        flowBeams.push({
+          id: 'V',
+          fromX: playheadVx,
+          fromY: trackY + 12,
+          ctrl1X: playheadVx - 110,
+          ctrl1Y: trackY + 150,
+          ctrl2X: 430,
+          ctrl2Y: 145,
+          toX: 225,
+          toY: 25,
+          color: '#34d399',
+          label: `Selector_V(${tickV})`,
+        });
+        lensHandles.push({
+          id: 'exact3d-v',
+          label: `Selector_V · β ${pitchDeg.toFixed(0)}°`,
+          worldX: playheadVx,
+          worldY: trackY,
+          portX: ep.pitchPort,
+          mapX: { offset: -witVx, scale: 1000 / stripHalf },
+          accent: 'emerald',
+        });
+        labels.push({
+          worldX: witVx,
+          worldY: trackY + 46,
+          text: `tick ${tickV}/1000 · β = ${pitchDeg.toFixed(1)}°`,
+          color: '#34d399',
+          align: 'center',
+          size: 10,
+        });
+      }
 
-      // Draggable Selector_H & Selector_V playhead handles directly mounted on the timeline rails
-      lensHandles.push({
-        id: 'exact3d-h',
-        label: `Selector_H · α ${yawDeg.toFixed(0)}°`,
-        worldX: playheadHx,
-        worldY: trackY,
-        portX: ep.yawPort,
-        mapX: { offset: -witHx, scale: 1000 / stripHalf },
-        accent: 'cyan',
-      });
-      lensHandles.push({
-        id: 'exact3d-v',
-        label: `Selector_V · β ${pitchDeg.toFixed(0)}°`,
-        worldX: playheadVx,
-        worldY: trackY,
-        portX: ep.pitchPort,
-        mapX: { offset: -witVx, scale: 1000 / stripHalf },
-        accent: 'emerald',
-      });
-
-      labels.push({
-        worldX: witHx,
-        worldY: trackY + 48,
-        text: `tick ${tickH}/1000 · α = ${yawDeg.toFixed(1)}°`,
-        color: '#38bdf8',
-        align: 'center',
-        size: 10,
-      });
-      labels.push({
-        worldX: witVx,
-        worldY: trackY + 48,
-        text: `tick ${tickV}/1000 · β = ${pitchDeg.toFixed(1)}°`,
-        color: '#34d399',
-        align: 'center',
-        size: 10,
-      });
       labels.push({
         worldX: 0,
         worldY: 590,
@@ -2787,52 +2766,54 @@ export function evaluateDeclarativeStage(
       });
 
       // Secondary combined 3D fusion ball tucked neatly in the lower-left
-      const ballOx = -1030;
-      const ballOy = 365;
-      const ballR = 160;
-      const ringPts: [number, number][] = [];
-      for (let i = 0; i <= 32; i++) {
-        const a = (i / 32) * Math.PI * 2;
-        ringPts.push([Math.round(ballOx + Math.cos(a) * ballR), Math.round(ballOy + Math.sin(a) * ballR)]);
+      if (showSphere) {
+        const ballOx = -1030;
+        const ballOy = 365;
+        const ballR = 160;
+        const ringPts: [number, number][] = [];
+        for (let i = 0; i <= 32; i++) {
+          const a = (i / 32) * Math.PI * 2;
+          ringPts.push([Math.round(ballOx + Math.cos(a) * ballR), Math.round(ballOy + Math.sin(a) * ballR)]);
+        }
+        guideLines.push({
+          tag: 'proof.sphere_ring',
+          colorHex: 'rgba(245, 158, 11, 0.36)',
+          pts: ringPts,
+          closed: true,
+          dashed: true,
+        });
+        guideLines.push({
+          tag: 'proof.sphere_axes',
+          colorHex: 'rgba(245, 158, 11, 0.2)',
+          pts: [
+            [ballOx - ballR, ballOy],
+            [ballOx + ballR, ballOy],
+          ],
+          closed: false,
+          dashed: false,
+        });
+        guideLines.push({
+          tag: 'proof.sphere_axes_v',
+          colorHex: 'rgba(245, 158, 11, 0.2)',
+          pts: [
+            [ballOx, ballOy - ballR],
+            [ballOx, ballOy + ballR],
+          ],
+          closed: false,
+          dashed: false,
+        });
+        lensHandles.push({
+          id: 'exact3d-ball',
+          label: '联动双轴',
+          worldX: Math.round(ballOx + (yawMilli / 1000) * ballR),
+          worldY: Math.round(ballOy + (pitchMilli / 1000) * ballR),
+          portX: ep.yawPort,
+          portY: ep.pitchPort,
+          mapX: { offset: -ballOx, scale: 1000 / ballR },
+          mapY: { offset: -ballOy, scale: 1000 / ballR },
+          accent: 'amber',
+        });
       }
-      guideLines.push({
-        tag: 'proof.sphere_ring',
-        colorHex: 'rgba(245, 158, 11, 0.36)',
-        pts: ringPts,
-        closed: true,
-        dashed: true,
-      });
-      guideLines.push({
-        tag: 'proof.sphere_axes',
-        colorHex: 'rgba(245, 158, 11, 0.2)',
-        pts: [
-          [ballOx - ballR, ballOy],
-          [ballOx + ballR, ballOy],
-        ],
-        closed: false,
-        dashed: false,
-      });
-      guideLines.push({
-        tag: 'proof.sphere_axes_v',
-        colorHex: 'rgba(245, 158, 11, 0.2)',
-        pts: [
-          [ballOx, ballOy - ballR],
-          [ballOx, ballOy + ballR],
-        ],
-        closed: false,
-        dashed: false,
-      });
-      lensHandles.push({
-        id: 'exact3d-ball',
-        label: '联动双轴',
-        worldX: Math.round(ballOx + (yawMilli / 1000) * ballR),
-        worldY: Math.round(ballOy + (pitchMilli / 1000) * ballR),
-        portX: ep.yawPort,
-        portY: ep.pitchPort,
-        mapX: { offset: -ballOx, scale: 1000 / ballR },
-        mapY: { offset: -ballOy, scale: 1000 / ballR },
-        accent: 'amber',
-      });
 
       if (witness && witness.naiveErr >= 6) {
         labels.push({
@@ -2938,80 +2919,80 @@ export function evaluateDeclarativeStage(
       const vLeft = vCx - sbsHalf;
       const vRight = vCx + sbsHalf;
 
-      timelines.push({
-        id: 'H',
-        name: 'OrthoView_H',
-        selectorName: 'Selector_H',
-        color: '#38bdf8',
-        tick: tickH,
-        deg: yawDeg,
-        minDeg: -90,
-        maxDeg: 90,
-        sampleTicks: sampleTicksH,
-        xLeft: hLeft,
-        xRight: hRight,
-        yTrack: sbsTrackY,
-        boxCenterX: hCx,
-        boxCenterY: sbsTrackY,
-        boxHalfW: 0,
-        boxHalfH: 0,
-        filmY: sbsTrackY,
-        filmFrames: [],
-      });
-      timelines.push({
-        id: 'V',
-        name: 'OrthoView_V',
-        selectorName: 'Selector_V',
-        color: '#34d399',
-        tick: tickV,
-        deg: pitchDeg,
-        minDeg: -75,
-        maxDeg: 75,
-        sampleTicks: sampleTicksV,
-        xLeft: vLeft,
-        xRight: vRight,
-        yTrack: sbsTrackY,
-        boxCenterX: vCx,
-        boxCenterY: sbsTrackY,
-        boxHalfW: 0,
-        boxHalfH: 0,
-        filmY: sbsTrackY,
-        filmFrames: [],
-      });
-      lensHandles.push({
-        id: 'exact3d-h',
-        label: `Selector_H · α ${yawDeg.toFixed(0)}°`,
-        worldX: Math.round(hLeft + (tickH / 1000) * (hRight - hLeft)),
-        worldY: sbsTrackY,
-        portX: ep.yawPort,
-        mapX: { offset: -hCx, scale: 1000 / sbsHalf },
-        accent: 'cyan',
-      });
-      lensHandles.push({
-        id: 'exact3d-v',
-        label: `Selector_V · β ${pitchDeg.toFixed(0)}°`,
-        worldX: Math.round(vLeft + (tickV / 1000) * (vRight - vLeft)),
-        worldY: sbsTrackY,
-        portX: ep.pitchPort,
-        mapX: { offset: -vCx, scale: 1000 / sbsHalf },
-        accent: 'emerald',
-      });
-      labels.push({
-        worldX: hCx,
-        worldY: sbsTrackY + 46,
-        text: `OrthoView_H · tick ${tickH}/1000`,
-        color: '#38bdf8',
-        align: 'center',
-        size: 10,
-      });
-      labels.push({
-        worldX: vCx,
-        worldY: sbsTrackY + 46,
-        text: `OrthoView_V · tick ${tickV}/1000`,
-        color: '#34d399',
-        align: 'center',
-        size: 10,
-      });
+      if (showH) {
+        timelines.push({
+          id: 'H',
+          name: 'OrthoView_H',
+          selectorName: 'Selector_H',
+          color: '#38bdf8',
+          tick: tickH,
+          deg: yawDeg,
+          minDeg: -90,
+          maxDeg: 90,
+          sampleTicks: sampleTicksH,
+          xLeft: hLeft,
+          xRight: hRight,
+          yTrack: sbsTrackY,
+          boxCenterX: hCx,
+          boxCenterY: sbsTrackY,
+          boxHalfW: 0,
+          boxHalfH: 0,
+        });
+        lensHandles.push({
+          id: 'exact3d-h',
+          label: `Selector_H · α ${yawDeg.toFixed(0)}°`,
+          worldX: Math.round(hLeft + (tickH / 1000) * (hRight - hLeft)),
+          worldY: sbsTrackY,
+          portX: ep.yawPort,
+          mapX: { offset: -hCx, scale: 1000 / sbsHalf },
+          accent: 'cyan',
+        });
+        labels.push({
+          worldX: hCx,
+          worldY: sbsTrackY + 46,
+          text: `OrthoView_H · tick ${tickH}/1000`,
+          color: '#38bdf8',
+          align: 'center',
+          size: 10,
+        });
+      }
+      if (showV) {
+        timelines.push({
+          id: 'V',
+          name: 'OrthoView_V',
+          selectorName: 'Selector_V',
+          color: '#34d399',
+          tick: tickV,
+          deg: pitchDeg,
+          minDeg: -75,
+          maxDeg: 75,
+          sampleTicks: sampleTicksV,
+          xLeft: vLeft,
+          xRight: vRight,
+          yTrack: sbsTrackY,
+          boxCenterX: vCx,
+          boxCenterY: sbsTrackY,
+          boxHalfW: 0,
+          boxHalfH: 0,
+        });
+        lensHandles.push({
+          id: 'exact3d-v',
+          label: `Selector_V · β ${pitchDeg.toFixed(0)}°`,
+          worldX: Math.round(vLeft + (tickV / 1000) * (vRight - vLeft)),
+          worldY: sbsTrackY,
+          portX: ep.pitchPort,
+          mapX: { offset: -vCx, scale: 1000 / sbsHalf },
+          accent: 'emerald',
+        });
+        labels.push({
+          worldX: vCx,
+          worldY: sbsTrackY + 46,
+          text: `OrthoView_V · tick ${tickV}/1000`,
+          color: '#34d399',
+          align: 'center',
+          size: 10,
+        });
+      }
     }
 
     // Workflow B: visualize human-protected residual refinements surviving H/V carrier motion

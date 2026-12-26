@@ -4,7 +4,7 @@ title: "mo2d v9.1 Product Overview, Vision & Flagship Highlights"
 description: Unified product vision, positioning, 14 flagship selling points & target scenarios (including v9.1 multiverse ActionTimelines, first-class FrameSelector lines, and 3D sphere dual-selector 180° head turns), formal Lean 4 traceability (formal/Mo2dV9/), and honest architectural boundaries of mo2d v9.1.
 tags: [overview, vision, highlights, scenarios, positioning, v9.1, visual-monism, ontological-orthogonality, live2d, cocreation, video-retargeting, builder-driver, gpu-isomorphism, 2d-raytracing, action-timeline, frame-selector, sparse-track, semantic-zoom]
 status: stable
-generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T09:27:47Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-25T15:11:37Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -38,7 +38,7 @@ Modern 2D creation—complex vector illustration, Live2D-class interactive avata
 ### 2. The v9.1 Principle & Three Co-Equal Citizens
 
 mo2d v9.1 resolves this tension with one guiding law[^whitepaper-v9]:
-- **Visual Monism (`Visualizable`) & Three-Domain Fractal Semantic Zoom**: Everything on the canvas—ink outlines, shared-edge color fills, Diffusion Curves, 3D head-turn reference spheres, skeletons, 3D camera frustums, multiverse `ActionTimeline` rails, and first-class `FrameSelector` lines—projects cleanly into **2D lines** (zero dummy UI proxy bones). Instead of drowning creators in permanent multi-panel clutter, users progressively drill into `SceneTree` (hosting native `EncapsulatedAsset` nodes & per-node `sealed` boundaries), `CurveComplex`, and `ActionTimeline` / `WarpDAG` (1D rail → sparse `Track<τ>` keyframes → 2D easing curve / Step bar) via one uniform **Double-Click Dive / `Esc` Collapse** + breadcrumb model.
+- **Visual Monism (`Visualizable`) & Three-Domain Fractal Semantic Zoom**: Everything on the canvas—ink outlines, shared-edge color fills, Diffusion Curves, 3D head-turn reference spheres, skeletons, 3D camera frustums, multiverse `ActionTimeline` rails, and first-class `FrameSelector` lines—projects cleanly into **2D lines** (zero dummy UI proxy bones). Instead of drowning creators in permanent multi-panel clutter, users progressively drill into `SceneTree` (where external references are non-drillable port-bearing leaves and owned assets follow strict current-node-only editing), `CurveComplex`, and `ActionTimeline` / `WarpDAG` (1D rail → sparse `Track<τ>` keyframes → 2D easing curve / Step bar) via one uniform **Double-Click Dive / `Esc` Collapse** + breadcrumb model.
 - **Ontological Orthogonality (Five Axioms)**: Beneath the unified visual surface, geometry (`CurveComplex`), compositing hierarchy (`SceneTree`), invisible high-dimensional drivers (`Matter` / `LawfulLens` / `BlendSpace` / `WarpDAG`), and collaboration (`Op` / `Capability`) remain strictly decoupled types—each constructively proven in Lean 4.14.0 (`formal/Mo2dV9/`).
 
 On this single truth layer, **three co-equal citizens** collaborate seamlessly:

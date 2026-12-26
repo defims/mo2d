@@ -71,9 +71,6 @@ const btnUndo = document.getElementById('btn-undo') as HTMLButtonElement;
 const btnRedo = document.getElementById('btn-redo') as HTMLButtonElement;
 const btnReset = document.getElementById('btn-reset') as HTMLButtonElement;
 const btnPlay = document.getElementById('btn-play') as HTMLButtonElement;
-const btnGuides = document.getElementById('btn-guides') as HTMLButtonElement;
-const btnInteriorToggle = document.getElementById('btn-interior-toggle') as HTMLButtonElement;
-const btnSealLock = document.getElementById('btn-seal-lock') as HTMLButtonElement;
 const navProof = document.getElementById('nav-proof') as HTMLButtonElement;
 const navTimeline = document.getElementById('nav-timeline') as HTMLButtonElement;
 const navAi = document.getElementById('nav-ai') as HTMLButtonElement;
@@ -91,7 +88,6 @@ const btnCloseDrawer = document.getElementById('btn-close-drawer') as HTMLButton
 const expandedSceneGroups = new Set<number>([controller.rootAssetNodeId]);
 
 // UI State — Drawer collapsed by default so the stage owns 100% of the viewport
-let showVisualGuides = controller.descriptor.defaultShowGuides;
 let activeTab: ReviewTab | null = null;
 let playing = controller.descriptor.autoAnimate;
 let zoom = 1.0;
@@ -248,7 +244,7 @@ function populateAssetSelect(): void {
   for (const desc of STD_ASSETS) {
     const opt = document.createElement('option');
     opt.value = desc.id;
-    opt.textContent = desc.id;
+    opt.textContent = `${desc.id} · ${desc.shortTitle}`;
     if (desc.id === controller.currentAssetId) opt.selected = true;
     stdGroup.appendChild(opt);
   }
@@ -378,10 +374,8 @@ function applyCrumbNavigation(expandNodeId?: number): void {
 }
 
 function describeNodeBadge(node: SceneNode): { text: string; cls?: 'locked' | 'asset' } {
-  const sealedSelf = Boolean(node.sealed);
-  const sealedInherited = !sealedSelf && controller.isNodeSealed(node.id);
-  if (sealedSelf) return { text: '已封口', cls: 'locked' };
-  if (sealedInherited) return { text: '继承封口', cls: 'locked' };
+  if (controller.isNodeExternalLeaf(node.id)) return { text: '外部引用', cls: 'locked' };
+  if (!controller.canDiveIntoNode(node.id)) return { text: '只读', cls: 'locked' };
   if (node.assetRef !== undefined) return { text: `资产#${node.assetRef}`, cls: 'asset' };
   if (!node.visible) return { text: '隐藏' };
   if (node.payload.kind === 'empty') return { text: `${node.children.length} 子项` };
@@ -398,16 +392,16 @@ function buildCrumbMenuSections(scope: ZoomScope, idx: number): CrumbMenuSection
   if (scope.domain === 'world') {
     const root = controller.world.scene;
     const rootBadge = describeNodeBadge(root);
-    const rootSealed = controller.isNodeSealed(root.id);
+    const rootBlocked = !controller.canDiveIntoNode(root.id);
     sections.push({
-      heading: '场景根（钻入内部）',
+      heading: '场景根（下钻进入）',
       items: [
         {
           label: controller.describeSceneNode(root),
           tag: rootBadge.text,
           tagClass: rootBadge.cls,
           active: nextScope?.domain === 'sceneNode' && nextScope.nodeId === root.id,
-          disabled: rootSealed,
+          disabled: rootBlocked,
           onSelect: () => {
             controller.diveInto({
               domain: 'sceneNode',
@@ -427,10 +421,10 @@ function buildCrumbMenuSections(scope: ZoomScope, idx: number): CrumbMenuSection
         heading: '时间线（直达 L1）',
         items: tls.map((tl) => ({
           label: tl.name,
-          tag: rootSealed ? '已封口' : `${tl.tracks?.length ?? 0} 轨`,
-          tagClass: rootSealed ? ('locked' as const) : undefined,
+          tag: rootBlocked ? '外部引用' : `${tl.tracks?.length ?? 0} 轨`,
+          tagClass: rootBlocked ? ('locked' as const) : undefined,
           active: nextScope?.domain === 'timeline' && nextScope.timelineId === tl.id,
-          disabled: rootSealed,
+          disabled: rootBlocked,
           onSelect: () => {
             controller.openTimelineLevel(tl.id, 1);
             applyCrumbNavigation(root.id);
@@ -446,13 +440,13 @@ function buildCrumbMenuSections(scope: ZoomScope, idx: number): CrumbMenuSection
     if (!node) return sections;
     const childItems: CrumbMenuOption[] = node.children.map((child) => {
       const badge = describeNodeBadge(child);
-      const locked = controller.isNodeSealed(child.id);
+      const nonDrillable = !controller.canDiveIntoNode(child.id);
       return {
         label: controller.describeSceneNode(child),
         tag: badge.text,
         tagClass: badge.cls,
         active: nextScope?.domain === 'sceneNode' && nextScope.nodeId === child.id,
-        disabled: locked,
+        disabled: nonDrillable,
         onSelect: () => {
           controller.diveInto({
             domain: 'sceneNode',
@@ -470,15 +464,15 @@ function buildCrumbMenuSections(scope: ZoomScope, idx: number): CrumbMenuSection
 
     const tls = controller.getActionTimelines();
     if (tls.length > 0 && node.id === controller.rootAssetNodeId) {
-      const rootSealed = controller.isNodeSealed(node.id);
+      const rootBlocked = !controller.canDiveIntoNode(node.id);
       sections.push({
         heading: '时间线（直达 L1）',
         items: tls.map((tl) => ({
           label: tl.name,
-          tag: rootSealed ? '已封口' : `${tl.tracks?.length ?? 0} 轨`,
-          tagClass: rootSealed ? ('locked' as const) : undefined,
+          tag: rootBlocked ? '外部引用' : `${tl.tracks?.length ?? 0} 轨`,
+          tagClass: rootBlocked ? ('locked' as const) : undefined,
           active: nextScope?.domain === 'timeline' && nextScope.timelineId === tl.id,
-          disabled: rootSealed,
+          disabled: rootBlocked,
           onSelect: () => {
             controller.openTimelineLevel(tl.id, 1);
             applyCrumbNavigation(node.id);
@@ -706,12 +700,6 @@ function updateChrome(): void {
     activeTab = null;
   }
 
-  btnGuides.classList.toggle('active', showVisualGuides);
-  const inside = controller.isInsideAsset;
-  btnInteriorToggle.textContent = inside ? '退回外部' : '展开内部';
-  btnInteriorToggle.classList.toggle('active', inside);
-  btnSealLock.textContent = controller.assetSealed ? '已封口' : '未封口';
-  btnSealLock.classList.toggle('btn-amber-outline', controller.assetSealed);
   btnPlay.textContent = playing ? '暂停' : '播放';
   btnUndo.disabled = !controller.canUndo;
   btnRedo.disabled = !controller.canRedo;
@@ -755,7 +743,6 @@ function selectStageAsset(id: StageAssetId): void {
   feedbackBar.classList.add('hidden');
   const desc = controller.descriptor;
   playing = desc.autoAnimate;
-  showVisualGuides = desc.defaultShowGuides;
   if (desc.liveReadout === 'exact_3d_proof') {
     activeTab = 'proof';
   } else if (activeTab === 'proof') {
@@ -1588,11 +1575,11 @@ function renderCodeContractPanel(): void {
   verifySec.className = 'panel-section';
   verifySec.innerHTML = `
     <div class="section-head">
-      <h3 class="section-title">契约与权限验证</h3>
+      <h3 class="section-title">契约与作用域验证</h3>
     </div>
-    <p class="section-hint">核对封口资产边界后外部只读（不可钻入或篡改私有几何）、循环依赖会被拦截，以及美术升级后旧脚本零报错。</p>
+    <p class="section-hint">核对站在外部父节点时只读驱动（不可篡改子节点私有几何）、循环依赖会被拦截，以及美术升级后旧脚本零报错。</p>
     <div class="btn-row">
-      <button type="button" class="btn-subtle btn-danger-outline" id="btn-test-driver">测试封口边界拦截</button>
+      <button type="button" class="btn-subtle btn-danger-outline" id="btn-test-driver">测试外部只读拦截</button>
       <button type="button" class="btn-subtle" id="btn-test-cycle">测试循环依赖拦截</button>
       ${
         hasUpgradeV2
@@ -1606,12 +1593,12 @@ function renderCodeContractPanel(): void {
   drawerBody.appendChild(verifySec);
 
   verifySec.querySelector('#btn-test-driver')?.addEventListener('click', () => {
-    controller.setAssetSealed(true);
+    controller.collapseToAssetBoundary();
     const v0 = controller.world.complex.vertices[0]?.id ?? 1;
     controller.beginVertexDrag(v0);
     controller.stepVertexDrag(40, -25);
     controller.endVertexDrag();
-    syncFeedbackIfChanged();
+    syncFeedbackIfChanged(true);
     needsRedraw = true;
     updateChrome();
     renderTimelineTray();
@@ -1727,19 +1714,30 @@ function renderStructureTruthPanel(): void {
   `;
 
   const sceneList = treeSec.querySelector('#scene-list') as HTMLDivElement;
-  const appendSceneRows = (
-    nodes: readonly SceneNode[],
-    depth: number,
-    ancestorSealed: boolean,
-  ): void => {
+  const appendSceneRows = (nodes: readonly SceneNode[], depth: number): void => {
     for (const node of nodes) {
       const hasChildren = node.children.length > 0;
       const isExpanded = expandedSceneGroups.has(node.id);
       const isSelected = controller.selectedNodeId === node.id;
-      const selfSealed = Boolean(node.sealed);
-      const effectiveSealed = ancestorSealed || selfSealed;
+      const isExternalLeaf = controller.isNodeExternalLeaf(node.id);
+      const canDive = controller.canDiveIntoNode(node.id);
+      const isCurrentScope = controller.activeScopeNodeId === node.id;
+      const canEditHere = controller.isNodeEditableInCurrentScope(node.id);
       const baseLabel = controller.describeSceneNode(node);
-      const label = node.assetRef !== undefined ? `[资产] ${baseLabel}` : baseLabel;
+      const label =
+        node.assetRef !== undefined
+          ? isExternalLeaf
+            ? `[外部] ${baseLabel}`
+            : `[资产] ${baseLabel}`
+          : baseLabel;
+
+      const scopeBadgeHtml = isExternalLeaf
+        ? '<span class="scene-scope-tag external" title="外部引用组件（叶子节点）：仅可驱动公开端口控制线，无法下钻内部">外部引用</span>'
+        : isCurrentScope
+          ? '<span class="scene-scope-tag active" title="当前所在编辑节点作用域">当前层</span>'
+          : canDive
+            ? `<button type="button" class="scene-dive-btn" data-dive="${node.id}" title="下钻进入该节点进行编辑">进入</button>`
+            : '<span class="scene-scope-tag external">只读</span>';
 
       const row = document.createElement('div');
       row.className = `scene-row${isSelected ? ' selected' : ''}`;
@@ -1751,22 +1749,20 @@ function renderStructureTruthPanel(): void {
               ? `<button type="button" class="scene-fold-btn" data-fold="${node.id}" aria-label="折叠或展开子节点">${isExpanded ? '▾' : '▸'}</button>`
               : '<span style="display:inline-block;width:18px;"></span>'
           }
-          <input type="checkbox" ${node.visible ? 'checked' : ''} ${effectiveSealed ? 'disabled' : ''} aria-label="可见性 ${escapeHtml(label)}" />
+          <input type="checkbox" ${node.visible ? 'checked' : ''} ${canEditHere ? '' : 'disabled'} aria-label="可见性 ${escapeHtml(label)}" />
         </div>
-        <span class="scene-name" title="单击选中同步轨道 · 双击钻入该节点内部">${escapeHtml(label)}</span>
-        <button type="button" class="scene-seal-btn${effectiveSealed ? ' sealed' : ''}" data-seal="${node.id}" ${ancestorSealed ? 'disabled' : ''} title="${
-          ancestorSealed
-            ? '父级节点已封口，该子节点继承只读边界'
-            : selfSealed
-              ? '点击解封该节点边界，允许双击进入内部编辑'
-              : '点击封口该节点边界（仅该子树只读，父级与兄弟节点仍可编辑）'
-        }">${ancestorSealed ? '继承封口' : selfSealed ? '已封口' : '封口'}</button>
-        <select data-role="blend" ${effectiveSealed ? 'disabled' : ''} aria-label="混合模式 ${escapeHtml(label)}">
+        <span class="scene-name" title="${
+          isExternalLeaf
+            ? '外部引用叶子节点：仅可驱动端口控制线，不可下钻'
+            : '单击选中同步轨道 · 双击下钻进入该节点编辑'
+        }">${escapeHtml(label)}</span>
+        ${scopeBadgeHtml}
+        <select data-role="blend" ${canEditHere ? '' : 'disabled'} aria-label="混合模式 ${escapeHtml(label)}">
           ${(['normal', 'multiply', 'screen', 'add'] as const)
             .map((m) => `<option value="${m}"${node.blend === m ? ' selected' : ''}>${m}</option>`)
             .join('')}
         </select>
-        <select data-role="clip" ${effectiveSealed ? 'disabled' : ''} aria-label="裁剪面 ${escapeHtml(label)}">
+        <select data-role="clip" ${canEditHere ? '' : 'disabled'} aria-label="裁剪面 ${escapeHtml(label)}">
           <option value=""${node.clipFace === null ? ' selected' : ''}>无裁剪</option>
           ${world.complex.faces
             .slice(0, 16)
@@ -1785,23 +1781,7 @@ function renderStructureTruthPanel(): void {
         renderDrawer();
       });
 
-      row.querySelector<HTMLButtonElement>('[data-seal]')?.addEventListener('click', (ev) => {
-        ev.stopPropagation();
-        controller.setNodeSealed(node.id, !selfSealed);
-        syncFeedbackIfChanged(true);
-        needsRedraw = true;
-        updateChrome();
-        renderTimelineTray();
-        renderDrawer();
-      });
-
-      const nameSpan = row.querySelector('.scene-name') as HTMLSpanElement;
-      nameSpan.addEventListener('click', () => {
-        controller.selectSceneNode(node.id);
-        renderDrawer();
-        renderTimelineTray();
-      });
-      nameSpan.addEventListener('dblclick', () => {
+      const diveIntoThisNode = (): void => {
         const res = controller.diveInto({
           domain: 'sceneNode',
           nodeId: node.id,
@@ -1810,10 +1790,24 @@ function renderStructureTruthPanel(): void {
         });
         if (res.ok && hasChildren) expandedSceneGroups.add(node.id);
         syncFeedbackIfChanged(true);
+        needsRedraw = true;
         updateChrome();
         renderDrawer();
         renderTimelineTray();
+      };
+
+      row.querySelector<HTMLButtonElement>('[data-dive]')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        diveIntoThisNode();
       });
+
+      const nameSpan = row.querySelector('.scene-name') as HTMLSpanElement;
+      nameSpan.addEventListener('click', () => {
+        controller.selectSceneNode(node.id);
+        renderDrawer();
+        renderTimelineTray();
+      });
+      nameSpan.addEventListener('dblclick', diveIntoThisNode);
 
       const chk = row.querySelector('input[type="checkbox"]') as HTMLInputElement;
       const blendSel = row.querySelector('select[data-role="blend"]') as HTMLSelectElement;
@@ -1840,11 +1834,11 @@ function renderStructureTruthPanel(): void {
       });
       sceneList.appendChild(row);
       if (hasChildren && isExpanded) {
-        appendSceneRows(node.children, depth + 1, effectiveSealed);
+        appendSceneRows(node.children, depth + 1);
       }
     }
   };
-  appendSceneRows([world.scene], 0, false);
+  appendSceneRows([world.scene], 0);
   drawerBody.appendChild(treeSec);
 
   treeSec.querySelector('#btn-toggle-lock')?.addEventListener('click', () => {
@@ -2529,7 +2523,6 @@ function drawFrame(): void {
   lastRenderedView = frame.view;
   lastRenderedEvalC = frame.evalC;
 
-  const desc = controller.descriptor;
   const faceCount = frame.evalC.faces.length;
   const mvcGridRes = dragMode !== 'none' ? 12 : faceCount > 24 ? 14 : faceCount > 14 ? 16 : 22;
 
@@ -2623,7 +2616,8 @@ function drawFrame(): void {
     tag === 'actionTimeline.main' ||
     tag === 'actionTimeline.branch';
 
-  if (showVisualGuides && isDriverPreview) {
+  const showControls = controller.showPortControlLines;
+  if (showControls && isDriverPreview) {
     const timelineLines = frame.view.guideLines
       .map((g, idx) => ({ g, idx }))
       .filter(({ g }) => isTimelineRailTag(g.tag) && g.pts.length >= 2)
@@ -2659,7 +2653,7 @@ function drawFrame(): void {
     }
   }
 
-  if (showVisualGuides) {
+  if (showControls) {
     for (let gIdx = 0; gIdx < frame.view.guideLines.length; gIdx++) {
       const g = frame.view.guideLines[gIdx];
       if (g.pts.length < 2) continue;
@@ -3008,7 +3002,7 @@ function drawFrame(): void {
     needsRedraw = true;
   }
 
-  if (showVisualGuides || desc.alwaysShowHandles) {
+  if (showControls) {
     for (const h of frame.view.lensHandles) {
       const [hx, hy] = worldMilliToCanvas(h.worldX, h.worldY, cssW, cssH, pxPerUnit);
       lastHandleScreenPos.set(h.id, [hx, hy]);
@@ -3055,7 +3049,7 @@ function drawFrame(): void {
 
   // Highlight canonical mother curve knot when coat tear seam is parted (`T_L(c) / T_R(c)`)
   const tearInfo = frame.view.tearInfo;
-  if (tearInfo && tearInfo.gapFrac > 0.001) {
+  if (showControls && tearInfo && tearInfo.gapFrac > 0.001) {
     const [mx, my] = worldMilliToCanvas(
       tearInfo.motherMidPt[0],
       tearInfo.motherMidPt[1],
@@ -3086,8 +3080,8 @@ function drawFrame(): void {
   const proofData = frame.view.exact3DProof;
   syncProofHud(proofData);
   if (proofData) syncProofDrawerLiveReadouts(proofData);
-  if (proofData && showVisualGuides) {
-    // 3a. Multi-timeline filmstrip thumbnails, active scrubber rail & estZ keyframe diamonds
+  if (proofData && showControls) {
+    // 3a. Single canonical timeline scrubber rails & estZ keyframe diamonds
     const demoState = getExact3DDemoState(animTick);
     for (const tl of proofData.timelines) {
       const [lx, ty] = worldMilliToCanvas(tl.xLeft, tl.yTrack, cssW, cssH, pxPerUnit);
@@ -3095,47 +3089,6 @@ function drawFrame(): void {
       const tNorm = Math.max(0, Math.min(1, tl.tick / 1000));
       const curX = lx + (rx - lx) * tNorm;
       const isTlActive = !playing || (tl.id === 'H' ? demoState.activeH : demoState.activeV);
-
-      // Authentic 2D orthographic keyframe filmstrip right below the live viewport
-      if (tl.filmFrames.length > 0) {
-        const frameW = (rx - lx - 16) / tl.filmFrames.length;
-        const [, fCy] = worldMilliToCanvas(tl.boxCenterX, tl.filmY, cssW, cssH, pxPerUnit);
-        const fH = Math.max(24, 54 * (pxPerUnit / 0.35));
-        const fScale = (fH * 0.42) / 480;
-        tl.filmFrames.forEach((kf, idx) => {
-          const fx = lx + idx * (frameW + 8);
-          const fy = fCy - fH * 0.5;
-          const distTick = Math.abs(kf.tick - tl.tick);
-          const isNear = distTick < 110;
-          ctx.save();
-          ctx.fillStyle = isNear ? 'rgba(30, 41, 59, 0.92)' : 'rgba(15, 23, 42, 0.72)';
-          ctx.strokeStyle = isNear ? tl.color : 'rgba(148, 163, 184, 0.24)';
-          ctx.lineWidth = isNear ? 1.5 : 1;
-          ctx.beginPath();
-          ctx.roundRect(fx, fy, frameW, fH, 4);
-          ctx.fill();
-          ctx.stroke();
-
-          ctx.strokeStyle = isNear ? tl.color : 'rgba(148, 163, 184, 0.55)';
-          ctx.lineWidth = 0.85;
-          ctx.globalAlpha = isNear ? 0.95 : 0.6;
-          ctx.beginPath();
-          const cxFrame = fx + frameW * 0.5;
-          const cyFrame = fy + fH * 0.47;
-          for (const [ax, ay, bx, by] of kf.segments) {
-            ctx.moveTo(cxFrame + ax * fScale, cyFrame + ay * fScale);
-            ctx.lineTo(cxFrame + bx * fScale, cyFrame + by * fScale);
-          }
-          ctx.stroke();
-
-          ctx.globalAlpha = 1;
-          ctx.font = '600 9px "IBM Plex Mono", monospace';
-          ctx.fillStyle = isNear ? '#f8fafc' : '#94a3b8';
-          ctx.textAlign = 'center';
-          ctx.fillText(`${kf.deg > 0 ? '+' : ''}${kf.deg}°`, cxFrame, fy + fH - 4);
-          ctx.restore();
-        });
-      }
 
       // Timeline scrubber track rail + active progress fill + tick graduations
       ctx.save();
@@ -3281,13 +3234,10 @@ function drawFrame(): void {
     }
   }
 
-  // 4. CurveComplex Vertex & Shared-Edge Handles (Builder Sculpting)
-  if (showVisualGuides && (controller.capability === 'builder' || Boolean(desc.showVerticesInDriver))) {
+  // 4. CurveComplex Vertex & Shared-Edge Handles (strictly inside an entered Builder scope)
+  if (controller.capability === 'builder') {
     drawComplexOverlay(frame.view, frame.evalC, {
-      strokeStyle:
-        controller.capability === 'builder'
-          ? 'rgba(226, 232, 240, 0.24)'
-          : 'rgba(148, 163, 184, 0.12)',
+      strokeStyle: 'rgba(226, 232, 240, 0.24)',
       dashed: false,
       drawVertices: true,
     });
@@ -3300,6 +3250,24 @@ function drawFrame(): void {
 // Direct Canvas Pointer & Wheel Interaction
 // ---------------------------------------------------------------------------
 
+function isPointOnArtwork(px: number, py: number): boolean {
+  if (!lastRenderedView || !lastRenderedEvalC) return false;
+  const vPos = getWarpedVertexScreenPositions(lastRenderedView, lastRenderedEvalC);
+  if (vPos.size === 0) return false;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const [vx, vy] of vPos.values()) {
+    if (vx < minX) minX = vx;
+    if (vx > maxX) maxX = vx;
+    if (vy < minY) minY = vy;
+    if (vy > maxY) maxY = vy;
+  }
+  const pad = 28;
+  return px >= minX - pad && px <= maxX + pad && py >= minY - pad && py <= maxY + pad;
+}
+
 canvas.addEventListener('pointerdown', (ev) => {
   if (!lastRenderedView) return;
   const rect = canvas.getBoundingClientRect();
@@ -3307,14 +3275,16 @@ canvas.addEventListener('pointerdown', (ev) => {
   const py = ev.clientY - rect.top;
   const { cssW, cssH, pxPerUnit } = getStageMetrics();
 
-  // 1. Hit-test 2D LawfulLens handles first (active in BOTH Builder & Driver modes)
-  for (const h of lastRenderedView.lensHandles) {
-    const pos = lastHandleScreenPos.get(h.id) ?? worldMilliToCanvas(h.worldX, h.worldY, cssW, cssH, pxPerUnit);
-    if (Math.hypot(px - pos[0], py - pos[1]) <= 18) {
-      dragMode = 'lens';
-      activeLensHandle = h;
-      canvas.setPointerCapture(ev.pointerId);
-      return;
+  // 1. Hit-test 2D LawfulLens handles first (active whenever port control lines are shown)
+  if (controller.showPortControlLines) {
+    for (const h of lastRenderedView.lensHandles) {
+      const pos = lastHandleScreenPos.get(h.id) ?? worldMilliToCanvas(h.worldX, h.worldY, cssW, cssH, pxPerUnit);
+      if (Math.hypot(px - pos[0], py - pos[1]) <= 18) {
+        dragMode = 'lens';
+        activeLensHandle = h;
+        canvas.setPointerCapture(ev.pointerId);
+        return;
+      }
     }
   }
 
@@ -3480,7 +3450,7 @@ canvas.addEventListener('pointerdown', (ev) => {
   }
 
   // 2.5 Hit-test canonical mother curve c midpoint/lips when parted so user drags single truth
-  if (lastRenderedView.tearInfo && lastRenderedView.tearInfo.gapFrac > 0.001) {
+  if (controller.showPortControlLines && lastRenderedView.tearInfo && lastRenderedView.tearInfo.gapFrac > 0.001) {
     const [mx, my] = worldMilliToCanvas(
       lastRenderedView.tearInfo.motherMidPt[0],
       lastRenderedView.tearInfo.motherMidPt[1],
@@ -3498,7 +3468,20 @@ canvas.addEventListener('pointerdown', (ev) => {
     }
   }
 
-  // 3. Hit-test CurveComplex vertex at exact warped screen positions
+  // 2.8 At World scope: clicking the artwork selects the asset (revealing its port control lines);
+  // clicking empty canvas deselects for a zero-overlay pure World preview.
+  if (!controller.isInsideAsset) {
+    const nextSel = isPointOnArtwork(px, py) ? controller.rootAssetNodeId : null;
+    if (controller.selectedNodeId !== nextSel) {
+      controller.selectSceneNode(nextSel);
+      needsRedraw = true;
+      updateChrome();
+      if (activeTab === 'tree') renderDrawer();
+    }
+    return;
+  }
+
+  // 3. Hit-test CurveComplex vertex at exact warped screen positions (inside Builder scope)
   let hitVid: number | null = null;
   let bestDist = 20;
   if (lastRenderedEvalC) {
@@ -3518,13 +3501,8 @@ canvas.addEventListener('pointerdown', (ev) => {
     lastPointerWorld = canvasToWorldMilli(px, py, cssW, cssH, pxPerUnit);
     controller.beginVertexDrag(hitVid);
     canvas.setPointerCapture(ev.pointerId);
-    if (controller.capability === 'driver') {
-      controller.stepVertexDrag(1, 0);
-      syncFeedbackIfChanged();
-    } else {
-      needsRedraw = true;
-      if (activeTab === 'tree') renderDrawer();
-    }
+    needsRedraw = true;
+    if (activeTab === 'tree') renderDrawer();
   }
 });
 
@@ -3536,7 +3514,7 @@ canvas.addEventListener('pointermove', (ev) => {
 
   if (dragMode === 'none') {
     let overHandle = false;
-    if (lastRenderedView) {
+    if (lastRenderedView && controller.showPortControlLines) {
       for (const h of lastRenderedView.lensHandles) {
         const pos =
           lastHandleScreenPos.get(h.id) ?? worldMilliToCanvas(h.worldX, h.worldY, cssW, cssH, pxPerUnit);
@@ -3587,6 +3565,7 @@ canvas.addEventListener('pointermove', (ev) => {
         }
       }
     }
+    const overUnselectedArt = !controller.isInsideAsset && !controller.showPortControlLines && isPointOnArtwork(px, py);
     canvas.style.cursor = overHandle
       ? 'grab'
       : nextHoveredSlotKey
@@ -3595,7 +3574,7 @@ canvas.addEventListener('pointermove', (ev) => {
           : 'ew-resize'
         : overFilmstrip || overRailBody
           ? 'ew-resize'
-          : nextHoveredBlendKey || nextHoveredKey
+          : nextHoveredBlendKey || nextHoveredKey || overUnselectedArt
             ? 'pointer'
             : '';
     if (
@@ -3841,49 +3820,49 @@ canvas.addEventListener('dblclick', (ev) => {
       }
     }
 
-    // 1. Double-clicking near a LensHandle or Timeline guide dives into ActionTimeline Level 1
-    for (const h of lastRenderedView.lensHandles) {
-      const [hx, hy] = worldMilliToCanvas(h.worldX, h.worldY, cssW, cssH, pxPerUnit);
-      if (Math.hypot(px - hx, py - hy) <= 24) {
-        const tl = controller.getActiveTimeline();
-        if (tl) {
-          controller.openTimelineLevel(tl.id, 1);
+    // 1. Double-clicking near a visible LensHandle or Timeline guide dives into ActionTimeline Level 1
+    if (controller.showPortControlLines) {
+      for (const h of lastRenderedView.lensHandles) {
+        const [hx, hy] = worldMilliToCanvas(h.worldX, h.worldY, cssW, cssH, pxPerUnit);
+        if (Math.hypot(px - hx, py - hy) <= 24) {
+          const tl = controller.getActiveTimeline();
+          if (tl) {
+            controller.openTimelineLevel(tl.id, 1);
+            syncFeedbackIfChanged(true);
+            updateChrome();
+            renderTimelineTray();
+            needsRedraw = true;
+            return;
+          }
+        }
+      }
+    }
+
+    // 2. Double-clicking near a CurveComplex vertex (when inside Builder scope) dives into CurveComplex anatomy
+    if (controller.capability === 'builder') {
+      const vPos = getWarpedVertexScreenPositions(lastRenderedView, lastRenderedEvalC);
+      for (const [vid, [vx, vy]] of vPos.entries()) {
+        if (Math.hypot(px - vx, py - vy) <= 20) {
+          const res = controller.diveInto({
+            domain: 'curveComplex',
+            edgeId: controller.selectedEdgeId,
+            vertexId: vid,
+            label: `CurveComplex · v${vid}`,
+          });
+          if (res.ok) {
+            activeTab = 'tree';
+          }
           syncFeedbackIfChanged(true);
           updateChrome();
-          renderTimelineTray();
+          renderDrawer();
           needsRedraw = true;
           return;
         }
       }
     }
-
-    // 2. Double-clicking near a CurveComplex vertex dives into CurveComplex anatomy
-    const vPos = getWarpedVertexScreenPositions(lastRenderedView, lastRenderedEvalC);
-    for (const [vid, [vx, vy]] of vPos.entries()) {
-      if (Math.hypot(px - vx, py - vy) <= 20) {
-        const res = controller.diveInto({
-          domain: 'curveComplex',
-          edgeId: controller.selectedEdgeId,
-          vertexId: vid,
-          label: `CurveComplex · v${vid}`,
-        });
-        if (res.ok) {
-          showVisualGuides = true;
-          activeTab = 'tree';
-        }
-        syncFeedbackIfChanged(true);
-        updateChrome();
-        renderDrawer();
-        needsRedraw = true;
-        return;
-      }
-    }
     // 3. Double-clicking anywhere while outside the asset boundary expands cleanly into its interior
     if (!controller.isInsideAsset) {
-      const res = controller.expandAssetInterior();
-      if (res.ok) {
-        showVisualGuides = true;
-      }
+      controller.expandAssetInterior();
       syncFeedbackIfChanged(true);
       updateChrome();
       renderTimelineTray();
@@ -3943,6 +3922,11 @@ window.addEventListener('keydown', (ev) => {
     updateChrome();
     renderTimelineTray();
     renderDrawer();
+    needsRedraw = true;
+  } else if (controller.selectedNodeId !== null) {
+    controller.selectSceneNode(null);
+    updateChrome();
+    if (activeTab === 'tree') renderDrawer();
     needsRedraw = true;
   } else if (activeTab !== null) {
     activeTab = null;
@@ -4019,12 +4003,6 @@ btnStageDiscard.addEventListener('click', () => {
   renderDrawer();
 });
 
-btnGuides.addEventListener('click', () => {
-  showVisualGuides = !showVisualGuides;
-  needsRedraw = true;
-  updateChrome();
-});
-
 btnPlay.addEventListener('click', () => {
   playing = !playing;
   updateChrome();
@@ -4054,31 +4032,6 @@ btnReset.addEventListener('click', () => {
   updateChrome();
   renderTimelineTray();
   renderDrawer();
-});
-
-btnInteriorToggle.addEventListener('click', () => {
-  if (controller.isInsideAsset) {
-    controller.collapseToAssetBoundary();
-  } else {
-    const res = controller.expandAssetInterior();
-    if (res.ok) {
-      showVisualGuides = true;
-    }
-  }
-  syncFeedbackIfChanged(true);
-  needsRedraw = true;
-  updateChrome();
-  renderTimelineTray();
-  if (activeTab === 'tree' || activeTab === 'code') renderDrawer();
-});
-
-btnSealLock.addEventListener('click', () => {
-  controller.setAssetSealed(!controller.assetSealed);
-  syncFeedbackIfChanged(true);
-  needsRedraw = true;
-  updateChrome();
-  renderTimelineTray();
-  if (activeTab === 'tree' || activeTab === 'code') renderDrawer();
 });
 
 window.addEventListener('resize', () => {

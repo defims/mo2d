@@ -61,9 +61,11 @@ import {
   type ParityReportV9,
 } from './render_v9.ts';
 import {
+  canDiveIntoSceneNode,
   findSceneNode,
   findSceneNodePath,
   hasSealedAncestor,
+  isExternalAssetLeaf,
   isSceneNodeSealed,
   type BlendMode,
   type SceneNode,
@@ -291,7 +293,7 @@ export class StageControllerV9 {
     if (initialExpanded && !this.assetSealed) {
       this.zoomStack.push(this.makeRootAssetScope());
     }
-    this.selectedNodeId = initialExpanded && !this.assetSealed ? this.mvcc.committed.scene.id : null;
+    this.selectedNodeId = this.mvcc.committed.scene.id;
     const tls = this.getActionTimelines();
     const withTracks = tls.find((t) => (t.tracks?.length ?? 0) > 0) ?? tls[0] ?? null;
     this.selectedTimelineId = withTracks?.id ?? null;
@@ -323,14 +325,41 @@ export class StageControllerV9 {
     return this.mvcc.committed.scene.id;
   }
 
-  /** Canonical boundary seal state of the root asset `SceneNode` (persisted on `SceneNode.sealed`). */
+  /** @deprecated Legacy v9.0 root seal state retained only for backward-compatible `.mo2d` loading. */
   public get assetSealed(): boolean {
     return Boolean(this.mvcc.committed.scene.sealed);
   }
 
-  /** True if `nodeId` or any ancestor along `SceneTree` is sealed. */
+  /** @deprecated Legacy v9.0 seal query retained for `.mo2d` compatibility. */
   public isNodeSealed(nodeId: NodeId): boolean {
     return isSceneNodeSealed(this.mvcc.committed.scene, nodeId);
+  }
+
+  /**
+   * True when `nodeId` is an externally referenced `EncapsulatedAsset` leaf
+   * (`assetRef !== undefined && children.length === 0`): structurally non-drillable,
+   * exposing only its `PublicInterface` port control lines to parent scopes.
+   */
+  public isNodeExternalLeaf(nodeId: NodeId): boolean {
+    const node = findSceneNode(this.mvcc.committed.scene, nodeId);
+    return node !== null && isExternalAssetLeaf(node);
+  }
+
+  /** True when Semantic Zoom can dive into `nodeId` (owned branch/node, not an external leaf). */
+  public canDiveIntoNode(nodeId: NodeId): boolean {
+    return canDiveIntoSceneNode(this.mvcc.committed.scene, nodeId);
+  }
+
+  /**
+   * Current-scope editing rule: editing targets strictly the active node (`activeScopeNodeId`).
+   * Child nodes are read-only from their parent until dived into.
+   */
+  public isNodeEditableInCurrentScope(nodeId: NodeId): boolean {
+    return (
+      this.capability === 'builder' &&
+      this.activeScopeNodeId === nodeId &&
+      this.canDiveIntoNode(nodeId)
+    );
   }
 
   /** Deepest `SceneNode` currently entered on the fractal Semantic Zoom stack (`null` at `World`). */
@@ -348,14 +377,25 @@ export class StageControllerV9 {
   }
 
   /**
-   * Kernel capability derived purely from relational position inside `SceneTree` + per-node seal:
-   * - Standing outside (`World`, `!isInsideAsset`) or inside a sealed subtree → `'driver'` (public ports only).
-   * - Inside an unsealed `SceneNode` scope → `'builder'` (full interior edits for this node's scope).
+   * Kernel capability derived purely from structural position inside `SceneTree`:
+   * - Standing outside (`World`, `!isInsideAsset`) or targeting an external leaf / legacy sealed node → `'driver'` (public ports only).
+   * - Inside an owned editable `SceneNode` scope → `'builder'` (editing scoped strictly to that node).
    */
   public get capability(): Capability {
     const scopeNode = this.activeScopeNodeId;
     if (!this.isInsideAsset || scopeNode === null) return 'driver';
-    return this.isNodeSealed(scopeNode) ? 'driver' : 'builder';
+    return this.canDiveIntoNode(scopeNode) ? 'builder' : 'driver';
+  }
+
+  /**
+   * Whether port control lines (`MatterVisual` & `LawfulLens` handles) are active on stage:
+   * - Inside an entered `SceneNode` scope (`isInsideAsset`): always active (hide any specific
+   *   `MatterVisual` node via its own `SceneNode.visible` in `SceneTree`).
+   * - At `World`: active only while an asset/node is selected (`selectedNodeId !== null`);
+   *   unselected `World` is natively a pure artwork preview with zero overlay clutter.
+   */
+  public get showPortControlLines(): boolean {
+    return this.isInsideAsset || this.selectedNodeId !== null;
   }
 
   public get currentZoomScope(): ZoomScope {
@@ -745,13 +785,13 @@ export class StageControllerV9 {
   }
 
   /**
-   * Compatibility helper mapping kernel `Capability` directly onto the unified
-   * fractal `SceneNode` zoom + per-node seal model (`driver` = seal root asset node,
-   * `builder` = unseal root asset node & enter its interior).
+   * Compatibility helper mapping kernel `Capability` directly onto structural
+   * `SceneTree` scope (`driver` = step outside to `World` read-only driving view,
+   * `builder` = dive inside the owned root asset node).
    */
   public setCapability(cap: Capability): void {
     if (cap === 'driver') {
-      this.setAssetSealed(true);
+      this.collapseToAssetBoundary();
     } else {
       if (this.assetSealed) {
         this.setAssetSealed(false);
@@ -761,7 +801,7 @@ export class StageControllerV9 {
       } else {
         this.lastFeedback = {
           kind: 'info',
-          message: '资产节点已解封：当前处于节点内部编辑视图。',
+          message: '当前已位于节点内部编辑作用域。',
         };
       }
     }
@@ -1128,9 +1168,7 @@ export class StageControllerV9 {
         kind: 'rejected',
         message:
           res.kind === 'rejectedCapability'
-            ? this.assetSealed
-              ? '资产边界已封口：私有 CurveComplex 几何顶点为只读状态。'
-              : '当前位于资产外部视图：请双击画布或点击「展开内部」后再编辑几何顶点。'
+            ? '当前位于外部父节点视图（只读驱动）：仅可操作公开端口控制线，双击下钻进入内部后再编辑几何顶点。'
             : `顶点变形被拒绝: ${res.kind}。`,
       };
       return res;
@@ -1244,16 +1282,38 @@ export class StageControllerV9 {
         kind: 'rejected',
         message:
           res.kind === 'rejectedCapability'
-            ? this.assetSealed
-              ? '资产边界已封口：无法切分私有曲线拓扑。'
-              : '当前位于资产外部视图：请先双击展开内部后再切分曲线边。'
+            ? '当前位于外部父节点视图（只读驱动）：请先双击下钻进入内部后再切分曲线边。'
             : `切分被拒绝: ${res.kind}。`,
       };
     }
     return res;
   }
 
+  private guardNodeScopeEdit(nodeId: NodeId): WorldStepResult | null {
+    if (this.capability !== 'builder' || this.activeScopeNodeId === null) {
+      this.lastFeedback = {
+        kind: 'rejected',
+        message: '当前位于外部父节点视图（只读驱动）：请先双击下钻进入节点内部后再编辑。',
+      };
+      return { kind: 'rejectedCapability' };
+    }
+    if (nodeId !== this.activeScopeNodeId) {
+      const target = findSceneNode(this.mvcc.committed.scene, nodeId);
+      const isExtLeaf = target !== null && isExternalAssetLeaf(target);
+      this.lastFeedback = {
+        kind: 'rejected',
+        message: isExtLeaf
+          ? '该节点为外部引用组件（叶子节点）：无法下钻或篡改内部，仅可驱动其公开端口控制线。'
+          : '编辑仅限当前所在节点：要修改子节点，请先双击下钻进入该子节点。',
+      };
+      return { kind: 'rejectedCapability' };
+    }
+    return null;
+  }
+
   public setSceneNodeVisible(nodeId: NodeId, visible: boolean): WorldStepResult {
+    const blocked = this.guardNodeScopeEdit(nodeId);
+    if (blocked) return blocked;
     const before = this.captureHistorySnapshot(`${visible ? '显示' : '隐藏'}节点 #${nodeId}`);
     const res = worldStep(this.capability, this.mvcc.committed, {
       kind: 'setNodeVisible',
@@ -1270,6 +1330,8 @@ export class StageControllerV9 {
   }
 
   public setSceneNodeBlend(nodeId: NodeId, blend: BlendMode): WorldStepResult {
+    const blocked = this.guardNodeScopeEdit(nodeId);
+    if (blocked) return blocked;
     const before = this.captureHistorySnapshot(`切换节点 #${nodeId} 混合模式为 ${blend}`);
     const res = worldStep(this.capability, this.mvcc.committed, {
       kind: 'setNodeBlend',
@@ -1286,6 +1348,8 @@ export class StageControllerV9 {
   }
 
   public setSceneNodeClip(nodeId: NodeId, clipFace: FaceId | null): WorldStepResult {
+    const blocked = this.guardNodeScopeEdit(nodeId);
+    if (blocked) return blocked;
     const before = this.captureHistorySnapshot(`修改节点 #${nodeId} 裁剪面`);
     const res = worldStep(this.capability, this.mvcc.committed, {
       kind: 'setNodeClip',
@@ -1389,13 +1453,17 @@ export class StageControllerV9 {
       if (!path) {
         return { ok: false, reason: 'unknownSceneNode' };
       }
-      if (isSceneNodeSealed(this.mvcc.committed.scene, scope.nodeId)) {
-        const isRoot = scope.nodeId === this.mvcc.committed.scene.id;
+      if (path.some((n) => isExternalAssetLeaf(n))) {
         this.lastFeedback = {
           kind: 'rejected',
-          message: isRoot
-            ? '资产节点已封口：私有几何、场景树与时间轴轨道为外部只读，不可钻入修改。'
-            : `场景节点「${scope.label}」边界已封口：该子树为只读状态，不可钻入内部。`,
+          message: `外部引用组件「${scope.label}」为带端口控制线的叶子节点：结构上不可下钻，仅可驱动其公开端口控制线。`,
+        };
+        return { ok: false, reason: 'externalAssetLeaf' };
+      }
+      if (isSceneNodeSealed(this.mvcc.committed.scene, scope.nodeId)) {
+        this.lastFeedback = {
+          kind: 'rejected',
+          message: `场景节点「${scope.label}」为只读外部边界：不可下钻修改，仅可驱动公开端口。`,
         };
         return { ok: false, reason: 'rejectedCapability' };
       }
@@ -1413,8 +1481,8 @@ export class StageControllerV9 {
         kind: 'info',
         message:
           path.length === 1
-            ? `已进入资产节点内部：${nodeScopes[0].label}（按 Esc 退回世界视图）`
-            : `已钻入场景节点：${nodeScopes[nodeScopes.length - 1].label}`,
+            ? `已进入节点作用域：${nodeScopes[0].label}（按 Esc 退回外部驱动视图）`
+            : `已下钻进入子节点：${nodeScopes[nodeScopes.length - 1].label}`,
       };
       return { ok: true };
     }
@@ -1422,11 +1490,11 @@ export class StageControllerV9 {
     const activeNode = this.activeScopeNodeId ?? this.mvcc.committed.scene.id;
     if (
       (scope.domain === 'curveComplex' || scope.domain === 'timeline') &&
-      isSceneNodeSealed(this.mvcc.committed.scene, activeNode)
+      !this.canDiveIntoNode(activeNode)
     ) {
       this.lastFeedback = {
         kind: 'rejected',
-        message: '当前节点边界已封口：私有几何与时间轴轨道为外部只读，不可钻入修改。',
+        message: '外部引用组件为叶子节点：不可下钻编辑内部几何或时间轴轨道，仅可驱动公开端口控制线。',
       };
       return { ok: false, reason: 'rejectedCapability' };
     }

@@ -18,7 +18,9 @@
 import assert from 'node:assert/strict';
 
 import {
+  canDiveIntoSceneNode,
   findVertex,
+  isExternalAssetLeaf,
   isVertexHumanProtected,
   runExact3DGridSweep,
   StageControllerV9,
@@ -322,15 +324,17 @@ test('M4.7 All 5 unified high-density flagship showcases pass well-formedness, s
   assert.ok(probe.parity.rateWithinTol >= 0.99, `expected >= 99% parity, got ${probe.parity.rateWithinTol}`);
 });
 
-test('M6.1 Fractal SceneNode Semantic Zoom, Per-Node Boundary Seal, 3-Level ActionTimeline Expansion & Keyframe Protection', () => {
+test('M6.1 Structural Scope = Capability (External Reference Leaf, Current-Node-Only Editing, 3-Level Timeline & Keyframe Protection)', () => {
   const ctrl = new StageControllerV9('showcase/sphere_doll');
 
-  // EncapsulatedAsset is natively unified as a SceneNode in SceneTree
+  // Owned asset is a drillable branch SceneNode with assetRef
   assert.ok(ctrl.world.scene.assetRef !== undefined, 'root asset must be a native SceneNode with assetRef');
+  assert.equal(ctrl.isNodeExternalLeaf(ctrl.rootAssetNodeId), false, 'owned branch asset is not an external leaf');
+  assert.equal(ctrl.canDiveIntoNode(ctrl.rootAssetNodeId), true, 'owned branch asset is drillable');
 
-  // Starts at World outside an unsealed root asset SceneNode (clean external driving view; zero mode switch needed)
-  assert.equal(ctrl.assetSealed, false);
+  // Starts at World outside the root asset SceneNode (read-only port driving; zero manual seal toggle)
   assert.equal(ctrl.isInsideAsset, false);
+  assert.equal(ctrl.activeScopeNodeId, null);
   assert.equal(ctrl.capability, 'driver');
   assert.equal(ctrl.timelineExpandLevel, 0);
   assert.equal(ctrl.zoomStack.length, 1);
@@ -369,65 +373,96 @@ test('M6.1 Fractal SceneNode Semantic Zoom, Per-Node Boundary Seal, 3-Level Acti
   assert.equal(ctrl.isInsideAsset, false);
   assert.equal(ctrl.capability, 'driver');
 
-  // Direct double-click interior expand & Esc collapse to World
+  // Direct double-click interior expand into RootAssetNode
   assert.equal(ctrl.expandAssetInterior().ok, true);
   assert.equal(ctrl.isInsideAsset, true);
   assert.equal(ctrl.capability, 'builder');
   assert.equal(ctrl.zoomStack.length, 2);
+  assert.equal(ctrl.activeScopeNodeId, ctrl.rootAssetNodeId);
 
-  // Fractal SceneNode dive & per-node child boundary seal
+  // Current-node-only editing invariant: standing in RootAssetNode allows editing Root,
+  // while direct mutations on child SceneNodes are rejected until dived into!
   assert.ok(ctrl.world.scene.children.length >= 2, 'sphere_doll must have at least 2 child SceneNodes');
   const childA = ctrl.world.scene.children[0];
   const childB = ctrl.world.scene.children[1];
+  assert.equal(ctrl.isNodeEditableInCurrentScope(ctrl.rootAssetNodeId), true);
+  assert.equal(ctrl.isNodeEditableInCurrentScope(childA.id), false);
+  assert.equal(ctrl.isNodeEditableInCurrentScope(childB.id), false);
   assert.equal(
-    ctrl.diveInto({ domain: 'sceneNode', nodeId: childA.id, label: `SceneNode #${childA.id}` }).ok,
+    ctrl.setSceneNodeVisible(childB.id, !childB.visible).kind,
+    'rejectedCapability',
+    'parent scope must reject direct mutations on child SceneNodes',
+  );
+
+  // Dive into owned childB -> childB becomes the active editable node, while sibling childA remains read-only
+  assert.equal(
+    ctrl.diveInto({ domain: 'sceneNode', nodeId: childB.id, label: `SceneNode #${childB.id}` }).ok,
     true,
   );
   assert.equal(ctrl.zoomStack.length, 3);
-  assert.equal(ctrl.currentZoomScope.domain, 'sceneNode');
-  if (ctrl.currentZoomScope.domain === 'sceneNode') {
-    assert.equal(ctrl.currentZoomScope.nodeId, childA.id);
-  }
+  assert.equal(ctrl.activeScopeNodeId, childB.id);
+  assert.equal(ctrl.isNodeEditableInCurrentScope(childB.id), true);
+  assert.equal(ctrl.isNodeEditableInCurrentScope(childA.id), false);
 
-  // Sealing childA collapses zoom right outside childA (back to RootAssetNode), keeps parent in builder mode,
-  // blocks childA dive/mutation, while keeping sibling childB freely mutable, and round-trips via .mo2d/v9.0 JSON
-  assert.equal(ctrl.setNodeSealed(childA.id, true).kind, 'ok');
-  assert.equal(ctrl.isNodeSealed(childA.id), true);
-  assert.equal(ctrl.assetSealed, false);
-  assert.equal(ctrl.isInsideAsset, true);
-  assert.equal(ctrl.capability, 'builder');
-  assert.equal(ctrl.zoomStack.length, 2);
-  assert.equal(
-    ctrl.diveInto({ domain: 'sceneNode', nodeId: childA.id, label: `SceneNode #${childA.id}` }).ok,
-    false,
-    'sealed child SceneNode must block diving in',
-  );
-  assert.equal(
-    ctrl.setSceneNodeVisible(childA.id, !childA.visible).kind,
-    'rejectedCapability',
-    'sealed child SceneNode must reject direct mutations',
-  );
   const origBVisible = childB.visible;
   assert.equal(
     ctrl.setSceneNodeVisible(childB.id, !origBVisible).kind,
     'ok',
-    'unsealed sibling SceneNode must remain editable',
+    'diving into childB must unlock editing on childB itself',
   );
   assert.equal(ctrl.setSceneNodeVisible(childB.id, origBVisible).kind, 'ok');
-
-  const sealedJson = ctrl.exportMo2dJson();
-  const parsedSealed = worldFromJsonString(sealedJson);
-  assert.equal(parsedSealed.world.scene.assetRef, ctrl.world.scene.assetRef);
-  assert.equal(parsedSealed.world.scene.children[0].sealed, true);
-  assert.equal(parsedSealed.world.scene.children[1].sealed, undefined);
-
-  // Unsealing childA restores diving cleanly
-  assert.equal(ctrl.setNodeSealed(childA.id, false).kind, 'ok');
-  assert.equal(ctrl.isNodeSealed(childA.id), false);
   assert.equal(
-    ctrl.diveInto({ domain: 'sceneNode', nodeId: childA.id, label: `SceneNode #${childA.id}` }).ok,
-    true,
+    ctrl.setSceneNodeVisible(childA.id, !childA.visible).kind,
+    'rejectedCapability',
+    'sibling childA must stay read-only while focused inside childB',
   );
+
+  // External reference asset = port-bearing leaf SceneNode (assetRef !== undefined && children.length === 0):
+  // structurally non-drillable, cannot be entered or edited internally, ports only.
+  const extLeaf = {
+    id: 9990,
+    visible: true,
+    opacity: 1000,
+    blend: 'normal' as const,
+    clipFace: null,
+    payload: { kind: 'empty' as const },
+    children: [],
+    assetRef: 999,
+  };
+  assert.equal(isExternalAssetLeaf(extLeaf), true);
+  const sceneWithExt = {
+    ...ctrl.world.scene,
+    children: [...ctrl.world.scene.children, extLeaf],
+  };
+  assert.equal(canDiveIntoSceneNode(sceneWithExt, extLeaf.id), false);
+  ctrl.mvcc.committed = { ...ctrl.mvcc.committed, scene: sceneWithExt };
+  assert.equal(ctrl.isNodeExternalLeaf(extLeaf.id), true);
+  assert.equal(ctrl.canDiveIntoNode(extLeaf.id), false);
+  assert.equal(ctrl.isNodeEditableInCurrentScope(extLeaf.id), false);
+  const extDive = ctrl.diveInto({
+    domain: 'sceneNode',
+    nodeId: extLeaf.id,
+    assetRef: 999,
+    label: 'ExternalRig',
+  });
+  assert.equal(extDive.ok, false, 'external reference leaf must not be drillable');
+  if (!extDive.ok) {
+    assert.equal(extDive.reason, 'externalAssetLeaf');
+  }
+  assert.equal(
+    ctrl.setSceneNodeVisible(extLeaf.id, false).kind,
+    'rejectedCapability',
+    'external reference leaf must reject internal edits from parent scope',
+  );
+
+  // Remove synthetic external leaf before timeline & legacy compat checks
+  ctrl.mvcc.committed = {
+    ...ctrl.mvcc.committed,
+    scene: {
+      ...ctrl.world.scene,
+      children: ctrl.world.scene.children.filter((c) => c.id !== extLeaf.id),
+    },
+  };
   ctrl.collapseToAssetBoundary();
   assert.equal(ctrl.isInsideAsset, false);
 
@@ -466,18 +501,40 @@ test('M6.1 Fractal SceneNode Semantic Zoom, Per-Node Boundary Seal, 3-Level Acti
   const aiRes = ctrl.testAiOverwriteProtectedKeyframe();
   assert.equal(aiRes.kind, 'rejectedProtectedKeyframe');
 
-  // Sealing the root asset SceneNode boundary collapses back to World and deterministically blocks all interior drill-ins
-  ctrl.setAssetSealed(true);
-  assert.equal(ctrl.assetSealed, true);
+  // Legacy .mo2d/v9.0 `sealed` wire compatibility round-trips cleanly while World remains read-only port driving
+  ctrl.collapseToAssetBoundary();
   assert.equal(ctrl.isInsideAsset, false);
   assert.equal(ctrl.capability, 'driver');
   assert.equal(ctrl.zoomStack.length, 1);
-  assert.equal(ctrl.expandAssetInterior().ok, false);
+  // Collapsing to World clears selection -> zero-overlay pure World preview; selecting asset surfaces port control lines
+  assert.equal(ctrl.selectedNodeId, null);
+  assert.equal(ctrl.showPortControlLines, false, 'unselected World must be a pure artwork preview');
+  ctrl.selectSceneNode(ctrl.rootAssetNodeId);
+  assert.equal(ctrl.showPortControlLines, true, 'selecting asset in World must surface port control lines');
+  ctrl.selectSceneNode(null);
+  assert.equal(ctrl.showPortControlLines, false, 'deselecting in World must return to pure preview');
+  assert.equal(ctrl.drivePort(1, 320).kind, 'ok', 'World scope still drives public ports');
+
+  assert.equal(ctrl.setNodeSealed(childA.id, true).kind, 'ok');
+  const legacyJson = ctrl.exportMo2dJson();
+  const parsedLegacy = worldFromJsonString(legacyJson);
+  assert.equal(parsedLegacy.world.scene.assetRef, ctrl.world.scene.assetRef);
+  assert.equal(parsedLegacy.world.scene.children[0].sealed, true);
+  assert.equal(parsedLegacy.world.scene.children[1].sealed, undefined);
+  assert.equal(ctrl.setNodeSealed(childA.id, false).kind, 'ok');
+
+  // Hiding a specific MatterVisual SceneNode in SceneTree directly suppresses its projected control lines
+  const stdCtrl = new StageControllerV9('@std/timeline_clip_rig');
+  const matterNode = stdCtrl.world.scene.children.find((c) => c.payload.kind === 'matterVisual');
+  assert.ok(matterNode, '@std/timeline_clip_rig must mount MatterVisual SceneNodes');
+  const linesBefore = stdCtrl.evaluateInteractiveFrame(320, 240, 80, 0).view.guideLines.length;
   assert.equal(
-    ctrl.diveInto({ domain: 'timeline', timelineId: 11, level: 1, trackTargetKey: null, label: 'HeadTurn_360' }).ok,
-    false,
+    stdCtrl.diveInto({ domain: 'sceneNode', nodeId: matterNode.id, label: `MatterVisual #${matterNode.id}` }).ok,
+    true,
   );
-  assert.equal(ctrl.drivePort(1, 320).kind, 'ok', 'sealed asset still allows driving public ports');
+  assert.equal(stdCtrl.setSceneNodeVisible(matterNode.id, false).kind, 'ok');
+  const linesAfter = stdCtrl.evaluateInteractiveFrame(320, 240, 80, 0).view.guideLines.length;
+  assert.ok(linesAfter < linesBefore, 'hiding a MatterVisual SceneNode must suppress its projected control lines');
 });
 
 test('M4.8 Exact 3D proof showcase satisfies Lean Theorems 5.1-5.7 across 121-point hemisphere sweep', () => {
@@ -494,11 +551,14 @@ test('M4.8 Exact 3D proof showcase satisfies Lean Theorems 5.1-5.7 across 121-po
   assert.ok(pRigid.naiveMaxErr > 100, `naive 2D additive must exhibit large oblique error, got ${pRigid.naiveMaxErr}`);
   assert.ok(pRigid.naiveFormulaMismatch < 1e-9, `Thm 5.7 formula mismatch too high: ${pRigid.naiveFormulaMismatch}`);
   assert.ok(pRigid.boundSatisfied, 'Thm 5.6 bound must hold');
-  // Multi-timeline fusion authenticity: synchronized OrthoView_H/V + Selector_H/V + filmstrip + WarpDAG beams
+  // Multi-timeline fusion authenticity: synchronized OrthoView_H/V + single canonical rails (zero duplicate selector rails)
   assert.equal(pRigid.timelines.length, 2, 'mode 0 must expose both OrthoView_H and OrthoView_V timelines');
   assert.equal(pRigid.flowBeams.length, 2, 'mode 0 must expose both WarpDAG fusion flow beams');
-  assert.equal(pRigid.timelines[0].filmFrames.length, 3, 'OrthoView_H must expose 3 orthographic filmstrip frames');
-  assert.equal(pRigid.timelines[1].filmFrames.length, 3, 'OrthoView_V must expose 3 orthographic filmstrip frames');
+  assert.equal(
+    fRigid.view.guideLines.filter((g) => g.tag.startsWith('selector.')).length,
+    0,
+    'exact_3d_proof must not project duplicate generic FrameSelector rails beneath its canonical OrthoView_H/V rails',
+  );
   assert.equal(pRigid.timelines[0].sampleTicks.length, 4, 'least-squares estZ must mark 4 H sample keyframes');
   assert.equal(pRigid.timelines[1].sampleTicks.length, 2, 'least-squares estZ must mark 2 V sample keyframes');
   const tlH = fRigid.view.renderWorld.matters.find((m) => m.kind === 'actionTimeline' && m.id === 11);

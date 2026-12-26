@@ -4,7 +4,7 @@ title: "mo2d 技术白皮书 v9.1：五公理正交内核、多元宇宙动作�
 description: mo2d v9.1 独立架构宪法——围绕五条正交公理构建：支持共边零缝隙填色与双边扩散曲线的纯 2D 曲线复形、内禀无环 SceneTree 与正交 Clip/四态 BlendMode、以可复合 LawfulLens、多元宇宙动作时间线（主时间线即默认全局动作）、一级帧选择器线与 3D 球形参考双选择器 180° 转头融合、统一 SimplexWeights BlendSpace 驱动的无形 Matter 与无环 SVF RK4 WarpDAG、支持人机往复共创与造车/开车能力封装的三元平权 Op，以及 100% 构造性零 sorry Lean 4.14.0 形式化内核（formal/Mo2dV9/）与连续数值反例门禁。
 tags: [whitepaper, v9.1, v9.0, orthogonal-core, five-axioms, lean4, formal-verification, curve-complex, shared-edge, diffusion-curves, scene-tree, blend-mode, lawful-lens, blend-space, simplex-weights, warp-dag, se2-ode-flow, stage3d, timeline-matter, multiverse-timeline, frame-selector, sparse-track, sphere-fusion, human-ai-cocreation, capabilities, builder-driver, semantic-zoom]
 status: stable
-generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T08:34:05Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-25T15:11:37Z" }
 sources:
   - id: vision-doc
     resource: /overview.zh-CN.md
@@ -216,10 +216,10 @@ $$P(\theta, \phi) = P_0 + \frac{w_H(\theta, \phi)}{1000}\,\Delta_H\big(t_H(\thet
 2. **不相交自动 Rebase（`disjoint_human_ai_commute`）**：人类与 AI 对不相交区域的并发改动严格交换，自动无损合入；
 3. **人类保护锁与拓扑过期拦截（`human_protected_safety`、`versioned_merge_catches_split`）**：人类精修实体绝不被 AI 静默覆盖，拓扑过期的陈旧分支确定性拦截。
 
-#### 5.3 `EncapsulatedAsset` 即 `SceneNode` 与节点级封口（`Capability`）
-`EncapsulatedAsset` 将私有 `CurveComplex` 与内部多元宇宙动作时间线封装在稳定命名的 **`PublicInterface`（`List PortSpec`）** 透镜端口（如 `head.yaw`、`head.pitch` 或命名 `FrameSelector` 端口）之后，并直接作为原生 **`SceneNode`**（带 `assetRef` 与节点级 `sealed`）挂载于 `SceneTree`。在交互层面不存在全局双模式开关，**Builder 与 Driver 只是相对任意节点边界的「在内 / 在外」关系**：站在节点 `N` **外部**（`World` 或祖先节点）即以 `driver` 关系驱动公开端口；双击**进入未封口节点 `N` 内部**即以 `builder` 关系编辑 `N` 的内部（而 `N` 内部嵌套的子资产 `M` 仍保持外部 `driver` 关系，直到继续双击进入 `M`；按 `Esc` 逐层退回父节点）。内核层面以节点级封口锁（`SceneNode.sealed` → `Capability::Driver`）提供两条硬保障：
-- **`driver_preserves_private_rig`**：任意有限长外部/封口 `driver` 脚本绝不可能改动已封口节点子树的私有 `CurveComplex` 或端口签名；
-- **`upgrade_preserves_driver_script`**：彻底升级任意资产节点的内部几何或内部动作时间线（v1 → v2）而保持 `publicPorts` 不变时，所有父级组合与既有外部动画/游戏驱动脚本 100% 保证合法执行、零报错。
+#### 5.3 `EncapsulatedAsset` 即 `SceneNode` 与结构作用域（`Capability`）
+`EncapsulatedAsset` 将私有 `CurveComplex` 与内部多元宇宙动作时间线封装在稳定命名的 **`PublicInterface`（`List PortSpec`）** 透镜端口（如 `head.yaw`、`head.pitch` 或命名 `FrameSelector` 端口）之后，并直接作为原生 **`SceneNode`**（带 `assetRef`）挂载于 `SceneTree`。系统既不设全局双模式开关，也不设手动“封口 / 解封”按钮，**权限边界直接由 `SceneTree` 的树形拓扑决定**：外部引用组件在父树中是**带端口控制线的叶子 `SceneNode`**（`assetRef` 且 `children: []`），结构上无法下钻、仅可驱动公开端口控制线（`Capability::Driver`）；自有资产则是**可下钻的分支 `SceneNode`**——站在父节点（`World` 或祖先节点）对其只读驱动，双击下钻进入后仅可编辑**当前所在节点**（`Capability::Builder`），子节点须继续下钻方可编辑（按 `Esc` 逐层退回）。内核能力隔离提供两条硬保障：
+- **`driver_preserves_private_rig`**：任意有限长外部/父层 `driver` 脚本绝不可能改动资产的私有 `CurveComplex` 或端口签名；
+- **`upgrade_preserves_driver_script`**：彻底升级任意资产的内部几何或内部动作时间线（v1 → v2）而保持 `publicPorts` 不变时，所有以叶子节点引用它的父级组合与既有外部动画/游戏驱动脚本 100% 保证合法执行、零报错。
 
 #### 5.4 两条生产级共创工作流（3D 载波 × 2D 艺术）
 将公理 3 已机证的「刚体载波 $\oplus$ 协变残差」、公理 2 的「单一风格化渲染出口」与公理 4 的「保护关键帧共创」串联后，自然解锁两条兼顾效率、零变形与画风统一的生产管线：

@@ -4,7 +4,7 @@ title: "RFC-004 (v9.0)：人机往复共创、舞台交互、SemanticDiff、MVCC
 description: mo2d v9.1 公理四的人机协同、舞台交互、语义缩放展开与 AI 协议规范——紧凑拓扑摘要、Visualizable 直接画布操控、三域分形语义缩放（SceneTree〔含原生 EncapsulatedAsset 节点〕/CurveComplex/ActionTimeline+WarpDAG）、无损拖拽折叠 SemanticDiff、不相交自动 Rebase、human_protected_safety、topoEpoch 过期拦截、MVCC Branch 叠层及造车/开车 PublicInterface 能力隔离。
 tags: [rfc-004, v9.1, v9.0, ai-protocol, ai-interaction, cocreation, semantic-diff, semantic-zoom, mvcc, capabilities, builder-driver, encapsulated-asset, ux, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T09:27:47Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-25T15:45:40Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -60,9 +60,12 @@ AI 代理无需心算密集贝塞尔细分、屏幕像素或矩阵求逆；运�
 
 ---
 
-## 4. `EncapsulatedAsset` 即 `SceneNode` 与节点级只读封口（`Capability`）协议
+## 4. `EncapsulatedAsset` 即 `SceneNode` 与结构作用域（`Capability`）协议
 
-mo2d 既不在交互层割裂出两套“造车模式 / 开车模式”，也不在 `SceneTree` 之外另造一层过渡外壳——每个 **`EncapsulatedAsset` 本身就是归纳 `SceneTree` 中的一个原生 `SceneNode`**（携带 `assetRef` 与节点级 `sealed` 封口属性）。**Builder 与 Driver 只是当前焦点相对任意节点边界的「在内 / 在外」关系**：站在节点 `N` 外部（`World` 或祖先节点）时，你对 `N` 是 **Driver** 关系（驱动 `N` 的 `publicPorts`）；双击进入未封口节点 `N` 内部后，你对 `N` 成为 **Builder** 关系（编辑 `N` 的子节点、`CurveComplex`、`Matter` 与稀疏轨道，同时对 `N` 内嵌套的子资产 `M` 依然保持 Driver 关系，直到继续双击进入 `M`）。内核层面以节点级封口锁（`SceneNode.sealed` → `Capability::Driver`）为外部脚本、运行时与受限导演 AI 提供数学隔离：
+mo2d 既不在交互层割裂出两套“造车模式 / 开车模式”，也不在 `SceneTree` 之外另造过渡外壳或手动“封口 / 解封”开关——权限边界直接由 **`SceneTree` 的树形拓扑结构**唯一决定：
+
+- **外部引用组件 = 带端口控制线的叶子 `SceneNode`**（携带 `assetRef` 且 `children: []`）：外部引用组件在父级 `SceneTree` 中结构上就是**叶子节点**，仅暴露强类型的 `PublicInterface` 端口控制线。由于不存在可展开的内联子树，它天然无法下钻，父层只能驱动其端口控制线（`Capability::Driver`）。若需修改其内部，只能回到源资产编辑，或显式解包/内联为当前场景的自有分支子树。
+- **自有资产 / 容器 = 可下钻的分支 `SceneNode`**：站在父节点（`World` 或祖先 `SceneNode`）看，所有子节点均为只读驱动态（`Capability::Driver`）。编辑作用域**严格限定于当前所在节点**；要编辑子节点，必须双击**下钻**进入该子节点（`Capability::Builder`），按 `Esc` 逐层退回外部。内核层面通过 `Capability::Driver` 为外部父层、脚本、运行时与受限导演 AI 提供数学隔离：
 
 ```rust
 pub enum Capability { Builder, Driver }
@@ -88,21 +91,21 @@ pub struct EncapsulatedAsset {
 
 ---
 
-## 5. 舞台交互模型、三域分形语义缩放与资产边界封口
+## 5. 舞台交互模型与结构化语义缩放
 
-mo2d 以二维画布本身作为人与 AI 共享的主界面。系统中的“展开 / 收起”既不是四面常驻的面板堆砌，也不需要独立的全局“造车 / 开车”身份切换，而是覆盖三个正交域（`SceneTree`〔原生承载 `EncapsulatedAsset` 节点〕、`CurveComplex`、`ActionTimeline`/`WarpDAG`，并辅以 MVCC `Branch` 差分审阅）的统一**三域分形语义缩放（Semantic Zoom）**[^rfc-003]：
+mo2d 以二维画布本身作为人与 AI 共享的主界面。系统中的“展开 / 收起”既不是四面常驻的面板堆砌，也不需要独立的全局“造车 / 开车”模式切换或手动封口锁，而是覆盖三个正交域（`SceneTree`〔含自有分支节点与外部引用叶子节点〕、`CurveComplex`、`ActionTimeline`/`WarpDAG`，并辅以 MVCC `Branch` 差分审阅）的统一**三域分形语义缩放（Semantic Zoom）**[^rfc-003]：
 
 ### 5.1 分形场景树展开与正交细节域（零场景树外过渡壳）
 舞台中每一类可展开结构均直接落于归纳 `SceneTree`（原生承载 `EncapsulatedAsset` 节点）及其正交叶子细节域：
 
-1. **原生承载 `EncapsulatedAsset` 的 `SceneTree`（分形「外部 ↔ 内部」递归展开）**：
-   - **收起（站在节点边界外）**：无论从 `World` 看顶层角色资产，还是在 `头部` 内部看嵌套子资产 `眼睛`，站在节点 `N` 外部时均仅呈现干净轮廓、合成属性（`visible`、`opacity`、`blend`、`clipFace`）与 `PublicInterface` 公开端口，天然具备 `Capability::Driver` 级防误触与零锚点噪音。
-   - **展开（钻入节点内部）**：双击任意未封口节点 `N`，即将焦点沿分形树路径推入 `N` 内部（如 `World > 角色资产 > 头部 > 眼睛`），自动获得 `N` 内部子树、几何与时间线的 `Capability::Builder` 写权限并支持继续递归下钻；按 `Esc` 沿树逐层退回父节点直至 `World`。
-   - **节点级边界封口锁（`SceneNode.sealed`）**：挂载在具体 `SceneNode` 上的正交只读锁（而非全舞台一把大锁）。对节点 `N` 封口（如在编辑 `头部` 时将引用的 `@std/eye` 眼睛子节点封口为只读）会自动把焦点退回 `N` 外部并确定性拦截 `N` 子树内的一切钻入与私有写入（`driver_preserves_private_rig`），同时父级与兄弟节点照常可编辑，且支持嵌套子资产各自独立 v1 → v2 升级零报错（`upgrade_preserves_driver_script`）。
-   - **职责红线**：`SceneTree` 只管层次、遮挡顺序、裁剪、混合、显隐与资产封口边界，绝不混入骨骼驱动关系、时间线轨道或父子空间变换（跨独立资产的相对摆放标架归口于 `WarpDAG` 空间挂载锚点 / Socket）。
+1. **原生承载 `EncapsulatedAsset` 的 `SceneTree`（叶子 vs 分支结构化展开）**：
+   - **站在节点外部（父节点作用域）**：无论从 `World` 看顶层自有资产，还是在父节点内部看子节点，站在节点 `N` 外部时均仅呈现干净轮廓与 `PublicInterface` 端口控制线，天然处于只读驱动态（`Capability::Driver`），零顶点噪音。
+   - **外部引用组件（带端口控制线的叶子 `SceneNode`）**：引用自外部库的资产（`assetRef` + `children: []`）在当前 `SceneTree` 中结构上就是叶子节点。因无内联子树可下钻，父层只能编辑/驱动其端口控制线（`driver_preserves_private_rig`），天然保障上游资产独立 v1 → v2 升级零报错（`upgrade_preserves_driver_script`）。
+   - **自有资产 / 分支节点（当前节点下钻编辑）**：双击自有节点 `N` 将焦点沿分形树推入 `N`（如 `World > 角色资产 > 头部`），获得严格限定于**当前节点 `N`** 的 `Capability::Builder` 编辑权限；其子节点仍为外部只读驱动态，需继续下钻才能编辑；按 `Esc` 逐层退回父节点直至 `World`。
+   - **职责红线**：`SceneTree` 只管层次、遮挡顺序、裁剪、混合、显隐与叶子/分支资产结构，绝不混入骨骼驱动关系、时间线轨道或父子空间变换（跨独立资产的相对摆放标架归口于 `WarpDAG` 空间挂载锚点 / Socket）。
 2. **`CurveComplex`（曲线复形 —— 几何精度展开）**：
    - **收起**：干净的画面轮廓与着色面，零锚点手柄噪音。
-   - **展开**：在当前未封口节点作用域内显露共享半边 `HalfEdge`、顶点、二次有理贝塞尔手柄、对数线宽包络 `rho` 与 `BilateralColor` 双边扩散边界。
+   - **展开**：在当前自有节点作用域内显露共享半边 `HalfEdge`、顶点、二次有理贝塞尔手柄、对数线宽包络 `rho` 与 `BilateralColor` 双边扩散边界。
 3. **`ActionTimeline` 与 `WarpDAG`（时间与因果展开）** *（辅以公理 4 的 `Branch` 叠层审阅）*：
    - **`ActionTimeline`**：按三级渐进展开（RFC-003 §2.5）——**第 0 层**折叠 1D 时间线 + `FrameSelector` → **第 1 层**稀疏已 K 帧轨道列表（按 `Matter`/端口、`SceneTree`、`CurveComplex` 分组）→ **第 2 层**可直拽的 2D 贝塞尔缓动曲线（`.isomorphic`）或离散阶跃色条（`.heteromorphic`，如 `visible`）。
    - **`WarpDAG`**：默认折叠为顶层操控柄；展开时直接在画布叠加轻量有向驱动连线（`Main → SphereRig → Selectors → Timelines → Stage3D/Physics`），点中任意中游节点再显露对应 `Matter` 参考线。
@@ -110,11 +113,12 @@ mo2d 以二维画布本身作为人与 AI 共享的主界面。系统中的“�
 
 ### 5.2 第一性交互准则
 1. **画布优先，按需渐进揭露（Canvas-First）**：二维画布占据绝对主视口，90% 的创作与表演通过直接拖拽画布上的 `Visualizable` `LawfulLens` 二维线完成；场景树与稀疏轨道区默认收起，仅在需要调遮挡、切显隐或拉时间错峰时按需唤出，摒弃四面常驻的臃肿停靠面板。
-2. **全系统统一分形「双击下钻 / `Esc` 退层」+ 顶层面包屑**：场景树与叶子细节域共享同一套肌肉记忆——单击选中当前层并浮现直控 `LawfulLens` 线；双击沿 `SceneTree` 递归深入下一层（如 `World > 穹顶人偶 > 头部 > HeadTurn_360`）；按 `Esc` 或点击面包屑任意祖先节点（含 `World`）一键逐层退回。无论嵌套多深，画师当下直面的认知复杂度恒为 $O(1)$。
+2. **全系统统一分形「双击下钻 / `Esc` 退层」+ 顶层面包屑**：自有节点与叶子细节域共享同一套肌肉记忆——单击选中当前层并浮现直控 `LawfulLens` 线；双击沿 `SceneTree` 递归深入下一层（如 `World > 穹顶人偶 > 头部 > HeadTurn_360`）；按 `Esc` 或点击面包屑任意祖先节点（含 `World`）一键逐层退回。无论嵌套多深，画师当下直面的认知复杂度恒为 $O(1)$。
 3. **「所选即所展」的稀疏双向联动（画布 ↔ `SceneTree` ↔ `Track<τ>`）**：场景树默认仅展开通往当前选中对象的路径，`ActionTimeline` 仅展开实际 K 过帧的稀疏轨道。在画布点中左眼，场景树自动定位并高亮左眼节点、底部轨道自动过滤出左眼的稀疏轨（如 `Blink`、`visible`）；反之在轨道点中某个关键帧，画布自动跳帧并高亮对应元素。
-4. **无全局双模式切换 —— 节点级封口边界与单一 `Op` 真值流**：
-   - **相对内外的自然 Builder / Driver 关系**：站在节点 `A` 内部时，你对 `A` 是 Builder、对 `A` 内的嵌套子资产 `B` 仍是 Driver；再双击进入 `B` 才成为 `B` 的 Builder；按 `Esc` 逐层退回外部。
-   - **节点级边界封口（`SceneNode.sealed` / `Capability::Driver`）**：封口任意 `SceneNode` 即可锁定该子树的钻入与私有写入，适用于成品交付、嵌套子资产引用、运行时回放与受限导演 AI，同时保持父级与兄弟节点照常可编辑、`PublicInterface` 100% 可驱动及独立 v1 → v2 升级零报废。
+4. **无全局双模式、无手动封口开关、无全局控制线开关 —— 结构作用域即能力与预览**：
+   - **仅编辑当前节点**：站在节点 `A` 内部时仅可编辑 `A` 本身（`Builder`），`A` 下的所有子节点 `B` 均处于外部只读端口驱动态（`Driver`），需下钻进入 `B` 后方可编辑 `B`；按 `Esc` 逐层退回。
+   - **外部引用即端口叶子节点**：外部资产库引用在树中天然是叶子（`assetRef`、`children: []`），由拓扑结构决定不可下钻而非依赖手动锁开关，天然保障 `driver_preserves_private_rig` 与上游 v1 → v2 升级零报废（`upgrade_preserves_driver_script`）。
+   - **退至 `World` 即纯净预览 & 原生 `SceneNode.visible`**：不需要顶栏全局“控制线”开关。在 `World` 取消选中（点击空白处或按 `Esc`）即呈现零辅助线的纯净成片预览；选中某个资产时再亮出其公开端口控制线；若不想展示某条具体 `MatterVisual` 控制线，直接在 `SceneTree` 隐藏对应节点的 `visible` 即可。
    - 无论画师在画布直接拽线还是在展开的稀疏轨道里修改关键帧，底层均发射同一套强类型 `Op`（`Deform`/`Edit`/`Branch`）与 `AssetOp` 端口流——彻底排除宿主脚本注入风险，确保 100% 可撤销、无损 `Coalesce → SemanticDiff` 回传 AI 与确定性重放。
 5. **唯一世界坐标系（严禁新造第二套 UI 坐标系）**：绝不为缩放时间线或 `FrameSelector` 底片条而新造第二套视口/UI 坐标系。所有轨道、底片格、游标、分叉线与 `WarpDAG` 连线均严格处于世界坐标平面（`Scalar × Scalar`）并随相机等比例刚性投影，严禁“X 走世界坐标、Y 走屏幕像素”的混合重排。排布位置应相对当前聚焦节点的世界包围盒（`bbox.maxY + gap`）派生，而非硬编码魔法常量（如 `±840, y = 800`）；相机缩放仅在原地驱动**语义细节密度（LOD）**（拉远退化为干净一维细线，拉近原地显露底片缩略图与刻度）。
 

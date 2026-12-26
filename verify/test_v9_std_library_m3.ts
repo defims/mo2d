@@ -273,6 +273,23 @@ test('M3.8 v9.1 Dual-Selector 180° Head Turn (@std/avatar_sphere_head) & Multiv
     headSlots.map((s) => s.slotMeta?.timelineId),
     [11, 12],
   );
+  // Loomis 3D SO(3) sphere projection (front/back hemisphere arcs + gaze normal) & articulated head geometry
+  assert.ok(headWorld.complex.vertices.length >= 30, 'avatar_sphere_head should be a full Loomis 2D head');
+  assert.ok(headWorld.complex.faces.length >= 9, 'avatar_sphere_head should include cranium, neck, ears, hair, eyes, mouth');
+  assert.ok(headView.guideLines.some((g) => g.tag === 'sphere.rim'));
+  assert.ok(headView.guideLines.some((g) => g.tag === 'sphere.meridian'));
+  assert.ok(headView.guideLines.some((g) => g.tag === 'sphere.equator'));
+  assert.ok(headView.guideLines.some((g) => g.tag === 'sphere.grid'));
+  assert.ok(headView.guideLines.some((g) => g.tag === 'sphere.normal'));
+  // Turning right brings left ear (node 2) in front of cranium outline (node 6) and tucks right ear (node 3) behind
+  const turnRightView = evaluateWorldWithPorts(
+    { ...headWorld, portValues: { ...headWorld.portValues, 1: 620, 2: 0 } },
+    '@std/avatar_sphere_head',
+    0,
+  );
+  const orderRight = turnRightView.renderWorld.scene.children.map((c) => c.id);
+  assert.ok(orderRight.indexOf(3) < orderRight.indexOf(4), 'far ear (right) must tuck behind cranium when turning right');
+  assert.ok(orderRight.indexOf(2) > orderRight.indexOf(6), 'near ear (left) must sort in front of cranium when turning right');
 
   // Dual-selector math: rest pose exact, equator pure H, pole cos(±90°)=0 suppresses H
   const restPose = evalSphereDualHeadPose(0, 0, [10, 20], [0, 0], [0, 0], [50, 50]);

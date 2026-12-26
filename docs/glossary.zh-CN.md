@@ -4,7 +4,7 @@ title: "mo2d v9.1 创作者白话指南与术语表（EN / 中文）"
 description: 融合零术语创作者白话指南（日常画室语言 + 新手六步循环）、五条正交公理权威中英术语表、唯一世界坐标系说明与旧代术语映射速查表。
 tags: [glossary, vernacular, creator-guide, ux, v9.1, v9.0, terminology, reference, sparse-track, semantic-zoom, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T09:27:47Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-25T15:11:37Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -35,7 +35,7 @@ mo2d 把复杂数学锁进了 Lean 4 证明里，为的就是让创作者**完�
 | 直接在画布上拖拉 3D 参考球、时间线、帧选择器或骨骼调姿势 | **活的参考线** | `Visualizable` 二维控制线 + 可复合合法双向 `LawfulLens`（`frameSelectorLens`、`sphereLens`） |
 | 手肘弯曲 180° 依然圆润饱满，不折瘪、不拧糖果纸 | **柔顺弯折** | 无环 `WarpDAG` 上的 16 步 RK4 $SE(2)$ SVF 流动变形 |
 | 让 AI 打草稿、你亲手修几笔，再让 AI 顺着你的手笔继续画 | **安全往复共绘** | `Coalesce → SemanticDiff`、MVCC 隔离预览、`human_protected_safety` 防覆盖 |
-| 把绑好的角色或嵌套子部件交给动画师/游戏程序，或只锁住局部子部件防误触 | **资产节点与节点级封口锁** | `EncapsulatedAsset` 直接作为 `SceneNode`（带 `assetRef` 与节点级 `sealed`）：节点外驱动端口，双击进入该节点内部编辑（`Builder`），节点封口后锁定该子树只读（`Capability::Driver`） |
+| 把绑好的角色或子部件交给动画师/游戏程序复用，或保证父层绝不误改子部件内部 | **外部引用叶子与下钻作用域** | 外部引用组件 = 带端口控制线的场景树叶子（`assetRef` 且无内联子树，天然不可下钻、只编辑端口控制线）；自有资产 = 可下钻分支节点（站在外部父节点只读驱动端口 `Driver`，双击进入后**仅编辑当前节点** `Builder`，子节点须继续下钻编辑） |
 
 ### 新手六步创作循环
 
@@ -44,7 +44,7 @@ mo2d 把复杂数学锁进了 Lean 4 证明里，为的就是让创作者**完�
 3. **分组裁剪**：在层树中整理前后顺序、指定一个封闭面做裁剪框，并用“正片叠底”铺阴影、“叠加发光”点高光。
 4. **装上机芯与动作**：从 0 帧分叉出左右转、上下抬、眨眼、走路等动作时间线，直接挂到帧选择器线或 3D 参考球上——零 UI 假骨骼，你亲手画的每个锚点姿态永远 100% 锐利原样复现。
 5. **人机共创**：让 AI 在隔离预览分支中出方案，满意就合入；你亲手修过的线条自动上锁，AI 绝不会悄悄盖掉你的笔触。
-6. **封车交付**：把做好的角色封成标准资产只露出一排干净滑杆，动画师与游戏代码放心“开车”；以后美术重绘 v2 外观，旧动画照常零报错播放。
+6. **打包交付**：把做好的角色发布为带干净端口控制线（`PublicInterface`）的标准资产，下游场景以只读外部引用叶子挂载“开车”；以后美术重绘 v2 外观，旧动画照常零报错播放。
 
 ---
 
@@ -63,7 +63,7 @@ mo2d 把复杂数学锁进了 Lean 4 证明里，为的就是让创作者**完�
 
 ## 2. 公理二 —— `SceneTree`（合成树、视觉投影与唯一世界坐标系）
 
-- **`SceneTree` / `SceneNode`（归纳无环场景树）**：代数归纳树结构，在类型系统层面令父子环不可表达；可选携带 `assetRef` 与节点级 `sealed`，原生承载 `EncapsulatedAsset` 封装边界。
+- **`SceneTree` / `SceneNode`（归纳无环场景树）**：代数归纳树结构，在类型系统层面令父子环不可表达；可选携带 `assetRef`，令外部引用资产作为不可下钻的带端口叶子节点（`children = []`）、自有资产作为可下钻分支节点原生存在于树中。
 - **场景树零空间变换（`SceneNode` Zero Spatial Transform）**：`SceneNode` 有意不携带任何 `transform`/`offset` 字段，以防共享同一 `CurveComplex` 边的相邻节点撕裂 `shared_edge_deform_zero_gap` 或在调整遮挡序时发生跳变；跨独立资产的相对摆放标架严格归口 `WarpDAG` 空间挂载锚点（Socket）。
 - **唯一世界坐标系（Single World Coordinate System）**：无限二维桌面（`Visualizable.projectLines` 的纯 `Scalar × Scalar` 平面），画稿、3D 参考球、`ActionTimeline` 轨道、`FrameSelector` 底片、操控柄与 `WarpDAG` 连线共存于同一相机刚性投影下，禁止另造 UI/视口坐标系或混用“X 世界 / Y 屏幕”重排，缩放仅驱动原地语义 LOD。各纯数学算子内部的内禀局部标架（曲线 `(u*, v)` 管状纤维、0 帧快照增量基准、`SE(2)` `SvfHandle` 枢轴、3D 刚体载波枢轴、逆流 `Face.rest_bbox` UV）仅存在于算子求值内部。
 - **`clipFace`（正交裁剪面）**：`Option FaceId`，严格引用封闭 `Face`，不与开放边或物理碰撞墙耦合。
@@ -87,8 +87,8 @@ mo2d 把复杂数学锁进了 Lean 4 证明里，为的就是让创作者**完�
 - **三元平权 `Op`**：`Deform`（快照标架阿贝尔群）、`Edit`（逐实体 `topoEpoch` 与降序多切合流）与 `Branch`（MVCC 隔离叠层与受检三路合并）。
 - **`Coalesce → SemanticDiff`（无损折叠语义差分）**：将数百帧手绘拖拽无损折叠为单条精确净增量供 AI 理解（`coalesce_deform_exact`）。
 - **`human_protected_safety`（人类精修防覆盖保护）**：形式化保证 AI 分支合并绝不能静默覆盖人类编辑或钉选实体（涵盖顶点与关键帧）。
-- **`EncapsulatedAsset` 与节点级封口（`Capability`）**：直接挂载于 `SceneTree` 的原生 `SceneNode` 边界（`assetRef` + `sealed`），将私有 `privateComplex`/`privateMatters` 封装在稳定公开端口 `PublicInterface` 之后。站在节点外驱动端口（`Driver`），双击未封口节点进入其内部编辑（`Builder`，且内部嵌套子资产仍保持外部 `Driver` 关系直至继续双击进入）；对任意节点封口即将该子树锁定为只读（`Capability::Driver`），机证 `worldDriver_preserves_rig` 与 `worldUpgrade_preserves_driver_script`。
-- **三域分形语义缩放（Three-Domain Fractal Semantic Zoom 展开/收起）**：画布优先的渐进式展开/收起交互，覆盖三个正交域——①`SceneTree`（原生承载 `EncapsulatedAsset` 与节点级 `sealed` 边界）、②`CurveComplex`、③`ActionTimeline`/`WarpDAG`（辅以 MVCC `Branch` 差分审阅）——统一由**双击下钻 / `Esc` 退层**与顶层面包屑导航驱动。
+- **`EncapsulatedAsset` 与结构作用域（`Capability`）**：直接挂载于 `SceneTree` 的原生 `SceneNode` 边界（`assetRef`），将私有 `privateComplex`/`privateMatters` 封装在稳定公开端口 `PublicInterface` 之后，无需人工封口按钮。**外部引用组件**是带端口控制线的场景树叶子节点（`children = []`），结构上不可下钻，天然为 `Capability::Driver`；**自有资产**是可下钻分支节点：站在外部父节点只读驱动端口（`Driver`），双击下钻后**仅可编辑当前激活节点**（`Builder`），子节点仍须继续下钻方可编辑（机证 `worldDriver_preserves_rig` 与 `worldUpgrade_preserves_driver_script`）。
+- **三域分形语义缩放（Three-Domain Fractal Semantic Zoom 展开/收起）**：画布优先的渐进式展开/收起交互，覆盖三个正交域——①`SceneTree`（原生承载自有可下钻资产与不可下钻的外部引用叶子）、②`CurveComplex`、③`ActionTimeline`/`WarpDAG`（辅以 MVCC `Branch` 差分审阅）——统一由**双击下钻 / `Esc` 退层**与顶层面包屑导航驱动。
 
 ## 5. 旧代术语 → v9.x 映射对照表（查阅历史档案与 `log.md` 用）
 

@@ -124,7 +124,31 @@ export function findSceneNodePath(root: SceneNode, target: NodeId): readonly Sce
   return null;
 }
 
-/** Orthogonal per-node boundary seal update (preserves `visible`, `blend`, `clipFace`, and children). */
+/**
+ * True when `node` is an externally referenced `EncapsulatedAsset` leaf (`assetRef` present
+ * and `children.length === 0`). Structurally a leaf carries no inline child subtree to dive into,
+ * so parent scopes can only drive its exposed `PublicInterface` port control lines.
+ */
+export function isExternalAssetLeaf(node: SceneNode): boolean {
+  return node.assetRef !== undefined && node.children.length === 0;
+}
+
+/**
+ * True when Semantic Zoom can dive into `target` along `root`:
+ * - `target` must exist in `root`;
+ * - neither `target` nor any ancestor may be a non-drillable external asset leaf
+ *   (or carry a legacy v9.0 `sealed` read-only flag).
+ */
+export function canDiveIntoSceneNode(root: SceneNode, target: NodeId): boolean {
+  const path = findSceneNodePath(root, target);
+  if (!path) return false;
+  return !path.some((n) => isExternalAssetLeaf(n) || Boolean(n.sealed));
+}
+
+/**
+ * @deprecated Retained for `.mo2d/v9.0` backward-compatible wire loading and WASM parity.
+ * Prefer structural external-reference leaf nodes (`assetRef` + empty `children`) and scope-based diving.
+ */
 export function setSceneSealed(node: SceneNode, target: NodeId, sealed: boolean): SceneNode {
   const nextChildren = node.children.map((c) => setSceneSealed(c, target, sealed));
   if (node.id !== target) {
@@ -137,14 +161,14 @@ export function setSceneSealed(node: SceneNode, target: NodeId, sealed: boolean)
   return { ...rest, children: nextChildren };
 }
 
-/** True if `target` itself or any ancestor along `root -> ... -> target` is sealed. */
+/** True if `target` itself or any ancestor along `root -> ... -> target` carries legacy `sealed: true`. */
 export function isSceneNodeSealed(root: SceneNode, target: NodeId): boolean {
   const path = findSceneNodePath(root, target);
   if (!path) return Boolean(root.sealed);
   return path.some((n) => Boolean(n.sealed));
 }
 
-/** True if any strict ancestor of `target` (excluding `target` itself) is sealed. */
+/** True if any strict ancestor of `target` (excluding `target` itself) carries legacy `sealed: true`. */
 export function hasSealedAncestor(root: SceneNode, target: NodeId): boolean {
   const path = findSceneNodePath(root, target);
   if (!path || path.length <= 1) return false;
@@ -243,4 +267,30 @@ export function collectSceneVisuals(
     out.push(...collectSceneVisuals(child, resolve));
   }
   return out;
+}
+
+/**
+ * Returns the set of `MatterId`s explicitly mounted as `matterVisual` `SceneNode`s whose
+ * effective visibility in `SceneTree` is `false` (either the node itself or an ancestor is hidden).
+ * Matters without an explicit `matterVisual` node are not included (remain visible by default).
+ */
+export function collectHiddenMatterVisualIds(root: SceneNode): ReadonlySet<MatterId> {
+  const all = new Set<MatterId>();
+  const visible = new Set<MatterId>();
+  const walk = (node: SceneNode, parentVisible: boolean): void => {
+    const effVisible = parentVisible && node.visible;
+    if (node.payload.kind === 'matterVisual') {
+      all.add(node.payload.matterId);
+      if (effVisible) visible.add(node.payload.matterId);
+    }
+    for (const child of node.children) {
+      walk(child, effVisible);
+    }
+  };
+  walk(root, true);
+  const hidden = new Set<MatterId>();
+  for (const id of all) {
+    if (!visible.has(id)) hidden.add(id);
+  }
+  return hidden;
 }
