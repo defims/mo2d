@@ -4,7 +4,7 @@ title: "Legal Risk Register (2026-11-12 audit)"
 description: Ten legal risks for the mo2d project — GPL isolation (BUI/Blender), the Moho trademark and "mo" naming, EULA/clean-room discipline, the tutorial-corpus redline, copyright in format fact tables, reference-project licenses (MIT/Apache verified on disk), a no-patent-search disclosure, the landed MIT OR Apache-2.0 dual license + NOTICE, AI privacy as a long-term item; each with level/mitigation/redline and a to-do list.
 tags: [legal, risk-register, license, gpl, trademark, clean-room]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T03:28:36Z" }
 sources:
   - id: bui-repo
     resource: https://github.com/ppmpreetham/BUI
@@ -52,12 +52,12 @@ with **LICENSE-MIT + LICENSE-APACHE dual licensing and the root NOTICE** in plac
   this project references only its public performance design ideas (damage rendering / instanced GPU pipeline / parity gate,
   [architecture.md](architecture.md) §2).
 - **Current state**: the documents only describe its design ideas in our own words and cite the source — ideas/facts are not
-  copyright-protected, so the risk is low; **the redline already written in §3.1 is "borrow the design only, never the implementation"**.
+  copyright-protected, so the risk is low; **the redline already written in [architecture.md](architecture.md) §2 and root `AGENTS.md` is "borrow the design only, never the implementation"**.
 - **Residual risk**: "casually" consulting BUI source code, or translating its implementation section by section, when writing code in the
   future — GPL contamination; if mo2d goes MIT/Apache, it breaks.
-- **Mitigation (to-do)**: ① when creating the repository, write a **GPL isolation clause** into AGENTS/CONTRIBUTING
+- **Mitigation**: ① ✅ **GPL isolation clause** landed in root `AGENTS.md` on 2026-11-12
   (no copying/translating BUI, Blender, or any GPL code; BUI references are limited to public documents);
-  ② a code-review checklist item: any unconventional implementation found isomorphic to BUI/Blender triggers a provenance inquiry.
+  ② code-review checklist item: any unconventional implementation found isomorphic to BUI/Blender triggers a provenance inquiry.
 
 ### R2 Moho trademark and "mo" naming — must be handled before productization
 
@@ -80,7 +80,7 @@ with **LICENSE-MIT + LICENSE-APACHE dual licensing and the root NOTICE** in plac
   but the maohou process includes a "**live-app gate**" (a legitimately licensed Moho 14.4 installation; GUI automation only opens and
   never saves; Lua generates fixtures; FileRender produces comparison images) — this is **black-box use**, essentially different from
   decompilation; **the reverse-engineering clauses of the Moho EULA have not been reviewed** (this register assumes nothing about their content).
-- **Clean-room discipline on the mo2d side (should be written into engineering standards)**: ① consume the **format facts**
+- **Clean-room discipline on the mo2d side**: ① consume the **format facts**
   in maohou documents (field names/defaults/channel codes — facts are not copyrightable) and bring in no products of Moho binary analysis;
   ② the long-term .moho importer (C3) will be implemented only from public-document facts; ③ mo2d itself does not run/automate Moho.
 - **To-do (low priority)**: if .moho import becomes an official feature, have a lawyer review the Moho EULA's interoperability clauses
@@ -93,7 +93,7 @@ with **LICENSE-MIT + LICENSE-APACHE dual licensing and the root NOTICE** in plac
 - **Verdict**: internal test use = low risk; **redlines**: ① they never enter any public repository
   (maohou had the same lesson, "corpus ingestion undecided"); ② CI fixtures must be self-made,
   not derived from tutorial files; ③ they are never distributed with mo2d.
-- **To-do**: write into the .gitignore and contribution guidelines once the repository exists.
+- **Status**: ✅ Written into root `AGENTS.md` §Moho corpus redline and `.gitignore` (2026-11-12).
 
 ### R5 Format fact tables (thin compilation copyright)
 

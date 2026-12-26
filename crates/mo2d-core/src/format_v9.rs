@@ -514,6 +514,9 @@ fn scene_to_value(n: &SceneNode) -> Value {
     if let Some(asset_ref) = n.asset_ref {
         o.set("assetRef", Value::Int(asset_ref as i64));
     }
+    if let Some(asset_kind) = n.asset_kind {
+        o.set("assetKind", Value::Str(asset_kind.as_str().into()));
+    }
     if n.sealed {
         o.set("sealed", Value::Bool(true));
     }
@@ -564,6 +567,15 @@ fn scene_from_value(v: &Value, ctx: &str) -> Result<SceneNode, String> {
         None | Some(Value::Null) => None,
         Some(ar) => Some(parse_u32(ar, &format!("{}.assetRef", ctx))?),
     };
+    let asset_kind = match v.get("assetKind") {
+        None | Some(Value::Null) => None,
+        Some(ak) => {
+            let s = ak
+                .as_str()
+                .ok_or_else(|| format!("{}: 'assetKind' must be string", ctx))?;
+            Some(crate::scene_tree::AssetKind::parse(s)?)
+        }
+    };
     let sealed = match v.get("sealed") {
         None | Some(Value::Null) => false,
         Some(sv) => sv
@@ -579,6 +591,7 @@ fn scene_from_value(v: &Value, ctx: &str) -> Result<SceneNode, String> {
         payload,
         children,
         asset_ref,
+        asset_kind,
         sealed,
     })
 }
@@ -710,7 +723,7 @@ fn matter_to_value(m: &Matter) -> Value {
             if !fs.entries.is_empty() {
                 let mut arr = Vec::with_capacity(fs.entries.len());
                 for e in &fs.entries {
-                    let mut eo = JsonObject::new();
+                    let mut eo = Value::obj();
                     eo.set("timelineId", Value::Int(e.timeline_id as i64));
                     eo.set("frameTick", Value::Int(e.frame_tick));
                     eo.set("weight", Value::Int(e.weight as i64));
@@ -720,7 +733,7 @@ fn matter_to_value(m: &Matter) -> Value {
                     if let Some(hi) = e.max_tick {
                         eo.set("maxTick", Value::Int(hi));
                     }
-                    arr.push(Value::Obj(eo));
+                    arr.push(eo);
                 }
                 o.set("entries", Value::Arr(arr));
             }

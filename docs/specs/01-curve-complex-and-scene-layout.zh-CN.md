@@ -42,6 +42,8 @@ pub struct WorldState {
 
 ## 2. 公理一 —— `CurveComplex` SoA / 内存池布局
 
+> **实现说明（CPU 预言机 vs. GPU 打包）：** 下方 `#[repr(C)]` `f32` 结构体描述的是**目标 GPU 紧凑缓冲布局**（`mo2d-gpu`）。确定性 CPU 预言机（`crates/mo2d-core/src/{curve_complex,world_machine}.rs`）1:1 镜像 `formal/Mo2dV9/`，采用精确整数毫单位（`Scalar = i64`）、内联 `BilateralColor`（`[f64; 4]`），并将 MVCC 分支叠层管理在包裹 `WorldState` 的 `MvccWorld` 中。
+
 ### 2.1 双缓冲顶点 `Vertex`（`32 字节`，32 字节对齐）
 边通过引用 `VertexId` 共享端点，原生支持 T 型与 Y 型节点而无须复制顶点：
 

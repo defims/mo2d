@@ -42,6 +42,8 @@ No geometry struct carries layer-parent pointers, clipping flags, or editor-only
 
 ## 2. Axiom 1 — `CurveComplex` SoA / Arena Layout
 
+> **Implementation Note (CPU Oracle vs. GPU Packing):** The `#[repr(C)]` `f32` structs below specify the **target GPU-packed buffer layout** (`mo2d-gpu`). The deterministic CPU oracle (`crates/mo2d-core/src/{curve_complex,world_machine}.rs`) mirrors `formal/Mo2dV9/` using exact integer milli-units (`Scalar = i64`), inline `BilateralColor` (`[f64; 4]`), and MVCC branch overlays held in `MvccWorld` wrapping `WorldState`.
+
 ### 2.1 Dual-Buffered `Vertex` (`32 Bytes`, 32-Byte Aligned)
 Vertices support T-junctions and Y-junctions natively because edges reference `VertexId` rather than duplicating endpoints:
 

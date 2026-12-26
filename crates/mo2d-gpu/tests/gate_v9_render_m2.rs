@@ -125,6 +125,7 @@ fn make_shared_seam_world() -> WorldState {
         payload: DrawPayload::Faces(vec![0, 1]),
         children: vec![],
         asset_ref: None,
+        asset_kind: None,
         sealed: false,
     };
     w.sync_epochs_from_complex();
@@ -175,6 +176,7 @@ fn make_diffusion_square_world() -> WorldState {
         payload: DrawPayload::Faces(vec![0]),
         children: vec![],
         asset_ref: None,
+        asset_kind: None,
         sealed: false,
     };
     w.sync_epochs_from_complex();
@@ -326,6 +328,7 @@ fn gate_m2_stage2_rational_conic_and_canal_surface_clamp() {
         payload: DrawPayload::Edges(vec![0]),
         children: vec![],
         asset_ref: None,
+        asset_kind: None,
         sealed: false,
     };
     world.sync_epochs_from_complex();
@@ -403,6 +406,7 @@ fn gate_m2_stage2_gradient_stroke_and_mvc_diffusion() {
         payload: DrawPayload::Edges(vec![0]),
         children: vec![],
         asset_ref: None,
+        asset_kind: None,
         sealed: false,
     };
     ws.sync_epochs_from_complex();
@@ -543,9 +547,11 @@ fn gate_m2_stage3_clip_face_and_4_blend_modes() {
             payload: DrawPayload::Faces(vec![0]),
             children: vec![],
             asset_ref: None,
-            sealed: false,
+            asset_kind: None,
+        sealed: false,
         }],
         asset_ref: None,
+        asset_kind: None,
         sealed: false,
     };
     w.sync_epochs_from_complex();
@@ -595,6 +601,7 @@ fn gate_m2_stage3_damage_64x32_idle_zero_and_byte_identical() {
         payload: DrawPayload::Faces(vec![0]),
         children: vec![],
         asset_ref: None,
+        asset_kind: None,
         sealed: false,
     };
     w.sync_epochs_from_complex();
@@ -809,6 +816,7 @@ fn gate_m2_wgsl_layout_and_gpu_cpu_parity() {
         payload: DrawPayload::Faces(face_ids),
         children: vec![],
         asset_ref: None,
+        asset_kind: None,
         sealed: false,
     };
     many_world.sync_epochs_from_complex();

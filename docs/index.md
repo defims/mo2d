@@ -8,7 +8,7 @@ okf_version: "0.2"
 
 The official documentation library of mo2d.
 
-**mo2d v9.0 is a 2D engine built for humans, code, and AI as co-equal citizens — governed by Whitepaper v9.0's Five Orthogonal Axioms (`CurveComplex`, intrinsically acyclic `SceneTree`, invisible `Matter`/`LawfulLens`/`WarpDAG`, tri-equal `Op`/`Capability`, and constructive Lean 4 verification in `formal/Mo2dV9/`): Visual Monism, Ontological Orthogonality.**
+**mo2d v9.1 is a 2D engine built for humans, code, and AI as co-equal citizens — governed by Whitepaper v9.1's Five Orthogonal Axioms (`CurveComplex`, intrinsically acyclic `SceneTree`, invisible `Matter`/`LawfulLens`/multiverse `ActionTimeline` + first-class `FrameSelector` lines/`WarpDAG`, tri-equal `Op`/`Capability`, and constructive Lean 4 verification in `formal/Mo2dV9/`): Visual Monism, Ontological Orthogonality.**
 
 Organized per
 [Open Knowledge Format v0.2](https://github.com/GoogleCloudPlatform/open-knowledge-format);

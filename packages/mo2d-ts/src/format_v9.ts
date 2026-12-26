@@ -211,6 +211,7 @@ function serializeScene(n: SceneNode): Record<string, unknown> {
     children: n.children.map(serializeScene),
   };
   if (n.assetRef !== undefined) out.assetRef = n.assetRef;
+  if (n.assetKind !== undefined) out.assetKind = n.assetKind;
   if (n.sealed) out.sealed = true;
   return out;
 }
@@ -731,6 +732,15 @@ function parseScene(v: unknown, ctx: string): SceneNode {
     payload: parsePayload(o.payload, `${ctx}.payload`),
     children: o.children.map((c, i) => parseScene(c, `${ctx}.children[${i}]`)),
     ...(o.assetRef !== undefined ? { assetRef: asUInt(o.assetRef, `${ctx}.assetRef`) } : {}),
+    ...(o.assetKind !== undefined
+      ? (() => {
+          const ak = asStr(o.assetKind, `${ctx}.assetKind`);
+          if (ak !== 'owned' && ak !== 'external') {
+            throw new Error(`${ctx}.assetKind must be 'owned' or 'external', got '${ak}'`);
+          }
+          return { assetKind: ak };
+        })()
+      : {}),
     ...(o.sealed !== undefined && asBool(o.sealed, `${ctx}.sealed`) ? { sealed: true } : {}),
   };
 }

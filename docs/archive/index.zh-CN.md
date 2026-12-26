@@ -24,7 +24,7 @@ generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
 
 ## Era 1 —— 自举 ECS 与 D1–D46 架构档案（`ecs-v1/`）
 
-第一代 flecs 式自举 ECS、`LineCore`/`RenderNode`/`Paint` 及四算子架构档案（对应 [`engine/`](../../engine/README.md) 中的 Rust v1 原型实现）：
+第一代 flecs 式自举 ECS、`LineCore`/`RenderNode`/`Paint` 及四算子架构档案（对应 [`crates/mo2d-legacy/`](../../crates/mo2d-legacy/README.md) 中已归档的 Rust v1 原型实现）：
 
 * [kernel-spec.md](ecs-v1/kernel-spec.md) - Era 1 一页纸内核规范（D1–D46、三组件、四算子 `Map`/`Gen`/`Solve`/`Fold`）
 * [decisions.md](ecs-v1/decisions.md) - Era 1 架构决策登记表（D1–D46）
@@ -41,3 +41,7 @@ generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
 * [03-field-wast-abi.md](sf-legacy/03-field-wast-abi.md) - 已废弃 RFC-003（WAST `FieldFn`、`(L => R)` 规则重写与空间代数效应；已被 v9.0 标准 `Matter` 库与“不包含通用脚本”非目标替代）
 * [core-physics-loops.md](sf-legacy/core-physics-loops.md) - 已废弃 v5.0 SF 创世花园 Part 1 母本集（与 RFC-003 标准预置库重复且绑定旧 `Stroke`/`WastFn`）
 * [spatial-compass-loops.md](sf-legacy/spatial-compass-loops.md) - 已废弃 v5.0 SF 空间观测台 Part 2 母本集（与 RFC-003/004 重复且含旧 `TensorBuffer`/`ZOrderDelta`）
+
+## 历史变更日志（`history/`）
+
+* [log-2026-11-12.md](history/log-2026-11-12.md) - 自 `docs/log.md` 切分归档的早期日志（`2026-11-11` – `2026-12-19`，原文保留）

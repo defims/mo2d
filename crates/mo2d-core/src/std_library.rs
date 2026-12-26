@@ -1419,6 +1419,7 @@ pub fn materialize_starter_world(id: &str) -> Result<WorldState, String> {
             payload: DrawPayload::Faces(vec![1]),
             children: Vec::new(),
             asset_ref: None,
+        asset_kind: None,
             sealed: false,
         },
         SceneNode {
@@ -1430,6 +1431,7 @@ pub fn materialize_starter_world(id: &str) -> Result<WorldState, String> {
             payload: DrawPayload::Faces(vec![2]),
             children: Vec::new(),
             asset_ref: None,
+        asset_kind: None,
             sealed: false,
         },
         SceneNode {
@@ -1441,6 +1443,7 @@ pub fn materialize_starter_world(id: &str) -> Result<WorldState, String> {
             payload: DrawPayload::Edges(w.complex.edges.iter().map(|e| e.id).collect()),
             children: Vec::new(),
             asset_ref: None,
+        asset_kind: None,
             sealed: false,
         },
     ];
@@ -1454,6 +1457,7 @@ pub fn materialize_starter_world(id: &str) -> Result<WorldState, String> {
             payload: DrawPayload::MatterVisual(m.id()),
             children: Vec::new(),
             asset_ref: None,
+        asset_kind: None,
             sealed: false,
         });
     }
@@ -1466,6 +1470,7 @@ pub fn materialize_starter_world(id: &str) -> Result<WorldState, String> {
         payload: DrawPayload::Empty,
         children,
         asset_ref: None,
+        asset_kind: None,
         sealed: false,
     };
     w.sync_epochs_from_complex();

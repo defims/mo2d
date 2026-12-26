@@ -4,7 +4,7 @@ title: "mo2d Technical Whitepaper v9.1: Five-Axiom Orthogonal Core, Multiverse A
 description: Constitutional v9.1 specification of mo2d built around Five Orthogonal Axioms — Pure 2D Curve Complex with shared-edge zero-gap coloring & bilateral Diffusion Curves, intrinsically acyclic SceneTree with orthogonal Clip & 4-state BlendMode, invisible Matter with composable LawfulLens, Multiverse ActionTimelines, first-class FrameSelector lines & 3D sphere dual-selector 180° fusion over unified SimplexWeights BlendSpace and acyclic SVF RK4 WarpDAG, tri-equal Op with Human-AI round-trip co-creation & Builder/Driver capability encapsulation, and a 100% constructive zero-sorry Lean 4.14.0 formal kernel (formal/Mo2dV9/) paired with numerical falsification gates.
 tags: [whitepaper, v9.1, v9.0, orthogonal-core, five-axioms, lean4, formal-verification, curve-complex, shared-edge, diffusion-curves, scene-tree, blend-mode, lawful-lens, blend-space, simplex-weights, warp-dag, se2-ode-flow, stage3d, timeline-matter, multiverse-timeline, frame-selector, sparse-track, sphere-fusion, human-ai-cocreation, capabilities, builder-driver, semantic-zoom]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-25T15:11:37Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T03:28:36Z" }
 sources:
   - id: vision-doc
     resource: /overview.md
@@ -70,7 +70,7 @@ A central architectural insight of v9.x is separating **how entities appear** fr
 
 - **Visual Monism (`class Visualizable`)**: Everything in mo2d—character strokes, shared-edge color regions, skeletons, 3D reference spheres, 3D camera frustums, **action timelines**, and **`FrameSelector` lines**—projects cleanly into 2D visual lines on the stage. Humans see and manipulate lines directly; AI reads and writes structured line/port semantics directly.
 - **Ontological Orthogonality**: Underneath the unified visual projection, geometry (`CurveComplex`), compositing hierarchy (`SceneTree`), high-dimensional driving & temporal systems (`Matter` / `ActionTimeline` / `FrameSelector`), and transactional history (`Op` / `Branch`) remain strictly decoupled types. Timelines and frame selectors appear as lines without polluting `CurveComplex` topology or overloading anatomical skeletons with dummy UI proxy bones.
-- **Fractal Semantic Zoom (Progressive Expand / Collapse)**: Rather than exposing permanent multi-panel clutter—or a separate wrapper shell outside `SceneTree`—every `EncapsulatedAsset` lives natively as a `SceneNode` (`assetRef` + per-node `sealed`), and the stage expands/collapses along the inductive `SceneTree` (`World > Character > Head > Eye`) down to leaf `CurveComplex` anatomy and 3-level `ActionTimeline` / `WarpDAG` views via one uniform **Canvas-First "Double-Click Dive / `Esc` Collapse" + breadcrumb** interaction (see [RFC-004 §5](specs/04-cocreate-diff-and-asset-protocol.md)).
+- **Fractal Semantic Zoom (Progressive Expand / Collapse)**: Rather than exposing permanent multi-panel clutter—or a separate wrapper shell outside `SceneTree`—every `EncapsulatedAsset` lives natively as a `SceneNode` (`assetRef`), and the stage expands/collapses along the inductive `SceneTree` (`World > Character > Head > Eye`) down to leaf `CurveComplex` anatomy and 3-level `ActionTimeline` / `WarpDAG` views via one uniform **Canvas-First "Double-Click Dive / `Esc` Collapse" + breadcrumb** interaction (see [RFC-004 §5](specs/04-cocreate-diff-and-asset-protocol.md)).
 - **Single World Coordinate System (Infinite 2D Desk, Zero Separate UI Space)**: Do **not** invent a separate viewport/UI coordinate system for zooming. Artwork, 3D reference spheres, `ActionTimeline` rails, `FrameSelector` filmstrips, handles, and `WarpDAG` links all live in the **same world coordinate space** (`Scalar × Scalar` in `Visualizable.projectLines`). Camera pan/zoom transforms every element rigidly together with zero hybrid screen-pixel axis remapping; timelines are laid out relative to the focused node's world bounding box (never magic constants colliding with character geometry), and zoom strictly drives **semantic LOD** in place (collapsing to a clean 1D rail when zoomed far out, revealing filmstrip thumbnails and ticks when zoomed in).
 
 ---
@@ -117,8 +117,8 @@ To support 3D-carrier apparent contours, partial interpenetration clipping, tear
 #### 3.1 Acyclicity by Construction
 `SceneNode` is an inductive algebraic tree (`children : List SceneNode`). Unlike flat `parentId` tables, parent cycles are **unrepresentable in the type system**—every traversal (`size`, `contains`, `setVisible`, `setBlend`, `setClip`, `collectSceneVisuals`) terminates structurally with zero runtime cycle-detection guards or recursion-fuel hacks.
 
-#### 3.2 Orthogonal `Clip(FaceId)`, 4-State `BlendMode` & Per-Node Asset Boundary
-Each `SceneNode` carries `visible : Bool`, `opacity : Nat`, minimal 4-state `blend : BlendMode` (**`Normal | Multiply | Screen | Add`**), orthogonal `clipFace : Option FaceId` referencing strictly a closed `Face`, `payload : DrawPayload` (`empty | edges | faces | matterVisual`), plus optional asset boundary metadata (`assetRef : Option AssetId`, `sealed : Bool`) enabling any `EncapsulatedAsset` to sit natively inside `SceneTree` with per-node read-only sealing. Toggling visibility, swapping blend modes, updating clip masks, or sealing a subtree are formally orthogonal (`setVisible_preserves_clip_blend`, `setBlend_preserves_clip`, `invisible_node_emits_empty`).
+#### 3.2 Orthogonal `Clip(FaceId)`, 4-State `BlendMode` & Native Asset Boundary
+Each `SceneNode` carries `visible : Bool`, `opacity : Nat`, minimal 4-state `blend : BlendMode` (**`Normal | Multiply | Screen | Add`**), orthogonal `clipFace : Option FaceId` referencing strictly a closed `Face`, and `payload : DrawPayload` (`empty | edges | faces | matterVisual`). Visibility, blend modes, and clip masks are formally orthogonal in `SceneTree.lean` (`setVisible_preserves_clip_blend`, `setBlend_preserves_clip`, `invisible_node_emits_empty`). At the runtime and serialization layer, an optional `assetRef : Option AssetId` lets any `EncapsulatedAsset` sit natively inside `SceneTree` (see §5.3 and [RFC-001 §3](specs/01-curve-complex-and-scene-layout.md) for the legacy `.mo2d/v9.0` `sealed` wire-compatibility note).
 
 Crucially, `SceneNode` carries **zero parent-child spatial transform**:
 - **Inside a shared `CurveComplex`**: adding per-node local transforms would assign conflicting coordinates to the same shared `CurveEdge` across adjacent `SceneNode`s—directly breaking `shared_edge_deform_zero_gap`—and would cause coordinate jumps whenever occlusion draw order changes.
@@ -136,9 +136,9 @@ Why does compositing a 3D character onto a painted 2D background look visibly pa
 
 ---
 
-### 4. Axiom 3 — Invisible `Matter`, `LawfulLens`, Multiverse `ActionTimeline`s, `FrameSelector` Lines, `BlendSpace` & `WarpDAG`
+### 4. Axiom 3 — Invisible `Matter`, `LawfulLens` & Acyclic `WarpDAG`
 
-`formal/Mo2dV9/MatterLens.lean` resolves both the tension between high-dimensional driving systems and direct 2D line manipulation, and the fragmentation between main timelines, reusable actions, and multi-axis pose rigging.
+`formal/Mo2dV9/MatterLens.lean` governs high-dimensional driving systems and direct 2D line manipulation through `LawfulLens` over an acyclic `WarpDAG`. Multiverse `ActionTimeline`s, first-class `FrameSelector` lines, `BlendSpace`, and the 16-step RK4 $SE(2)$ SVF flow live as standard modules on top of this axiom.
 
 #### 4.1 Composable `LawfulLens M V` (Replacing Non-Existent $\Pi^\dagger$)
 When an invisible high-dimensional `Matter` state $M$ projects onto a lower-dimensional 2D visual control line $V$, no mathematical inverse $\Pi^\dagger : V \to M$ exists because $\dim(M) > \dim(V)$[^whitepaper-v8-doc]. mo2d replaces $\Pi^\dagger$ with a **Bidirectional `LawfulLens M V`** obeying `GetPut` ($\mathsf{put}(m, \mathsf{get}(m)) = m$), `PutGet` ($\mathsf{get}(\mathsf{put}(m, v)) = v$), and `PutPut` ($\mathsf{put}(\mathsf{put}(m, v_1), v_2) = \mathsf{put}(m, v_2)$), preserving unprojected orthogonal degrees of freedom cleanly. **`LawfulLens.compose`** proves hierarchical lenses compose into strictly lawful lenses.
@@ -231,10 +231,12 @@ Combining Axiom 3's verified `Carrier ⊕ Residual` decomposition with Axiom 2's
 
 ---
 
-### 6. Axiom 5 — Two-Tier Machine-Checked Completeness
+### 6. Axiom 5 (Metatheory) — Two-Tier Machine-Checked Completeness
+
+*(Axioms 1–4 define the four orthogonal domains of `WorldState`; Axiom 5 is the metatheory verification discipline guarding them.)*
 
 #### 6.1 Layer A — Constructive Lean 4.14.0 Kernel (`formal/Mo2dV9/`)
-All 50+ core theorems across 6 modules in `formal/Mo2dV9/` are written in pure constructive Lean 4.14.0 (`0 sorryAx`, `0 Classical.choice`, `0 custom axioms`):
+All 50+ core theorems across 6 modules in `formal/Mo2dV9/` are written in pure constructive Lean 4.14.0 (`0 sorryAx`, `0 Classical.choice`, `0 custom axioms`), with `V91Invariants.lean` mirrored by the `verify:v91` / `gate_v91_invariants` runtime gates:
 
 | Module | Machine-Checked Theorems | Guarantee |
 |---|---|---|
@@ -243,7 +245,7 @@ All 50+ core theorems across 6 modules in `formal/Mo2dV9/` are written in pure c
 | `MatterLens.lean` | `LawfulLens.compose`, `oneHotSimplex`, `anchor_reproduction_exact`, `sphereLens`, `skeletonAnglesLens`, `skeletonVariantLens`, `stage3DCamPosLens`, `projectPositiveWeight_exact`, `timelineScrubLens`, `frameSelectorLens`, `evalWeightedDelta_zero_weight`, `evalWeightedDelta_full_weight`, `sphereDualSelector_axis_exact`, `sphereDualSelector_commute`, `warpDag_no_2cycle`, `rotXYF_isometry`, `dual_angle_lift_exact`, `least_squares_depth_exact`, `carrier_exact_on_rigid_projections`, `carrier_interpolates_artistic_axes`, `carrier_diagonal_residual_bound_sq`, `naive_additive_exact_error`, `heteromorphic_track_forces_step`, `evalStepKeys_before_first`, `evalStepKeys_closed_on_anchors` | Composable lawful lenses, unified continuous/discrete simplex with 100% anchor fidelity, near-plane projective closure, first-class `FrameSelector` lens & multiverse weighted-delta exactness, 3D sphere dual-selector axis fidelity & commutativity, acyclic `WarpDAG`, exact $SO(3)$ rigid carrier + closed-form `estZ` depth lifting + covariant residual bound + naive-additive error formula, discrete `.heteromorphic` sparse-track step semantics |
 | `CoCreateAndCaps.lean` | `coalesce_deform_exact`, `disjoint_human_ai_commute`, `human_protected_safety`, `versioned_merge_catches_split`, `descending_multi_split_exact`, `driver_preserves_private_rig_step`, `driver_preserves_private_rig`, `upgrade_preserves_driver_script` | Lossless Human↔AI `SemanticDiff`, disjoint rebase, zero silent AI overwrite, descending split confluence, Builder/Driver isolation & upgrade safety |
 | `WorldMachine.lean` | `warpDag_no_cycle`, `splitEdge_preserves_shared_seam`, `splitEdge_preserves_walk`, `worldStep_preserves_wf`, `worldRun_preserves_wf`, `worldStep_human_protected_safety`, `worldBranch_zero_pollution`, `worldBranch_merge_preserves_wf`, `worldDriver_preserves_rig`, `worldUpgrade_preserves_driver_script` | End-to-end unified `World` state machine: arbitrary-length $k \ge 1$ `WarpDAG` acyclicity (including cross-timeline selector graphs), shared-edge split preserving `StrictFaceClosed` & zero-gap seams, multi-step `WorldWellFormed` preservation, MVCC branch isolation & checked merge, full-world Builder/Driver isolation & upgrade safety |
-| `V91Invariants.lean` | `binding_zero_gap_at_closed_seam`, `binding_shared_edge_single_id`, `binding_single_source_of_truth`, `timeline_step_preserves_topo`, `timeline_topo_invariant`, `timeline_heteromorphic_step_preserves_protected_kf`, `single_sink_no_direct_carrier_rgb` | Single mother-curve view bindings & complementary tear lips with zero data-twin drift, timeline-domain topology & `topoEpoch` invariance across `.heteromorphic` step visibility switches, type-level carrier isolation through the unified 2D stylized sink |
+| `V91Invariants.lean` | `binding_zero_gap_at_closed_seam`, `binding_shared_edge_single_id`, `binding_single_source_of_truth`, `timeline_step_preserves_topo`, `timeline_topo_invariant`, `timeline_heteromorphic_step_preserves_protected_kf`, `single_sink_no_direct_carrier_rgb` | Single mother-curve view bindings & complementary tear lips (`L + R = 2c`, §2.5), timeline-domain topology & `topoEpoch` invariance across `.heteromorphic` step visibility switches, type-level carrier isolation through `evalSingleStylizedSink` / `celTerminator` (§3.3) |
 
 #### 6.2 Layer B — Continuous Numerical Falsification Gate (`verify/falsify_continuous.ts`)
 Automated numerical verification guards SVF RK4 ODE flow ($\min \det(J) > 0$ across $[-210^\circ, +210^\circ]$), canal-surface validity ($|dr/ds| < 1$), MVC harmonic interior smoothness, and explicitly documents bounded-error GPU folding / dissipative XPBD runtime stages.
@@ -253,9 +255,3 @@ Automated numerical verification guards SVF RK4 ODE flow ($\min \det(J) > 0$ acr
 - **No Dummy Proxy Bones for Action Control**: Action scrubbing and multi-axis pose fusion are modeled natively via `ActionTimeline` + `FrameSelector` lines, never by polluting anatomical `SkeletonMatter` hierarchies.
 - **No Direct 3D-Carrier RGB Compositing**: 3D reference carriers never bypass the unified 2D stylized rendering sink.
 - **Heavy Post-Process Filters as Optional Render Extensions**: Bloom, Gaussian blur, and chromatic aberration live strictly outside the core geometric truth layer.
-
-#### 6.4 Promoted v9.1 Formal Invariants (*Machine-Checked in `formal/Mo2dV9/V91Invariants.lean`*)
-The three architectural invariants introduced by §2.5 and §3.3 are now constructively machine-checked in Lean 4.14.0 (`0 sorryAx`, `0 Classical.choice`, `0 custom axioms`) and mirrored by TS/Rust runtime gates (`verify:v91`, `gate_v91_invariants`):
-- **`binding_single_source_of_truth`**: Editing a canonical mother curve `c` preserves zero gap across `+c / -c` shared bindings and keeps opposing separated tear lips `T_L(c) / T_R(c)` strictly complementary (`L + R = 2c`) without data-twin drift.
-- **`timeline_topo_invariant`**: Inside any `ActionTimeline` `[0, T]`, conditional `.heteromorphic` visibility toggles and port scrubs never alter `CurveComplex`, advance `topoEpoch`, or invalidate protected keyframes.
-- **`single_sink_no_direct_carrier_rgb`**: Type-level isolation guaranteeing that carrier channels `(P, N_eff, Z, L)` carry no `ColorRGBA` fields and can only reach final output through `evalSingleStylizedSink` (preserving ink alpha and quantizing lighting strictly through `celTerminator`).

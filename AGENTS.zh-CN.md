@@ -1,6 +1,6 @@
 # mo2d 工程规范(任何会话/贡献者必读)
 
-**mo2d 是面向人、代码与 AI 三元平权用户的二维引擎——以《技术白皮书 v9.0》五条正交公理（纯 2D `CurveComplex`、内禀无环 `SceneTree`、无形 `Matter`/`LawfulLens`/`WarpDAG`、三元 `Op`/`Capability` 与 `formal/Mo2dV9/` Lean 4 构造性机证）为唯一架构宪法：视觉一元论，本体正交论。**
+**mo2d 是面向人、代码与 AI 三元平权用户的二维引擎——以《技术白皮书 v9.1》五条正交公理（纯 2D `CurveComplex`、内禀无环 `SceneTree`、无形 `Matter`/`LawfulLens`/`WarpDAG`、三元 `Op`/`Capability` 与 `formal/Mo2dV9/` Lean 4 构造性机证）为唯一架构宪法：视觉一元论，本体正交论。**
 **文档库在 [`docs/`](docs/index.md),按 Open Knowledge Format v0.2 组织**;改 docs/ 下任何 .md 前必读
 [docs/AGENTS.md](docs/AGENTS.md),改完必须跑 `python3 docs/check-okf.py`(0 errors 才算完成)。
 
@@ -21,7 +21,7 @@
 1. **禁止复制、翻译或衍生任何 GPL 许可代码**——特别是
    [BUI](https://github.com/ppmpreetham/BUI)(GPL-3.0,含 Blender GPL-2+ 衍生)
    与 Blender 源码:BUI 仅允许参照其公开文档描述的**设计思想**
-   (损伤渲染/实例化 uber-shader 等,见 [docs/architecture.md](docs/architecture.md) §3.1);
+   (损伤渲染/实例化 uber-shader 等,见 [docs/architecture.md](docs/architecture.md) §2);
 2. 代码评审检查项:发现与 BUI/Blender 结构同构的非常规实现,必须溯源质询,
    无合理解释即重写;
 3. 依赖引入规则:第三方 crate/package 必须为 MIT/Apache-2.0/BSD/MPL 等宽松许可;
@@ -40,7 +40,7 @@
 
 ## 质量门
 
-- `lake -d formal build`（Lean 4.14.0 `formal/Mo2dV9/`：0 错误、0 `sorry`、0 自定义 `axiom`、可执行 `def` 保持可计算；连续性定理按需允许引入 `Classical.choice` / Mathlib）；
+- `lake -d formal build`（Lean 4.14.0 `formal/Mo2dV9/`：0 错误、0 `sorry`、0 `Classical.choice`、0 自定义 `axiom`、可执行 `def` 保持可计算；含 `lake` 环境用 `#print axioms` 核验公理闭包，并辅以 `check_spec_sync.ts` 静态检查）；
 - `npm run verify`（`verify/falsify_continuous.ts` 连续数值反例门禁 + `verify/check_spec_sync.ts` 跨规格治理门禁 + `verify/test_trace_parity.ts` Lean 4 ↔ Rust ↔ TS Golden Trace 与 1,000 步差分模糊测试一致性门禁）；
 - `python3 docs/check-okf.py` 必须 0 errors（OKF v0.2 双语完整性）；
 - `cargo test` 默认只运行零外部依赖的 `default-members`（`crates/mo2d-core`，秒级完成）；`cargo test --workspace` 保持全绿，守护现役 v9.0 crate（`crates/mo2d-core`、`crates/mo2d-gpu`）——绝不绕过确定性门禁，直修根因。已归档的 Era 1 `crates/mo2d-legacy` 已移出默认 workspace 并保留在磁盘独立运行（`cargo test --manifest-path crates/mo2d-legacy/Cargo.toml`，冻结哈希门 [crates/mo2d-legacy/demo/frozen.json](crates/mo2d-legacy/demo/frozen.json)）。

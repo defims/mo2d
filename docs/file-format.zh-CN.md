@@ -4,7 +4,7 @@ title: "mo2d v9.1 文件格式规范（.mo2d）"
 description: mo2d v9.1 的字节确定性文件格式规范——目录工程与单文件包双形态容器，完整序列化 CurveComplex、归纳 SceneTree、标准 Matter 库（含带稀疏 Track<τ> 关键帧的多元宇宙 ActionTimeline 与一级 FrameSelector）、EncapsulatedAsset、Op 日志、关键帧级人类保护集与不可变媒体块。
 tags: [file-format, mo2d, v9.1, serialization, determinism, curve-complex, scene-tree, encapsulated-asset, action-timeline, frame-selector, sparse-track, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-25T15:11:37Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T04:00:00Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -159,7 +159,7 @@ sources:
 ```
 
 以下可选规范字段在为空或取默认值时省略，以保持最小字节输出：
-- 任意 `SceneNode` 上：`"assetRef"`（`u32`，为 `null` 时省略；挂载于 `"children": []` 叶子节点时表示仅暴露端口控制线、不可下钻的外部引用组件，挂载于分支节点时表示自有可下钻资产）与旧版兼容位 `"sealed"`（`bool`，为 `false` 时省略，仅作 `.mo2d/v9.0` 线格式向后兼容保留）。
+- 任意 `SceneNode` 上：`"assetRef"`（`u32`，为 `null` 时省略）、可选显式 `"assetKind"`（`"owned" | "external"`，为 `null` 时省略；用于显式区分空自有资产与不可下钻外部引用，旧版 `.mo2d/v9.0` 省略时回退至 `children.length === 0`）与旧版兼容位 `"sealed"`（`bool`，为 `false` 时省略，仅作 `.mo2d/v9.0` 线格式向后兼容保留）。
 - 根信封上：`"warpRank"`、`"publicPorts"`、`"portValues"`、`"humanProtectedKeyframes"` 以及 `"exact3DResiduals"`（每项为 `{ vertexId, dx, dy, yawDeg?, pitchDeg? }`）。
 
 旧版 v9.0 的 `"kind": "timeline"` 条目在加载期继续完全兼容，并无缝映射为单宇宙时间轴求值[^rfc-003]。

@@ -709,9 +709,8 @@ export class StageControllerV9 {
   }
 
   /**
-   * Lock or unlock any `SceneNode`'s boundary seal (`SceneNode.sealed`).
-   * Sealing a node automatically collapses Semantic Zoom back outside that node's boundary
-   * while leaving its parent and unsealed sibling nodes freely editable.
+   * @deprecated Retained for `.mo2d/v9.0` backward compatibility and WASM parity.
+   * Prefer explicit `assetKind: 'external' | 'owned'` on `SceneNode` and scope-based diving.
    */
   public setNodeSealed(nodeId: NodeId, sealed: boolean): WorldStepResult {
     const target = findSceneNode(this.mvcc.committed.scene, nodeId);
@@ -769,7 +768,10 @@ export class StageControllerV9 {
     return res;
   }
 
-  /** Lock or unlock the root asset `SceneNode` read-only boundary seal. */
+  /**
+   * @deprecated Retained for `.mo2d/v9.0` backward compatibility and WASM parity.
+   * Prefer explicit `assetKind: 'external' | 'owned'` on `SceneNode` and scope-based diving.
+   */
   public setAssetSealed(sealed: boolean): void {
     this.setNodeSealed(this.mvcc.committed.scene.id, sealed);
   }

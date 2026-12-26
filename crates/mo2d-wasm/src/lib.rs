@@ -824,6 +824,7 @@ mod tests {
             payload: DrawPayload::Faces(vec![100]),
             children: Vec::new(),
             asset_ref: None,
+            asset_kind: None,
             sealed: false,
         };
         world.sync_epochs_from_complex();

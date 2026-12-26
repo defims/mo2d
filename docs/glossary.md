@@ -4,7 +4,7 @@ title: "mo2d v9.1 Creator Guide & Glossary (EN / 中文)"
 description: Everyday zero-jargon creator guide (vernacular layer + six-step loop), canonical v9.1 terminology covering all Five Orthogonal Axioms, single world coordinate system, and a legacy-to-v9.x translation table.
 tags: [glossary, vernacular, creator-guide, ux, v9.1, v9.0, terminology, reference, sparse-track, semantic-zoom]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-25T15:11:37Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T03:38:04Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -45,6 +45,12 @@ mo2d's math is proven in Lean 4 so creators **never have to think about the math
 4. **Rig & Animate**: Branch actions from Frame 0 (Left↔Right, Down↔Up, blinks, walks) and bind them directly to `FrameSelector` lines or a 3D `SphereRig`—zero dummy UI proxy bones, and every hand-drawn anchor pose stays 100% crisp.
 5. **Co-Create with AI**: Ask AI to propose variations on a safe `Branch`; tweak any curve yourself knowing your hand edits are locked against silent AI overwrite.
 6. **Package & Drive**: Publish your finished character behind clean control dials (`PublicInterface`) so downstream scenes mount it as a port-bearing external reference leaf (`Capability::Driver`)—and upgrade your v2 artwork later without breaking any existing animation.
+
+### Timeline Planning Rules (Single vs. Parallel)
+
+* **Co-occurrence test**: Can two states happen simultaneously (e.g., head turn + pitch, smile + blink)? Split them onto separate parallel timelines.
+* **Scrub-path test**: Is every intermediate frame between A and B a valid path (e.g., Left 90° → Front 0° → Right 90°)? Share one timeline (`[-1, 1]` or `S^1`).
+* **Anti-patterns**: Do not bundle concurrent moods into one `Expression_Set`, flatten 2D vowels (`M/A/I/U/E/O`) onto one 1D track (use `Jaw_Open` + `Lip_Shape`), bake 45° diagonal fixes into Frame 0, or bake velocity-dependent hair/cloth inertia into pose tracks (use `PhysicsStep`).
 
 ---
 

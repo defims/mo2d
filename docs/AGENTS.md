@@ -4,7 +4,7 @@ title: "docs/ Knowledge Base Maintenance Playbook (OKF v0.2)"
 description: This directory is organized per Open Knowledge Format v0.2; any session (human or agent) that adds, deletes, or modifies .md files under docs/ must follow this playbook and validate with check-okf.py.
 tags: [okf, governance, workflow]
 status: stable
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T03:28:36Z" }
 sources:
   - id: okf-spec
     resource: https://github.com/GoogleCloudPlatform/open-knowledge-format
@@ -15,7 +15,7 @@ sources:
 
 # Scope
 
-The entire `docs/` directory (the project's official documentation library; committed to the repository once git is initialized). **Any new session** that creates or modifies any `.md` file in this directory **must** follow this playbook. If the mo2d repository later creates a root AGENTS.md that conflicts with this document, the root file takes precedence.
+The entire `docs/` directory (the project's official documentation library). **Any new session** that creates or modifies any `.md` file in this directory **must** follow this playbook. Where the root [`AGENTS.md`](../AGENTS.md) conflicts with this document, the root file takes precedence.
 
 > If the upstream OKF specification publishes a version newer than v0.2, review this playbook and check-okf.py before upgrading `okf_version` (when the bundle was created on 2026-11-11 the network window was not open, so v0.2 as practiced in the maohou knowledge base is authoritative[^okf-spec]; the provenance is recorded in `log.md`).
 

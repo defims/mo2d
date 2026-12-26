@@ -5,17 +5,17 @@
 > **视觉一元论，本体正交论。**
 > mo2d 中的一切都向人类与 AI 投射为二维线条；而在视觉表象之下，几何真值（`CurveComplex`）、合成层级（`SceneTree`）、高维驱动（`Matter` / `LawfulLens`）与协同事务（`Op` / `Capability`）严格正交解耦，并由 Lean 4 构造性机证守护。
 
-**mo2d v9.1** 是面向复杂矢量插画、Live2D 级实时数字人、二维动画工业管线与 AI 原生游戏的第一性原理二维引擎。它既终结了传统工具的孤岛割裂（图层面板、三角网格蒙皮笼、黑盒时间轴与命令式脚本），也修正了“万物硬塞进单结构体”引发的形式化缺陷，围绕 **五条正交公理** 重建内核，并由零 `sorry`、零 `Classical.choice` 的 Lean 4.14.0 形式化内核（`formal/Mo2dV9/`）实机验证：
+**mo2d v9.1** 是面向复杂矢量插画、Live2D 级实时数字人、二维动画管线与 AI 原生游戏的第一性原理二维引擎。架构由**四条正交本体公理**加**双层元理论机证**组成，由零 `sorry`、零 `Classical.choice`、零自定义公理的 Lean 4.14.0 内核（`formal/Mo2dV9/`）守护：
 
-1. **公理一 —— 纯二维曲线复形（`CurveComplex`）**：由 `Vertex`、`CurveEdge`、`HalfEdge` 与 `Face` 构成，原生支持共边零缝隙填色与 T/Y 节点、静态严格正有理权 `PosWeight > 0`、无界对数半径 `rho`（$r = r_{\text{unit}} e^{\rho} > 0$）、统一单遍渐变笔刷与双边**扩散曲线（`BilateralColor`）**，以及快照标架阿贝尔 `Deform` 群。
-2. **公理二 —— 内禀无环场景树（`SceneTree`）**：以归纳代数树 `SceneNode` 从类型层面根除父子环，正交分离 `clipFace : Option FaceId` 与极简四态 `BlendMode`（`Normal | Multiply | Screen | Add`），通过 `Visualizable` 类型类实现视觉一元投影。
-3. **公理三 —— 无形 `Matter`、可复合 `LawfulLens`、多元宇宙 `ActionTimeline` 与一级 `FrameSelector` 线、统一 `BlendSpace` 与无环 `WarpDAG`**：以双向 `LawfulLens M V`（`GetPut`/`PutGet`/`PutPut`）替代不存在的场伪逆；主时间线本身即默认全局 `ActionTimeline`，所有动作皆从 0 帧分叉构成多元宇宙，由一级 2D 线 `FrameSelector` 直接映射 `(frame, weight)` 加权差值求和（左↔右 + 下↔上双帧选择器结合 3D 参考球 $\cos\phi$ 极点收敛融合 180° 自由转头，零 UI 假骨骼）；用 `SimplexWeights`（`BlendDomain`）统一连续插值与异构热切；统一降维至无环 `WarpDAG` 上的 16 步 RK4 $SE(2)$ SVF 速度场 ODE 流（$\det(J) > 0$）。
-4. **公理四 —— 三元平权 `Op`、人机往复共创与造车/开车能力隔离**：正交 `Deform`、`Edit`（逐实体 `topoEpoch` 与降序多切合流）与 `Branch`（MVCC 隔离叠层与受检三路合并）；支持无损拖拽折叠（`Coalesce → SemanticDiff`）、不相交自动 Rebase、防 AI 静默覆盖（`human_protected_safety`）及 `EncapsulatedAsset`（`PublicInterface` + `Capability (builder | driver)` 隔离与内部升级向后兼容）。
-5. **公理五 —— 双层机证完备性**：Layer A（`formal/Mo2dV9/` 6 个证明模块〔含端到端 `WorldMachine.lean` 与 `V91Invariants.lean`〕+ `ExportTrace.lean` Lean 4.14.0 构造性证明）+ Layer B（`verify/falsify_continuous.ts` 自动化连续数值反例门禁）。
+1. **纯二维 `CurveComplex`**（`Vertex`、`CurveEdge`、`HalfEdge`、`Face`）：共边零缝隙填色与 T/Y 节点、静态 `PosWeight > 0`、无界对数半径 `rho`（$r = r_{\text{unit}} e^{\rho} > 0$）、统一渐变笔刷与双边**扩散曲线（`BilateralColor`）**，以及快照标架阿贝尔 `Deform` 群。
+2. **内禀无环 `SceneTree`**：归纳代数树 `SceneNode` 构造期根除父子环，正交分离 `clipFace : Option FaceId` 与四态 `BlendMode`（`Normal | Multiply | Screen | Add`），经 `Visualizable` 统一投影为 2D 线。
+3. **无形 `Matter`、`LawfulLens` 与无环 `WarpDAG`**：可复合双向 `LawfulLens M V`（`GetPut`/`PutGet`/`PutPut`）与无环 `WarpDAG`，统一降维至 16 步 RK4 $SE(2)$ SVF ODE 流（$\det(J) > 0$）。标准模块涵盖多元宇宙 `ActionTimeline`、`FrameSelector` 线、`SphereRigMatter` 双选择器 180° 融合、`SkeletonMatter`、`Stage3DMatter`、`SimplexWeights` `BlendSpace`、`ParticleMatter`、`BitmapMatter` 与解耦 `PhysicsStep`。
+4. **三元平权 `Op` 与 `Capability`**：正交 `Deform`、`Edit`（逐实体 `topoEpoch` 与降序多切合流）与 `Branch`（MVCC 叠层与三路合并），无损 `Coalesce → SemanticDiff`、`human_protected_safety` 及 `EncapsulatedAsset`（`PublicInterface` + `Builder`/`Driver` 隔离）。
+5. **双层机证完备性**（*元理论*）：Layer A（`formal/Mo2dV9/` 6 个证明模块 + `ExportTrace.lean`）+ Layer B（`verify/falsify_continuous.ts` 连续数值反例门禁）。
 
-![mo2d tentacle demo](crates/mo2d-legacy/demo/out/tentacle.gif)
+![mo2d tentacle demo](demo/out/tentacle.gif)
 
-*来自已归档 `crates/mo2d-legacy/` Era 1 原型命令流的确定性渲染演示（PNG 序列 + GIF）。*
+*来自 Era 1 原型命令流的确定性渲染演示（PNG 序列 + GIF）。*
 
 ---
 

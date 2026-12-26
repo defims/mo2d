@@ -15,7 +15,7 @@ This directory preserves superseded architecture eras and earlier whitepaper dra
 
 ## Era 1 — Bootstrapped ECS & D1–D46 Architecture (`ecs-v1/`)
 
-Archived documents from the first-generation flecs-style bootstrapped ECS & `LineCore`/`RenderNode`/`Paint` architecture (corresponding to the Rust v1 prototype in [`engine/`](../../engine/README.md)):
+Archived documents from the first-generation flecs-style bootstrapped ECS & `LineCore`/`RenderNode`/`Paint` architecture (corresponding to the archived Rust v1 prototype in [`crates/mo2d-legacy/`](../../crates/mo2d-legacy/README.md)):
 
 * [kernel-spec.md](ecs-v1/kernel-spec.md) - Era 1 one-page Kernel Spec (D1–D46, 3 ECS components, 4 operators `Map`/`Gen`/`Solve`/`Fold`)
 * [decisions.md](ecs-v1/decisions.md) - Era 1 Architecture Decision Register (D1–D46)
@@ -32,3 +32,7 @@ Archived documents from the first-generation flecs-style bootstrapped ECS & `Lin
 * [03-field-wast-abi.md](sf-legacy/03-field-wast-abi.md) - Superseded RFC-003 (WAST `FieldFn`, `(L => R)` rewrite rules & spatial algebraic effects; replaced by v9.0 standard `Matter` library & explicit non-goal against arbitrary host scripting)
 * [core-physics-loops.md](sf-legacy/core-physics-loops.md) - Superseded v5.0 SF Genesis Garden Part 1 seed blueprints (redundant with `standard-library.md` and tied to pre-v9 `Stroke`/`WastFn`)
 * [spatial-compass-loops.md](sf-legacy/spatial-compass-loops.md) - Superseded v5.0 SF Genesis Spatial Observatory Part 2 seed blueprints (redundant with `standard-library.md` & `RFC-004` and tied to pre-v9 `TensorBuffer`/`ZOrderDelta`)
+
+## Historical Logs (`history/`)
+
+* [log-2026-11-12.md](history/log-2026-11-12.md) - Archived `docs/log.md` entries (`2026-11-11` – `2026-12-19`), retained verbatim for provenance

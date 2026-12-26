@@ -1,6 +1,6 @@
 **English** | [简体中文](index.zh-CN.md)
 
-# mo2d v9.0 Engineering Specifications (`docs/specs/`)
+# mo2d v9.x Engineering Specifications (`docs/specs/`)
 
 Normative low-level engineering RFCs implementing the Five Orthogonal Axioms of [`docs/whitepaper-v9.md`](../whitepaper-v9.md) and mirroring the constructively verified Lean 4.14.0 kernel in `formal/Mo2dV9/`:
 

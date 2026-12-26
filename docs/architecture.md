@@ -56,7 +56,7 @@ mo2d v9.1 adopts a **specification-first, two-tier verified architecture**[^whit
 2. **GPU Acceleration (`wgpu` / WebGPU WGSL)**:
    - Evaluates the 16-step RK4 $SE(2)$ SVF ODE flow, $16 \times 16$ tile-culled rational Bézier SDFs, bilateral Diffusion Curves, and `SceneTree` compositing on GPU ([RFC-002](specs/02-diffusion-render-and-warp-gpu.md)).
    - Verified against the CPU oracle via automated pixel parity gates (carrying forward the proven parity methodology from `crates/mo2d-legacy/`).
-3. **Clean-Room Incremental Damage Rendering (§3.1 Design Ideas)**:
+3. **Clean-Room Incremental Damage Rendering**:
    - Inspired purely by public design concepts (tile-based damage tracking and single-pipeline instanced GPU evaluation, strictly observing the GPL isolation redline in [`legal-risks.md`](legal-risks.md)[^legal-risks]—zero GPL code copying or derivation), mo2d tracks dirty $64 \times 32$ tiles from `Op` / `SemanticDiff` deltas so idle canvases perform 0% work and partial edits remain byte-identical to full renders.
 
 ---

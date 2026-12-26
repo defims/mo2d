@@ -4,7 +4,7 @@ title: "mo2d v9.1 File Format (.mo2d)"
 description: Canonical byte-deterministic file format for mo2d v9.1 — dual directory-project and single-file package container serializing CurveComplex, inductive SceneTree, Matter library (including multiverse ActionTimeline with sparse Track<τ> keyframes and first-class FrameSelector), EncapsulatedAsset, Op logs, keyframe protection sets, and immutable media blobs.
 tags: [file-format, mo2d, v9.1, serialization, determinism, curve-complex, scene-tree, encapsulated-asset, action-timeline, frame-selector, sparse-track]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-25T15:11:37Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T04:00:00Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -159,7 +159,7 @@ The `.mo2d` format persists a complete v9.1 `WorldState` with **byte-level deter
 ```
 
 Optional canonical fields omitted when empty/default for minimal byte output:
-- On any `SceneNode`: `"assetRef"` (`u32`, omitted when `null`; on a leaf with `"children": []` denotes a non-drillable external reference asset exposing only port control lines, whereas on a branch node denotes an owned drillable asset) and legacy `"sealed"` (`bool`, omitted when `false`, retained solely for `.mo2d/v9.0` wire compatibility).
+- On any `SceneNode`: `"assetRef"` (`u32`, omitted when `null`), optional explicit `"assetKind"` (`"owned" | "external"`, omitted when `null`; disambiguates empty owned assets from non-drillable external references—when omitted on legacy `.mo2d/v9.0` files, falls back to `children.length === 0`), and legacy `"sealed"` (`bool`, omitted when `false`, retained solely for `.mo2d/v9.0` wire compatibility).
 - On the root envelope: `"warpRank"`, `"publicPorts"`, `"portValues"`, `"humanProtectedKeyframes"`, and `"exact3DResiduals"` (each entry `{ vertexId, dx, dy, yawDeg?, pitchDeg? }`).
 
 Legacy v9.0 `"kind": "timeline"` entries remain accepted identically on load and map cleanly onto single-universe timeline evaluation[^rfc-003].

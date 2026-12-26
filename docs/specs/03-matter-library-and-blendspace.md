@@ -4,7 +4,7 @@ title: "RFC-003 (v9.1): Standard Matter Library, Composable LawfulLens, Multiver
 description: Normative specification for mo2d v9.1 Axiom 3 — invisible high-dimensional Matter modules (Multiverse ActionTimeline & FrameSelector lines, SphereRig dual-selector 180° fusion, Skeleton, Stage3D, Particle, Bitmap, decoupled PhysicsStep), bidirectional LawfulLens composition, unified SimplexWeights BlendSpace, acyclic WarpDAG, and the 8 canonical @std/* EncapsulatedAsset starter presets.
 tags: [rfc-003, v9.1, v9.0, matter, lawful-lens, blend-space, simplex-weights, sphere-rig, sphere-fusion, skeleton, stage3d, timeline, multiverse-timeline, frame-selector, physics-step, standard-library, encapsulated-asset]
 status: stable
-generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T09:27:47Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T03:38:04Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -76,27 +76,8 @@ Because an invisible high-dimensional `Matter` state $M$ has strictly more degre
   3. **Pure-2D custom 3D references & cross-proportion retargeting**: Artists define custom `zRef` frames strictly in 2D via dual-view sketching (front `0°` + side `90°`), axis + profile revolution, or multi-angle hull blockouts. Adapting an adult motion reference to a child/chibi rig transfers dimensionless unit directions/angles onto the target's own bone lengths, scales root translation by lower-limb ratio $\kappa_{\text{leg}}$, and enforces contact frames (feet, clap, face touch) as high-priority constraints.
   4. **Formalization & runtime status**: `formal/Mo2dV9/MatterLens.lean` constructively proves both `sphereDualSelector_axis_exact`/`sphereDualSelector_commute` and the carrier + covariant residual theorems (`rotXYF_isometry`, `dual_angle_lift_exact`, `least_squares_depth_exact`, `carrier_exact_on_rigid_projections`, `carrier_interpolates_artistic_axes`, `carrier_diagonal_residual_bound_sq`, `naive_additive_exact_error`) on **Lean 4.14.0** with zero `sorry`, zero `Classical.choice`, and zero custom axioms, mirrored in `crates/mo2d-core/src/matter_lens.rs`, `packages/mo2d-ts/src/{matter_lens,unified_stage}.ts`, and the interactive `showcase/exact_3d_proof` stage.
 
-### 2.4 Timeline Planning Guidelines: Single Timeline vs. Parallel Timelines
-Because each `FrameSelector` samples exactly one continuous cursor `(frameTick, weight)` per `ActionTimeline`, while multiple timelines combine through abelian weighted-delta superposition (`evalWeightedDelta`), deciding what belongs on one timeline versus separate parallel timelines follows one rule of thumb: **opposites share one line, concurrent degrees of freedom split into parallel lines, continuous spaces stay manifolds, heteromorphic swaps use one-hot switches, composite acts drive selectors, and inertia belongs in physics.**
-
-1. **Two Litmus Tests (Merge vs. Split)**:
-   - **Co-occurrence Test**: *Can these two states happen simultaneously (even at 50% each)?* If yes (e.g., head turn + pitch, smile + blink, breathing + speaking), they **must** live on separate parallel timelines.
-   - **Scrub-Path Test**: *When scrubbing linearly from pose A to pose B, is every intermediate frame a valid physical/anatomical path?* If yes (e.g., left 90° → front 0° → right 90°), they belong on the same timeline. If not (e.g., closed mouth `M` → rounded `O` passing through spread `I`), the states are either a higher-dimensional manifold or a discrete set—do not pack them onto one 1D track.
-2. **Belongs on ONE Timeline (3 Patterns)**:
-   - **Opposing poles or closed circle of one degree of freedom (`[-1, 1]` or `S^1`)**: e.g., `Left ↔ Front(0) ↔ Right` (or looping `HeadTurn_360`), `Down ↔ Neutral ↔ Up`, `Frown ↔ Neutral ↔ Smile`, `Round(U) ↔ Neutral ↔ Spread(I)`. Splitting opposing poles into separate timelines risks simultaneous activation cancelling or tearing geometry and breaks tangent continuity across neutral.
-   - **Causal phase chains**: ordered time cycles whose sequence cannot be reversed (e.g., `anticipation → jump → apex → landing`, `Walk_Cycle`, or a storyboard shot).
-   - **Co-axial heteromorphic handoffs**: front and back hemispheres during a 360° head turn share one continuous azimuth parameter $\theta \in S^1$, switching visibility/topology via `.heteromorphic` at `±90°` along that same looping timeline.
-3. **MUST NOT Share One Timeline (4 Anti-Patterns)**:
-   - **Bundling concurrent organs/moods**: packing `Smile / Surprise / Tsundere / Blink` into one `Expression_Set` forces mutual exclusion (cannot smile while blinking) and triggers $N \times M$ pose blowup instead of $N + M$ orthogonal bases.
-   - **Flattening 2D/multi-D spaces into a 1D sprite-sheet**: placing `M / A / I / U / E / O` sequentially at ticks `0..1000` causes non-adjacent transitions (`A → O`) to sweep through unrelated visemes. Decompose continuous vowel spaces into **2 orthogonal lines** (`Jaw_Open` + `Lip_Shape`), or use `.heteromorphic` (`oneHotSimplex`) for genuinely discrete topology swaps (hand gestures, multi-skeleton rigs).
-   - **Mixing diagonal cross-coupling fixes into principal-axis lines**: sculpting a 45° oblique fix into Frame 0 or a horizontal-turn line violates `sphereDualSelector_axis_exact`; store diagonal residuals strictly in local corrective anchors $\Delta_k^{\text{corr}}$ (zero on principal axes).
-   - **Baking velocity-dependent secondary motion into pose lines**: a pose timeline only knows position $\theta$, never velocity $\dot{\theta}$. Hair/cloth drag drawn into a head-turn timeline bends the wrong way when reversing direction; delegate inertia and rebound to `PhysicsStepMatter`.
-4. **Five-Step Asset Planning Checklist**:
-   1. **Anchor Frame 0 ($\mathcal{W}_0$)**: choose a strictly neutral, symmetric rest pose as the shared `CurveComplex` origin.
-   2. **Decompose atomic base lines**: create 1D continuous `ActionTimeline`s per orthogonal anatomical/physical DOF (`parentOrigin: [Main, 0]`).
-   3. **Mark heteromorphic seams & oblique fixes**: declare `.heteromorphic` switches across `topoEpoch`/visibility boundaries and isolate 45° residuals in $\Delta_k^{\text{corr}}$.
-   4. **Layer composite & `Main` timelines**: build higher-level clips and the single root `Main` (`isMainDefault = true`) that keyframe lower `FrameSelector`s over acyclic `WarpDAG` edges without duplicating vertex edits.
-   5. **Decouple physics & seal `PublicInterface`**: route inertia through `PhysicsStepMatter`, and expose ergonomic preset ports (e.g., viseme or mood selectors) on `EncapsulatedAsset` mapped internally to the orthogonal base selectors.
+### 2.4 Timeline Partitioning Rule (Single vs. Parallel)
+Because each `FrameSelector` samples one cursor `(frameTick, weight)` per `ActionTimeline` and multiple timelines superpose via abelian `evalWeightedDelta`, partitioning follows one rule: **opposing poles of one DOF share one line (`[-1, 1]` or `S^1`); concurrent DOFs split into parallel lines; discrete topology swaps use `.heteromorphic` (`oneHotSimplex`); velocity-dependent inertia belongs in `PhysicsStep`.** For the full creator planning checklist and examples (expressions, visemes, 360° handoffs), see [glossary.md §Timeline Planning Rules](../glossary.md).
 
 ### 2.5 Sparse Keyframe Tracks (`Track<τ>`) & Three-Level `ActionTimeline` Expansion
 While an `ActionTimeline` defines *which* parallel action or degree of freedom is evaluated, human artists and AI still require per-target keyframe editing for temporal overlap (follow-through staggering across body parts), bespoke easing curves, discrete visibility switches, and fine-grained `HumanProtectionSet` locks. Rather than adding a new axiom or hard-coding dozens of bespoke track types, mo2d defines **one generic sparse keyframe function** inside every `ActionTimeline`:
@@ -114,10 +95,7 @@ $$\text{Track}\langle\tau\rangle = \bigl(\text{target}: \text{Address}\langle\ta
 3. **Homology & Boundary vs. External Media (`BitmapMatter` / Audio)**:
    - Mathematically, a track ($u \mapsto \text{Value}$) is homologous to a 1D lookup table (LUT) or audio signal ($t \mapsto \text{Sample}$) and a 2D image ($(u,v) \mapsto \text{RGBA}$).
    - Ontologically, however, external images (`BitmapMatter`) and audio are **read-only densely sampled blobs** outside the `Op` history, whereas `Track<τ>` is **editable, `Op`-versioned, `topoEpoch`-guarded sparse delta truth over $\mathcal{W}_0$** sampled by arbitrary 1D parameters (clock, `FrameSelector`, `SphereRig`, skeleton angle, or game state).
-4. **Three-Level Progressive Expansion of an `ActionTimeline`** (see RFC-004 §5):
-   - **Level 0 (Folded / Canvas-First)**: a single 1D rail + playhead + `FrameSelector` line on canvas; dragging geometry or handles automatically keys `(activeTimeline, targetAddress, tick)` through `LawfulLens` with zero track-panel clutter.
-   - **Level 1 (Sparse Track List / Dope Sheet)**: expands only targets keyed inside that timeline, grouped by **Drivers (`Matter`/Ports)**, **Compositing (`SceneTree`)**, and **Geometry (`CurveComplex`)**, enabling temporal staggering (overlap), keyframe copy/delete, and per-key `HumanProtectionSet` pinning.
-   - **Level 2 (Per-Track Value View)**: expands a continuous `.isomorphic` track into a draggable **2D Bézier easing curve** (`tick → value`, itself `Visualizable` as a 2D line), or expands a discrete `.heteromorphic` track (such as `visible`) into a **Step Bar** exposing only switch ticks and discrete states.
+4. **Three-Level Progressive Expansion**: Level 0 (1D rail + `FrameSelector`) → Level 1 (sparse Dope Sheet) → Level 2 (2D Bézier easing curve for `.isomorphic` / Step Bar for `.heteromorphic`). See [RFC-004 §5](04-cocreate-diff-and-asset-protocol.md) for the stage interaction rules.
 
 ---
 

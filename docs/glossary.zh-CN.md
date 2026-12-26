@@ -4,7 +4,7 @@ title: "mo2d v9.1 创作者白话指南与术语表（EN / 中文）"
 description: 融合零术语创作者白话指南（日常画室语言 + 新手六步循环）、五条正交公理权威中英术语表、唯一世界坐标系说明与旧代术语映射速查表。
 tags: [glossary, vernacular, creator-guide, ux, v9.1, v9.0, terminology, reference, sparse-track, semantic-zoom, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-25T15:11:37Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T03:38:04Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -45,6 +45,12 @@ mo2d 把复杂数学锁进了 Lean 4 证明里，为的就是让创作者**完�
 4. **装上机芯与动作**：从 0 帧分叉出左右转、上下抬、眨眼、走路等动作时间线，直接挂到帧选择器线或 3D 参考球上——零 UI 假骨骼，你亲手画的每个锚点姿态永远 100% 锐利原样复现。
 5. **人机共创**：让 AI 在隔离预览分支中出方案，满意就合入；你亲手修过的线条自动上锁，AI 绝不会悄悄盖掉你的笔触。
 6. **打包交付**：把做好的角色发布为带干净端口控制线（`PublicInterface`）的标准资产，下游场景以只读外部引用叶子挂载“开车”；以后美术重绘 v2 外观，旧动画照常零报错播放。
+
+### 时间线拆分经验（同线 vs. 平行线）
+
+* **并发测试**：两个状态可能同时出现（如转头与抬头、微笑与眨眼）？拆成平行时间线叠加。
+* **滑动测试**：从 A 匀速滑到 B，中间每帧都是合法必经路径（如左转 90° → 正面 0° → 右转 90°）？归入同一条线（`[-1, 1]` 或 $S^1$）。
+* **常见反模式**：不要把可并发情绪绑进同一条 `Expression_Set`；不要把二维元音（`M/A/I/U/E/O`）拍扁在单条 1D 轨（拆为 `Jaw_Open` + `Lip_Shape`）；不要把 45° 斜角修正写进 0 帧；不要把发丝/衣摆速度惯性画死在姿态线（交给 `PhysicsStep`）。
 
 ---
 

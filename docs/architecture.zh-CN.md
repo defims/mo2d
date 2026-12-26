@@ -56,7 +56,7 @@ mo2d v9.1 采用**“规范先行、双层机证”的运行时架构**[^whitepa
 2. **GPU 加速路径（`wgpu` / WebGPU WGSL）**：
    - 在 GPU 执行 16 步 RK4 $SE(2)$ SVF 速度场 ODE 流、$16 \times 16$ 瓦片裁剪有理贝塞尔 SDF、双边扩散曲线与 `SceneTree` 合成（见 [RFC-002](specs/02-diffusion-render-and-warp-gpu.zh-CN.md)）。
    - 通过自动化 CPU/GPU 像素一致性门禁持续校准（延续 `crates/mo2d-legacy/` 验证成熟的校验范式）。
-3. **净室增量脏区渲染（§3.1 设计思想）**：
+3. **净室增量脏区渲染**：
    - 仅借鉴公开文档描述的设计思想（瓦片级损伤追踪与单管线实例化 GPU 求值，严守 [`legal-risks.zh-CN.md`](legal-risks.zh-CN.md) GPL 隔离红线[^legal-risks]，零代码复制/衍生），通过 $64 \times 32$ 脏区瓦片追踪 `Op` / `SemanticDiff` 增量，实现空闲帧 0% 算力占用且局部重绘与全量渲染字节一致。
 
 ---

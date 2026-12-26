@@ -4,7 +4,7 @@ title: "docs/ 知识库维护规程(OKF v0.2)"
 description: 本目录按 Open Knowledge Format v0.2 组织;任何会话(人或代理)对 docs/ 下 .md 的增删改必须遵守本规程并以 check-okf.py 校验。
 tags: [okf, governance, workflow]
 status: stable
-generated: { by: zcode-agent/tc-code-latest, at: 2026-12-05T12:40:19Z }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T03:28:36Z" }
 sources:
   - id: okf-spec
     resource: https://github.com/GoogleCloudPlatform/open-knowledge-format
@@ -15,8 +15,7 @@ sources:
 
 # 适用范围
 
-`docs/` 整个目录(项目正式文档库,git 建库后随仓库入库)。**任何新会话**在本目录
-新建或修改任何 `.md` 文件时,本规程**必须**遵守。mo2d 仓库若建立根 AGENTS.md 并与本文冲突,以根文件优先。
+`docs/` 整个目录（项目正式文档库）。**任何新会话**在本目录新建或修改任何 `.md` 文件时，本规程**必须**遵守。若与仓库根 [`AGENTS.md`](../AGENTS.md) 冲突，以根文件优先。
 
 > 上游 OKF 规范若发布比 v0.2 更新的版本,应复核本规程与 check-okf.py 后升级
 > `okf_version`(2026-11-11 建立 bundle 时网络窗口未开,以 maohou 知识库执行的 v0.2 为准[^okf-spec];沿革记于 `log.md`)。

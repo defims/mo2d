@@ -45,12 +45,20 @@ export interface SceneNode {
    */
   readonly assetRef?: number;
   /**
-   * Per-node read-only boundary seal (`Capability::Driver` lock).
-   * When `true`, Semantic Zoom cannot dive inside this node or its subtree, and private edits
-   * targeting this subtree are deterministically blocked while `publicPorts` remain drivable.
+   * Explicit ownership kind for `assetRef` nodes:
+   * - `'external'`: read-only externally referenced asset (`Capability::Driver`, non-drillable);
+   * - `'owned'`: local drillable asset (remains editable even when `children` is initially empty).
+   * When omitted (legacy `.mo2d/v9.0`), `isExternalAssetLeaf` falls back to `children.length === 0`.
+   */
+  readonly assetKind?: AssetKind;
+  /**
+   * @deprecated Legacy `.mo2d/v9.0` per-node read-only boundary seal (`Capability::Driver` lock).
    */
   readonly sealed?: boolean;
 }
+
+/** Explicit ownership discriminant for `SceneNode.assetRef` boundaries. */
+export type AssetKind = 'owned' | 'external';
 
 export function emptySceneRoot(id: NodeId = 0): SceneNode {
   return {
@@ -125,12 +133,14 @@ export function findSceneNodePath(root: SceneNode, target: NodeId): readonly Sce
 }
 
 /**
- * True when `node` is an externally referenced `EncapsulatedAsset` leaf (`assetRef` present
- * and `children.length === 0`). Structurally a leaf carries no inline child subtree to dive into,
- * so parent scopes can only drive its exposed `PublicInterface` port control lines.
+ * True when `node` is an externally referenced `EncapsulatedAsset`:
+ * - Uses explicit `assetKind` when present (`'external'` => true, `'owned'` => false even with empty `children`);
+ * - Falls back to `children.length === 0` for legacy `.mo2d/v9.0` nodes omitting `assetKind`.
  */
 export function isExternalAssetLeaf(node: SceneNode): boolean {
-  return node.assetRef !== undefined && node.children.length === 0;
+  if (node.assetRef === undefined) return false;
+  if (node.assetKind !== undefined) return node.assetKind === 'external';
+  return node.children.length === 0;
 }
 
 /**

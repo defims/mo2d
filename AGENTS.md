@@ -2,7 +2,7 @@
 
 # mo2d Engineering Rules (read this first — every session / contributor)
 
-**mo2d is a 2D engine built for humans, code, and AI as co-equal citizens — governed by Whitepaper v9.0's Five Orthogonal Axioms (`CurveComplex`, intrinsically acyclic `SceneTree`, invisible `Matter`/`LawfulLens`/`WarpDAG`, tri-equal `Op`/`Capability`, and constructive Lean 4 verification in `formal/Mo2dV9/`): Visual Monism, Ontological Orthogonality.**
+**mo2d is a 2D engine built for humans, code, and AI as co-equal citizens — governed by Whitepaper v9.1's Five Orthogonal Axioms (`CurveComplex`, intrinsically acyclic `SceneTree`, invisible `Matter`/`LawfulLens`/`WarpDAG`, tri-equal `Op`/`Capability`, and constructive Lean 4 verification in `formal/Mo2dV9/`): Visual Monism, Ontological Orthogonality.**
 **The documentation library lives in [`docs/`](docs/index.md)**, organized per
 Open Knowledge Format v0.2. Read [docs/AGENTS.md](docs/AGENTS.md) before editing
 any .md under docs/; after every edit run `python3 docs/check-okf.py`
@@ -27,7 +27,7 @@ any .md under docs/; after every edit run `python3 docs/check-okf.py`
    [BUI](https://github.com/ppmpreetham/BUI) (GPL-3.0, contains Blender GPL-2+ derivatives)
    and Blender sources: BUI may only be referenced for the **design ideas** described in its
    public documentation (damage rendering / instanced uber-shader etc., see
-   [docs/architecture.md](docs/architecture.md) §3.1);
+   [docs/architecture.md](docs/architecture.md) §2);
 2. Review checkpoint: any unusual implementation structurally identical to BUI/Blender code
    must be traced to its origin; without a clean explanation, rewrite it;
 3. Dependency rule: third-party crates/packages must be permissively licensed
@@ -49,7 +49,7 @@ any .md under docs/; after every edit run `python3 docs/check-okf.py`
 
 ## Quality gates
 
-- `lake -d formal build` (Lean 4.14.0 `formal/Mo2dV9/`: 0 errors, 0 `sorry`, 0 custom axioms, computable executable `def`s; `Classical.choice` / Mathlib permitted on demand for continuous proofs);
+- `lake -d formal build` (Lean 4.14.0 `formal/Mo2dV9/`: 0 errors, 0 `sorry`, 0 `Classical.choice`, 0 custom axioms, computable executable `def`s; verify axiom closure with `#print axioms` when `lake` is available, alongside `check_spec_sync.ts` static checks);
 - `npm run verify` (`verify/falsify_continuous.ts` continuous numerical falsification + `verify/check_spec_sync.ts` governance gate + `verify/test_trace_parity.ts` Lean 4 ↔ Rust ↔ TS Golden Trace & 1,000-step differential fuzz parity gate);
 - `python3 docs/check-okf.py` must report 0 errors (bilingual OKF v0.2 compliance);
 - `cargo test` runs the zero-dependency `default-members` (`crates/mo2d-core`) in under a second; `cargo test --workspace` must stay green across active v9.0 crates (`crates/mo2d-core`, `crates/mo2d-gpu`) — never bypass determinism gates; fix the cause. The archived Era 1 `crates/mo2d-legacy` crate is excluded from the default workspace and kept standalone on disk (`cargo test --manifest-path crates/mo2d-legacy/Cargo.toml`, frozen hash gate [crates/mo2d-legacy/demo/frozen.json](crates/mo2d-legacy/demo/frozen.json)).

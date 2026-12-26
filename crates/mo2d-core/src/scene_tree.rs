@@ -89,6 +89,30 @@ impl DrawPayload {
     }
 }
 
+/// Explicit ownership discriminant for `SceneNode.asset_ref` boundaries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AssetKind {
+    Owned,
+    External,
+}
+
+impl AssetKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            AssetKind::Owned => "owned",
+            AssetKind::External => "external",
+        }
+    }
+
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s {
+            "owned" => Ok(AssetKind::Owned),
+            "external" => Ok(AssetKind::External),
+            other => Err(format!("unknown AssetKind '{}'", other)),
+        }
+    }
+}
+
 /// Inductive Scene Tree: cycles are impossible to represent in Rust's ownership tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SceneNode {
@@ -103,7 +127,9 @@ pub struct SceneNode {
     pub children: Vec<SceneNode>,
     /// Optional reference to an encapsulated asset ID (omitted in canonical JSON when `None`).
     pub asset_ref: Option<u32>,
-    /// Optional per-node boundary seal lock (omitted in canonical JSON when `false`).
+    /// Explicit ownership kind for `asset_ref` nodes (omitted in canonical JSON when `None`).
+    pub asset_kind: Option<AssetKind>,
+    /// Optional legacy `.mo2d/v9.0` per-node boundary seal lock (omitted in canonical JSON when `false`).
     pub sealed: bool,
 }
 
@@ -118,7 +144,20 @@ impl SceneNode {
             payload: DrawPayload::Empty,
             children: Vec::new(),
             asset_ref: None,
+            asset_kind: None,
             sealed: false,
+        }
+    }
+
+    /// True when this node is an externally referenced asset (prefers explicit `asset_kind`,
+    /// falling back to `children.is_empty()` for legacy `.mo2d/v9.0` nodes).
+    pub fn is_external_asset_leaf(&self) -> bool {
+        if self.asset_ref.is_none() {
+            return false;
+        }
+        match self.asset_kind {
+            Some(kind) => kind == AssetKind::External,
+            None => self.children.is_empty(),
         }
     }
 
@@ -144,6 +183,7 @@ impl SceneNode {
             payload: self.payload.clone(),
             children: self.children.iter().map(|c| c.set_visible(target, vis)).collect(),
             asset_ref: self.asset_ref,
+            asset_kind: self.asset_kind,
             sealed: self.sealed,
         }
     }
@@ -160,6 +200,7 @@ impl SceneNode {
             payload: self.payload.clone(),
             children: self.children.iter().map(|c| c.set_blend(target, new_blend)).collect(),
             asset_ref: self.asset_ref,
+            asset_kind: self.asset_kind,
             sealed: self.sealed,
         }
     }
@@ -175,6 +216,7 @@ impl SceneNode {
             payload: self.payload.clone(),
             children: self.children.iter().map(|c| c.set_clip(target, new_clip)).collect(),
             asset_ref: self.asset_ref,
+            asset_kind: self.asset_kind,
             sealed: self.sealed,
         }
     }
@@ -194,6 +236,7 @@ impl SceneNode {
                 .map(|c| c.set_sealed(target, new_sealed))
                 .collect(),
             asset_ref: self.asset_ref,
+            asset_kind: self.asset_kind,
             sealed: if self.id == target {
                 new_sealed
             } else {
@@ -217,6 +260,7 @@ impl SceneNode {
                 .map(|c| c.rewrite_for_split(target_id, e1_id, e2_id))
                 .collect(),
             asset_ref: self.asset_ref,
+            asset_kind: self.asset_kind,
             sealed: self.sealed,
         }
     }

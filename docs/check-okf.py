@@ -114,6 +114,46 @@ def main() -> int:
             twin = path.with_name(path.stem + ".zh-CN.md")
         if not twin.exists():
             errors.append(f"{rel}: 缺少语言孪生 {twin.name}(双语成对完整性)")
+    # 规则 8: 现役文档与根文档的相对链接有效性(豁免 log.md 与 archive/ 子目录历史档案)
+    link_re = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
+    link_targets = [
+        p
+        for p in sorted(BUNDLE.rglob("*.md"))
+        if p.relative_to(BUNDLE) != Path("log.md")
+        and not (p.relative_to(BUNDLE).parts[0] == "archive" and len(p.relative_to(BUNDLE).parts) > 2)
+    ]
+    for root_md in ("README.md", "README.zh-CN.md", "AGENTS.md", "AGENTS.zh-CN.md"):
+        candidate = BUNDLE.parent / root_md
+        if candidate.exists():
+            link_targets.append(candidate)
+    for path in link_targets:
+        text = path.read_text(encoding="utf-8")
+        # 跳过 fenced code block
+        text_no_code = re.sub(r"```[\s\S]*?```", "", text)
+        for m in link_re.finditer(text_no_code):
+            target = m.group(1).strip()
+            if target.startswith(("http://", "https://", "mailto:", "#", "file://")):
+                continue
+            path_part = target.split("#")[0]
+            if not path_part:
+                continue
+            resolved = (path.parent / path_part).resolve()
+            if not resolved.exists():
+                disp = path.relative_to(BUNDLE.parent)
+                errors.append(f"{disp}: 断链 {target}")
+    # 规则 9: 现役规范文档中英双语标题数量一致
+    for path in sorted(BUNDLE.rglob("*.md")):
+        rel = path.relative_to(BUNDLE)
+        if rel == Path("log.md") or path.name.endswith(".zh-CN.md"):
+            continue
+        if rel.parts[0] == "archive" and len(rel.parts) > 2:
+            continue
+        twin = path.with_name(path.stem + ".zh-CN.md")
+        if twin.exists():
+            en_h = sum(1 for l in path.read_text(encoding="utf-8").splitlines() if l.startswith("#"))
+            zh_h = sum(1 for l in twin.read_text(encoding="utf-8").splitlines() if l.startswith("#"))
+            if en_h != zh_h:
+                errors.append(f"{rel}: 双语标题数量不一致 (EN={en_h}, ZH={zh_h})")
     print(f"OKF v0.2 check on {BUNDLE}: {concepts} concept docs, reserved files: {sorted(reserved_seen)}")
     if errors:
         print(f"FAIL ({len(errors)}):")

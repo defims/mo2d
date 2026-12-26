@@ -4,7 +4,7 @@ title: "法务风险登记册(2026-11-12 审计)"
 description: mo2d 项目法务风险十项——GPL 隔离(BUI/Blender)、Moho 商标与"mo"命名、EULA/净室纪律、教程语料红线、格式事实表版权、参照许可证(已盘面验证 MIT/Apache)、专利未检索声明、自身 MIT OR Apache-2.0 双许可 + NOTICE 已落地、AI 隐私远期;各附等级/缓解/红线与待办清单。
 tags: [legal, risk-register, license, gpl, trademark, clean-room]
 status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T03:28:36Z" }
 sources:
   - id: bui-repo
     resource: https://github.com/ppmpreetham/BUI
@@ -51,10 +51,10 @@ owner 要求仔细检查本项目法务风险。方法:逐项识别→盘面取�
   本项目仅参照其公开文档的性能设计思想(损伤渲染/实例化 GPU 管线/奇偶校验门,
   [architecture.zh-CN.md](architecture.zh-CN.md) §2)。
 - **现状**:文档仅以自己的语言描述其设计思想并引用来源——思想/事实不受版权保护,
-  风险低;**红线已在 §3.1 写明"只借设计,不引实现"**。
+  风险低;**红线已在 [architecture.zh-CN.md](architecture.zh-CN.md) §2 与根目录 `AGENTS.md` 写明"只借设计,不引实现"**。
 - **残余风险**:未来写代码时"顺手"参考 BUI 源码或逐段翻译其实现——GPL 传染,
   mo2d 若走 MIT/Apache 即破裂。
-- **缓解(待办)**:①建库时在 AGENTS/CONTRIBUTING 写入 **GPL 隔离条款**
+- **缓解**:① ✅ 2026-11-12 已在根目录 `AGENTS.md` 写入 **GPL 隔离条款**
   (禁止复制/翻译 BUI、Blender、任何 GPL 代码;BUI 参照仅限公开文档);
   ②代码评审检查项:发现与 BUI/Blender 同构的非常规实现即溯源质询。
 
@@ -77,7 +77,7 @@ owner 要求仔细检查本项目法务风险。方法:逐项识别→盘面取�
   但 maohou 流程含"**实机门**"(合法授权的正版 Moho 14.4 环境,GUI 自动化只开不存、Lua 生成
   fixture、FileRender 出图对照)——属**黑盒使用**,与反编译有本质区别;
   **Moho EULA 的逆向条款未经审阅**(本登记册不假设其内容)。
-- **mo2d 侧的净室纪律(应写入工程规范)**:①消费 maohou 文档中的**格式事实**
+- **mo2d 侧的净室纪律**:①消费 maohou 文档中的**格式事实**
   (字段名/默认值/通道码——事实不受版权),不引入任何 Moho 二进制分析产物;
   ②远期 .moho 导入器(C3)只依公开文档事实实现;③mo2d 自身不运行/不自动化 Moho。
 - **待办(低优先)**:若 .moho 导入转为正式特性,请律师审 Moho EULA 互操作条款
@@ -90,7 +90,7 @@ owner 要求仔细检查本项目法务风险。方法:逐项识别→盘面取�
 - **判定**:内部测试使用=低风险;**红线**:①永不进入任何公开仓库
   (maohou 侧同样有"corpus 入库未决"的教训);②CI fixtures 必须自造,
   不派生自教程文件;③不随 mo2d 分发。
-- **待办**:写入建库后的 .gitignore 与贡献规范。
+- **状态**:✅ 2026-11-12 已写入根目录 `AGENTS.md` §Moho 语料红线 与 `.gitignore`。
 
 ### R5 格式事实表(汇编薄版权)
 

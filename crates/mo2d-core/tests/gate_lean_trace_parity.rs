@@ -111,6 +111,7 @@ fn parse_scene_node(v: &Value) -> SceneNode {
         payload: parse_draw_payload(req(v, "payload")),
         children,
         asset_ref: None,
+        asset_kind: None,
         sealed: false,
     }
 }

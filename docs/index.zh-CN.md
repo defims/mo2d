@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "mo2d 知识库目录（docs/index.zh-CN.md）"
-description: mo2d v9.0 官方双语知识库总索引——以《技术白皮书 v9.0》五公理正交底座为唯一宪法入口，统领精简后的 v9.0 工程规格、架构与路线图、文件格式、产品全景与白话术语表、独立调研目录与历史档案。
-tags: [index, v9.0, knowledge-base, zh-CN]
+description: mo2d v9.1 官方双语知识库总索引——以《技术白皮书 v9.1》五公理正交底座为唯一宪法入口，统领精简后的 v9.x 工程规格、架构与路线图、文件格式、产品全景与白话术语表、独立调研目录与历史档案。
+tags: [index, v9.1, knowledge-base, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-helium, at: "2026-12-25T09:27:47Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T03:28:36Z" }
 ---
 
 [English](index.md) | **简体中文**

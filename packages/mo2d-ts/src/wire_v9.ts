@@ -237,6 +237,7 @@ function wireScene(n: SceneNode): Record<string, unknown> {
     children: n.children.map(wireScene),
   };
   if (n.assetRef !== undefined) out.assetRef = n.assetRef;
+  if (n.assetKind !== undefined) out.assetKind = n.assetKind;
   if (n.sealed) out.sealed = true;
   return out;
 }
@@ -251,6 +252,9 @@ function unwireScene(raw: Record<string, unknown>): SceneNode {
     payload: unwirePayload(raw.payload as Record<string, unknown>),
     children: ((raw.children as Record<string, unknown>[]) ?? []).map(unwireScene),
     ...(raw.assetRef !== undefined ? { assetRef: raw.assetRef as number } : {}),
+    ...(raw.assetKind === 'owned' || raw.assetKind === 'external'
+      ? { assetKind: raw.assetKind }
+      : {}),
     ...(raw.sealed ? { sealed: true } : {}),
   };
 }

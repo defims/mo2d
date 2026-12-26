@@ -127,7 +127,8 @@ fn make_shared_edge_world() -> WorldState {
                 payload: DrawPayload::Faces(vec![0, 1]),
                 children: vec![],
                 asset_ref: None,
-                sealed: false,
+                asset_kind: None,
+        sealed: false,
             },
             SceneNode {
                 id: 2,
@@ -138,10 +139,12 @@ fn make_shared_edge_world() -> WorldState {
                 payload: DrawPayload::Edges(vec![0, 2, 4]),
                 children: vec![],
                 asset_ref: None,
-                sealed: false,
+                asset_kind: None,
+        sealed: false,
             },
         ],
         asset_ref: None,
+        asset_kind: None,
         sealed: false,
     };
 

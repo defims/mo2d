@@ -430,6 +430,9 @@ test('M6.1 Structural Scope = Capability (External Reference Leaf, Current-Node-
     assetRef: 999,
   };
   assert.equal(isExternalAssetLeaf(extLeaf), true);
+  // Explicit assetKind discriminates newly created empty owned assets from external references:
+  assert.equal(isExternalAssetLeaf({ ...extLeaf, assetKind: 'external' }), true);
+  assert.equal(isExternalAssetLeaf({ ...extLeaf, assetKind: 'owned' }), false);
   const sceneWithExt = {
     ...ctrl.world.scene,
     children: [...ctrl.world.scene.children, extLeaf],
