@@ -1,12 +1,3 @@
----
-type: Reference
-title: "mo2d 历史架构归档目录（docs/archive/）"
-description: 收录已被白皮书 v9.0 替代的历代白皮书（v3–v8）、第一代自举 ECS（D1–D46）架构文档与第二代线–场 SF 废弃规格书（仅保留权威英文原稿以降低维护开销），仅供溯源与审计对照，非 v9.0 生效规范。
-tags: [index, archive, deprecated, zh-CN]
-status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
----
-
 [English](index.md) | **简体中文**
 
 # mo2d 历史架构归档目录（`docs/archive/`）

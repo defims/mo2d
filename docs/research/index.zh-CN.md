@@ -1,12 +1,3 @@
----
-type: Reference
-title: "外部调研、行业对照与参考资料目录（docs/research/）"
-description: 收录 mo2d v9.0 背景调研、竞品分析与行业格式映射参考文档（非生效规范），与顶层核心规格隔离。
-tags: [index, research, surveys, reference, zh-CN]
-status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-21T06:55:50Z" }
----
-
 [English](index.md) | **简体中文**
 
 # 外部调研、行业对照与参考资料（`docs/research/`）

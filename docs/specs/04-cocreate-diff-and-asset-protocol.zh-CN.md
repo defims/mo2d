@@ -62,31 +62,34 @@ AI 代理无需心算密集贝塞尔细分、屏幕像素或矩阵求逆；运�
 
 ## 4. `EncapsulatedAsset` 即 `SceneNode` 与结构作用域（`Capability`）协议
 
-mo2d 既不在交互层割裂出两套“造车模式 / 开车模式”，也不在 `SceneTree` 之外另造过渡外壳或手动“封口 / 解封”开关——权限边界直接由 **`SceneTree` 的树形拓扑结构**唯一决定：
+mo2d 将权限边界直接绑定到 **`SceneTree` 资产归属字段（`assetRef` + 可选 `assetKind: owned | external`）**：
 
-- **外部引用组件 = 带端口控制线的叶子 `SceneNode`**（携带 `assetRef` 且 `children: []`）：外部引用组件在父级 `SceneTree` 中结构上就是**叶子节点**，仅暴露强类型的 `PublicInterface` 端口控制线。由于不存在可展开的内联子树，它天然无法下钻，父层只能驱动其端口控制线（`Capability::Driver`）。若需修改其内部，只能回到源资产编辑，或显式解包/内联为当前场景的自有分支子树。
-- **自有资产 / 容器 = 可下钻的分支 `SceneNode`**：站在父节点（`World` 或祖先 `SceneNode`）看，所有子节点均为只读驱动态（`Capability::Driver`）。编辑作用域**严格限定于当前所在节点**；要编辑子节点，必须双击**下钻**进入该子节点（`Capability::Builder`），按 `Esc` 逐层退回外部。内核层面通过 `Capability::Driver` 为外部父层、脚本、运行时与受限导演 AI 提供数学隔离：
+- **外部引用（`assetKind: external`）**：仅暴露强类型 `PublicInterface` 端口控制线，不可下钻（`Capability::Driver`）。旧版 `.mo2d/v9.0` 省略 `assetKind` 时回退至 `children.is_empty()`。若需修改其内部，只能回到源资产编辑或内联为本地自有分支。
+- **自有资产（`assetKind: owned`）**：即使尚无子节点（`children: []`）仍可下钻。站在父节点看子节点均为只读驱动态（`Capability::Driver`）；下钻进入后仅可编辑当前节点（`Capability::Builder`），按 `Esc` 逐层退回。内核层面通过 `Capability::Driver` 提供数学隔离（`crates/mo2d-core/src/cocreate_caps.rs`）：
 
 ```rust
 pub enum Capability { Builder, Driver }
 
 pub struct PortSpec {
+    pub port_id: PortId,
     pub name: String,               // 如 "head.yaw"、"mouth.open"、"expression.variant"
-    pub min_val: i32,
-    pub max_val: i32,
-    pub domain: PortDomain,         // Continuous | DiscreteFin(k)
+    pub min_val: Scalar,            // i64 毫单位
+    pub max_val: Scalar,
+    pub domain: PortDomain,         // Continuous | DiscreteFin(u32)
 }
 
 pub struct EncapsulatedAsset {
     pub asset_id: u32,
-    pub private_complex: CurveComplexArena,   // 对 Driver 严格封存
-    pub private_matters: MatterStore,         // 私有骨架、参考球与 WarpDAG
+    pub name: String,
+    pub private_complex: CurveComplex,        // 对 Driver 严格封存
+    pub private_matters: Vec<Matter>,         // 私有骨架、参考球与时间线
     pub public_ports: Vec<PortSpec>,          // 稳定的 LawfulLens / BlendDomain 公开端口
+    pub port_values: BTreeMap<PortId, Scalar>,
 }
 ```
 
 ### 形式化机证的能力保障
-- **`driver_preserves_private_rig` / `worldDriver_preserves_rig`**：任何持有 `Capability::Driver` 权限的有限脚本仅允许通过 `public_ports` 发送强类型 `AssetOp::SetPort(port_name, value)`。从数学上杜绝 Driver（动画师、游戏逻辑或导演 AI）篡改私有顶点、撕裂共边面或破坏 `public_ports`。
+- **`driver_preserves_private_rig` / `worldDriver_preserves_rig`**：任何持有 `Capability::Driver` 权限的有限脚本仅允许通过 `public_ports` 发送强类型 `AssetOp::DrivePort { port_id, val }`。从数学上杜绝 Driver 篡改私有顶点、撕裂共边面或破坏 `public_ports`。
 - **`upgrade_preserves_driver_script` / `worldUpgrade_preserves_driver_script`**：Builder（`Capability::Builder`）可彻底重绘或升级 `private_complex` 与 `private_matters`（例如美术 v1 → v2 大改版）。只要 `public_ports` 保持向后兼容，所有既有 Driver 动画片段、游戏脚本与 AI 演出指令均保证零报错无缝运行。
 
 ---
@@ -115,7 +118,7 @@ mo2d 以二维画布本身作为人与 AI 共享的主界面。系统中的“�
 1. **画布优先，按需渐进揭露（Canvas-First）**：二维画布占据绝对主视口，90% 的创作与表演通过直接拖拽画布上的 `Visualizable` `LawfulLens` 二维线完成；场景树与稀疏轨道区默认收起，仅在需要调遮挡、切显隐或拉时间错峰时按需唤出，摒弃四面常驻的臃肿停靠面板。
 2. **全系统统一分形「双击下钻 / `Esc` 退层」+ 顶层面包屑**：自有节点与叶子细节域共享同一套肌肉记忆——单击选中当前层并浮现直控 `LawfulLens` 线；双击沿 `SceneTree` 递归深入下一层（如 `World > 穹顶人偶 > 头部 > HeadTurn_360`）；按 `Esc` 或点击面包屑任意祖先节点（含 `World`）一键逐层退回。无论嵌套多深，画师当下直面的认知复杂度恒为 $O(1)$。
 3. **「所选即所展」的稀疏双向联动（画布 ↔ `SceneTree` ↔ `Track<τ>`）**：场景树默认仅展开通往当前选中对象的路径，`ActionTimeline` 仅展开实际 K 过帧的稀疏轨道。在画布点中左眼，场景树自动定位并高亮左眼节点、底部轨道自动过滤出左眼的稀疏轨（如 `Blink`、`visible`）；反之在轨道点中某个关键帧，画布自动跳帧并高亮对应元素。
-4. **无全局双模式、无手动封口开关、无全局控制线开关 —— 结构作用域即能力与预览**：
+4. **结构作用域即能力与预览**：
    - **仅编辑当前节点**：站在节点 `A` 内部时仅可编辑 `A` 本身（`Builder`），`A` 下的所有子节点 `B` 均处于外部只读端口驱动态（`Driver`），需下钻进入 `B` 后方可编辑 `B`；按 `Esc` 逐层退回。
    - **外部引用即端口叶子节点**：外部资产库引用在树中天然是叶子（`assetRef`、`children: []`），由拓扑结构决定不可下钻而非依赖手动锁开关，天然保障 `driver_preserves_private_rig` 与上游 v1 → v2 升级零报废（`upgrade_preserves_driver_script`）。
    - **退至 `World` 即纯净预览 & 原生 `SceneNode.visible`**：不需要顶栏全局“控制线”开关。在 `World` 取消选中（点击空白处或按 `Esc`）即呈现零辅助线的纯净成片预览；选中某个资产时再亮出其公开端口控制线；若不想展示某条具体 `MatterVisual` 控制线，直接在 `SceneTree` 隐藏对应节点的 `visible` 即可。

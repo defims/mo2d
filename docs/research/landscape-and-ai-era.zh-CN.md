@@ -154,14 +154,14 @@ sources:
     resource: /overview.zh-CN.md
     title: "本 bundle:vision §6.1 精度与表现力两层+AI 三无"
   - id: line-model-doc
-    resource: /line-model.zh-CN.md
-    title: "本 bundle:万物皆线(十大映射)"
+    resource: /archive/ecs-v1/line-model.md
+    title: "Archived Era 1: 万物皆线(十大映射)"
   - id: relations-doc
-    resource: /relations.zh-CN.md
-    title: "本 bundle:关系即函数(C7/C8 事件与手势)"
+    resource: /archive/ecs-v1/relations.md
+    title: "Archived Era 1: 关系即函数(C7/C8 事件与手势)"
   - id: decisions-doc
-    resource: /decisions.zh-CN.md
-    title: "本 bundle:架构决策注册表(D7 tick 时间真值/D10 手势时间线)"
+    resource: /archive/ecs-v1/decisions.md
+    title: "Archived Era 1: 架构决策注册表(D7 tick 时间真值/D10 手势时间线)"
 ---
 
 [English](landscape-and-ai-era.md) | **简体中文**

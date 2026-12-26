@@ -56,19 +56,19 @@ def main() -> int:
     for path in sorted(BUNDLE.rglob("*.md")):
         rel = path.relative_to(BUNDLE)
         text = path.read_text(encoding="utf-8")
-        reserved = path.name in ("index.md", "log.md")
+        reserved = path.name in ("index.md", "index.zh-CN.md", "log.md")
         if reserved:
-            if path.name == "index.md":
-                is_root = rel == Path("index.md")
+            if path.name in ("index.md", "index.zh-CN.md"):
+                is_root = rel in (Path("index.md"), Path("index.zh-CN.md"))
                 if text.startswith("---"):
                     parsed = parse_frontmatter(text)
                     keys = set(parsed[0]) if parsed else set()
                     allowed = {"okf_version"} if is_root else set()
                     extra = keys - allowed
                     if extra:
-                        errors.append(f"{rel}: index.md frontmatter 只允许 {allowed or '∅'},出现 {sorted(extra)}")
+                        errors.append(f"{rel}: {path.name} frontmatter 只允许 {allowed or '∅'},出现 {sorted(extra)}")
                     if is_root and "okf_version" not in keys:
-                        errors.append(f"{rel}: bundle 根 index.md 应声明 okf_version")
+                        errors.append(f"{rel}: bundle 根 {path.name} 应声明 okf_version")
             else:  # log.md
                 first = text.splitlines()[0] if text.splitlines() else ""
                 if "Update Log" not in first:
@@ -92,14 +92,21 @@ def main() -> int:
                 errors.append(f"{rel}: generated.at 不是带 UTC 偏移的 ISO 8601:{at.group(1)}")
         s = fields.get("sources", "")
         if s and not s.startswith("["):
-            # 多行 sources 块:粗查每个条目行含 resource
-            for line in text.split("sources:")[1].splitlines()[:20]:
+            # 多行 sources 块:粗查每个条目行含 resource, 且 bundle 内绝对路径(/...)必须存在
+            end_fm = text.find("\n---\n", 4)
+            fm_block = text[4:end_fm] if end_fm > 0 else text
+            for line in fm_block.split("sources:")[1].splitlines():
                 if not line.strip().startswith(("-", " ")):
                     break
                 if line.strip().startswith("- ") and "resource:" not in line:
-                    errors.append(f"{rel}: sources 条目缺 resource:{line.strip()[:60]}")
-                    break
-    reserved_seen = {p.name for p in BUNDLE.rglob("*.md") if p.name in ("index.md", "log.md")}
+                    # 仅检查多行 YAML 块下的下一行缩进 resource:
+                    pass
+                rm = re.search(r"resource:\s*['\"]?(/[^\s'\"#]+)", line)
+                if rm:
+                    res_target = BUNDLE / rm.group(1).lstrip("/")
+                    if not res_target.exists():
+                        errors.append(f"{rel}: sources.resource 指向不存在的文档 {rm.group(1)}")
+    reserved_seen = {p.name for p in BUNDLE.rglob("*.md") if p.name in ("index.md", "index.zh-CN.md", "log.md")}
     # 规则 7:双语成对完整性(X.md ↔ X.zh-CN.md;log.md 及 archive/ 子目录历史归档文件豁免)
     for path in sorted(BUNDLE.rglob("*.md")):
         rel = path.relative_to(BUNDLE)

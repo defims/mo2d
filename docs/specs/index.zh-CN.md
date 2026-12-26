@@ -1,12 +1,3 @@
----
-type: Reference
-title: "mo2d v9.x 工程规格书目录（docs/specs/）"
-description: mo2d v9.x 四篇核心工程 RFC 中文索引，严格映射《技术白皮书 v9.1》五公理与 formal/Mo2dV9/ Lean 4 机证内核。
-tags: [index, specs, rfc, v9.1, zh-CN]
-status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T03:38:04Z" }
----
-
 [English](index.md) | **简体中文**
 
 # mo2d v9.x 核心工程规格书（`docs/specs/`）

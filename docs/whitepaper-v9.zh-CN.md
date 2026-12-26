@@ -138,7 +138,7 @@ v9.x 最关键的架构跃迁，是将**“呈现形态”**与**“代数本体
 
 `formal/Mo2dV9/MatterLens.lean` 通过无环 `WarpDAG` 上的可复合双向 `LawfulLens` 统一高维驱动系统与直接 2D 线交互；多元宇宙 `ActionTimeline`、一级 `FrameSelector` 线、`BlendSpace` 与 16 步 RK4 $SE(2)$ SVF 流均作为标准模块挂载于此。
 
-#### 4.1 可复合合法双向透镜 `LawfulLens M V`（取代不存在的 $\Pi^\dagger$）
+#### 4.1 可复合合法双向透镜 `LawfulLens M V`
 因 $\dim(M) > \dim(V)$，数学逆映射 $\Pi^\dagger : V \to M$ 不存在[^whitepaper-v8-doc]。mo2d 以满足 `GetPut` / `PutGet` / `PutPut` 三律的**合法双向透镜 `LawfulLens M V`** 取代，并由 **`LawfulLens.compose`** 证明层级嵌套透镜复合后依然严格合法。
 
 #### 4.2 多元宇宙动作时间线（`ActionTimeline`）与一级帧选择器线（`FrameSelector`）
@@ -217,7 +217,7 @@ $$P(\theta, \phi) = P_0 + \frac{w_H(\theta, \phi)}{1000}\,\Delta_H\big(t_H(\thet
 3. **人类保护锁与拓扑过期拦截（`human_protected_safety`、`versioned_merge_catches_split`）**：人类精修实体绝不被 AI 静默覆盖，拓扑过期的陈旧分支确定性拦截。
 
 #### 5.3 `EncapsulatedAsset` 即 `SceneNode` 与结构作用域（`Capability`）
-`EncapsulatedAsset` 将私有 `CurveComplex` 与内部多元宇宙动作时间线封装在稳定命名的 **`PublicInterface`（`List PortSpec`）** 透镜端口（如 `head.yaw`、`head.pitch` 或命名 `FrameSelector` 端口）之后，并直接作为原生 **`SceneNode`**（带 `assetRef`）挂载于 `SceneTree`。系统既不设全局双模式开关，也不设手动“封口 / 解封”按钮，**权限边界直接由 `SceneTree` 的树形拓扑决定**：外部引用组件在父树中是**带端口控制线的叶子 `SceneNode`**（`assetRef` 且 `children: []`），结构上无法下钻、仅可驱动公开端口控制线（`Capability::Driver`）；自有资产则是**可下钻的分支 `SceneNode`**——站在父节点（`World` 或祖先节点）对其只读驱动，双击下钻进入后仅可编辑**当前所在节点**（`Capability::Builder`），子节点须继续下钻方可编辑（按 `Esc` 逐层退回）。内核能力隔离提供两条硬保障：
+`EncapsulatedAsset` 将私有 `CurveComplex` 与内部多元宇宙动作时间线封装在稳定命名的 **`PublicInterface`（`List PortSpec`）** 端口之后，并直接作为原生 **`SceneNode`**（`assetRef` + 可选 `assetKind: owned | external`；完整作用域协议见 [RFC-004 §4](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md)）挂载于 `SceneTree`。外部引用（`assetKind = external`，旧版 `.mo2d/v9.0` 省略时回退为 `children = []`）不可下钻、仅可驱动公开端口（`Capability::Driver`）；自有资产（`assetKind = owned`）即使尚无子节点仍可下钻，父层只读驱动，进入后仅可编辑当前所在节点（`Capability::Builder`）。内核能力隔离提供两条硬保障：
 - **`driver_preserves_private_rig`**：任意有限长外部/父层 `driver` 脚本绝不可能改动资产的私有 `CurveComplex` 或端口签名；
 - **`upgrade_preserves_driver_script`**：彻底升级任意资产的内部几何或内部动作时间线（v1 → v2）而保持 `publicPorts` 不变时，所有以叶子节点引用它的父级组合与既有外部动画/游戏驱动脚本 100% 保证合法执行、零报错。
 

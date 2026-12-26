@@ -21,18 +21,26 @@ sources:
 
 ---
 
-## 1. Architectural Separation (Abolishing Overloaded Single Structs)
+## 1. Orthogonal `WorldState` Partition
 
-In contrast to legacy flat `parent_loop` tables and overloaded stroke structs (formally falsified during the v8.1 Lean 4 audit, preserved in git history), mo2d v9.0 strictly partitions canonical world state into orthogonal stores:
+Canonical world truth is partitioned into strictly orthogonal stores (with MVCC candidate branches held in `MvccWorld` wrapping `WorldState`):
 
 ```rust
 pub struct WorldState {
-    pub complex: CurveComplexArena,       // Axiom 1: pure 2D geometry (V, E, F)
-    pub scene: SceneNode,                 // Axiom 2: intrinsically acyclic compositing tree
-    pub matters: MatterStore,             // Axiom 3: invisible high-dimensional drivers & WarpDAG
-    pub assets: AssetStore,               // Axiom 4: EncapsulatedAsset vaults (builder vs driver)
-    pub branches: Vec<BranchOverlay>,     // Axiom 4: MVCC isolated candidate branches
-    pub protection: HumanProtectionSet,   // Axiom 4: human-edited/pinned entity guards
+    pub complex: CurveComplex,                         // Axiom 1: pure 2D geometry (V, E, F)
+    pub scene: SceneNode,                              // Axiom 2: intrinsically acyclic compositing tree
+    pub matters: Vec<Matter>,                          // Axiom 3: invisible high-dimensional drivers
+    pub warp_edges: Vec<WarpEdge>,                     // Axiom 3: acyclic WarpDAG edges
+    pub warp_rank: BTreeMap<MatterId, u32>,            // Axiom 3: topological rank cache
+    pub assets: Vec<EncapsulatedAsset>,                // Axiom 4: encapsulated Builder/Driver assets
+    pub public_ports: Vec<PortSpec>,                   // Axiom 4: top-level port declarations
+    pub port_values: BTreeMap<PortId, Scalar>,         // Axiom 4: current port values
+    pub vertex_topo_epoch: BTreeMap<VertexId, Epoch>,  // Axiom 4: per-vertex topo epochs
+    pub edge_topo_epoch: BTreeMap<EdgeId, Epoch>,      // Axiom 4: per-edge topo epochs
+    pub human_protected: BTreeSet<VertexId>,           // Axiom 4: protected vertices
+    pub human_protected_keyframes: BTreeSet<KeyframeAddress>, // Axiom 4: protected keyframes
+    pub exact_3d_residuals: BTreeMap<VertexId, ProtectedResidual>,
+    pub op_log: Vec<WorldOp>,
 }
 ```
 
@@ -136,13 +144,14 @@ pub struct SceneNode {
     pub blend: BlendMode,
     pub clip_face: Option<u32>,     // Must reference an existing closed FaceId
     pub payload: DrawPayload,
-    pub children: Vec<SceneNode>,   // Strictly inductive acyclicity (empty + asset_ref => external reference leaf)
-    pub asset_ref: Option<u32>,     // Optional EncapsulatedAsset id (leaf => external port-only ref; branch => owned drillable asset)
-    pub sealed: bool,               // Legacy .mo2d/v9.0 wire compatibility (superseded by structural scope)
+    pub children: Vec<SceneNode>,   // Strictly inductive acyclicity
+    pub asset_ref: Option<u32>,     // Optional EncapsulatedAsset id
+    pub asset_kind: Option<AssetKind>, // Explicit Owned | External (None => legacy children.is_empty())
+    pub sealed: bool,               // Legacy .mo2d/v9.0 wire compatibility
 }
 ```
 
-Visibility, blend mode, and `clip_face` mutations are strictly orthogonal (`setVisible_preserves_clip_blend`, `setBlend_preserves_clip`, `invisible_node_emits_empty`). When `asset_ref` is present on a **leaf** `SceneNode` (`children.is_empty()`), it represents an external reference asset exposing only its `PublicInterface` port control lines (non-drillable, `Capability::Driver`). When `asset_ref` is present on an **owned branch** `SceneNode`, standing outside drives ports read-only (`Capability::Driver`), while diving into that node opens current-node-only editing (`Capability::Builder`); child nodes remain read-only until drilled into. Legacy `sealed` is retained solely for `.mo2d/v9.0` wire compatibility.
+Visibility, blend mode, and `clip_face` mutations are strictly orthogonal (`setVisible_preserves_clip_blend`, `setBlend_preserves_clip`, `invisible_node_emits_empty`). Ownership and scope rules for `asset_ref` / `asset_kind` are defined once in [RFC-004 §4](04-cocreate-diff-and-asset-protocol.md); legacy `sealed` is retained solely for `.mo2d/v9.0` wire compatibility.
 
 **Zero Spatial Transform Invariant:** `SceneNode` intentionally omits any local `transform`/`offset` field. Within a single `CurveComplex`, adjacent `SceneNode`s share `CurveEdge`s via opposite `HalfEdge`s—per-node transforms would violate `shared_edge_deform_zero_gap` and couple occlusion reordering to spatial jumps. Relative placement frames needed across independent `EncapsulatedAsset` instances (with isolated `private_complex`) belong strictly to **`WarpDAG` spatial mounting anchors / sockets**, not `SceneTree` parent-child edges.
 
@@ -152,6 +161,6 @@ Visibility, blend mode, and `clip_face` mutations are strictly orthogonal (`setV
 
 Every mutation from Human, Code, or AI lowers into three orthogonal `Op` classes stepped through `WorldMachine`:
 
-1. **`Op::Deform`** — Snapshot-basis Abelian deltas on vertices (`dx, dy, drho, prev_only`) or `LawfulLens` port writes on `Matter` / `EncapsulatedAsset` (`AssetOp`). Satisfies identity, inverse, commutativity, and lossless coalescing (`deform_coalesce`).
-2. **`Op::Edit`** — Discrete structural edits (`SplitEdge`, `JoinEdge`, `BindFace`, `UpdateSceneNode`, `UpsertMatter`, `UpdateWarpDag`, and sparse track keyframe mutations `SetTrackKeyframe` / `RemoveTrackKeyframe` / `ProtectKeyframe` addressed by `(timelineId, targetAddress, tick)`) guarded by `expected_topo_epoch`, `WarpDagAcyclic` checks, `.heteromorphic => Step` domain laws, active `SceneTree` structural scope (current-node-only editing, with external-reference leaves strictly read-only), and `human_protected_safety` (spanning both vertex entities and pinned keyframes in `HumanProtectionSet`).
-3. **`Op::Branch`** — MVCC isolated overlay lifecycle (`ForkBranch`, `StepBranch`, `CheckMergeBranch`, `DiscardBranch`). Candidate AI or experimental edits never pollute the committed `WorldState` (`worldBranch_zero_pollution`), and checked 3-way merge preserves full-world well-formedness (`worldBranch_merge_preserves_wf`).
+1. **`Op::Deform`** — Snapshot-basis Abelian deltas (`DeformVertex`, `DrivePort`) and `LawfulLens` writes satisfying identity, inverse, commutativity, and lossless coalescing (`deform_coalesce`).
+2. **`Op::Edit`** — Discrete structural edits (`SplitEdge`, `SetNodeVisible`, `SetNodeBlend`, `SetNodeClip`, `AddWarpEdge`, `ProtectVertex`, `UnprotectVertex`, `SetTrackKeyframe`, `RemoveTrackKeyframe`, `ProtectKeyframe`, plus legacy `SetNodeSealed`) guarded by `expected_epoch`, `WarpDagAcyclic`, `.heteromorphic => Step`, active structural scope, and `human_protected_safety`.
+3. **`Op::Branch`** — MVCC isolated overlays managed by `MvccWorld` (`ForkBranch`, `StepBranch`, `CheckMergeBranch`, `DiscardBranch`), preserving zero pollution (`worldBranch_zero_pollution`) and full-world well-formedness (`worldBranch_merge_preserves_wf`).

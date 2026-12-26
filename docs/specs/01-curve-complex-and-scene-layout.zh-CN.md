@@ -21,18 +21,26 @@ sources:
 
 ---
 
-## 1. 本体正交切分（彻底废除过载单结构体）
+## 1. 正交 `WorldState` 分区
 
-与在 v8.1 Lean 4 形式化审计（留存于 Git 历史）中被机证证伪的旧式平坦 `parent_loop` 与过载单笔画结构体不同，mo2d v9.0 将世界真值严格切分为彼此正交的存储域：
+规范世界真值严格切分为互不耦合的正交存储（MVCC 候选分支保存在包裹 `WorldState` 的 `MvccWorld` 中）：
 
 ```rust
 pub struct WorldState {
-    pub complex: CurveComplexArena,       // 公理一：纯二维几何真值 (V, E, F)
-    pub scene: SceneNode,                 // 公理二：内禀无环归纳合成树
-    pub matters: MatterStore,             // 公理三：无形高维驱动体与无环 WarpDAG
-    pub assets: AssetStore,               // 公理四：EncapsulatedAsset 封装资产库（造车/开车隔离）
-    pub branches: Vec<BranchOverlay>,     // 公理四：MVCC 隔离候选分支叠层
-    pub protection: HumanProtectionSet,   // 公理四：人类编辑/钉选保护集合
+    pub complex: CurveComplex,                         // 公理一：纯二维几何真值 (V, E, F)
+    pub scene: SceneNode,                              // 公理二：内禀无环归纳合成树
+    pub matters: Vec<Matter>,                          // 公理三：无形高维驱动体
+    pub warp_edges: Vec<WarpEdge>,                     // 公理三：无环 WarpDAG 边
+    pub warp_rank: BTreeMap<MatterId, u32>,            // 公理三：拓扑秩缓存
+    pub assets: Vec<EncapsulatedAsset>,                // 公理四：封装资产（Builder/Driver）
+    pub public_ports: Vec<PortSpec>,                   // 公理四：顶层公开端口声明
+    pub port_values: BTreeMap<PortId, Scalar>,         // 公理四：当前端口值
+    pub vertex_topo_epoch: BTreeMap<VertexId, Epoch>,  // 公理四：逐顶点拓扑纪元
+    pub edge_topo_epoch: BTreeMap<EdgeId, Epoch>,      // 公理四：逐边拓扑纪元
+    pub human_protected: BTreeSet<VertexId>,           // 公理四：人类保护顶点集合
+    pub human_protected_keyframes: BTreeSet<KeyframeAddress>, // 公理四：人类保护关键帧集合
+    pub exact_3d_residuals: BTreeMap<VertexId, ProtectedResidual>,
+    pub op_log: Vec<WorldOp>,
 }
 ```
 
@@ -136,13 +144,14 @@ pub struct SceneNode {
     pub blend: BlendMode,
     pub clip_face: Option<u32>,     // 仅允许引用已存在的封闭 FaceId
     pub payload: DrawPayload,
-    pub children: Vec<SceneNode>,   // 严格归纳无环（空子列表 + asset_ref => 外部引用叶子节点）
-    pub asset_ref: Option<u32>,     // 可选 EncapsulatedAsset 引用（叶子 => 仅端口外部引用；分支 => 自有可下钻资产）
-    pub sealed: bool,               // 旧版 .mo2d/v9.0 序列化兼容位（已由结构作用域替代）
+    pub children: Vec<SceneNode>,   // 严格归纳无环
+    pub asset_ref: Option<u32>,     // 可选 EncapsulatedAsset id
+    pub asset_kind: Option<AssetKind>, // 显式 Owned | External（None 时回退 children.is_empty()）
+    pub sealed: bool,               // 旧版 .mo2d/v9.0 序列化兼容位
 }
 ```
 
-可见性、混合模式与裁剪面三者修改严格正交（`setVisible_preserves_clip_blend`、`setBlend_preserves_clip`、`invisible_node_emits_empty`）。当 `asset_ref` 挂在**叶子** `SceneNode`（`children.is_empty()`）上时，代表外部引用组件——结构上没有内联子树，因此天然不可下钻，仅暴露公开端口控制线（`Capability::Driver`）；当 `asset_ref` 挂在**自有分支** `SceneNode` 上时，站在节点外为只读端口驱动（`Capability::Driver`），双击下钻进入该节点即获得**仅限当前节点**的编辑权限（`Capability::Builder`），其子节点仍须继续下钻方可编辑。旧版 `sealed` 字段仅作 `.mo2d/v9.0` 线格式向后兼容保留。
+可见性、混合模式与裁剪面三者修改严格正交（`setVisible_preserves_clip_blend`、`setBlend_preserves_clip`、`invisible_node_emits_empty`）。`asset_ref` / `asset_kind` 的归属与下钻作用域协议统一见 [RFC-004 §4](04-cocreate-diff-and-asset-protocol.zh-CN.md)；旧版 `sealed` 字段仅作 `.mo2d/v9.0` 线格式向后兼容保留。
 
 **零空间变换不变量：** `SceneNode` 有意不携带任何局部 `transform`/`offset` 字段。同一 `CurveComplex` 内的相邻 `SceneNode` 通过反向半边共享同一条 `CurveEdge`，节点级局部变换会直接破坏 `shared_edge_deform_zero_gap` 并令调整遮挡层级引发坐标跳变。跨独立 `EncapsulatedAsset` 实例（持有隔离 `private_complex`）所需的相对摆放标架，严格归口于 **`WarpDAG` 空间挂载锚点（Socket）**，而不绑死在 `SceneTree` 父子边上。
 
@@ -152,6 +161,6 @@ pub struct SceneNode {
 
 来自人、代码与 AI 的全部修改均归约为三类正交 `Op` 经 `WorldMachine` 统一演进：
 
-1. **`Op::Deform`** —— 相对快照标架的阿贝尔顶点增量（`dx, dy, drho, prev_only`）或 `Matter` / `EncapsulatedAsset` 端口的 `LawfulLens` 写入（`AssetOp`）；满足单位元、可逆、交换律与无损合并（`deform_coalesce`）。
-2. **`Op::Edit`** —— 离散结构变更（`SplitEdge`、`JoinEdge`、`BindFace`、`UpdateSceneNode`、`UpsertMatter`、`UpdateWarpDag`，以及按 `(timelineId, targetAddress, tick)` 寻址的稀疏轨道关键帧操作 `SetTrackKeyframe` / `RemoveTrackKeyframe` / `ProtectKeyframe`），强制校验 `expected_topo_epoch`、`WarpDagAcyclic`、`.heteromorphic => Step` 域约束、当前 `SceneTree` 结构作用域（仅允许编辑当前激活节点，外部引用叶子恒为只读）与 `human_protected_safety`（同时覆盖顶点实体与 `HumanProtectionSet` 中钉选的关键帧）。
-3. **`Op::Branch`** —— MVCC 隔离候选分支生命周期（`ForkBranch`、`StepBranch`、`CheckMergeBranch`、`DiscardBranch`）。AI 提案或实验分支零污染主世界（`worldBranch_zero_pollution`），受检三路合并后严格保持全局良构不变量（`worldBranch_merge_preserves_wf`）。
+1. **`Op::Deform`** —— 相对快照标架的阿贝尔顶点增量（`DeformVertex`、`DrivePort`）与 `LawfulLens` 写入，满足单位元、可逆、交换律与无损合并（`deform_coalesce`）。
+2. **`Op::Edit`** —— 离散结构变更（`SplitEdge`、`SetNodeVisible`、`SetNodeBlend`、`SetNodeClip`、`AddWarpEdge`、`ProtectVertex`、`UnprotectVertex`、`SetTrackKeyframe`、`RemoveTrackKeyframe`、`ProtectKeyframe` 及旧版兼容 `SetNodeSealed`），强制校验 `expected_epoch`、`WarpDagAcyclic`、`.heteromorphic => Step` 域约束、当前结构作用域与 `human_protected_safety`。
+3. **`Op::Branch`** —— 由 `MvccWorld` 管理的 MVCC 隔离候选分支（`ForkBranch`、`StepBranch`、`CheckMergeBranch`、`DiscardBranch`），保障零污染（`worldBranch_zero_pollution`）与全局良构（`worldBranch_merge_preserves_wf`）。

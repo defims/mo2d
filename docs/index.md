@@ -21,7 +21,7 @@ editing any `.md` here) and [log.md](log.md) for the change journal.
 * [check-okf.py](check-okf.py) - Compliance validator (`python3 docs/check-okf.py`, must report 0 errors after every edit)
 * [legal-risks.md](legal-risks.md) - Legal risk register (MIT/Apache-2.0 attribution, GPL isolation, trademark & Moho corpus redlines)
 
-# Normative v9.0 Constitution & Core Specs (Start Here)
+# Normative v9.x Constitution & Core Specs (Start Here)
 
 * [whitepaper-v9.md](whitepaper-v9.md) - **Start here — Technical Whitepaper v9.1 (Five-Axiom Orthogonal Core, Multiverse Action Timelines & Constructively Verified Edition)**: Pure 2D `CurveComplex`, intrinsically acyclic `SceneTree`, invisible `Matter` with composable `LawfulLens`, Multiverse `ActionTimeline`s (Main Timeline = default global action), first-class `FrameSelector` lines & 3D sphere dual-selector 180° fusion over unified `SimplexWeights` `BlendSpace` and an acyclic 16-step RK4 $SE(2)$ SVF `WarpDAG`, tri-equal `Op` (`Deform`/`Edit`/`Branch`) with Human↔AI round-trip co-creation & Builder/Driver `Capability` encapsulation, constructively verified in Lean 4.14.0 (`formal/Mo2dV9/`)
 * [specs/index.md](specs/index.md) - **v9.x Engineering Specifications (`docs/specs/`)**:

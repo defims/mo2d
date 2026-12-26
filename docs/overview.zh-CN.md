@@ -38,7 +38,7 @@ sources:
 ### 2. v9.1 第一性原理与三元平权公民
 
 mo2d v9.1 用一条核心法则破局[^whitepaper-v9]：
-- **视觉一元论（`Visualizable`）与三域分形语义缩放**：画布上的一切——描边、共边填色、扩散曲线、3D 转头参考球、骨骼、3D 相机视锥、多元宇宙 `ActionTimeline` 线轨与一级 `FrameSelector` 帧选择器线——都干净地投射为**二维线条**（零 UI 假骨骼）。舞台摒弃常驻杂乱面板，创作者仅凭统一的**双击下钻 / `Esc` 退层 + 顶层面包屑**，按需展开 `SceneTree`（外部引用组件为不可下钻的带端口叶子，自有资产严格遵循“外部只读驱动、仅编辑当前节点、子节点须下钻”）、`CurveComplex` 与 `ActionTimeline` / `WarpDAG`（一维线轨 → 稀疏 `Track<τ>` 关键帧 → 二维缓动曲线/阶跃条）。
+- **视觉一元论（`Visualizable`）与三域分形语义缩放**：画布上的一切——描边、共边填色、扩散曲线、3D 转头参考球、骨骼、3D 相机视锥、多元宇宙 `ActionTimeline` 线轨与一级 `FrameSelector` 帧选择器线——都干净地投射为**二维线条**。创作者仅凭统一的**双击下钻 / `Esc` 退层 + 顶层面包屑**，按需展开 `SceneTree`（`assetKind: external` 外部引用为不可下钻端口节点，`assetKind: owned` 自有资产仅编辑当前所在节点）、`CurveComplex` 与 `ActionTimeline` / `WarpDAG`。
 - **本体正交论（五条公理）**：在统一的视觉投影之下，几何真值（`CurveComplex`）、合成层级（`SceneTree`）、无形高维驱动体（`Matter` / `LawfulLens` / `BlendSpace` / `WarpDAG`）与协同事务（`Op` / `Capability`）严格解耦，每一条离散不变量均在 Lean 4.14.0（`formal/Mo2dV9/`）中完成构造性机证。
 
 在这套统一真值层上，**三元平权公民**各司其职：

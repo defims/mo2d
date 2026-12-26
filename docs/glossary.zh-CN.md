@@ -69,7 +69,7 @@ mo2d 把复杂数学锁进了 Lean 4 证明里，为的就是让创作者**完�
 
 ## 2. 公理二 —— `SceneTree`（合成树、视觉投影与唯一世界坐标系）
 
-- **`SceneTree` / `SceneNode`（归纳无环场景树）**：代数归纳树结构，在类型系统层面令父子环不可表达；可选携带 `assetRef`，令外部引用资产作为不可下钻的带端口叶子节点（`children = []`）、自有资产作为可下钻分支节点原生存在于树中。
+- **`SceneTree` / `SceneNode`（归纳无环场景树）**：代数归纳树结构，在类型系统层面令父子环不可表达；可选携带 `assetRef` 与显式 `assetKind`（`owned | external`）以原生承载资产边界（详见 [RFC-004 §4](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md)）。
 - **场景树零空间变换（`SceneNode` Zero Spatial Transform）**：`SceneNode` 有意不携带任何 `transform`/`offset` 字段，以防共享同一 `CurveComplex` 边的相邻节点撕裂 `shared_edge_deform_zero_gap` 或在调整遮挡序时发生跳变；跨独立资产的相对摆放标架严格归口 `WarpDAG` 空间挂载锚点（Socket）。
 - **唯一世界坐标系（Single World Coordinate System）**：无限二维桌面（`Visualizable.projectLines` 的纯 `Scalar × Scalar` 平面），画稿、3D 参考球、`ActionTimeline` 轨道、`FrameSelector` 底片、操控柄与 `WarpDAG` 连线共存于同一相机刚性投影下，禁止另造 UI/视口坐标系或混用“X 世界 / Y 屏幕”重排，缩放仅驱动原地语义 LOD。各纯数学算子内部的内禀局部标架（曲线 `(u*, v)` 管状纤维、0 帧快照增量基准、`SE(2)` `SvfHandle` 枢轴、3D 刚体载波枢轴、逆流 `Face.rest_bbox` UV）仅存在于算子求值内部。
 - **`clipFace`（正交裁剪面）**：`Option FaceId`，严格引用封闭 `Face`，不与开放边或物理碰撞墙耦合。
@@ -93,7 +93,7 @@ mo2d 把复杂数学锁进了 Lean 4 证明里，为的就是让创作者**完�
 - **三元平权 `Op`**：`Deform`（快照标架阿贝尔群）、`Edit`（逐实体 `topoEpoch` 与降序多切合流）与 `Branch`（MVCC 隔离叠层与受检三路合并）。
 - **`Coalesce → SemanticDiff`（无损折叠语义差分）**：将数百帧手绘拖拽无损折叠为单条精确净增量供 AI 理解（`coalesce_deform_exact`）。
 - **`human_protected_safety`（人类精修防覆盖保护）**：形式化保证 AI 分支合并绝不能静默覆盖人类编辑或钉选实体（涵盖顶点与关键帧）。
-- **`EncapsulatedAsset` 与结构作用域（`Capability`）**：直接挂载于 `SceneTree` 的原生 `SceneNode` 边界（`assetRef`），将私有 `privateComplex`/`privateMatters` 封装在稳定公开端口 `PublicInterface` 之后，无需人工封口按钮。**外部引用组件**是带端口控制线的场景树叶子节点（`children = []`），结构上不可下钻，天然为 `Capability::Driver`；**自有资产**是可下钻分支节点：站在外部父节点只读驱动端口（`Driver`），双击下钻后**仅可编辑当前激活节点**（`Builder`），子节点仍须继续下钻方可编辑（机证 `worldDriver_preserves_rig` 与 `worldUpgrade_preserves_driver_script`）。
+- **`EncapsulatedAsset` 与结构作用域（`Capability`）**：原生 `SceneNode` 边界（`assetRef` + 可选 `assetKind: owned | external`），将私有 `privateComplex`/`privateMatters` 封装在稳定 `PublicInterface` 端口之后。`external` 引用不可下钻、仅可驱动端口（`Capability::Driver`）；`owned` 自有资产即使为空仍可下钻，父层只读驱动，进入后仅编辑当前节点（`Capability::Builder`；机证 `worldDriver_preserves_rig` 与 `worldUpgrade_preserves_driver_script`）。
 - **三域分形语义缩放（Three-Domain Fractal Semantic Zoom 展开/收起）**：画布优先的渐进式展开/收起交互，覆盖三个正交域——①`SceneTree`（原生承载自有可下钻资产与不可下钻的外部引用叶子）、②`CurveComplex`、③`ActionTimeline`/`WarpDAG`（辅以 MVCC `Branch` 差分审阅）——统一由**双击下钻 / `Esc` 退层**与顶层面包屑导航驱动。
 
 ## 5. 旧代术语 → v9.x 映射对照表（查阅历史档案与 `log.md` 用）

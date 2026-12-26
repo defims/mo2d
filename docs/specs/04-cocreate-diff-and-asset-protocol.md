@@ -62,31 +62,34 @@ Speculative AI proposals execute inside isolated MVCC branches (`Op::Branch`):
 
 ## 4. `EncapsulatedAsset` as a `SceneNode` & Structural Scope (`Capability`) Protocol
 
-Rather than burdening creators with two separate application modes—or inventing a separate wrapper layer or manual "seal/unseal" toggle outside `SceneTree`—mo2d unifies permission boundaries directly with **`SceneTree` topology**:
+mo2d unifies permission boundaries directly with **`SceneTree` asset ownership (`assetRef` + optional `assetKind: owned | external`)**:
 
-- **External Referenced Asset = Port-Bearing Leaf `SceneNode`** (`assetRef` present, `children: []`): An externally referenced component sits in the parent `SceneTree` strictly as a **leaf node** exposing only its typed `PublicInterface` port control lines. Because it structurally carries no inline child subtree, it is intrinsically non-drillable—parent scopes can only drive its ports (`Capability::Driver`). To modify its internals, authors either edit the master source asset directly or explicitly detach/inline it into an owned local branch subtree.
-- **Owned Asset / Container = Drillable Branch `SceneNode`**: Standing in a parent node (`World` or an ancestor `SceneNode`), every child node is strictly read-only port-driven (`Capability::Driver`). Editing applies **strictly to the current active scope node**; editing any child node requires **diving into** that child (`Double-Click` / breadcrumb → `Capability::Builder`), while `Esc` pops back out one level at a time. At the kernel level, `Capability::Driver` enforces mathematical isolation for parent views, external scripts, runtimes, and restricted director AIs:
+- **External Reference (`assetKind: external`)**: Exposes only its typed `PublicInterface` port control lines and is non-drillable (`Capability::Driver`). On legacy `.mo2d/v9.0` nodes omitting `assetKind`, loaders fall back to `children.is_empty()`. To modify internals, edit the master source asset or detach/inline it as an owned local branch.
+- **Owned Asset (`assetKind: owned`)**: Remains drillable even when `children` is initially empty. Standing in a parent node drives children read-only (`Capability::Driver`); diving into a node (`Double-Click` / breadcrumb) grants current-node-only editing (`Capability::Builder`), while `Esc` pops back one level at a time. At the kernel level, `Capability::Driver` enforces isolation (`crates/mo2d-core/src/cocreate_caps.rs`):
 
 ```rust
 pub enum Capability { Builder, Driver }
 
 pub struct PortSpec {
+    pub port_id: PortId,
     pub name: String,               // e.g. "head.yaw", "mouth.open", "expression.variant"
-    pub min_val: i32,
-    pub max_val: i32,
-    pub domain: PortDomain,         // Continuous | DiscreteFin(k)
+    pub min_val: Scalar,            // i64 milli-units
+    pub max_val: Scalar,
+    pub domain: PortDomain,         // Continuous | DiscreteFin(u32)
 }
 
 pub struct EncapsulatedAsset {
     pub asset_id: u32,
-    pub private_complex: CurveComplexArena,   // Sealed from Driver mutations
-    pub private_matters: MatterStore,         // Sealed internal rigs & WarpDAG
+    pub name: String,
+    pub private_complex: CurveComplex,        // Sealed from Driver mutations
+    pub private_matters: Vec<Matter>,         // Sealed internal rigs & timelines
     pub public_ports: Vec<PortSpec>,          // Stable LawfulLens / BlendDomain ABI
+    pub port_values: BTreeMap<PortId, Scalar>,
 }
 ```
 
 ### Formally Proven Capability Guarantees
-- **`driver_preserves_private_rig` / `worldDriver_preserves_rig`**: Any finite script emitted with `Capability::Driver` can only emit typed `AssetOp::SetPort(port_name, value)` calls through `public_ports`. It is mathematically impossible for a Driver (human animator, gameplay loop, or director AI) to mutate private vertices, break shared-edge faces, or alter `public_ports`.
+- **`driver_preserves_private_rig` / `worldDriver_preserves_rig`**: Any finite script emitted with `Capability::Driver` can only emit typed `AssetOp::DrivePort { port_id, val }` calls through `public_ports`. It is mathematically impossible for a Driver to mutate private vertices, break shared-edge faces, or alter `public_ports`.
 - **`upgrade_preserves_driver_script` / `worldUpgrade_preserves_driver_script`**: A Builder (`Capability::Builder`) may completely redraw or upgrade `private_complex` and `private_matters` (e.g., artwork v1 → v2 overhaul). As long as `public_ports` remains backward-compatible, every existing Driver timeline clip, game script, and AI performance prompt executes identically with zero breakage.
 
 ---
@@ -115,7 +118,7 @@ Every expandable structure in the studio maps directly onto the inductive `Scene
 1. **Canvas-First, Progressive Disclosure**: The 2D canvas occupies the primary viewport; 90% of authoring and performance happens by dragging on-canvas `Visualizable` `LawfulLens` 2D lines. `SceneTree` and sparse track drawers open strictly on demand rather than as permanently docked four-sided panels.
 2. **Uniform Fractal "Double-Click Dive / `Esc` Collapse" + Breadcrumb**: Every owned node and leaf detail domain shares one muscle memory—single-click selects and surfaces the current level's `LawfulLens` handles; double-click steps one level deeper along the `SceneTree` path (`World > SphereDoll > Head > HeadTurn_360`); `Esc` or clicking any breadcrumb ancestor (including `World`) steps back out. Active cognitive load stays $O(1)$ regardless of nesting depth.
 3. **Selection-Driven Sparse Sync (Canvas ↔ `SceneTree` ↔ `Track<τ>`)**: By default, `SceneTree` expands only the path to the active selection, and `ActionTimeline` expands only targets actually keyed on that timeline. Selecting an eye on canvas highlights its `SceneTree` node and filters its sparse tracks (`Blink`, `visible`); clicking a keyframe in a sparse track jumps the playhead and highlights the target entity on canvas.
-4. **Zero Mode Switch, Zero Manual Seal Toggle & Zero Global Control-Line Button — Structural Scope = Capability & Preview**:
+4. **Structural Scope = Capability & Preview**:
    - **Current-Node-Only Editing**: Standing inside node `A` lets you edit `A` (`Builder`), while every child node `B` inside `A` is read-only driven via its port control lines (`Driver`) until you dive into `B`; `Esc` steps back out to `A`'s parent.
    - **External Reference = Port-Bearing Leaf**: External library assets are structurally leaves (`assetRef`, `children: []`)—non-drillable by topology rather than by a manual lock switch—guaranteeing `driver_preserves_private_rig` and v1 → v2 compatibility (`upgrade_preserves_driver_script`).
    - **Pure `World` Preview & Native `SceneNode.visible`**: No global "show/hide control lines" viewport toggle is needed. Standing at `World` with no active selection (clicking empty canvas or pressing `Esc`) is natively a zero-overlay pure artwork preview; selecting an asset surfaces its public port control lines, and hiding any specific `MatterVisual` control line belongs strictly to that `SceneNode.visible` in `SceneTree`.
