@@ -31,7 +31,7 @@ npm run dev
 # 4. OKF v0.2 双语文档库校验
 python3 docs/check-okf.py
 
-# 5. Rust Workspace 全量测试（现役：mo2d-core、mo2d-gpu）
+# 5. Rust Workspace 全量测试（现役：mo2d-core、mo2d-gpu、mo2d-wasm）
 cargo test --workspace
 ```
 
@@ -42,14 +42,15 @@ cargo test --workspace
 * [`docs/whitepaper-v9.zh-CN.md`](docs/whitepaper-v9.zh-CN.md) —— **《mo2d 技术白皮书 v9.1》**：五公理架构总纲与 Lean 4 定理总表。
 * [`docs/overview.zh-CN.md`](docs/overview.zh-CN.md) —— **产品全景与愿景**：视觉一元论、14 项核心亮点与生产工作流。
 * [`formal/Mo2dV9/`](formal/Mo2dV9/) —— **Lean 4.14.0 内核**：构造性证明模块与 `ExportTrace.lean`。
-* [`docs/specs/01-curve-complex-and-scene-layout.zh-CN.md`](docs/specs/01-curve-complex-and-scene-layout.zh-CN.md) —— **RFC-001**：`CurveComplex`、`SceneTree`、`WorldMachine` 与三元 `Op`。
-* [`docs/specs/02-diffusion-render-and-warp-gpu.zh-CN.md`](docs/specs/02-diffusion-render-and-warp-gpu.zh-CN.md) —— **RFC-002**：双边扩散曲线、`BlendMode`、`clipFace` 与 RK4 $SE(2)$ SVF GPU 管线。
+* [`docs/specs/01-curve-complex-and-scene-layout.zh-CN.md`](docs/specs/01-curve-complex-and-scene-layout.zh-CN.md) —— **RFC-001**：`CurveComplex` 几何真值模型、`SceneTree`、`WorldMachine` 与三元 `Op`。
+* [`docs/specs/02-diffusion-render-and-warp-gpu.zh-CN.md`](docs/specs/02-diffusion-render-and-warp-gpu.zh-CN.md) —— **RFC-002**：WGSL 缓冲 ABI、双边扩散曲线、`BlendMode`、`clipFace` 与 RK4 $SE(2)$ SVF GPU 管线。
 * [`docs/specs/03-matter-library-and-blendspace.zh-CN.md`](docs/specs/03-matter-library-and-blendspace.zh-CN.md) —— **RFC-003**：标准 `Matter` 库、`ActionTimeline`/`FrameSelector`、`BlendSpace` 与 `@std/*` 预置资产。
-* [`docs/specs/04-cocreate-diff-and-asset-protocol.zh-CN.md`](docs/specs/04-cocreate-diff-and-asset-protocol.zh-CN.md) —— **RFC-004**：人机往复共创、`SemanticDiff`、MVCC `Branch` 与 `EncapsulatedAsset` 协议。
+* [`docs/specs/04-cocreate-diff-and-asset-protocol.zh-CN.md`](docs/specs/04-cocreate-diff-and-asset-protocol.zh-CN.md) —— **RFC-004**：人机往复共创、`SceneDigest`、`SemanticDiff`、MVCC `Branch` 与 `EncapsulatedAsset` 协议。
 * [`docs/architecture.zh-CN.md`](docs/architecture.zh-CN.md) —— **系统架构与数据流**：workspace 依赖拓扑、单帧确定性管线与质量门禁。
-* [`docs/index.zh-CN.md`](docs/index.zh-CN.md) —— 完整 OKF v0.2 文档目录（详细摘要、文件格式、术语表、法务、`research/` 与 `archive/`）。
+* [`docs/index.zh-CN.md`](docs/index.zh-CN.md) —— 完整 OKF v0.2 文档目录（文件格式、术语表、法务、`research/` 与 `archive/`）。
 * [`crates/mo2d-core/`](crates/mo2d-core/) —— **Rust 核心运行时与 CPU 预言机**：零外部依赖 `WorldMachine`、`.mo2d/v9.0` 与 CPU 预言机。
 * [`crates/mo2d-gpu/`](crates/mo2d-gpu/) —— **WGSL / `wgpu` 加速器**：扩散曲线与 RK4 $SE(2)$ SVF GPU 管线及一致性门禁。
+* [`crates/mo2d-wasm/`](crates/mo2d-wasm/) —— **WebAssembly C-ABI 桥接层**：零外部依赖 WASM 绑定，向 `packages/mo2d-ts/` 与浏览器暴露 `mo2d-core`。
 * [`packages/mo2d-ts/`](packages/mo2d-ts/) —— **同构 TypeScript 运行时**：零 DOM 内核与 `StageControllerV9`。
 * [`packages/studio-web/`](packages/studio-web/) —— **交互式 Web 工作台**：人机共创舞台与造车/开车界面（端口 3000）。
 * [`crates/mo2d-legacy/`](crates/mo2d-legacy/README.md) —— 已归档的 Era 1 Rust 原型与冻结哈希门（[`tentacle.gif`](demo/out/tentacle.gif)、[`frozen.json`](crates/mo2d-legacy/demo/frozen.json)；独立执行 `cargo test --manifest-path crates/mo2d-legacy/Cargo.toml`）。

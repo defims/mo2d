@@ -4,7 +4,7 @@ title: "RFC-003：标准 Matter 库、可复合 LawfulLens、多元宇宙动作�
 description: mo2d 公理三的底层规范——无形高维 Matter 标准库（多元宇宙 ActionTimeline 与一级 FrameSelector 线、SphereRig 双选择器 180° 转头融合、Skeleton、Stage3D、Particle、Bitmap 与诚实解耦的 PhysicsStep）、可复合双向 LawfulLens、统一 SimplexWeights BlendSpace、无环 WarpDAG 及 8 套 @std/* 标准 EncapsulatedAsset 预置资产。
 tags: [rfc-003, v9.1, matter, lawful-lens, blend-space, simplex-weights, sphere-rig, sphere-fusion, skeleton, stage3d, timeline, multiverse-timeline, frame-selector, physics-step, standard-library, encapsulated-asset, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T14:58:58Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -84,10 +84,11 @@ sources:
 
 $$\text{Track}\langle\tau\rangle = \bigl(\text{target}: \text{Address}\langle\tau\rangle,\; \text{keys}: \text{SortedMap}\langle\text{Tick},\; \text{Key}\langle\tau\rangle\rangle\bigr)$$
 
-1. **零冗余目标寻址（严格复用公理 1–3）**：
-   - **公理 1（`CurveComplex`）**：顶点相对增量 `(dx, dy, drho)`、贝塞尔手柄与双边色（受 `topoEpoch` 守卫）。
-   - **公理 2（`SceneTree`）**：`visible : Bool`、`opacity : 0..1000`、`blend : BlendMode`、`clipFace` 与兄弟绘制顺序。
-   - **公理 3（`Matter` / `PublicInterface`）**：下层 `FrameSelector(frameTick, weight)`、`SphereRig(yaw, pitch, roll)`、`Skeleton` 关节角/变体、`Stage3D` 相机参数与命名 `EncapsulatedAsset` 端口。
+1. **精确四类 `TrackTarget` 寻址（`crates/mo2d-core/src/matter_lens.rs`）**：
+   - **`VertexDelta { vertex_id }`** —— 公理 1 连续 `(dx, dy, drho)` 相对增量（`.isomorphic`，受 `topoEpoch` 守卫）。
+   - **`SceneVisible { node_id }`** —— 公理 2 离散 `Bool` 显隐开关（`.heteromorphic`，锁定 `Step`）。
+   - **`SceneOpacity { node_id }`** —— 公理 2 连续 `0..=1000` 不透明度（`.isomorphic`）。
+   - **`PortValue { port_id }`** —— 公理 3/4 命名 `PublicInterface` / `Matter` 驱动端口（统一驱动 `SphereRig`、`Skeleton`、`Stage3D`、`FrameSelector` 与 `BilateralColor` 着色参数，无需按字段膨胀出特化轨道类型）。
    - **严格按需稀疏**：仅当人类或 AI 实际 K 过帧时才为该 `target` 生成条目；未 K 帧目标相对 0 帧（$\mathcal{W}_0$）恒为零差值，兼顾 $O(\log K)$ 确定性查找与精确 `(timelineId, targetAddress, tick)` 寻址（统一承载可撤销 `Op` 与 `HumanProtectionSet` 逐帧钉选）。
 2. **值域类型驱动的代数分流（连续 `.isomorphic` vs. 离散 `.heteromorphic`）**：
    - **连续轨道**（`Δpos`、`rho`、双边色、`SceneNode.opacity`、`FrameSelector`、连续端口）：关键帧间支持线性或 2D 贝塞尔缓动插值，多条平行 `ActionTimeline` 之间走阿贝尔加权相对差值叠加（`evalWeightedDelta`）。

@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "Mainstream Vector Editors: Tool Inventory Comparison and the Minimal Tool Set"
-description: Tool-by-tool inventory of the mainstream vector editors (Illustrator ~35 tools, Inkscape ~22, Affinity/CorelDRAW ~25, Figma ~10, Boxy SVG ~14, Vectr ~8), the cross-editor intersection, and the derived minimal tool set — six interaction tools + four panels + undo — each mapped to mo2d's primitives with landed/pending status; in mo2d the four panels are four on-demand projection-line groups, never resident UI (§4).
-tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison, d34, d38, d39, d41, d42, d44]
-status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
+description: Tool-by-tool inventory of mainstream vector editors (Illustrator ~35 tools, Inkscape ~22, Affinity/CorelDRAW ~25, Figma ~10, Boxy SVG ~14, Vectr ~8), the cross-editor intersection, and the derived minimal tool set — six interaction tools + four panels + undo — mapped to mo2d v9.1's Five Orthogonal Axioms.
+tags: [vector-editors, tools, minimal-tool-set, illustrator, inkscape, figma, boxy-svg, comparison]
+status: stable
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T14:58:58Z" }
 sources:
   - id: adobe-tools
     resource: https://helpx.adobe.com/illustrator/desktop/get-started/learn-the-basics/select-and-use-tools-in-the-toolbar.html
@@ -29,22 +29,14 @@ sources:
     title: "Wikipedia: Comparison of vector graphics editors"
   - id: landscape-doc
     resource: /research/landscape-and-ai-era.md
-    title: "本 bundle:动画软件全景调研(姊妹篇:动画工具概念清单)"
+    title: "This bundle: animation software landscape survey (companion: animation tool concepts)"
 ---
 
 **English** | [简体中文](vector-tools.zh-CN.md)
 
 # Mainstream Vector Editors: Tool Inventory Comparison and the Minimal Tool Set
 
-> **v9.0 Alignment & Mapping (2026-12-20):** The external vector-editor tool inventory below remains valid reference data; inline Era-1 mappings (`LineCore`, `macro.draw_shape`, `Gen`, `D34–D44`) are superseded by **[Whitepaper v9.0](../whitepaper-v9.md)**:
-> - **Pen / Pencil / Node / Knife tools** → `CurveComplex` (`Vertex`, `CurveEdge` with `PosWeight > 0`, atomic shared-edge `splitEdge`, T/Y-junctions)
-> - **Live Paint / Fill / Gradient / Soft Brush** → Shared-edge `HalfEdge` `Face` fills + `BilateralColor` single-pass gradient strokes & harmonic Diffusion Curves
-> - **Layers / Clipping Masks / Blend Modes** → Intrinsically acyclic `SceneTree`, orthogonal `clipFace : Option FaceId`, 4-state `BlendMode` (`Normal | Multiply | Screen | Add`)
-> - **Warp / Puppet / Transform Panels** → Invisible `Matter` (`SkeletonMatter`, `SphereRigMatter`, `Stage3DMatter`) + `Visualizable` 2D lines + bidirectional `LawfulLens` + RK4 $SE(2)$ SVF `WarpDAG`
-
-Companion to [landscape.md](landscape-and-ai-era.md)[^landscape-doc] (which covers *animation* software). Here: *vector
-editors* — what tools they ship, what the cross-editor intersection is, and the derived
-**minimal tool set** with the mo2d mapping. Survey date 2026-11-22.[^wiki-comparison]
+Companion to [landscape-and-ai-era.md](landscape-and-ai-era.md)[^landscape-doc] (which covers *animation* software). This survey compares *vector editors*, extracts their cross-editor intersection, and maps the derived **minimal tool set** onto mo2d v9.1's Five Orthogonal Axioms ([`whitepaper-v9.md`](../whitepaper-v9.md)). Survey date: 2026-11-22.[^wiki-comparison]
 
 ## 1. Inventory by editor
 
@@ -73,64 +65,51 @@ editors* — what tools they ship, what the cross-editor intersection is, and th
 | 10 | **Undo / redo / duplicate** | universal command, not a toolbar tool |
 
 Everything else is tiered, not core:
-- **Second tier (most editors)**: dedicated transform tools (rotate/scale/reflect/sheer — panel ops elsewhere), boolean/path ops (union/subtract/intersect/exclude), gradient tool, smooth/sculpt (tweak/smear/twirl), eraser/scissors/knife/crop, measure/dimension, paint bucket, blend/interpolate, spray, connector, calligraphy.
+- **Second tier (most editors)**: dedicated transform tools (rotate/scale/reflect/shear — panel ops elsewhere), boolean/path ops (union/subtract/intersect/exclude), gradient tool, smooth/sculpt (tweak/smear/twirl), eraser/scissors/knife/crop, measure/dimension, paint bucket, blend/interpolate, spray, connector, calligraphy.
 - **Pro/niche tier**: mesh (gradient mesh), graph tools, flare, artboard/slice management, symbol systems, perspective grid, envelope distort, 3D box, width tool, reshape, paint modes.
 
 ## 3. The minimal tool set (derived)
 
-**Six interaction tools + four panels + undo.** That is the smallest set that reproduces the
-capability of every editor above — everything else is a macro or a parameter panel over these:
+**Six interaction tools + four panels + undo.** That is the smallest set that reproduces the capability of every editor above — everything else is a macro or a parameter panel over these:
 
-1. **选·移 (select & move)** — select, multi-select, move, group select;
-2. **节点编辑 (node edit)** — add/move/delete nodes, drag handles (curve structure);
-3. **画线 (draw)** — freehand pencil + precise pen (one gesture surface, two tolerances);
-4. **形状 (shapes)** — rect · ellipse · line · polygon (parametric, resizable);
-5. **文本 (text)** — text entry (convert-to-outlines for full control);
-6. **视口 (viewport)** — zoom/pan/hand (`camera` render arg / host navigation);
-7. **填充/描边面板 (paint)** — fill, stroke, width, opacity (panel + eyedropper = attribute copy);
-8. **层面板 (layers)** — object tree, reorder, group/ungroup;
-9. **对齐面板 (align)** — align/distribute (+ snapping);
-10. **撤销 (undo/history)** — every operation reversible.
+1. **Select & move** — select, multi-select, move, group select;
+2. **Node edit** — add/move/delete nodes, drag handles (curve structure);
+3. **Draw** — freehand pencil + precise pen (one gesture surface, two tolerances);
+4. **Shapes** — rect · ellipse · line · polygon (parametric, resizable);
+5. **Text** — text entry (convert-to-outlines for full control);
+6. **Viewport** — zoom/pan/hand (host camera argument);
+7. **Paint panel** — fill, stroke, width, opacity (panel + eyedropper = attribute copy);
+8. **Layers panel** — object tree, reorder, group/ungroup;
+9. **Align panel** — align/distribute (+ snapping);
+10. **Undo (history)** — every operation reversible.
 
-> **mo2d reading (settled 2026-12-05)**: these four "panels" are four groups of projection lines
-> expanded on demand and collapsed after use — paint / layers & ownership / align & transform /
-> time & history — so the stage stays permanently panel-free
-> ([line-projection.md](../archive/ecs-v1/line-projection.md) §7).
+In mo2d v9.1, those four "panels" are **on-demand Semantic Zoom drawers and `Visualizable` control lines** (paint / hierarchy & clipping / transform & warp / timeline & history), keeping the stage uncluttered and free of resident sidebars.
 
-Why this is *the* minimum (evidence, not taste): Vectr ships exactly these and is marketed as
-the simplest editor; Boxy adds only parametric-shape breadth on top; Illustrator's 35 tools all
-decompose into macros/parameter handles over this set (the width tool = a draggable stroke-width
-handle; rotate/scale/reflect = transform gestures; blend = interpolated instances; eraser/scissors
-= path split/trim ops; mesh = a structured parameter grid; eyedropper = style copy; paint bucket =
-fill assignment; symbol sprayer = instanced copies; artboard/slice = document/export management).
+Why this is *the* minimum (evidence, not taste): Vectr ships exactly these and is marketed as the simplest editor; Boxy adds only parametric-shape breadth on top; Illustrator's 35 tools all decompose into macros or parameter handles over this set (width tool = draggable stroke-width handle; rotate/scale/reflect = transform gestures; blend = interpolated instances; eraser/scissors = path split/trim ops; mesh = structured parameter grid; eyedropper = style copy; paint bucket = fill assignment; symbol sprayer = instanced copies; artboard/slice = document/export management).
 
-## 4. mo2d mapping — where the minimal set lives
+## 4. mo2d v9.1 Five-Axiom mapping
 
-| Minimal tool | mo2d form | Status |
+| Minimal tool / category | mo2d v9.1 primitive & axiom | Status |
 |---|---|---|
-| 选·移 select & move | stage direct manipulation + `node.set` / group transform-box | ✅ A6/D8 |
-| 节点编辑 node edit | `node.set` (p/hi/ho) + seg visibility | ✅ |
-| 画线 draw | draw gesture → `line.create`; stage five-operations | ✅ A6 |
-| 形状 shapes | **D38/D39 L4 `macro.draw_shape`** (parametric basic shapes — 4-segment kappa circles/ellipses, 4/8-knot rects/rounded rects, regular polygons, stars, grids — expand via idempotent `Upsert-by-deterministic-ID` directly into knot-addressable native `LineCore + Paint + RenderNode`, optionally wired with `Map { target, expr: PureExpr }` for dynamic dimensions; **never** routed through `Gen`, enabling immediate single-knot edits with zero bake step and full `Map` SIMD/`--target wgsl` parallelism; `line.create` for free curves) | ✅ free / 📋 L4 `macro.draw_shape` |
-| 文本 text | **D39 `GenKernel::TextOutline`** (sole operator allowed to consume `AssetKind::Font` + `TextSource` → non-addressable `DerivedPaths` outline stream consumed whole via `RenderContent::Derived` or chained via `GeomSource::Derived` into downstream `Gen`, with explicit L4 `Command` bake to `LineCore`; AOT strips TTF/OTF parsers when `TEXT_OUTLINE ∉ GenCapMask`; D31/D33/D34/D39) | 📋 C-队列 |
-| 视口 viewport | explicit `camera` argument to `Render(doc, tick, camera)` (or camera control line; no hidden session state) | ✅ |
-| 填充/描边 paint | **D12/D30/D34/D36/D42/D44 shape paint**: compound paths & holes via oriented 1D curve intervals `[(curve, from: u, to: u, dir: ±1)]` + `even-odd`/`non-zero` winding inside `RenderContent::Intervals` (or `Derived`); fill/stroke/L3-sampled 1D paint profiles (`width_profile`/`color_profile`, sampled via normalized curve progress `t ∈ [0, 1]` mapped linearly onto `[u_min, u_max]` per D44) & `FillSource::Gradient { kind, axis, ramp }` (`axis`: 2-knot `Manifold<Space, Vec3>`, `ramp`: `Manifold<Space, Color>`) + rest-coordinate `FillSource::Media(AssetRef)` UV projection live on orthogonal `Paint` component selected via explicit `PaintSource` (`SelfPaint` requiring `(self, Paint)`, `Shared(EntityId)`, or `ClipOnly`), while `transform`/`opacity`/`blend` live on `RenderNode`, exposed as 0D ports + dimension-matched 0D/1D/2D primitives; v1 `style.set` updates shared `Paint` live (`style.apply` retires in v2/ECS). *As-built B2 still writes line fill/stroke roles — one refactor* ([relations.md](../archive/ecs-v1/relations.md) §1.0.1) | ✅ B2 (as-built) / D12/D30/D34/D36/D42/D44 目标 |
-| 裁剪/蒙版 clip & mask | orthogonal **`clip: Option<EntityId>`** directly on **`RenderNode`** + explicit **`PaintSource::ClipOnly`** on geometric mask primitives (`RenderContent::Intervals` / `Derived`, retiring silent missing-paint mask fallback, D24/D30/D34 — directly mapping to SVG `clip-path="..."` and eliminating wrapper `Group` scopes) | 📋 D12/D24/D30/D34 切片 |
-| 层 layers | `RenderNode` orthogonal sum-type render tree (`transform: Transform` under D41 + `RenderContent::Scope { children }` strictly separating pure container scopes from drawable leaves, `order`, `clip`, `visible`, `opacity`, `blend`; background box composes `Scope` + first child `Intervals` + `Map { target: (scope_id, RenderNode, transform), expr: box_xform(rest_box, curr_box) }`, D24/D34/D36/D38/D41; v1: B4 `group` relation) | ✅ B4 / 📋 `clip` / D34 / D41 |
-| 对齐 align | deterministic geometry ops (AI/command layer) | 部分 (命令层) |
-| 撤销 undo | command stream inverses + generic atomic transaction envelope `tx { intent, cmds }` (every op reversible) | ✅ A4 / 📋 `tx` |
-| **布尔 boolean ops** | non-destructive **D39 `GenKernel::Bool2D`** (`op: union\|subtract\|intersect\|xor`, `subjects`/`clips: Vec<GeomSource>`, `fill_rule`, strictly locked to local 2D XY plane → non-addressable `DerivedPaths` consumed whole via `RenderContent::Derived` or chained into downstream `Gen`, L4 `Command` bake to `LineCore`; AOT strips polygon clippers when `BOOL_2D ∉ GenCapMask`; D31/D33/D34/D37/D39) — deterministic 2D intersection reusable from `hull.rs` | 📋 候选(可复用 hull 先例) |
-| 渐变 gradient tool | `Paint` `FillSource::Gradient { kind, axis, ramp }` L3-sampled color ramp (`axis`: 2-knot `Manifold<Space, Vec3>`, `ramp`: `Manifold<Space, Color>`, D36/D44; v1: B3 gradient relation) | ✅ |
-| 平滑/雕刻 sculpt | sim 关系 + tweak-as-sim (organic deform = dynamic relations) | ✅ 机制(B6)/Sugar 待 |
-| 橡皮/剪刀 eraser/scissors | `knot.upsert`/`knot.delete` + oriented curve interval split = command macros | ✅ 原语级 |
-| 混合 blend | L4 authoring-time retopology/loft command (emitting native `LineCore` entities) or `Map` `PureExpr` interpolation — never packed into per-frame L2 `Gen` (D39) | 📋 |
-| 测量/标注 measure | measure = line-geometry query (command), dimension = text+line relation | 📋 |
-| 画笔/书法 brush/calligraphy | brush (B2) + pressure + L3-sampled 1D `width_profile`/`color_profile` on `Paint` via normalized progress `t ∈ [0, 1]` mapped linearly onto `[u_min, u_max]` (D36/D44); non-destructive stroke/contour expansion (miter clipping, self-intersection cleanup, inner/outer loop splits, with normalized `t ∈ [0, 1] → [u_min, u_max]` `width_profile` lookup) runs via **D39 `GenKernel::Offset2D`** (AOT-stripped when `OFFSET_2D ∉ GenCapMask`) | ✅ B2 + 1D 剖面 / 📋 `Offset2D` |
+| Select & move | Axiom 4 `Op` transactions + `LawfulLens` direct manipulation (vertex/group deltas) | ✅ Core |
+| Node edit | Axiom 1 `CurveComplex`: `Vertex`, `VertexDelta`, quadratic rational `CurveEdge` (`PosWeight > 0`) | ✅ Core |
+| Draw | Axiom 1 freehand/pen gesture → `CurveEdge` insertion with shared-vertex snapping & T/Y-junctions | ✅ Core |
+| Shapes | Parametric builders emitting native `CurveComplex` vertices/edges/faces (zero bake step) | ✅ Core |
+| Text | External/future outline generator emitting `CurveComplex` edges & faces (read-only outline or baked editable complex) | 📋 Planned |
+| Viewport | Pure host `camera` render argument (no hidden engine session state) | ✅ Core |
+| Paint (fill / stroke / gradient) | Axiom 1 shared-edge `HalfEdge` `Face` fills (`FillStyle`) + `BilateralColor` single-pass gradient strokes & harmonic Diffusion Curves | ✅ Core |
+| Clip & mask | Axiom 2 orthogonal `clipFace : Option FaceId` on `SceneNode` + 4-state `BlendMode` (`Normal \| Multiply \| Screen \| Add`) | ✅ Core |
+| Layers / object tree | Axiom 2 intrinsically acyclic `SceneTree` (group/reorder/visibility/opacity) | ✅ Core |
+| Align / distribute | Deterministic geometry `Op`s over `CurveComplex` bounds (AI/command layer) | 📋 Command-level |
+| Undo / redo / history | Axiom 4 reversible `Op` log + MVCC `Branch` snapshots & `SemanticDiff` coalescing | ✅ Core |
+| Boolean ops | Planned 2D complex-overlay/boolean `Op` producing clean shared-edge `Face` topology | 📋 Planned |
+| Brush / calligraphy / variable width | `BilateralColor` stroke width/color interpolation + Diffusion Curve falloff | ✅ Core / 📋 Profiles |
+| Warp / puppet / sculpt / blend | Axiom 3 invisible `Matter` (`SkeletonMatter`, `SphereRigMatter`, `Stage3DMatter`) + `Visualizable` 2D lines + bidirectional `LawfulLens` + 16-step RK4 `SE(2)` SVF `WarpDAG` | ✅ Core |
+| Eraser / scissors / knife | Axiom 1 atomic shared-edge `splitEdge` / vertex weld / half-edge relink | ✅ Core |
+| Measure / dimension | Pure query over `CurveComplex` `Scalar` coordinates (no extra container type) | 📋 Query |
 
-**Reading**: the minimal set maps ~90% onto landed mo2d primitives. Parametric basic shapes (circles/ellipses, rects/rounded rects, regular polygons, stars, grids) expand directly to knot-addressable native `LineCore` via L4 `macro.draw_shape` (D38/D39, zero bake step). The remaining four genuine 2D gaps — **compound paths & holes** (D12 oriented intervals + winding), **clip/mask** (`clip: Option<EntityId>`), **non-destructive 2D booleans** (`GenKernel::Bool2D`), and **text→outline / stroke offset expand** (`GenKernel::TextOutline` / `GenKernel::Offset2D`, D39) — all land without adding a single new geometry container or layer type ([relations.md](../archive/ecs-v1/relations.md) §1 & §3).
+**Takeaway**: Every core vector-editing invariant lands directly on the Five Orthogonal Axioms without inventing separate polygon/layer/mask container types. Remaining gaps (text→outline, general 2D booleans, brush profiles, measurement overlays) are pure `Op`s or queries over `CurveComplex`.
 
 ## 5. Sources
 
-Consolidated; fetched during the 2026-11-22 survey. Adobe toolbar reference, Inkscape
-glossary/Wikibooks, Boxy SVG press, Vectr, Figma toolbar help, Wikipedia comparison — see
-frontmatter `sources`. The animation-software companion survey is [landscape.md](landscape-and-ai-era.md).
+Consolidated from the 2026-11-22 survey: Adobe Illustrator toolbar reference, Inkscape glossary/Wikibooks, Boxy SVG press, Vectr, Figma toolbar help, and Wikipedia comparison — see frontmatter `sources`. Companion animation-software survey: [landscape-and-ai-era.md](landscape-and-ai-era.md).

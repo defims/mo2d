@@ -4,8 +4,8 @@
  *
  * Enforces:
  * 1. Zero `sorry` and zero extra `axiom` in formal/Mo2dV9/*.lean.
- * 2. Zero lingering deprecated v5/v6/v8 symbols (TensorBuffer, ZOrderDelta, IS_SUPERPOSITION, StrokeOp::Cut, se2_log, parent_loop)
- *    as normative primitives in active v9.0 whitepapers, RFC-001..004 & core specs (EN + zh-CN).
+ * 2. Zero lingering deprecated v5/v6/v8/v9.0 symbols (TensorBuffer, ZOrderDelta, IS_SUPERPOSITION, StrokeOp::Cut, se2_log, parent_loop, setNodeSealed, setAssetSealed)
+ *    as normative primitives in active v9.x whitepapers, RFC-001..004 & core specs (EN + zh-CN).
  */
 
 import fs from 'node:fs';
@@ -55,7 +55,7 @@ if (failures === 0) {
   pass(`Lean 4 formal kernel (formal/Mo2dV9/, ${totalLeanModules} modules): 0 'sorry', 0 'axiom'`);
 }
 
-// 2. Check active v9.0 specs & whitepapers for deprecated normative symbols
+// 2. Check active v9.x specs & whitepapers for deprecated normative symbols
 const activeDocs = [
   'docs/whitepaper-v9.md',
   'docs/whitepaper-v9.zh-CN.md',
@@ -85,6 +85,8 @@ const deprecatedPatterns: Array<{ name: string; regex: RegExp }> = [
   { name: 'StrokeOp::Cut', regex: /\bStrokeOp::Cut\b/ },
   { name: 'se2_log', regex: /\bse2_log\b/ },
   { name: 'parent_loop', regex: /\bparent_loop\b/ },
+  { name: 'setNodeSealed', regex: /\bsetNodeSealed\b/ },
+  { name: 'setAssetSealed', regex: /\bsetAssetSealed\b/ },
 ];
 
 const deprecationContextRegex = /(废除|严禁|淘汰|取代|替代|禁止|证伪|旧版|旧式|历史|零\s*`?IS_SUPERPOSITION|零\s*`?TensorBuffer|abolish|ban|forbid|replace|deprecat|falsif|supersed|legacy|contrast|zero\s+`?IS_SUPERPOSITION|no\s+`?IS_SUPERPOSITION|zero\s+`?TensorBuffer)/i;
@@ -109,7 +111,7 @@ for (const rel of activeDocs) {
 }
 
 if (specErrors === 0) {
-  pass(`All ${activeDocs.length} active v9.0 whitepaper, RFC-001..004 & core spec documents are free of deprecated normative symbols`);
+  pass(`All ${activeDocs.length} active v9.x whitepaper, RFC-001..004 & core spec documents are free of deprecated normative symbols`);
 }
 
 // 3. Enforce single-source WGSL shaders (shaders/*.wgsl -> Rust include_str! & TS wgsl_v9_shaders.ts)

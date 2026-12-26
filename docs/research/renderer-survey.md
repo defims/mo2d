@@ -3,8 +3,8 @@ type: Reference
 title: "Renderer survey: Rive pipeline & Grease Pencil comparison"
 description: Deep source-level survey of Rive's runtime and renderer (load/advance/draw pipeline, interlock modes, coverage encoding, feathering, ore binding layer) and Grease Pencil v3's data model — with the reference division of labor for mo2d (deformation → Rive; assets/timeline → GPv3; semantics → Moho) and the executable borrow list.
 tags: [renderer, rive, grease-pencil, reference, survey]
-status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
+status: stable
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T14:58:58Z" }
 sources:
   - id: rive-runtime
     resource: https://github.com/rive-app/rive-runtime
@@ -34,7 +34,7 @@ sources:
 
 # Renderer survey: Rive pipeline & Grease Pencil comparison
 
-> **v9.0 Alignment Note (2026-12-20):** The Rive and GPv3 source/architecture findings below remain valid engineering reference. Under **[Whitepaper v9.0](../whitepaper-v9.md)** and **[RFC-002](../specs/02-diffusion-render-and-warp-gpu.md)**, mo2d's target renderer shifts from Era 1 3D-vertex polygons to pure-2D `CurveComplex` tile-culled quadratic rational Bézier SDFs (`PosWeight > 0`), shared-edge zero-gap `Face` fills, bilateral **Diffusion Curves** (`BilateralColor`), 4-state `BlendMode`, orthogonal `clipFace`, and a 16-step RK4 $SE(2)$ SVF `WarpDAG` compute pass—retaining Rive's tile/coverage discipline and clean-room incremental damage-tile principles.
+> **v9.1 Alignment Note:** The Rive and GPv3 source/architecture findings below remain valid engineering reference. Under **[Whitepaper v9.1](../whitepaper-v9.md)** and **[RFC-002](../specs/02-diffusion-render-and-warp-gpu.md)**, mo2d's renderer uses pure-2D `CurveComplex` tile-culled quadratic rational Bézier SDFs (`PosWeight > 0`), shared-edge zero-gap `Face` fills, bilateral **Diffusion Curves** (`BilateralColor`), 4-state `BlendMode`, orthogonal `clipFace`, and a 16-step RK4 $SE(2)$ SVF `WarpDAG` compute pass — retaining Rive's tile/coverage discipline and clean-room incremental damage-tile principles.
 
 Source-level survey (public Rive repositories[^rive-runtime][^rive-renderer][^rive-rs]; MIT — verified in-tree — legally reference-able per [AGENTS.md](../AGENTS.md)). Blender/GPv3 material is public documentation only[^gp3-design][^gp-arch][^gp-migration][^gp51] (GPL: design ideas, zero code).
 
@@ -45,7 +45,7 @@ Source-level survey (public Rive repositories[^rive-runtime][^rive-renderer][^ri
 | **Curve deformation animation** (continuous, per-node channels, bones/sim deforming curves every frame) | **Rive** | advance-then-deform-then-render is its main pipeline; analytic rendering of per-frame-new curves is its core competence |
 | **Assets, timeline semantics, frame-by-frame workflow** (drawing pool, instancing, explicit holds) | **GPv3** | its whole rewrite is that paradigm |
 | **Semantics of deformation** (point channels, smart bones, binding) | **Moho** via [moho-mapping.md](moho-mapping.md) | the deepest prior; already fully mapped |
-| Hand-drawn frame sequences, if ever supported | GPv3 form | expressible natively: a track whose keyframe nodes each reference a drawing line — no paradigm change needed |
+| Hand-drawn frame sequences, if ever supported | GPv3 form | expressible natively: an `ActionTimeline` track whose discrete keys swap geometry/variants — no paradigm change needed |
 
 ## 2. Rive runtime pipeline (source: file.cpp / artboard.cpp / scene.rs)
 
@@ -64,10 +64,7 @@ Artboard → StateMachineInstance(inputs) → advance_and_apply(elapsed) -> bool
                      // detection baked into the API contract
 ```
 
-Highlights vs mo2d: the deferred-artboard byte-range table is **lazy per-scene-object
-decode built into the format** (our `.mo2d` BLOB layout is compatible with the same
-idea); the dirt+recipe system is the same shape as our `inval.rs` + cached topological
-order; `advance → bool` is the temporal-increment discipline at the API contract level.
+Highlights vs mo2d: the deferred-artboard byte-range table is **lazy per-scene-object decode built into the format**; the dirt+recipe system mirrors mo2d's `WorldMachine` dirty-region tracking + `DamageRenderer64x32` incremental tile invalidation; `advance → bool` is the temporal-increment discipline at the API contract level.
 
 ## 3. Rive renderer (source: renderer/src + shaders)
 
@@ -146,20 +143,14 @@ the rewrite converged onto references + attributes + flat arrays.
 
 ## 6. mo2d takeaways (executable, legally clean)
 
-1. `advance_and_apply -> bool` — bake the change-bool into the evaluation API contract
-   (A6 stage / B2 invalidation);
-2. `MAPPED_ONCE_AT_INITIALIZATION` buffer flag — zero-copy resource semantics for the
-   future GPU resource interface;
-3. `Path::extend(from, transform)` — instanced path reuse, the render-side express lane
-   for shape relations sharing one curve;
-4. Blend-mode numbering aligned to Skia (Lottie/SVG interop for free);
-5. GPv3 hold-boxes + dark-shaded instanced keyframes — the stage timeline UI semantics;
-6. GPv5.1 fill: strokes grouped by `fill_id`, one CDT with holes (even-odd) per group —
-   batch fill evaluation by color for our shape relations;
-7. GPv2→v3 confirms: per-type rigid structs are debt; references + attributes + flat
-   arrays are the direction mo2d starts at;
-8. B1 far-term option: PLS/clockwise coverage path (recorded; WebGPU lacks a standard
-   PLS extension — the wgpu instanced route stays primary).
+1. `advance_and_apply -> bool` — bake the change-bool into the evaluation API contract (`WorldMachine` dirty tracking + `DamageRenderer64x32` invalidation);
+2. `MAPPED_ONCE_AT_INITIALIZATION` buffer flag — zero-copy resource semantics for GPU buffer uploads in `crates/mo2d-gpu`;
+3. `Path::extend(from, transform)` — instanced path reuse across shared `CurveComplex` geometry;
+4. Blend-mode numbering aligned to standard Porter-Duff/Skia semantics (interop with SVG/Lottie alongside the core 4-state `BlendMode`);
+5. GPv3 hold-boxes + dark-shaded instanced keyframes — useful timeline UI semantics for `ActionTimeline` tracks;
+6. GPv5.1 fill: strokes grouped by `fill_id` (even-odd with holes) — reinforces mo2d's shared-edge `Face` batch evaluation;
+7. GPv2→v3 confirms: per-type rigid structs are debt; references + attributes + flat arrays match mo2d's SoA/flat `CurveComplex` layout;
+8. Far-term GPU option: PLS/clockwise coverage path (recorded; WebGPU lacks a standard PLS extension — the `wgpu` instanced SDF/diffusion pipeline stays primary).
 
 ## 7. Legal note
 

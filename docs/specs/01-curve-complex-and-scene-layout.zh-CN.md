@@ -1,10 +1,10 @@
 ---
 type: Design Document
-title: "RFC-001：CurveComplex 内存布局、归纳 SceneTree、WorldMachine 与三元 Op"
+title: "RFC-001：CurveComplex 几何真值模型、归纳 SceneTree、WorldMachine 与三元 Op"
 description: mo2d 公理一、二、四的底层工程规范——纯二维共边半边 CurveComplex、静态正权 PosWeight > 0、双边色 BilateralColor、内禀无环 SceneTree、WorldMachine 不变量及三元平权 Op（Deform / Edit / Branch）。
-tags: [rfc-001, v9.1, curve-complex, half-edge, scene-tree, world-machine, op, mvcc, arena, sparse-track, zh-CN]
+tags: [rfc-001, v9.1, curve-complex, half-edge, scene-tree, world-machine, op, mvcc, sparse-track, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T14:58:58Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -15,7 +15,7 @@ sources:
 
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
-# RFC-001：`CurveComplex` 内存布局、归纳 `SceneTree`、`WorldMachine` 与三元 `Op`
+# RFC-001：`CurveComplex` 几何真值模型、归纳 `SceneTree`、`WorldMachine` 与三元 `Op`
 
 **状态：** 生效规范 | **形式化镜像：** `formal/Mo2dV9/{CurveComplex,SceneTree,CoCreateAndCaps,WorldMachine}.lean`[^whitepaper-v9]
 
@@ -48,71 +48,70 @@ pub struct WorldState {
 
 ---
 
-## 2. 公理一 —— `CurveComplex` SoA / 内存池布局
+## 2. 公理一 —— `CurveComplex` 几何真值模型（`crates/mo2d-core`）
 
-> **实现说明（CPU 预言机 vs. GPU 打包）：** 下方 `#[repr(C)]` `f32` 结构体描述的是**目标 GPU 紧凑缓冲布局**（`mo2d-gpu`）。确定性 CPU 预言机（`crates/mo2d-core/src/{curve_complex,world_machine}.rs`）1:1 镜像 `formal/Mo2dV9/`，采用精确整数毫单位（`Scalar = i64`）、内联 `BilateralColor`（`[f64; 4]`），并将 MVCC 分支叠层管理在包裹 `WorldState` 的 `MvccWorld` 中。
+确定性 CPU 预言机（`crates/mo2d-core/src/curve_complex.rs`）1:1 镜像 `formal/Mo2dV9/CurveComplex.lean`，采用精确整数毫单位（`pub type Scalar = i64;`）、严格正有理权 `PosWeight(f64)` 与内联 `BilateralColor`。*（省略了 CPU 专用 `topo_epoch` 的 GPU `f32` 打包缓冲布局——`CurveEdgeGpu`、`FaceHeaderGpu`、`BoundarySampleGpu`、`SceneCmdGpu`——统一见 [RFC-002 §1.1](02-diffusion-render-and-warp-gpu.zh-CN.md)。）*
 
-### 2.1 双缓冲顶点 `Vertex`（`32 字节`，32 字节对齐）
+### 2.1 双缓冲顶点 `Vertex` 与增量 `VertexDelta`
 边通过引用 `VertexId` 共享端点，原生支持 T 型与 Y 型节点而无须复制顶点：
 
 ```rust
-#[repr(C, align(32))]
-pub struct VertexRecord {
-    pub x: f32, pub y: f32, pub rho: f32,                // 当前状态（位置 + 无界对数半径）
-    pub prev_x: f32, pub prev_y: f32, pub prev_rho: f32, // 快照/拉格朗日历史状态
-    pub topo_epoch: u32,                                  // 逐顶点单调递增拓扑纪元
-    pub flags: u32,                                       // 保留位（0；零特权位）
+pub struct Vertex {
+    pub id: VertexId,
+    pub x: Scalar, pub y: Scalar, pub rho: Scalar,                // 当前状态（位置 + 无界对数半径）
+    pub prev_x: Scalar, pub prev_y: Scalar, pub prev_rho: Scalar, // 快照/拉格朗日历史状态
+    pub topo_epoch: Epoch,                                        // 逐顶点单调递增拓扑纪元
 }
+
+pub struct VertexDelta { pub dx: Scalar, pub dy: Scalar, pub drho: Scalar }
 ```
 
 物理半宽通过 $r = r_{\text{unit}} e^{\rho} > 0$ 解码，任意加性拖拽或物理冲量都不会产生负半径或零半径奇点。
 
-### 2.2 带静态正权 `PosWeight > 0` 与双边色 `BilateralColor` 的 `CurveEdge`（`64 字节 = 1 缓存行`）
+### 2.2 `CurveEdge`、静态正权 `PosWeight > 0` 与双边色 `BilateralColor`
 每条边是带**静态严格正有理权**（$w > 0$，彻底移除 $w$ 上的冗余二阶动力学）与双端双侧颜色纤维的二次有理贝塞尔曲线：
 
 ```rust
-#[repr(C, align(64))]
-pub struct CurveEdgeRecord {
-    pub v_start: u32,
-    pub v_end: u32,
-    pub ctrl_x: f32, pub ctrl_y: f32, pub ctrl_rho: f32,
-    pub pos_weight: f32,            // 严格 > 0.0（构造与透视投影均保正闭合）
-    pub topo_epoch: u32,            // 每次切分/合并/重连递增
-    pub color_start_idx: u32,       // u = 0 处 BilateralColor 索引
-    pub color_end_idx: u32,         // u = 1 处 BilateralColor 索引
-    pub stroke_softness: f32,       // 横向柔边 / 扩散宽度
-    pub _pad: [u32; 6],
+pub struct BilateralColor {
+    pub left: [f64; 4],             // 有向边左侧线性预乘 RGBA
+    pub right: [f64; 4],            // 有向边右侧线性预乘 RGBA（== left 时即单遍渐变笔刷）
+    pub softness: f64,              // 扩散核宽度（0 = 赛璐璐锐利边界）
 }
 
-#[repr(C)]
-pub struct BilateralColor {
-    pub left_rgba: [f32; 4],        // 有向边左侧线性预乘 RGBA
-    pub right_rgba: [f32; 4],       // 有向边右侧线性预乘 RGBA（== left 时即单遍渐变笔刷）
-    pub softness: f32,              // 扩散核宽度（0 = 赛璐璐锐利边界）
-    pub _pad: [f32; 3],
+pub struct PosWeight(f64);          // 严格 > 0.0（构造与透视投影均保正闭合）
+
+pub struct CurveEdge {
+    pub id: EdgeId,
+    pub v_start: VertexId,
+    pub v_end: VertexId,
+    pub ctrl_x: Scalar, pub ctrl_y: Scalar, pub ctrl_rho: Scalar,
+    pub pos_weight: PosWeight,
+    pub color_start: BilateralColor,
+    pub color_end: BilateralColor,
+    pub topo_epoch: Epoch,          // 每次切分/合并/重连递增
 }
 ```
 
-### 2.3 有向半边 `HalfEdge` 与封闭面 `Face`（共边零缝隙填色）
-每个封闭面 `Face` 持有连续一段严格闭合的有向半边环（`StrictFaceClosed`）：
+### 2.3 有向半边 `HalfEdge`、`FillStyle` 与封闭面 `Face`（共边零缝隙填色）
+每个封闭面 `Face` 持有非空、严格闭合的有向半边环（`StrictFaceClosed`）：
 
 ```rust
-#[repr(C)]
-pub struct HalfEdgeRef {
-    pub edge_id: u32,
-    pub forward: u32,               // 1 = v_start -> v_end，0 = v_end -> v_start
+pub struct HalfEdge {
+    pub edge: EdgeId,
+    pub forward: bool,              // true = v_start -> v_end，false = v_end -> v_start
 }
 
-pub struct FaceRecord {
-    pub face_id: u32,
-    pub boundary_offset: u32,       // HalfEdgeRef 池偏移
-    pub boundary_len: u32,          // 恒 >= 1
-    pub fill_style: FillStyle,      // Solid | DiffusionHarmonic | MatterTexture(BitmapMatterId)
-    pub topo_epoch: u32,
+pub enum FillStyle { Solid([f64; 4]), DiffusionHarmonic, MatterTexture(MatterId) }
+
+pub struct Face {
+    pub id: FaceId,
+    pub half_edges: Vec<HalfEdge>,  // 恒非空且严格闭合
+    pub fill: FillStyle,
+    pub topo_epoch: Epoch,
 }
 ```
 
-相邻区域（如皮肤与腮红、发束、赛璐璐阴影块）以相反方向（`he` 与 `he.flip`）共享同一条 `CurveEdgeRecord`。任意顶点或控制点形变都会同步带动两侧边界，**永不产生白缝或半透明重混接缝**（`shared_edge_deform_zero_gap`）。
+相邻区域（如皮肤与腮红、发束、赛璐璐阴影块）以相反方向（`he` 与 `he.flip`）共享同一条 `CurveEdge`。任意顶点或控制点形变都会同步带动两侧边界，**永不产生白缝或半透明重混接缝**（`shared_edge_deform_zero_gap`）。
 
 ### 2.4 共享边原子切分（`splitEdge_preserves_shared_seam`）
 在参数 $u \in (0, 1)$ 处执行精确有理 de Casteljau 切分时：

@@ -13,7 +13,7 @@
 8. 现役文档与根文档的相对链接有效性(豁免 log.md 与 archive/ 子目录历史档案)。
 9. 现役规范文档中英双语标题数量一致。
 10. 现役概念文档 frontmatter sources[].id 与正文 [^id] 闭环(接受正文 [^id]: 定义)。
-11. 双语行数比 [0.80, 1.25](normative 报错, research/ 仅 WARN)。
+11. 双语行数比 [0.80, 1.25](全部现役文档统一报错)。
 
 用法:python3 docs/check-okf.py   (在仓库任意位置运行;退出码 0=通过)
 """
@@ -169,15 +169,11 @@ def main() -> int:
             zh_h = sum(1 for l in zh_lines if l.startswith("#"))
             if en_h != zh_h:
                 errors.append(f"{rel}: 双语标题数量不一致 (EN={en_h}, ZH={zh_h})")
-            # 规则 11: 双语行数比 [0.80, 1.25](normative 报错, research 仅 WARN)
+            # 规则 11: 双语行数比 [0.80, 1.25](全部现役文档统一报错)
             if en_lines:
                 ratio = len(zh_lines) / len(en_lines)
                 if ratio < 0.80 or ratio > 1.25:
-                    msg = f"{rel}: 双语行数比偏离 [0.80, 1.25] (EN={len(en_lines)}, ZH={len(zh_lines)}, ratio={ratio:.2f})"
-                    if rel.parts[0] == "research":
-                        warnings.append(msg)
-                    else:
-                        errors.append(msg)
+                    errors.append(f"{rel}: 双语行数比偏离 [0.80, 1.25] (EN={len(en_lines)}, ZH={len(zh_lines)}, ratio={ratio:.2f})")
     # 规则 10: 现役概念文档 frontmatter sources[].id 与正文 [^id] 闭环(豁免 archive/)
     for path in sorted(BUNDLE.rglob("*.md")):
         rel = path.relative_to(BUNDLE)

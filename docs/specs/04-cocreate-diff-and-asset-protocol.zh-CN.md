@@ -4,7 +4,7 @@ title: "RFC-004：人机往复共创、舞台交互、SemanticDiff、MVCC 分支
 description: mo2d 公理四的人机协同、舞台交互、语义缩放展开与 AI 协议规范——紧凑拓扑摘要、Visualizable 直接画布操控、三域分形语义缩放（SceneTree/CurveComplex/ActionTimeline+WarpDAG）、无损拖拽折叠 SemanticDiff、不相交自动 Rebase、human_protected_safety、topoEpoch 过期拦截、MVCC Branch 叠层及造车/开车 PublicInterface 能力隔离。
 tags: [rfc-004, v9.1, ai-protocol, ai-interaction, cocreation, semantic-diff, semantic-zoom, mvcc, capabilities, builder-driver, encapsulated-asset, ux, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T14:58:58Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -27,12 +27,12 @@ sources:
 
 ---
 
-## 1. AI 零心算卸载与紧凑拓扑摘要
+## 1. AI 零心算卸载与紧凑 `SceneDigest` 摘要
 
-AI 代理无需心算密集贝塞尔细分、屏幕像素或矩阵求逆；运行时直接围绕五条公理输出极简 **v9.0 场景摘要**：
-- `SceneTree` 摘要（`nodeId`、`blend`、`clipFace`、`visible`、`payload` 引用）。
-- `CurveComplex` 拓扑摘要（`Face` 语义标签、共享 `EdgeId`、`topoEpoch`、`humanProtected` 标记及相对包围度量）。
-- `Matter` 与 `EncapsulatedAsset` 的 **`PublicInterface`**（`PortSpec` 名称、值域与 `BlendDomain` 当前激活变体）。
+AI 代理无需心算密集贝塞尔细分、屏幕像素或矩阵求逆；运行时在 Rust（`build_scene_digest`）、WASM（`mo2d_world_digest`）与 TypeScript（`buildSceneDigest`）统一输出紧凑的 **`SceneDigest`**：
+- `CurveComplex` 计数（`vertex_count`、`edge_count`、`face_count`）与共享边拓扑 `shared_edges: Vec<(EdgeId, Vec<FaceId>)>`（被 $\ge 2$ 个面共享的边）。
+- `SceneTree` 节点数（`scene_node_count`）与钉选保护顶点 `human_protected_vertices: Vec<VertexId>`。
+- 顶层 `public_port_names: Vec<(PortId, String, Scalar, Scalar)>` 与 `asset_summaries: Vec<(u32, String, usize)>`（`(asset_id, name, public_port_count)`）。
 
 ---
 
@@ -41,13 +41,13 @@ AI 代理无需心算密集贝塞尔细分、屏幕像素或矩阵求逆；运�
 面向“AI 起草 → 人类直接在画布上推拉精修 → AI 精确理解人类修改并继续协同”的闭环，mo2d 提供四条机证守护：
 
 1. **无损拖拽折叠（`coalesce_deform_exact`）**：
-   - 人类连续数百帧的笔触拖拽（`Op::Deform` 序列）在代数上无损折叠为一条紧凑净增量 **`SemanticDiff`**（`VertexDelta` / `PortDelta` + 受影响 `Face`/`Node` 语义标签），既保持终态比特级一致，又将 AI 上下文消耗压缩数个量级。
+   - 人类连续帧拖拽（`DeformEvent` 序列）经 `coalesce_to_semantic_diff` 无损折叠为 **`SemanticDiff { raw_event_count, entries: Vec<CoalescedVertexDiff> }`**（记录净 `VertexDelta` 及受影响的 `affected_faces`、`affected_nodes`），既保持终态比特级一致，又将 AI 上下文消耗压缩数个量级。
 2. **不相交自动 Rebase（`disjoint_human_ai_commute`）**：
    - 当人类精修实体集 $A$、同时 AI 分支修改不相交实体集 $B$（$A \cap B = \emptyset$）时，二者严格可交换，自动无冲突 Rebase。
 3. **防 AI 静默覆盖人类修改（`human_protected_safety`、`worldStep_human_protected_safety`）**：
-   - 任何经人类编辑或钉选的顶点、边、面或端口自动置位 `isHumanProtected = true`。任何 AI 操作或分支合并均**绝不可静默覆盖**人类保护实体，违规写入确定性返回 `.rejectedHumanProtected`，仅保留在隔离 `Branch` 叠层中供人类显式审阅。
+   - 保护集精确守护**顶点**（`human_protected: BTreeSet<VertexId>`）与**关键帧**（`human_protected_keyframes: BTreeSet<KeyframeAddress>`）。任何 AI 操作或分支合并均**绝不可静默覆盖**受保护实体，违规写入确定性返回 **`.rejectedProtected`**（`CheckedMergeOutcome::RejectedProtected` / `WorldStepResult::RejectedHumanProtected`），仅保留在隔离 `Branch` 叠层中供人类显式审阅。
 4. **逐实体 `topoEpoch` 与降序多切校验（`versioned_merge_catches_split`）**：
-   - AI 发出的每条操作均携带 `expectedTopoEpoch`。若 AI 推理期间人类切分或重连了该边，过期操作会被确定性拦截并返回 `.rejectedStaleTopology`，杜绝破坏共边半边环。
+   - AI 发出的每条操作均携带 `expectedTopoEpoch`。若 AI 推理期间人类切分或重连了该边，过期操作会被确定性拦截并返回 `.rejectedStaleTopology`（`CheckedMergeOutcome::RejectedStaleTopology`），杜绝破坏共边半边环。
 
 ---
 

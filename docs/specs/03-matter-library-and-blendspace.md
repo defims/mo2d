@@ -4,7 +4,7 @@ title: "RFC-003: Standard Matter Library, Composable LawfulLens, Multiverse Acti
 description: Normative specification for Axiom 3 — invisible high-dimensional Matter modules (Multiverse ActionTimeline & FrameSelector lines, SphereRig dual-selector 180° fusion, Skeleton, Stage3D, Particle, Bitmap, decoupled PhysicsStep), bidirectional LawfulLens composition, unified SimplexWeights BlendSpace, acyclic WarpDAG, and the 8 canonical @std/* EncapsulatedAsset starter presets.
 tags: [rfc-003, v9.1, matter, lawful-lens, blend-space, simplex-weights, sphere-rig, sphere-fusion, skeleton, stage3d, timeline, multiverse-timeline, frame-selector, physics-step, standard-library, encapsulated-asset]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T14:58:58Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -84,10 +84,11 @@ While an `ActionTimeline` defines *which* parallel action or degree of freedom i
 
 $$\text{Track}\langle\tau\rangle = \bigl(\text{target}: \text{Address}\langle\tau\rangle,\; \text{keys}: \text{SortedMap}\langle\text{Tick},\; \text{Key}\langle\tau\rangle\rangle\bigr)$$
 
-1. **Zero-Redundancy Target Addressing (Reusing Axioms 1–3)**:
-   - **Axiom 1 (`CurveComplex`)**: relative deltas on vertices `(dx, dy, drho)`, Bézier handles, and bilateral edge colors (strictly guarded by `topoEpoch`).
-   - **Axiom 2 (`SceneTree`)**: `visible : Bool`, `opacity : 0..1000`, `blend : BlendMode`, `clipFace`, and sibling draw order.
-   - **Axiom 3 (`Matter` / `PublicInterface`)**: downstream `FrameSelector(frameTick, weight)`, `SphereRig(yaw, pitch, roll)`, `Skeleton` joint angles/variants, `Stage3D` camera parameters, and named `EncapsulatedAsset` ports.
+1. **Exact Four-Variant `TrackTarget` Addressing (`crates/mo2d-core/src/matter_lens.rs`)**:
+   - **`VertexDelta { vertex_id }`** — Axiom 1 continuous `(dx, dy, drho)` relative delta (`.isomorphic`, guarded by `topoEpoch`).
+   - **`SceneVisible { node_id }`** — Axiom 2 discrete `Bool` visibility switch (`.heteromorphic`, locked to `Step`).
+   - **`SceneOpacity { node_id }`** — Axiom 2 continuous `0..=1000` opacity (`.isomorphic`).
+   - **`PortValue { port_id }`** — Axiom 3/4 named `PublicInterface` / `Matter` driver ports (uniformly driving `SphereRig`, `Skeleton`, `Stage3D`, `FrameSelector`, and `BilateralColor` shading parameters without bespoke per-field track types).
    - Tracks are **strictly sparse**: only targets actually keyed by human or AI materialize entries; unkeyed targets remain at zero delta relative to Frame 0 ($\mathcal{W}_0$) with $O(\log K)$ lookup and exact `(timelineId, targetAddress, tick)` addressability for undoable `Op` and `HumanProtectionSet` locks.
 2. **Domain-Typed Algebra (Continuous `.isomorphic` vs. Discrete `.heteromorphic`)**:
    - **Continuous tracks** (`Δpos`, `rho`, bilateral color, `SceneNode.opacity`, `FrameSelector`, continuous ports): interpolate smoothly via linear or 2D Bézier easing curves and combine across parallel `ActionTimeline`s via abelian weighted relative-delta superposition (`evalWeightedDelta`).

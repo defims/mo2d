@@ -4,7 +4,7 @@ title: "mo2d System Architecture & Dataflow"
 description: End-to-end runtime architecture mapping the Lean 4.14.0 formal kernel (formal/Mo2dV9/) to a deterministic CPU oracle + WebGPU/wgpu renderer, workspace dependency topology, single-frame deterministic dataflow, verification gates, and explicit non-goals.
 tags: [architecture, dataflow, topology, formal-to-runtime, cpu-oracle, wgpu, damage-rendering, verification, action-timeline, frame-selector, sparse-track, semantic-zoom]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T14:58:58Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -79,7 +79,8 @@ formal/Mo2dV9/  (Lean 4.14.0 constructive spec + ExportTrace oracle)
    ├──> crates/mo2d-core/   (zero-dependency Rust core & CPU oracle; Cargo default-member)
    │       ├──> crates/mo2d-gpu/   (wgpu + pollster WGSL accelerator)
    │       └──> crates/mo2d-wasm/  (zero-dependency C-ABI WebAssembly binding)
-   └──> packages/mo2d-ts/   (zero-DOM isomorphic TypeScript runtime & StageControllerV9)
+   │                └──(WASM C-ABI via wasm_core.ts)──┐
+   └──> packages/mo2d-ts/   (zero-DOM isomorphic TS) <─┘
            └──> packages/studio-web/  (interactive co-creation stage & Builder/Driver UI)
 
 shaders/  (single-source WGSL: v9_warp_tile_compute.wgsl, v9_diffusion_fragment.wgsl)

@@ -23,24 +23,24 @@ editing any `.md` here) and [log.md](log.md) for the change journal.
 
 # Normative v9.x Constitution & Core Specs (Start Here)
 
-* [whitepaper-v9.md](whitepaper-v9.md) - **Start here — Technical Whitepaper v9.1 (Five-Axiom Orthogonal Core, Multiverse Action Timelines & Constructively Verified Edition)**: Pure 2D `CurveComplex`, intrinsically acyclic `SceneTree`, invisible `Matter` with composable `LawfulLens`, Multiverse `ActionTimeline`s (Main Timeline = default global action), first-class `FrameSelector` lines & 3D sphere dual-selector 180° fusion over unified `SimplexWeights` `BlendSpace` and an acyclic 16-step RK4 $SE(2)$ SVF `WarpDAG`, tri-equal `Op` (`Deform`/`Edit`/`Branch`) with Human↔AI round-trip co-creation & Builder/Driver `Capability` encapsulation, constructively verified in Lean 4.14.0 (`formal/Mo2dV9/`)
-* [specs/index.md](specs/index.md) - **v9.x Engineering Specifications (`docs/specs/`)**:
-  * [RFC-001: `CurveComplex` SoA Layout, Inductive `SceneTree`, `WorldMachine` & Tri-Equal `Op`](specs/01-curve-complex-and-scene-layout.md)
-  * [RFC-002: Bilateral Diffusion Curve / SDF Rendering, 4-State `BlendMode`, `clipFace` & 16-Step RK4 $SE(2)$ SVF `WarpDAG` GPU Pipeline](specs/02-diffusion-render-and-warp-gpu.md)
-  * [RFC-003: Standard `Matter` Library, Composable `LawfulLens`, Multiverse `ActionTimeline`s, `FrameSelector` Lines, Unified `BlendSpace` & `@std/*` Starter Assets](specs/03-matter-library-and-blendspace.md)
-  * [RFC-004: Human↔AI Round-Trip Co-Creation, Stage Interaction, `SemanticDiff`, MVCC `Branch` & Builder/Driver Protocol](specs/04-cocreate-diff-and-asset-protocol.md)
-* [architecture.md](architecture.md) - **v9.1 System Architecture & Dataflow**: Workspace dependency topology, formal-to-runtime mapping (`formal/Mo2dV9/` 7 modules → Rust/WebGPU engine), single-frame deterministic dataflow, CPU oracle + GPU parity, incremental damage rendering & explicit non-goals
-* [file-format.md](file-format.md) - **v9.1 File Format (`.mo2d`)**: Canonical serialization of `CurveComplex`, `SceneTree` (zero spatial transform), `Matter` (`ActionTimeline` sparse `Track<τ>` & multi-slot `FrameSelector`), `EncapsulatedAsset` (`privateComplex` + `PublicInterface`) & `Op` logs in directory-project and single-file package forms
+* [whitepaper-v9.md](whitepaper-v9.md) - **Technical Whitepaper v9.1**: Five-axiom orthogonal architecture, multiverse `ActionTimeline` / `FrameSelector` theory, and constructive Lean 4 theorem ledger (`formal/Mo2dV9/`).
+* [specs/index.md](specs/index.md) - **Engineering Specifications (`docs/specs/`)**:
+  * [RFC-001](specs/01-curve-complex-and-scene-layout.md) - `CurveComplex` truth model, inductive `SceneTree`, `WorldMachine` & tri-equal `Op`.
+  * [RFC-002](specs/02-diffusion-render-and-warp-gpu.md) - WGSL buffer ABI, bilateral Diffusion Curves, `BlendMode`, `clipFace` & RK4 $SE(2)$ SVF GPU pipeline.
+  * [RFC-003](specs/03-matter-library-and-blendspace.md) - Standard `Matter` library, `ActionTimeline`/`FrameSelector`, `BlendSpace` & `@std/*` starter assets.
+  * [RFC-004](specs/04-cocreate-diff-and-asset-protocol.md) - Human↔AI co-creation, `SceneDigest`, `SemanticDiff`, MVCC `Branch` & Builder/Driver protocol.
+* [architecture.md](architecture.md) - **System Architecture & Dataflow**: Workspace dependency topology (`mo2d-core`/`mo2d-gpu`/`mo2d-wasm`), single-frame pipeline & gates.
+* [file-format.md](file-format.md) - **File Format (`.mo2d`)**: Byte-deterministic directory-project and single-file serialization compatible with `"schema": "mo2d/v9.0"`.
 
 # Product Overview, Creator Guide & Glossary
 
-* [overview.md](overview.md) - **Product Overview, Vision & Flagship Highlights (v9.1)**: Visual Monism & Ontological Orthogonality, 14 flagship selling points & target scenarios traced to `formal/Mo2dV9/`, and honest architectural boundaries
-* [glossary.md](glossary.md) - **Creator Guide & Glossary (v9.1, EN/中文)**: Zero-jargon everyday creator guide (vernacular layer + six-step loop), canonical v9.1 definitions & legacy-to-v9.x translation table
+* [overview.md](overview.md) - **Product Overview & Vision**: Visual Monism, 14 flagship highlights, two production workflows & honest boundaries.
+* [glossary.md](glossary.md) - **Creator Guide & Glossary**: Zero-jargon creator guide, six-step loop, canonical v9.1 definitions & legacy translation table.
 
 # Reference Research & Historical Archive (Non-Normative)
 
-* [research/index.md](research/index.md) - **External Research, Surveys & Industry Mappings (`docs/research/`)**: Consolidated animation software landscape & AI-era replacement audit, renderer survey, vector tools inventory, Moho format-fact mapping, and `h2o-video-decompose` survey
-* [archive/index.md](archive/index.md) - **Historical Architecture Archive (`docs/archive/`)**: Superseded whitepapers (`v3`–`v8.1`), Era 1 bootstrapped ECS (`D1–D46`, `kernel-spec`, `decisions`, `mvp`), and Era 2 legacy SF specs (retained in English primary only)
+* [research/index.md](research/index.md) - **External Research (`docs/research/`)**: Landscape & AI-era audit, renderer survey, vector tools, Moho mapping & `h2o-video-decompose`.
+* [archive/index.md](archive/index.md) - **Historical Archive (`docs/archive/`)**: Superseded whitepapers (`v3`–`v8.1`), Era 1 ECS, Era 2 SF specs & archived logs/milestones.
 
 # Related Resources (Outside the Bundle)
 

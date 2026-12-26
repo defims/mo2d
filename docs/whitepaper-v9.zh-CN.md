@@ -4,7 +4,7 @@ title: "mo2d 技术白皮书 v9.1：五公理正交内核、多元宇宙动作�
 description: mo2d v9.1 独立架构宪法——围绕五条正交公理构建：支持共边零缝隙填色与双边扩散曲线的纯 2D 曲线复形、内禀无环 SceneTree 与正交 Clip/四态 BlendMode、以可复合 LawfulLens、多元宇宙动作时间线（主时间线即默认全局动作）、一级帧选择器线与 3D 球形参考双选择器 180° 转头融合、统一 SimplexWeights BlendSpace 驱动的无形 Matter 与无环 SVF RK4 WarpDAG、支持人机往复共创与造车/开车能力封装的三元平权 Op，以及 100% 构造性零 sorry Lean 4.14.0 形式化内核（formal/Mo2dV9/）与连续数值反例门禁。
 tags: [whitepaper, v9.1, v9.0, orthogonal-core, five-axioms, lean4, formal-verification, curve-complex, shared-edge, diffusion-curves, scene-tree, blend-mode, lawful-lens, blend-space, simplex-weights, warp-dag, se2-ode-flow, stage3d, timeline-matter, multiverse-timeline, frame-selector, sparse-track, sphere-fusion, human-ai-cocreation, capabilities, builder-driver, semantic-zoom]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T14:58:58Z" }
 sources:
   - id: vision-doc
     resource: /overview.zh-CN.md
@@ -37,15 +37,9 @@ sources:
 
 ### 摘要（Abstract）
 
-当代 2D 交互世界——覆盖复杂渐变笔触矢量人物、Live2D 级实时数字人、2D 影视动画管线与 AI 原生游戏——长期受困于两极割裂：传统软件将世界撕碎在互不相通的孤岛中（图层面板、三角网格蒙皮、与动作库割裂的黑盒主时间轴、拿假骨骼充当 UI 滑杆驱动动作的历史包袱与隐式副作用脚本）；而过度激进的“万物塞进单一结构体”方案又把几何拓扑、合成层级、裁剪遮罩、物理碰撞与 3D 操控器强行耦合在同一个超载记录上，一旦进入形式化证明便暴露出环引用、逆映射不存在与拓扑漂移等结构裂缝。
+当代 2D 交互工具将状态撕裂在互不相通的孤岛中（图层面板、三角网格、黑盒时间轴、UI 假骨骼与隐式脚本）；而过度坍缩的单结构体方案又混杂几何、层级、物理与绑定，难以通过形式化验证。
 
-基于 Lean 4.14.0 对 v8.1 的全量形式化审计（历史 `WhitepaperAudit.lean` 已留存于 Git 历史，共机证 9 个结构性反例）[^vision-doc][^whitepaper-v8-doc]，**mo2d v9.1** 以极简且严格解耦的 **五条正交公理（Five Orthogonal Axioms）** 为宪法底座，并将时间演进、动作复用与 2.5D 转头绑定彻底收敛为统一的 **多元宇宙动作时间线 + 一级帧选择器线（`FrameSelector`）** 模型：
-
-1. **公理 1 — 纯粹 2D 曲线复形（`CurveComplex`）**：以 `Vertex` + `CurveEdge` + `Face` 构成纯几何真值，原生支持**共边填色**（定向 `HalfEdge` 零缝隙边界与 T/Y 型分叉）、**静态严格正有理权**（`PosWeight > 0`，对 `Stage3DMatter` 透视单应性闭合且去除冗余二阶动力学）、**无界对数半径**（`rho`，恒保 $r = r_{\text{unit}} e^\rho > 0$）以及统一的逐点 $(u, v)$ 光学纤维与双边扩散曲线 `(leftColor, rightColor, softness)`。
-2. **公理 2 — 内禀无环场景树（`SceneTree`）、正交 `Clip` 与四态 `BlendMode`**：以归纳代数树 `SceneNode` 从类型论层面彻底消灭父子环引用；正交挂载 `clipFace : Option FaceId` 与极简四态混合模式 **`Normal | Multiply | Screen | Add`**；通过 `Visualizable` 类型类确立**“视觉一元论，本体正交论”**（角色曲线、骨架、时间轴、帧选择器与 3D 参考球均投影为 2D 线供人与 AI 观察交互，但绝不混淆正交的数学本体）。
-3. **公理 3 — 无形载体 `Matter`、`LawfulLens`、多元宇宙 `ActionTimeline` + `FrameSelector` 线、统一 `BlendSpace` 与 `WarpDAG`**：以可复合的**合法双向透镜 `LawfulLens M V`**（`GetPut` / `PutGet` / `PutPut`）彻底取代不存在的场逆映射 $\Pi^\dagger$；将时间升维为从 0 帧（$\mathcal{W}_0$）分叉出的**多元宇宙动作时间线（`ActionTimeline`）**，其中**主时间线只是默认全局动作**；以一级**帧选择器线（`FrameSelector`）**直接映射目标动作时间线的 `(frameTick, weight)`，彻底告别拿多余假骨骼代理动作拨盘的历史包袱；将水平左转右与垂直上转下两条帧选择器线结合 `SphereRigMatter` 3D 球形参考，经加权相对差值叠加与可选斜角修正锚点融合成 **180° 自由转头**；以 **`SimplexWeights k`（`BlendDomain`）** 统一连续混合与异构拓扑离散切换（100% 比特精确锚点复现）；所有连续空间形变沿无环 **`WarpDAG`** 归约至单一 16 步 RK4 $SE(2)$ 定常速度场（SVF）ODE 流（全局 $\det(J) > 0$）。
-4. **公理 4 — 三元平权 `Op`、人机往复共创与造车/开车权限封装**：以正交三类算子（`Deform` 快照标架阿贝尔群、`Edit` 逐实体 `topoEpoch` 与降序多切合流、`Branch` MVCC 零污染三路合并——与公理 3 的实时多元宇宙动作叠加构成结构对偶）支撑**“AI 先改 → 人直接手改 → AI 精准理解人的改动并往复讨论修正”**（无损拖拽折叠 `Coalesce` 生成 `SemanticDiff`、不相交改动自动 Rebase 交换律、`human_protected_safety` 严防 AI 静默覆盖人类精修）；并以 **`EncapsulatedAsset` + `PublicInterface` + `Capability`（`builder | driver`）** 机证“一波人造车，另一波人只开车”的严格隔离与内部升级向后兼容。
-5. **公理 5 — 两层机证完备性**：A 层（`formal/Mo2dV9/`）在 Lean 4.14.0 内核中以 100% 构造性证明守护全部离散代数、拓扑、时间选择器融合、协作与封装不变量；B 层（`verify/falsify_continuous.ts`）对连续微分几何雅可比、管状包络域与调和深度执行自动化数值证伪门禁，如实声明有效域与误差上界。
+基于 Lean 4.14.0 对 v8.1 的审计（历史 `WhitepaperAudit.lean` 检出 9 个结构性反例）[^vision-doc][^whitepaper-v8-doc]，**mo2d v9.1** 以**五条正交公理**分离视觉统一与代数正交：纯 2D `CurveComplex`（公理 1）、内禀无环 `SceneTree` 与 `clipFace`/四态 `BlendMode`（公理 2）、无形 `Matter`/`LawfulLens`/多元宇宙 `ActionTimeline` + 一级 `FrameSelector` 线与无环 RK4 $SE(2)$ SVF `WarpDAG`（公理 3）、支持人机往复共创与造车/开车能力封装的三元 `Op`（公理 4），以及 `formal/Mo2dV9/` Lean 4.14.0 构造性证明与 `verify/falsify_continuous.ts` 连续数值反例门禁组成的双层完备性验证（公理 5）。
 
 ---
 
@@ -159,7 +153,7 @@ v9.x 最关键的架构跃迁，是将**“呈现形态”**与**“代数本体
      `MatterLens.lean` 构造性机证 **`evalWeightedDelta_zero_weight`**（权重为 0 的休眠宇宙对 0 帧零扰动）与 **`evalWeightedDelta_full_weight`**（满权重 $w = 1000$ 时，单动作或默认主时间线 100% 比特精确复现 $P_0 + \Delta$）。
 
 3. **`ActionTimeline` 内的稀疏关键帧轨道（`Track<τ>`）**：
-   - 每条 `ActionTimeline` 内部仅以统一泛型稀疏函数 `Track<τ> = (target: Address<τ>, keys: SortedMap<Tick, Key<τ>>)` 记录实际打过帧的增量，零冗余复用公理 1–3 的目标寻址（`CurveComplex` 顶点/边/色彩、`SceneTree` 显隐/透明度/裁剪/混合模式、`Matter` 与 `PublicInterface` 端口），保持 $O(\log K)$ 稀疏存储而不必按属性类别枚举几十种死轨道。
+   - 每条 `ActionTimeline` 内部仅以统一泛型稀疏函数 `Track<τ> = (target: Address<τ>, keys: SortedMap<Tick, Key<τ>>)` 覆盖四类正交 `TrackTarget`（`VertexDelta`、`SceneVisible`、`SceneOpacity` 与 `PortValue`，其余 `Matter` 与着色参数统一经端口驱动），保持 $O(\log K)$ 稀疏存储而不必按属性类别枚举几十种死轨道。
    - **按域分型的插值代数**：连续 `.isomorphic` 轨道支持贝塞尔缓动曲线插值并参与 `evalWeightedDelta` 加权叠加；离散 `.heteromorphic` 轨道（如前后 180° 半球交接时的 `SceneNode.visible`、表情/手势/骨架变体切换）静态锁定为 Step / `oneHotSimplex` 阶跃切换，且连续 `opacity` 与离散 `visible` 严格正交。
    - **三元平权寻址与外部媒体边界**：任一关键帧均由 `(timelineId, targetAddress, tick)` 唯一寻址，人、代码与 AI 通过同一套 `Op` 精细编辑并支持关键帧级 `HumanProtectionSet` 钉选锁定；虽然在数学上同构于随时间采样的函数（类似音频/视频流），但 `Track<τ>` 是 `ActionTimeline` 内部可实时编辑的稀疏世界参数，与只读外部媒体块（`BitmapMatter` / 音频）在本体上严格分离。
    - **渐进展开**：`Track<τ>` 视图的舞台分级展开（线轨 → 稀疏表 → 曲线/阶跃编辑器）详见 [RFC-003 §2.5](specs/03-matter-library-and-blendspace.zh-CN.md) 与 [RFC-004 §5](specs/04-cocreate-diff-and-asset-protocol.zh-CN.md)。
@@ -179,7 +173,7 @@ $$P(\theta, \phi) = P_0 + \frac{w_H(\theta, \phi)}{1000}\,\Delta_H\big(t_H(\thet
 2. **抑制极点发散 + 零负担斜角手修**：3D 球面高纬度纬圈按 $\cos\phi$ 收缩，抬头/低头趋近极点时水平权重 $w_H \propto \cos\phi$ 自然衰减，彻底消除纯线性相加的过冲炸裂；画师在任意 45° 斜角直接拽线精修的透视细节，自动沉淀为局部球面修正锚点 $\Delta^{\text{corr}}_k$（主轴上恒为 0、仅在精修斜角附近隆起），彻底告别繁琐的手动修正骨骼。
 3. **Lean 4 机证保障**：`MatterLens.lean` 构造性机证 **`sphereDualSelector_axis_exact`**（0 帧原点、纯水平赤道线与纯垂直子午线上 100% 比特精确复现画师原稿）与 **`sphereDualSelector_commute`**（水平/垂直双选择器叠加严格满足交换律、与求值顺序无关）。
 4. **零新增公理扩展至全 360°**：从 180° 迈向完整 360° 绕转无需引入任何新原语——仅需将水平 `ActionTimeline` 设为首尾闭合的循环圆 $S^1$（`-180° ≡ +180°`），在 `±90°` 侧面轮廓线经 `.heteromorphic` 完成前半球（正脸五官）与后半球（后脑发旋/后颈/后领）的异构接力，并依据 `Stage3DMatter` 的 3D 相机深度（$z_{\text{cam}}$）动态切换 `SceneTree` 前后遮挡序态即可。
-5. **精确性边界与已机证刚体 $SO(3)$ 载波 $\oplus$ 协变艺术残差（RFC-003 §2.3.1）**：当 $\Delta^{\text{corr}} = 0$ 时，纯加法 `evalSphereDualSelector` 仅在主轴精确，斜角会缺失非交换 $SO(3)$ 交叉项（精确产生误差 $\Delta_{\text{err}} = (0, \sin\beta(\sin\alpha\,x_0 + (1-\cos\alpha)\,z_0))$）。通过分解出刚体 3D 载波 $\Phi(\theta,\phi)$（配闭式最小二乘深度反解 `estZ` 与 `zRef` 回退）加上协变残差传输 $W_H(\phi)\delta_H + W_V(\theta)\delta_V$，可彻底消除奇异的 `1 / weightCorr` 反填除法、释放 $\Delta_k^{\text{corr}}$ 槽位给画师精修，并同时实现刚体投影零误差还原 3D、非刚体手绘双主轴忠实且斜角有界（`‖P - Φ‖² ≤ 2(‖δ_H‖² + ‖δ_V‖²)`）。全部 7 条核心定理（`rotXYF_isometry`、`dual_angle_lift_exact`、`least_squares_depth_exact`、`carrier_exact_on_rigid_projections`、`carrier_interpolates_artistic_axes`、`carrier_diagonal_residual_bound_sq`、`naive_additive_exact_error`）已在 **`formal/Mo2dV9/MatterLens.lean`** 中完成 Lean 4.14.0 构造性机证（零 `sorry`、零 `Classical.choice`），并在双时间线 `OrthoView_H` / `OrthoView_V` 融合与半球扫测门禁中通过数值验证。
+5. **精确性边界与已机证刚体 $SO(3)$ 载波 $\oplus$ 协变艺术残差**：当 $\Delta^{\text{corr}} = 0$ 时，纯加法 `evalSphereDualSelector` 仅在主轴精确，斜角会缺失非交换 $SO(3)$ 交叉项。通过分解出刚体 3D 载波 $\Phi(\theta,\phi)$（配闭式最小二乘深度反解 `estZ` 与 `zRef` 回退）加上协变残差传输 $W_H(\phi)\delta_H + W_V(\theta)\delta_V$，可彻底消除奇异的 `1 / weightCorr` 反填除法、释放 $\Delta_k^{\text{corr}}$ 槽位给画师精修，并同时实现刚体投影零误差还原 3D、非刚体手绘双主轴忠实且斜角有界（`‖P - Φ‖² ≤ 2(‖δ_H‖² + ‖δ_V‖²)`）。全部 7 条载波定理已在 `formal/Mo2dV9/MatterLens.lean` 中完成构造性机证（详见 **§6.1 定理总表** 与 [RFC-003 §2.3.1](specs/03-matter-library-and-blendspace.zh-CN.md)）。
 
 #### 4.4 统一 `BlendSpace`：连续单纯形与离散独热权重的大一统（`BlendDomain` + `topoEpoch`）
 3D 球头自由转向、翻面自叠、互斥多骨架热切换与离散表情/遮挡切换统一收口为 **`SimplexWeights k`**（$\sum w_i = 1000$，$w_i \ge 0$），并由 **`BlendDomain k`** 与逐实体 **`topoEpoch`** 联合守卫：
@@ -192,13 +186,7 @@ $$P(\theta, \phi) = P_0 + \frac{w_H(\theta, \phi)}{1000}\,\Delta_H\big(t_H(\thet
 全部连续空间形变收敛为单一算子：**16 步 RK4 $SE(2)$ 定常速度场（SVF）ODE 流**（全域 $\det(J) > 0$）。所有 `Matter`、`ActionTimeline` 与 `FrameSelector` 的驱动依赖构成严格无环的 **`WarpDAG`**（`WarpDagAcyclic`、`warpDag_no_2cycle`、`warpDag_no_cycle`），保障单遍确定性求值。
 
 #### 4.6 标准 `Matter` 载体库
-- **`TimelineMatter` / `ActionTimeline` 与 `FrameSelector`**：以 0 帧为原点分叉的多元宇宙动作时间线（主时间线即默认全局动作）与一级帧选择器线（`timelineScrubLens`、`frameSelectorLens`），零假骨骼统一动画 $O(1)$ 随机拖拽与游戏实时动作融合。
-- **`SphereRigMatter`**：3D 参考球绑骨（`sphereLens` 双向绑定 `(yaw, pitch)` 并守恒 `roll`），融合水平/垂直双帧选择器线（`evalSphereDualSelector`）与可选斜角修正锚点，实现 180°/360° 自由转头。
-- **`SkeletonMatter`**：FK/IK 参考骨骼（`skeletonAnglesLens`、`skeletonVariantLens`），支持 `activeVariant : Fin n` 互斥多骨架热切换与胶囊半径；可按需将解剖关节角接入帧选择器，绝不混入 UI 假骨骼。
-- **`Stage3DMatter`**：3D 空间相机与透视投影参考载体，核心用于驱动真实的立体 3D 表现（例如与 `SphereRigMatter` 及左↔右、上↔下双轴 `ActionTimeline`/`FrameSelector` 组合联动，将独立转头动画融合成带真实透视缩窄、立体凸起与前后遮挡的 3D 效果，而非局限于平面视差）；`projectPositiveWeight_exact` 机证近平面守卫（`zNear < layerZ`）下 `PosWeight > 0` 与有理曲线闭合性严格成立。
-- **`ParticleMatter`**：固定容量确定性粒子池，运行于 `Op` 日志之外。
-- **`BitmapMatter`**：只读外部图像/PSD 纹理，绑定至 `Face`（`FillStyle.matterTexture`）并共享同一套 `WarpDAG` SVF 形变。
-- **可选有状态 `PhysicsStep`**：发丝/布料次级惯性与碰撞作为显式有状态模拟步运行，通过关键帧检查点或烘焙与 $O(1)$ 时间轴拖拽诚实解耦。
+mo2d 内置七个正交标准 `Matter` 模块——`ActionTimeline` / `FrameSelector`、`SphereRigMatter`、`SkeletonMatter`、`Stage3DMatter`、`ParticleMatter`、`BitmapMatter` 与显式解耦的有状态 `PhysicsStep`——拒绝任意宿主脚本与 UI 假骨骼。各模块的 `LawfulLens` 签名、`Visualizable` 投影、核心不变量及 8 套 `@std/*` 预置资产详见 [RFC-003 §5–§6](specs/03-matter-library-and-blendspace.zh-CN.md)。
 
 ---
 

@@ -5,6 +5,8 @@
 
 ## 2026-12-26
 
+* **第四轮文档第一性原理收敛**(`2026-12-26T14:58:58Z`)：将 `RFC-001`–`RFC-004` 与已落地的 `crates/mo2d-core`、`crates/mo2d-gpu`/`shaders/*.wgsl`（新增 `RFC-002 §1.1` ABI 表与精确 `se2_ode_flow_rk4`）及 4 种 `TrackTarget` 变体全面对齐；精简 `whitepaper-v9`/`docs/index`/`docs/specs/index` 重复表述并在 `AGENTS`/`README`/`architecture §5.1` 显式列出 `crates/mo2d-wasm`。将 `legal-risks` 改为常青 `status: stable`，完成 `docs/research/` 全目录去化石化与英文硬换行解包（全部 `status: stable`）；`check-okf.py` 规则 11 升级为全目录强制报错（零 WARN），`check_spec_sync.ts` 纳入 `setNodeSealed`/`setAssetSealed` 禁用检查。
+
 * **第三轮文档第一性原理收敛**：清理 `RFC-004`/`file-format`/`glossary` 残留 `children: []` 与冗余表述，剥离现役 RFC/crate 的过期 `(v9.0)`/`(v9.1)` 标签；将已完成 `M0–M6` 里程碑归档至 [`archive/history/milestones-m0-m6.md`](archive/history/milestones-m0-m6.md) 并在 `architecture` 补入真实依赖拓扑与单帧数据流；精简 `whitepaper-v9` 舞台细节并将双生产工作流迁入 `overview`；移除 `README` 顶层 Era 1 头图并精简列表；将 `2026-12-20`–`2026-12-25` 日志归档至 [`archive/history/log-2026-11-12.md`](archive/history/log-2026-11-12.md) 并在 `docs/AGENTS` 增加 1–3 行日志精简规则；闭环 `sources ↔ [^id]` 并在 `check-okf.py` 新增规则 10 与规则 11。(`2026-12-26T08:27:31Z`)
 
 * **第二轮文档第一性原理收敛**：同步 `assetKind`（`owned | external`）至白皮书/全景/术语表/RFC-001/RFC-004；将 RFC-001（`WorldState`、`SceneNode`、`WorldOp`）与 RFC-004（`PortSpec`、`EncapsulatedAsset`、`AssetOp::DrivePort`）代码块对齐真实 `crates/mo2d-core`；清理否定式章节标题与 `index.zh-CN.md` 多余 frontmatter；修复 `landscape-and-ai-era` 3 处归档死 `sources` 并在 `check-okf.py` 增加 `index.zh-CN.md` 保留规则与 bundle 内 `sources.resource` 存在性校验。(`2026-12-26T08:13:44Z`)

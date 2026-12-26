@@ -1,41 +1,23 @@
 ---
-type: Design Document
-title: "Moho 概念逐项映射:点线属性关系全表"
-description: Moho Pro 14.4 全部概念逐个理解并归入 mo2d 的线/节点/三级属性(线级/节点级/段级)/预定义关系库/通道/载荷——覆盖 31 顶层键、project_data 25 键、10 层型 49 公共键、mesh 三层结构、Bone 61 键、styles 34 键、通道码 135 项,产出 mo2d 侧完整属性值与关系参数清单。
-tags: [moho, mapping, attributes, segment, relations, reference-table]
-status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
+type: Reference
+title: "Moho 概念逐项映射与格式事实清单"
+description: Moho Pro 14.4 实证格式事实清单（31 顶层键、project_data 25 键、10 层型与 49 公共键、mesh 子结构、Bone 61 键、styles 34 键与通道码 135 项），并统一映射到 mo2d v9.1 五大公理。
+tags: [moho, mapping, format-facts, reference-table]
+status: stable
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T14:58:58Z" }
 sources:
   - id: mohoscripting
     resource: https://mohoscripting.com
-    title: "Moho scripting 社区文档(公开)——maohou 净室事实归档的两项输入之一(溯源:legal-risks §2 R3/R5)"
+    title: "Moho scripting 社区文档（公开）——maohou 净室事实归档的两项输入之一（溯源：legal-risks §2 R3/R5）"
 ---
 
 [English](moho-mapping.md) | **简体中文**
 
-# Moho 概念逐项映射:点线属性关系全表
+# Moho 概念逐项映射与格式事实清单
 
-> **v9.0 架构对齐与映射（2026-12-20）：** 下文净室采集的行业格式事实持续有效（严守 [`legal-risks.zh-CN.md`](../legal-risks.zh-CN.md) 语料与商标红线）。文内旧版 Era 1 映射槽位（`LineCore`、`RenderNode`、三级属性、四算子）统一由《**[技术白皮书 v9.0](../whitepaper-v9.zh-CN.md)**》替代：
-> - **矢量曲线、填色块与共享点** → `CurveComplex`（`Vertex`、静态正权 `CurveEdge`、共边半边 `Face`、`BilateralColor` 扩散曲线）
-> - **分组、遮罩与混合模式** → 内禀无环 `SceneTree`、正交 `clipFace : Option FaceId` 与四态 `BlendMode`（`Normal | Multiply | Screen | Add`）
-> - **智能骨骼 / 动作 / 转头** → `SphereRigMatter` + `.isomorphic` `SimplexWeights`（`BlendSpace`），100% 精确锚点复现（`anchor_reproduction_exact`）
-> - **切换层 / 维特鲁威骨骼** → `.heteromorphic` `BlendDomain`（`oneHotSimplex`）+ `SkeletonMatter.activeVariant`
-> - **骨骼绑定、约束与网格变形** → `SkeletonMatter` + 无环 `WarpDAG` 上的统一 16 步 RK4 $SE(2)$ SVF 速度场 ODE 流
-> - **3D 相机 / Z 深度视差** → `Stage3DMatter`（近平面保正闭合 `projectPositiveWeight_exact` 投射至纯 2D 图层）
-> - **时间轴 / 粒子 / 位图 / 骨骼动力学** → `TimelineMatter`、`ParticleMatter`、`BitmapMatter` 与诚实解耦的有状态 `PhysicsStep`
-> - **角色绑定交付隔离** → `EncapsulatedAsset`（`Capability::Builder` vs `Capability::Driver` `PublicInterface`）
+本文汇总 Moho Pro 14.4 的实证格式事实（严守 [`legal-risks.zh-CN.md`](../legal-risks.zh-CN.md) 语料与商标红线），并将其统一映射到 mo2d v9.1 五大公理（[`whitepaper-v9.zh-CN.md`](../whitepaper-v9.zh-CN.md)）。§2–§6 的历史字段/键表来自 `maohou` 净室实证归档（8 个自造 Moho 14.4 原生保存 fixtures[^fmt] 与公开 `mohoscripting.com` 文档[^mohoscripting]）。
 
-本文把 Moho Pro 14.4 的**每一个概念**理解后归入 mo2d 的模型槽位,并整理出
-mo2d 侧**完整的属性值与关系参数清单**。事实全部来自 maohou 知识库的实证归档
-(8 个 corpus fixtures 为 Moho 14.4 原生保存,置信度高[^fmt]);
-映射判断是 mo2d 的设计内容(标注:吸收=直接建模 / 简化=换更简形态 / 退化=转为标签或参数 / 边界=留在非线边界内)。
-
-> **事实脚注的溯源说明(2026-12-05)**:`[^fmt]`…`[^parity]` 是文内指向事实组的指针,事实来自
-> maohou 知识库的净室实证归档(8 个自造 Moho 14.4 fixtures + 公开 Moho scripting 社区文档[^mohoscripting]);
-> 该链条记录在 [legal-risks.md](../legal-risks.zh-CN.md) §2 R3/R5。文档不能自引,故这些指针在此定义,
-> 不再作为 `sources` 条目出现。
-
-[^fmt]: Moho 文件格式键表(Point/Curve/Shape/Style/layer/project_data …)——maohou 实证归档。
+[^fmt]: Moho 文件格式键表（Point/Curve/Shape/Style/layer/project_data …）——maohou 实证归档。
 [^chan]: 通道码族与数字码——maohou 实证归档。
 [^interp]: 插值码 / InterpSetting——maohou 实证归档。
 [^mbone]: Bone 的 61 个键——maohou 实证归档。
@@ -44,73 +26,37 @@ mo2d 侧**完整的属性值与关系参数清单**。事实全部来自 maohou 
 [^achan]: 通道对象结构与值类型——maohou 实证归档。
 [^parity]: 8 个 fixture 的语料覆盖 / 零实例核对——maohou 实证归档。
 
-## 0. 槽位判定规则
+## 0. 溯源与净室范围
 
-每个 Moho 键/概念按顺序问六个问题,落到十个槽位之一:
+- **仅记录非版权事实**：§2–§6 记录自 `maohou` 净室归档（`[^fmt]`–`[^parity]`）与公开社区文档[^mohoscripting]采集的字段名、默认值、值类型与通道码。本仓库严禁引入任何 Moho 二进制分析产物或官方教程文件。
+- **处置标注**：*吸收* = 由 v9.1 公理原生建模；*简化* = 归并为更简洁的 v9.1 原语；*退化* = 仅作标签/元数据；*边界* = 留在引擎核心之外的外部/媒体/宿主关注点。
+- **关于 §2–§6 列名**：实证事实表内偶见的旧比较分类术语（`线级`、`节点级`、`段级`、`关系`、`轨道线`）用于保留原始对照语境；权威 v9.1 归宿统一以以下 **§1** 为准。
 
-1. 是**几何路径本身**吗?→ 线;路径上的点 → 节点;节点之间的段 → 段;
-2. 是**逐段持有**的直接状态(不在段间插值)吗?→ 段级属性;
-3. 是**逐点变化**的量吗?→ 节点级属性(段间插值);否则整条一致 → 线级属性;
-4. 描述**两个对象之间**的行为吗?→ 关系(九类预定义之一)+ 关系参数;
-5. 随时间变化吗?→ 任何属性都可加轨道(通道);
-6. 都不是 → 根参数 / 载荷(媒体/逻辑) / 宿主 UI 杂项 / 信封元数据。
+## 1. 总表：Moho Pro 14.4 → mo2d v9.1 概念映射
 
-| 槽位 | mo2d 定义 |
-|---|---|
-| 线 | 有序节点序列 + 线级属性 |
-| 节点 | 线上的点:位置 + 节点级属性 |
-| 线级属性 | 整线默认值(笔触/宽度/颜色/开关…) |
-| 节点级属性 | 同名局部覆盖,段间插值,回落线级 |
-| 段级属性 | 每条线段的直接状态值,不在段间插值(owner:"每条线段也有属性值") |
-| 关系+参数 | 九类预定义关系([relations.md](../archive/ecs-v1/relations.md) §1) |
-| 轨道 | 时间直线 + 关键帧节点(值/插值/动作) |
-| 根参数 | 根关系(文档级)参数 |
-| 载荷 | 媒体场 / 逻辑 |
-| 宿主 UI 杂项 | 引擎外宿主进程界面状态(mo2d 引擎内不设会话态) |
-| 信封 | 文件格式元数据 |
-
-## 1. 总表:概念 → 槽位
-
-| Moho 概念 | mo2d 槽位 | 处置 |
+| Moho 概念 | mo2d v9.1 原语 / 公理 | 处置 |
 |---|---|---|
-| Curve(曲线) | **线** | 吸收 |
-| Point(点) | **节点** | 吸收 |
-| 线段状态(segments_on/edges flag/插值出段) | **段级属性** | 吸收(Moho 散存于点/键,mo2d 提升为段) |
-| Shape(形状) | 线 + 渲染解释(描边/填充开关) | 简化 |
-| Style(样式 34 键) | **线级属性模板**(库) | 吸收 |
-| Bone(骨骼) | **线**(2 节点线段,语义标签 bone) | 吸收(长度=两点距离,非独立字段) |
-| Skeleton(骨架) | **折线/多折线 + 节点共享** | 吸收 |
-| 骨骼组(bones_groups) | 关系(归属)的命名子集 | 退化 |
-| 绑定(Point.parent/parent_bone/strength) | **绑定关系** + 权重参数 | 吸收 |
-| 角约束(constraints/min/max/fixed_angle) | **约束关系** | 吸收 |
-| 控制骨(angle/pos/scale_control_*) | **传导关系**(带 delay/scale 参数) | 吸收 |
-| 智能骨骼 Action(actions/pose) | **传导关系**(命名查找表) | 吸收并推广 |
-| IK(ik_lock/target_bone/ik_*) | 约束关系(端点目标)+ 节点参数 | 吸收 |
-| 骨骼动力学(bone_dynamics + 力族) | **模拟关系** | 吸收 |
-| 层变换(translation/scale/rot/flip/shear 10 通道) | 层关系的参数(通道)+ **方框线** | 吸收 |
-| 层效果(6 组 40 子通道) | 层关系的参数(通道) | 吸收 |
-| 层物理(physics 14 键) | 模拟关系参数 | 吸收 |
-| 跟随曲线(follow_curve/following) | **派生关系**(层沿线) | 吸收 |
-| 扭曲参考层(distortion/warp) | **派生关系**(网格变形) | 吸收 |
-| 层引用(layer_ref_* 族) | **外部引用关系** | 吸收 |
-| 层嵌套(Group/Bone/Switch 容器) | **归属关系**(组织类) | 吸收 |
-| SwitchLayer(switch_keys) | 轨道(String/离散值节点) | 吸收 |
-| 摄像机(camera_track/zoom/roll/pan_tilt) | **方框线**(节点通道) | 吸收 |
-| 时间轴标记(timeline_markers) | 轨道上的标注节点 | 吸收 |
-| 通道对象(⟨ch:T⟩ 全部) | **轨道线** | 吸收 |
-| 插值(interp 字段族) | **段属性**(关键帧节点间) | 吸收 |
-| 样式颜色关键帧 | 线级属性通道 | 吸收 |
-| TextLayer | 载荷(文本)+ **派生关系**(→轮廓线) | 简化 |
-| ImageLayer | 载荷(位图)+ 绑定(网格线锚定) | 吸收 |
-| AudioLayer/soundtrack | 载荷(音频)+ 轨道(level/jump) | 边界(媒体场) |
-| 粒子层 ParticleLayer | 模拟关系(发射线) | 边界待证(corpus 零实例) |
-| NoteLayer/PatchLayer | 语义标签 + 载荷 | 边界待证(corpus 零实例) |
-| project_data 工程设置 | **根参数** | 吸收 |
-| documentviewstate/洋葱皮 | **用户自控投影 / 宿主 UI 杂项** | 可见参考线/洋葱皮=投影;宿主 UI 杂项留在引擎外 |
-| _SEL 伴随通道 | 宿主检视选中 | 丢弃(引擎内不设会话态) |
-| mime/version/uuid/dates | 信封 | 吸收 |
-| layercomps(层组合) | 归属关系的命名视图 | 退化 |
-| tracking point / poser | 节点语义标签 + 关系 | 待定(无样张) |
+| Curve / Point / 共享点 | **公理 1 `CurveComplex`**（`Vertex`、正权 `CurveEdge` `PosWeight > 0`、T/Y 节点） | 吸收 |
+| 线段状态（`segments_on` / edges flag） | `CurveEdge` 可见性 / `HalfEdge` 方向与面关联 | 吸收 |
+| Shape / Style（34 键） | 共边半边 `Face`（`FillStyle`）+ `BilateralColor` 描边与扩散曲线 | 简化 |
+| Group / 层嵌套 / 遮罩 | **公理 2 `SceneTree`**（内禀无环）+ 正交 `clipFace : Option FaceId` + 四态 `BlendMode` | 吸收 |
+| Bone / 骨架 / 骨骼组 | **公理 3 `SkeletonMatter`** + `Visualizable` 二维控制线（组 = 标签/子集） | 吸收 |
+| 绑定（`parent`/`strength`/flexi-bone） | `SkeletonMatter` 权重驱动 **16 步 RK4 `SE(2)` SVF `WarpDAG`** | 吸收 |
+| 角约束 / IK / 控制骨 | 无环 `WarpDAG` 内求值的 `SkeletonMatter` 约束/驱动元数据 | 吸收 |
+| 智能骨骼 Action（`actions`/`pose`） | **`ActionTimeline`** 多宇宙 + **`FrameSelector`** + **`SphereRigMatter`** / `.isomorphic` `BlendSpace`（`SimplexWeights`） | 吸收并推广 |
+| SwitchLayer（`switch_keys`） | `.heteromorphic` `BlendDomain`（`oneHotSimplex`）/ 离散 `Track<τ>` + `SkeletonMatter.activeVariant` | 吸收 |
+| 扭曲 / 变形网格（`distortion_layer_uuid`） | 作用于 `CurveComplex` 的无环 **`WarpDAG`** SVF ODE 流 | 吸收 |
+| 骨骼动力学 / 层物理 | 诚实解耦的有状态 `PhysicsStep`（位于纯帧求值之外） | 边界 |
+| 层变换 / 效果 / 摄像机 | `SceneNode` 变换/不透明度 + **`Stage3DMatter`**（保正权 2D 投影） | 简化 |
+| 通道对象（`⟨ch:T⟩`）/ 插值 | **`ActionTimeline`** 稀疏 `Track<τ>`（`VertexDelta`、`SceneVisible`、`SceneOpacity`、`PortValue`） | 吸收 |
+| TextLayer | 远期轮廓生成器产出 `CurveComplex`（只读或烘焙） | 简化 |
+| ImageLayer | 只读 **`BitmapMatter`** 二进制块（`FillStyle.matterTexture`） | 吸收 |
+| AudioLayer / soundtrack | 纯几何核心之外的外部媒体载荷 | 边界 |
+| ParticleLayer | `ParticleMatter`（规划中/种子隔离） | 边界[^parity] |
+| NoteLayer / layercomps / 骨标签 | 元数据标签 / 命名视图 / 宿主批注 | 退化[^parity] |
+| `documentviewstate` / 洋葱皮 / `_SEL` | 宿主视口外观与按需 `Visualizable` 参考线（绝不入引擎会话态） | 丢弃 / 宿主 |
+| 角色绑定交付 | **`EncapsulatedAsset`**（`Capability::Builder` vs `Capability::Driver` `PublicInterface`） | 吸收 |
+| `mime` / `version` / `uuid` / `project_data` | `.mo2d` 文档信封与根设置 | 吸收 |
 
 ## 2. 矢量 mesh:线与节点的完整属性值
 
@@ -330,62 +276,11 @@ maop 扩展 maop_color(色彩管理)→ 根参数 color。**信封元数据**:mi
 网格(gridOn/gridSize/gridStyle/gridSnappingOn)、安全区/三分线/仅输出区、播放范围(playStart/playEnd)、
 四视口(zoom/viewOffset/rotation/stereo/outsideView*)、洋葱皮(onions_enabled/sellayer/filled/colored/relative/behind + frame0..7 偏移)、
 层面板 expanded、选中族(_SEL)、metadata 编辑器状态、`shown_in_timeline`。
-→ mo2d 引擎内**不设会话态**([line-projection.md](../archive/ecs-v1/line-projection.md) §4):参考线与洋葱皮
-属普通投影,显隐由用户自行控制(可见即可直接渲染);视口镜头、宿主 UI 杂项与检视选中属引擎外
-宿主进程工具,不写入 `.mo2d`。
+→ mo2d 引擎内**不设会话态**：参考线与洋葱皮属于宿主按需控制的 `Visualizable` 叠加投影，视口镜头、界面布局与检视选中严格位于引擎之外，绝不写入 `.mo2d`。
 
-## 7. mo2d 侧完整清单(归并结果)
+## 7. 实证覆盖度与互操作说明
 
-### 7.1 线级属性词表(含通道标记⟨ch⟩)
-
-> **D12 修订(2026-11-24)**:fillOn/strokeOn/fillColor/strokeColor/lineWidth 已迁移至**图形(shape)实体的画笔**——线退化为纯几何(见 [relations.zh-CN.md](../archive/ecs-v1/relations.md) §1.0.1,owner 拍板方案 A)。下表保留 Moho 对照的原始落位,作为词表演化的历史记录。
-
-
-closed、width、cap、fillOn、strokeOn、fillColor⟨ch⟩、strokeColor⟨ch⟩、opacity⟨ch⟩、blend⟨ch⟩、
-trimStart⟨ch⟩、trimEnd⟨ch⟩、colorDrift⟨ch⟩、zOrder⟨ch⟩、offset⟨ch⟩、scale⟨ch⟩、rotation⟨ch⟩、thickness3d⟨ch⟩、
-brush{name(→外部引用),align,jitter,spacing,angleDrift,randomize,mergedAlpha,tint,randOrder,sizeAmp,sizeScale,randomInterval,hueDrift,satDrift,valDrift}
-
-### 7.2 节点级属性词表(全部可⟨ch⟩)
-
-> **D12 修订(2026-11-24;节点级 width/color 于 2026-12-01 确定)**:`width`、`color`(及逐节点颜色一族 `colorStrength`、`colored`)属于**图形(shape)实体的画笔**(逐边界节点的画笔属性);线上的节点级几何只剩 `position` 与 `handle{…}`(见 [relations.zh-CN.md](../archive/ecs-v1/relations.md) §1.0.1)。下表保留原始落位,作为历史记录。
-
-position、width、color、colorStrength、colored、
-handle{type(smoothness)、offsetIn、offsetOut、weightIn、weightOut}
-
-### 7.3 段级属性词表(interp 可⟨ch⟩)
-
-visible、type(straight/curve)、fillRole、
-interp{im(0-11 十二模式)、h(保持帧数)、in(on-N's)、s(错帧)、v1、v2、b[{ao,ai,po,pi}] 每分量句柄}
-
-### 7.4 关系类型与参数词表
-
-| 关系 | 参数(⟨ch⟩=可动画) |
-|---|---|
-| layer(组织) | §3.1 全表(visible/blendMode/transforms⟨ch⟩/效果 6 组⟨ch⟩/masking/timingOffset…) |
-| group(组织) | enablePhysics⟨ch⟩、gravity、wind、useBakedPhysics |
-| ownership(组织) | 嵌套引用、zOrder/layerOrdering⟨ch⟩、骨骼组、layercomps 视图 |
-| node-sharing(连接) | 共享模式(骨架折线/网格交点) |
-| bind(绑定) | boneRef(parent/parent_bone)、strength、flexiBone{elbow,subset}、scalingMode、maxAutoScaling、squashStretch |
-| constraint(约束) | angleMin/angleMax(-1.222/1.5708 rad)、fixedAngle、ik{lock⟨ch⟩,targetBone⟨ch⟩,globalAngle⟨ch⟩,parentTarget⟨ch⟩,arcSolver,ignoredByIK} |
-| propagate(传导) | controlParent{angle,pos,scale}+scale+delay、weights{angle,pos,scale}、action{name,查找表轨道} |
-| derive(派生) | widthProfile{sourceLine,repeat}、followCurve{layer,curve,bending}、warp{refLine,frameZero,squashable,triangulated}、text{→轮廓} |
-| track(时间) | 值类型(6)、mute、关键帧节点{when,val}、段属性{im,h,in,s,t,v1,v2,b[]}、actions |
-| simulate(模拟) | bone 族(dynamics⟨ch⟩+damping/spring/torque+三分量族+wind/gravity 场⟨ch⟩+motor⟨ch⟩+collision 半径)、layer 刚体族(physics.* 14)、粒子族(待样张) |
-| external-ref(引用) | file{path,relativeTo}、layerRef{uuid,sameDoc,modDate}、palette、brush、soundtrack |
-
-### 7.5 根参数词表
-
-§6.1 全表(画布 6 + 渲染 9 + 景深 4 + 立体 2 + 杂项 3 + color 扩展)。
-
-### 7.6 载荷词表(非线边界)
-
-媒体:位图(ImageLayer)、音频(AudioLayer/soundtrack/level/jump)、文本(TextLayer text/font 族+气泡 12 键)、注释(NoteLayer);
-逻辑:通道表达式(expr)、POSE 插值引用、填充规则;
-笔刷文件/调色板文件(外部资产)。
-
-## 8. 缺口与待定
-
-- [ ] ParticleLayer/NoteLayer/PatchLayer/TrackingPoint/Poser:corpus 零实例[^parity],本文按层型枚举做概念级映射,参数表待样张补全;
-- [ ] Moho `strength` 绑定的精确半径语义(Moho 智能绑定的柔性权重)在 mo2d 绑定关系中的等价公式,工程期定;
-- [ ] 通道码 13.5.3 与 14.4 重排[^chan]:mo2d 不使用数字通道码(轨道直接挂属性),仅在远期 .moho 导入时按版本选表;
-- [ ] [推导] 项(段形状=缓动/摄像机=方框线/TextLayer 派生形态)沿 [line-model.md](../archive/ecs-v1/line-model.md) §7 一并待 owner 确认。
+- **8 个自造 fixture 中的零实例类型**[^parity]：`ParticleLayer`、`NoteLayer`、`PatchLayer`、`TrackingPoint` 与 `Poser` 在实证样本中为零实例；参数表在补齐自造 fixture 前保持概念级记录。
+- **绑定强度语义**：Moho 的柔性 `strength` 半径概念对应驱动 `WarpDAG` SVF 手柄的衰减权重；精确等价公式属于远期 `.moho` 导入器规范范围。
+- **通道码重排（13.5.3 vs 14.4）**[^chan]：mo2d 不存储数字通道码（`ActionTimeline` `Track<τ>` 直接指向类型化 `TrackTarget` 路径）。仅当远期依 [`legal-risks.zh-CN.md`](../legal-risks.zh-CN.md) §2 R3 的 EULA 审查门正式立项外部 `.moho` 导入器时，才需按版本选表。
+- **净室状态**：所有格式事实均保留 `maohou` 实证归档溯源；任何官方教程语料均永不进入 CI 或随 mo2d 分发。

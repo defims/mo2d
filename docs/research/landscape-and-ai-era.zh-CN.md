@@ -1,10 +1,10 @@
 ---
 type: Reference
 title: "动画软件全景调研与 AI 时代替代审视"
-description: 合并传统与 AI 时代 20+ 款动画工具第一性原理调研及基于 SVML 范式的 AI 时代替代审视（14 环节 + 16 机制），作为 mo2d v9.0 产品定位与创作概念层的参考调研依据。
+description: 合并传统与 AI 时代 20+ 款动画工具第一性原理调研及基于 SVML 范式的 AI 时代替代审视（14 环节 + 16 机制），作为 mo2d v9.1 产品定位与创作概念层的参考调研依据。
 tags: [research, landscape, ai-era, svml, survey, first-principles, essential-incidental, ai-tools, replacement-audit, zh-CN]
-status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
+status: stable
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T14:58:58Z" }
 sources:
   - id: adobe-animate
     resource: https://helpx.adobe.com/animate/desktop.html
@@ -152,16 +152,7 @@ sources:
     title: "Remotion:Make videos programmatically (React)"
   - id: vision-doc
     resource: /overview.zh-CN.md
-    title: "本 bundle:vision §6.1 精度与表现力两层+AI 三无"
-  - id: line-model-doc
-    resource: /archive/ecs-v1/line-model.md
-    title: "Archived Era 1: 万物皆线(十大映射)"
-  - id: relations-doc
-    resource: /archive/ecs-v1/relations.md
-    title: "Archived Era 1: 关系即函数(C7/C8 事件与手势)"
-  - id: decisions-doc
-    resource: /archive/ecs-v1/decisions.md
-    title: "Archived Era 1: 架构决策注册表(D7 tick 时间真值/D10 手势时间线)"
+    title: "本 bundle：overview——精度、表现力与 AI 边界"
 ---
 
 [English](landscape-and-ai-era.md) | **简体中文**
@@ -170,21 +161,17 @@ sources:
 
 # 动画软件全景调研与 AI 时代替代审视
 
-> *（合并参考调研文档 —— 整合原 `landscape.zh-CN.md` 与 `ai-era.zh-CN.md` 背景调研资料。v9.0 现行规范请参见 [`docs/whitepaper-v9.zh-CN.md`](../whitepaper-v9.zh-CN.md) 与 [`docs/overview.zh-CN.md`](../overview.zh-CN.md)。）*
+> *合并参考调研文档——整合全景调研与 SVML 范式 AI 时代替代审视。v9.1 现行规范请参见 [`docs/whitepaper-v9.zh-CN.md`](../whitepaper-v9.zh-CN.md) 与 [`docs/overview.zh-CN.md`](../overview.zh-CN.md)。*
 
 ---
 
 ## 第一部分 —— 传统与 AI 动画软件全景调研
 
-## 动画软件全景调研:传统与 AI 工具及概念
-
-> **v9.0 架构对齐说明（2026-12-20）：** 下文外部竞品事实、学习成本证据与“本质 vs 偶然”拆解长期有效。正文偶见的 Era 1 自举 ECS（`LineCore`/`RenderNode`/`D1–D46`）旧术语已被《**[技术白皮书 v9.0](../whitepaper-v9.zh-CN.md)**》替代——mo2d v9.0 相对竞品的核心差异化收敛为：① 纯 2D `CurveComplex` 共边零缝隙填色与双边扩散曲线；② 大一统 `SimplexWeights` `BlendSpace`（一套代数同时覆盖 Live2D 级连续转头、Moho 切换层与多骨架热切换）；③ `EncapsulatedAsset` 造车/开车能力隔离；④ 无损 `SemanticDiff` + `human_protected_safety` 人机往复共创。
-
-会话目标(owner,2026-11-17):严格按照第一性原理,深入调研现有传统及 AI 动画软件各种工具、概念,从 0 规划 mo2d——最终愿景是,小白用户不用理解各种专业术语,仅凭生活常见基础概念结合 AI 就能制作、调整、播放**交互**动画,且额外学习成本做到最少、可控性熟悉度最高。规范表述收录于 [vernacular.zh-CN.md](../glossary.zh-CN.md) §0;本文档是该目标的调研半边。
+本第一性原理调研系统梳理传统与 AI 动画软件，帮助 mo2d 在保持确定性可控的前提下，为新手提供生活化创作概念与 AI 协作体验。日常词汇表见 [glossary.zh-CN.md](../glossary.zh-CN.md)；本文提供行业证据基线。相对调研竞品，mo2d v9.1 的核心差异化在于：① 纯 2D `CurveComplex` 共边零缝隙填色与双边扩散曲线；② 大一统 `SimplexWeights` `BlendSpace`（一套代数覆盖连续转头、切换层与多骨架变体）；③ `EncapsulatedAsset` 造车/开车能力隔离（`PublicInterface`）；④ 无损人机 `SemanticDiff` + `human_protected_safety`。
 
 ### 0. 目的与方法
 
-- **目的**:在全行业范围提取 (a) 完整的用户可见概念清单;(b) 其中哪些是**本质的**(任何"让东西随时间变化 / 响应输入"的系统都需要)vs **偶然的**(历史/GUI/架构残留);(c) 有据可查的学习成本;(d) AI 时代工具对小白创作的证明。产出支撑 [vernacular.zh-CN.md](../glossary.zh-CN.md)(生活概念层)与 roadmap;
+- **目的**:在全行业范围提取 (a) 完整的用户可见概念清单;(b) 其中哪些是**本质的**(任何"让东西随时间变化 / 响应输入"的系统都需要)vs **偶然的**(历史/GUI/架构残留);(c) 有据可查的学习成本;(d) AI 时代工具对小白创作的证明。产出支撑 [glossary.zh-CN.md](../glossary.zh-CN.md)(生活概念层)与 roadmap;
 - **方法**:逐工具——一句话范式;概念清单;本质/偶然判定;学习成本证据。AI 工具另按五个**可控性维度**打分:**E** 可编辑(能改局部而不推翻重来)、**D** 确定性(同输入→同输出)、**I** 增量调整(不掷骰子)、**C** 可组合(与其他内容混合)、**X** 可导出为可编辑格式;
 - **范围**:三族——传统时间轴/逐帧工具(§1)、绑定与交互工具(§2)、AI 时代工具(§3)。Moho 深度覆盖在 [moho-mapping.zh-CN.md](moho-mapping.zh-CN.md)(此处 §1.5 仅存根)。
 
@@ -330,43 +317,43 @@ Motion Diffusion Models(文本→动作,transformer 骨干)[^mdm];涂鸦→绑�
 
 **每个被信任的工具共享的那个倒置**:AI 产出被放进**用户随后亲手操纵的同一个可编辑、确定性表示**里——绝不是旁路产物。
 
-### 4. 概念总清单(本质 vs 偶然→mo2d 归约)
+### 4. 概念总清单（本质 vs 偶然 → mo2d v9.1 归约）
 
-判定键:**E** 本质,**D** 可推导/选学深度,**I** 偶然。"mo2d"列引用 [line-model.zh-CN.md](../archive/ecs-v1/line-model.md) §3 的十大映射(N1–N10)与 [relations.zh-CN.md](../archive/ecs-v1/relations.md) §1 的关系库。
+判定键：**E** 本质，**D** 可推导/选学深度，**I** 偶然。“mo2d v9.1 归约”列直接映射到《[`whitepaper-v9.zh-CN.md`](../whitepaper-v9.zh-CN.md)》的五大公理。
 
-| 概念 | 使用工具 | 根本作用 | 判定 | mo2d 归约 |
+| 概念 | 使用工具 | 根本作用 | 判定 | mo2d v9.1 归约 |
 |---|---|---|---|---|
-| 时间轴(时间轴/帧条) | 全部 | "何时"的居所 | E | N4 轨道线 |
-| 帧 / 单元格 / 造型 | 除 Scratch 类 | 离散视觉状态 | E | N4 轨道线上的节点(离散值) |
-| 关键帧(时刻的值) | Animate·AE·Harmony·Krita·Dreams·Moho | 稀疏的授权状态 | E | N4 节点(位置=tick,值=节点属性) |
-| 插值 / 补间 / 中间帧 | 全部 | 在状态之间合成 | E | N4 段属性 |
-| 缓动 / 曲线编辑器 | Animate·AE·Harmony·Krita·Dreams | 变化速率 | E | N4 段属性(逐分量手柄) |
-| 图层 / 列 / 轨道 | 全部 | 平行的 z 序内容流 | E | N7 集合关系+zOrder 参数 |
-| 洋葱皮 | 逐帧族 | 看见相邻状态 | D | 投影线(用户自控显隐) |
-| 复用(元件/库/实例) | Animate·TVPaint·Harmony·Scratch | 定义一次,放置多次 | E | 一曲线 N shape 关系(relations §1.0.1) |
-| 变换层级(父/peg/pegsbar) | AE·Harmony·OpenToonz·Moho | 运动继承 | E | bind+节点共享(N2/N3) |
-| 变形器 / 骨骼 / 木偶 | Harmony·Animate·AE·Moho·OpenToonz·Spine·Live2D·Rive | 非刚性重塑 | E(角色) | N2/N3(骨=段,骨架=折线) |
-| 网格+权重 | Spine·Live2D·Rive·DragonBones·Creature | 多骨骼平滑弯曲 | D | N5 经纬线+bind 权重 |
-| 图形替换 / switch | Harmony·Moho·Scratch | 离散状态换装 | E | 轨道上的离散参数(line-model §3.1) |
-| 遮罩 / matte / cutter | Animate·AE·Harmony | 被另一形状裁剪 | E | shape 关系+填充规则(关系参数) |
-| 绘制顺序(z) | Live2D·一切图层 | 遮挡 | E | zOrder 参数(moho-mapping §7.1) |
-| 参数空间(参数→姿势) | Live2D·Unity·Godot·Rive | 姿势与时间解耦 | E | **参数**(早已是一等公民) |
-| 混合空间(N 姿势↔参数) | Unity·Godot·Rive·Live2D | 连续姿势混合 | E | 参数+多轨道采样关系 |
-| 物理 / 钟摆 | Moho·Live2D·Spine·Creature | 自主次级运动 | D | N9 sim 关系(B6 已落地) |
-| 事件(时间标记→宿主) | Spine·Rive·Unity·Godot | 与应用逻辑同步 | E | **respond** 关系族(路线图 C7,2026-11-17 确认) |
-| 状态机(带守卫的过渡) | Rive·Unity·Godot | 离散行为选择 | E | **离散参数+带守卫的 respond**(C7,2026-11-17 确认) |
-| 监听器(输入→动作) | Rive | 文件内交互接线 | E | 目标线上的 **respond** 关系(C7,2026-11-17 确认) |
-| 节点图(绑定/FX/合成) | Harmony·OpenToonz | 声明式接线 | I | 关系(但作为*函数*,而非 GUI) |
-| 预合成 / 嵌套 | AE·OpenToonz | 封装一组 | E(功能) | group 关系(N7,B4 已落地) |
-| 表达式 / 脚本 | AE·Animate·TVPaint·OpenToonz | 程序化关系 | I | 自定义关系(沙箱 IR) |
-| 曝光 / 停留 | OpenToonz·TVPaint·Krita | 停 N 帧 | E | 轨道节点间距 |
-| 预设(动作/缓动) | Animate·AE | 打包的命名意图 | E(模式) | 样式模板(B2)+AI |
-| 表演 / 录制手势 | Dreams·AE(Motion Sketch) | 先捕获后编辑 | E(入门) | **表演录制**(C7:手势→轨道关键帧,走 auto-key,2026-11-17 确认) |
-| 摄像机 / 舞台 | Animate·OpenToonz·Harmony | 视口变换 | E | 盒线(line-model §3.1) |
-| 场景 / 合成套合成 | Animate·AE·Dreams | 文档分段 | I | 文档=一个舞台;复用靠 group |
-| 纸质血统(xsheet/pegbar/台面/秒表) | OpenToonz·TVPaint | 数字化经典工作流 | I | 留功能,绝不留名字 |
+| 时间轴（时间轴/帧条） | 全部 | “何时”的居所 | E | `ActionTimeline` 稀疏 `Track<τ>` |
+| 帧 / 单元格 / 造型 | 除 Scratch 类 | 离散视觉状态 | E | 离散关键帧 / `.heteromorphic` `BlendDomain` 变体 |
+| 关键帧（时刻的值） | Animate·AE·Harmony·Krita·Dreams·Moho | 稀疏的授权状态 | E | 类型化 `Track<τ>` 关键帧（`VertexDelta`、`SceneVisible`、`SceneOpacity`、`PortValue`） |
+| 插值 / 补间 / 中间帧 | 全部 | 在状态之间合成 | E | `Track<τ>` 缓动与 `BlendSpace` 插值 |
+| 缓动 / 曲线编辑器 | Animate·AE·Harmony·Krita·Dreams | 变化速率 | E | `Track<τ>` 段缓动 |
+| 图层 / 列 / 轨道 | 全部 | 平行的 z 序内容流 | E | 公理 2 内禀无环 `SceneTree` |
+| 洋葱皮 | 逐帧族 | 看见相邻状态 | D | 宿主 `Visualizable` 叠加投影（引擎内零会话态） |
+| 复用（元件/库/实例） | Animate·TVPaint·Harmony·Scratch | 定义一次，放置多次 | E | `EncapsulatedAsset` + 共享 `CurveComplex` |
+| 变换层级（父/peg/pegsbar） | AE·Harmony·OpenToonz·Moho | 运动继承 | E | `SceneTree` 嵌套 + `SkeletonMatter` 层级 |
+| 变形器 / 骨骼 / 木偶 | Harmony·Animate·AE·Moho·OpenToonz·Spine·Live2D·Rive | 非刚性重塑 | E（角色） | `SkeletonMatter` + `Visualizable` 二维控制线 + `WarpDAG` |
+| 网格 + 权重 | Spine·Live2D·Rive·DragonBones·Creature | 多骨骼平滑弯曲 | D | 无环 `WarpDAG` 16 步 RK4 `SE(2)` SVF ODE 流 |
+| 图形替换 / switch | Harmony·Moho·Scratch | 离散状态换装 | E | `.heteromorphic` `oneHotSimplex` + `SkeletonMatter.activeVariant` |
+| 遮罩 / matte / cutter | Animate·AE·Harmony | 被另一形状裁剪 | E | `SceneNode` 正交 `clipFace : Option FaceId` |
+| 绘制顺序（z） | Live2D·一切图层 | 遮挡 | E | `SceneTree` 同级顺序 |
+| 参数空间（参数 → 姿势） | Live2D·Unity·Godot·Rive | 姿势与时间解耦 | E | `FrameSelector` + `EncapsulatedAsset` `PublicInterface` 端口（`PortValue`） |
+| 混合空间（N 姿势 ↔ 参数） | Unity·Godot·Rive·Live2D | 连续姿势混合 | E | `.isomorphic` `SimplexWeights` `BlendSpace` / `SphereRigMatter` |
+| 物理 / 钟摆 | Moho·Live2D·Spine·Creature | 自主次级运动 | D | 诚实解耦的有状态 `PhysicsStep` |
+| 事件（时间标记 → 宿主） | Spine·Rive·Unity·Godot | 与应用逻辑同步 | E | 宿主事件钩子 / `ActionTimeline` 标记（规划中） |
+| 状态机（带守卫的过渡） | Rive·Unity·Godot | 离散行为选择 | E | 多宇宙 `ActionTimeline` + `FrameSelector` 路由 |
+| 监听器（输入 → 动作） | Rive | 文件内交互接线 | E | 宿主输入 → `PortValue` / `FrameSelector` `Op` |
+| 节点图（绑定/FX/合成） | Harmony·OpenToonz | 声明式接线 | I | 无环 `WarpDAG` + `SceneTree`（不暴露“节点地狱”） |
+| 预合成 / 嵌套 | AE·OpenToonz | 封装一组 | E（功能） | `EncapsulatedAsset`（`Builder` vs `Driver`） |
+| 表达式 / 脚本 | AE·Animate·TVPaint·OpenToonz | 程序化关系 | I | 受沙箱 `Capability` 约束的 `Op` |
+| 曝光 / 停留 | OpenToonz·TVPaint·Krita | 停 N 帧 | E | 稀疏 `Track<τ>` 关键帧间距 |
+| 预设（动作/缓动） | Animate·AE | 打包的命名意图 | E（模式） | 可复用 `ActionTimeline` / `BlendSpace` 预设 + AI |
+| 表演 / 录制手势 | Dreams·AE（Motion Sketch） | 先捕获后编辑 | E（入门） | 实时 `Op` 流经 `SemanticDiff` 合并为关键帧 |
+| 摄像机 / 舞台 | Animate·OpenToonz·Harmony | 视口变换 | E | 宿主 `camera` 渲染参数 / `Stage3DMatter` 投影 |
+| 场景 / 合成套合成 | Animate·AE·Dreams | 文档分段 | I | 单一舞台 + `EncapsulatedAsset` 复用 |
+| 纸质血统（xsheet/pegbar/台面/秒表） | OpenToonz·TVPaint | 数字化经典工作流 | I | 留功能，绝不留名字 |
 
-**读表**:§4 每一个本质行都能经十大映射归约——内核**无需格式改动**即可表达业界认为本质的一切。关系库里尚未一等公民化的能力簇只有两团:**交互簇**(事件/状态机/监听器)与**捕获簇**(表演录制)。§6 处理两者。
+**读表**：§4 每一个本质行都直接归约到 mo2d v9.1 五大公理之上，无需额外发明图层、蒙版或多边形容器类型。
 
 ### 5. 第一性原理发现
 
@@ -384,15 +371,15 @@ Motion Diffusion Models(文本→动作,transformer 骨干)[^mdm];涂鸦→绑�
 - **F12 — Live2D 的解耦:先有"无时间的姿势"。** 参数空间(滑杆→姿势)比时间轴更根本;时间只是参数的驱动器之一。新手应在遇见时间之前先拿到可见结果(一张跟随滑杆的脸)。
 - **F13 — AI 信任模式**(§3.6 那个倒置):AI 提案→一个人眼可见的检查点由人校验(Mixamo 标记、Animated Drawings 关节、Spline 预览选图)→下游一切确定且手改。非确定性被关在**选择点**里,绝不漏进播放。生成必须**以原生对象落地**(关键帧/曲线/约束)——绝不烤成像素。
 
-### 6. 这份调研对 mo2d 意味着什么
+### 6. 这份调研对 mo2d v9.1 意味着什么
 
-- **R1 — 内核覆盖确认。** §4 每个本质概念都能经十大映射归约;调研不暗示任何格式改动(与 architecture §3.2 流式渲染"零格式改造"结论一致)。
-- **R2 — 缺口:文件内交互。** 交互簇(事件/状态机/监听器)对愿景("交互动画")是本质的,但缺席于标准关系库与 roadmap。**owner 2026-11-17 确认:respond 关系族**——(事件源:点击·触摸·松开·悬停·拖拽·按键·时间点·动画播完)×(条件)→(动作:写参数 / 切离散轨道 / 触发另一事件);"状态机"即离散参数+带守卫的 respond 关系;"监听器"即目标线上的 respond 关系。完全契合"关系即函数",无需改模型;**落路线图 C7**(词表在 relations.zh-CN.md §1.2,事件驱动求值在 architecture §3.3,纯播放器确定性事件处理)。
-- **R3 — 缺口:周期驱动器。** 生活动词(摆/呼吸/飘/浮沉)要循环轨道模式或 `oscillate` 热路径关系(周期/振幅/相位参数)——**2026-11-17 确认**:`oscillate` 关系(路线图 C7)。
-- **R4 — 带可见确认检查点的自动绑定**(Mixamo/Animated Drawings 模式):AI 能力(vision §6 已划给 AI)增加要求:提案绑定以普通线+bind 关系落地,播放前有一眼可校的确认[推导]。
-- **R5 — 生成的动作以轨道/关键帧落地,绝不落像素**:文本/草图/表演输入编译为轨道线+段缓动(能力即数据,vision 规则 3);ToonCrafter 式中间帧只走线条几何路线[推导]。
-- **R6 — 表演录制作为捕获通道**(Dreams Perform 模式):录手势→轨道关键帧——**2026-11-17 确认**:最小表演录制落路线图 C7(手势→轨道关键帧,走 auto-key)。
-- **R7 — 小白界面是独立于内核的关注点**:生活概念层——AI 接受哪些词、什么永不出现、验收门——在 [vernacular.zh-CN.md](../glossary.zh-CN.md) 规定。
+- **R1 — 公理覆盖确认。** §4 每个本质概念均归约到 `CurveComplex`、`SceneTree`、无形 `Matter`/`WarpDAG`/`BlendSpace` 与 `Op`/`Capability`。
+- **R2 — 经 `PortValue` 与 `FrameSelector` 实现交互。** 宿主事件与状态切换以确定性方式驱动类型化 `EncapsulatedAsset` `PublicInterface` 端口与多宇宙 `ActionTimeline` 路由，无需向几何内核混入命令式脚本。
+- **R3 — 周期驱动器。** 摇摆、呼吸、漂浮等日常周期动作可自然降级为循环 `ActionTimeline` `Track<τ>` 关键帧或 `PortValue` 驱动。
+- **R4 — 带可见确认检查点的自动绑定**（Mixamo/Animated Drawings 模式）：AI 提案的绑定落入隔离 MVCC `Branch` 中的可审阅 `SkeletonMatter` + `Visualizable` 二维控制线，经 `SemanticDiff` 审阅后再合并。
+- **R5 — 生成动作落为结构化真值，绝不落像素**：文本/草图/表演输入编译为 `Track<τ>` 关键帧与 `CurveComplex` 增量；中间帧仅作用在几何曲线上。
+- **R6 — 经 `Op` 合并实现表演录制**：实时手势发出的 `Op` 增量经 `SemanticDiff` 合并为稀疏 `ActionTimeline` 关键帧，并严格遵守 `human_protected_safety`。
+- **R7 — 新手界面与内核解耦**：日常词汇与渐进披露定义于 [glossary.zh-CN.md](../glossary.zh-CN.md) 及语义缩放抽屉。
 
 ### 7. 来源
 
@@ -402,13 +389,7 @@ Motion Diffusion Models(文本→动作,transformer 骨干)[^mdm];涂鸦→绑�
 
 ## 第二部分 —— AI 时代替代审视（SVML 范式对照）
 
-## AI 时代替代审计:动画软件全部概念与环节,按 SVML 模式逐项判定
-
-> **v9.0 架构对齐说明（2026-12-20）：** 下文关于传统动画各环节为何需要面向 AI 时代重构的战略论证依然成立；文内涉及的 Era 1 ECS/宏提案（`macro.*`、`D1–D46`）已由《**[技术白皮书 v9.0](../whitepaper-v9.zh-CN.md)**》公理四与 **[RFC-004](../specs/04-cocreate-diff-and-asset-protocol.zh-CN.md)** 正式收口：AI 在结构化 `CurveComplex` + `SceneTree` + `Matter` 真值上经由无损 `Coalesce → SemanticDiff`、不相交自动 Rebase、`human_protected_safety`、MVCC 隔离 `Branch` 预览与 `EncapsulatedAsset` 公开端口（`Builder`/`Driver`）实现高精度往复共创。
-
-owner 指令(2026-11-22):细致排查动画软件所有概念和环节，参考 hypit 用 svml 替代时间轴的方式，
-看哪个环节可以用 ai 时代的概念代替。本文档就是这次排查。以下所有替代提案均为
-**[推导,待 owner 确认]**——尚未实现任何一项。
+本审视对照 Hypit 的声明式 SVML 范式逐项评估传统动画环节与创作装置。在 mo2d v9.1 公理四与 [`RFC-004`](../specs/04-cocreate-diff-and-asset-protocol.zh-CN.md) 下，AI 直接在结构化 `CurveComplex` + `SceneTree` + `Matter` 真值上经由无损 `coalesce_to_semantic_diff`（`SemanticDiff`）、不相交自动 Rebase、`human_protected_safety`、隔离 MVCC `Branch` 预览与 `EncapsulatedAsset` `PublicInterface` 端口（`Builder`/`Driver`）协同创作。标 ⓓ 者仍属探索性创作层构想。
 
 ### 1. 参照案例:Hypit 的 SVML(已从文档核实)
 
@@ -472,50 +453,48 @@ render in bulk"),交互式 Studio 预览,开源核心+公司付费授权。
 | 设计 design(角色/场景/道具) | 手绘资产 | AI 起草的草稿**编译为线**(R5:文字转矢量、涂鸦转线) | 物件名 | 半替(产物必须编译)ⓓ |
 | Layout/构图 | 手动摆位 | 声明式构图意图("角色在左,夕阳背景")→布局关系 | 物件名/方位词 | 替换(接口)ⓓ |
 | 绑定 rig | 手动骨骼/权重/IK | **带确认检查点的自动绑定**(Mixamo/Animated Drawings 模式;vision §6) | 部位名 | 半替(接口)——已立项 |
-| 动画 K帧/时序 | **时间轴**:拖播放头、摆键、调曲线 | **节拍锚+感觉词**:"在他说到 X 时跳一下,更弹"——编译器把锚降为 tick 键(D7 真值不变);时间轴 UI 变成*检查用投影* | 节拍/词/命名事件 | **替换(最大单点)** ⓓ |
+| 动画 K 帧/时序 | **时间轴**：拖播放头、摆键、调曲线 | **节拍锚 + 感觉词**：“说到 X 时弹得更脆”——编译器把锚降为稀疏 `ActionTimeline` `Track<τ>` 关键帧；时间轴 UI 退为检查用投影 | 节拍/词/事件 | **替换（最大单点）** ⓓ |
 | 中间帧 inbetween | 手绘 | **两个精确关键帧之间**的线条几何生成(landscape R5:曲线,不是像素) | 两端关键帧 | 半替 ⓓ |
 | 缓动 easing | 曲线编辑器 | 感觉词("更弹")→命名手感集的段缓动 | 感觉词 | 替换(接口)ⓓ |
 | 特效 FX | 效果堆栈,手调参数 | 命名意图("湍流的水")→sim/oscillate 关系参数(AI 选定律+参数,§6.1 后续) | 效果名 | 半替 ⓓ |
 | 灯光/材质 | 灯光架,材质编辑器 | 参数=通道;AI 设参数(3d-extension 分工) | 灯光名/材质名 | 半替 |
 | 渲染 render | 渲染农场(确定性) | **保持**——运行时渲染留纯代数(一票否决);离线神经渲染只能作为带种子的算子(EbSynth 先例) | — | 保持 |
 | 合成/剪辑 | 轨道堆叠,剪切点 | 声明式层意图锚到剧本节拍(`during=` 的动画版) | 节拍/selection | 替换(接口)ⓓ |
-| 音频/口型 | 手动音素 | 音频载荷→自动口型轨道(C4;Adobe Sensei 先例) | 音素/词 | 替换 ⓓ(C4) |
+| 音频/口型 | 手动音素 | 音频载荷 → 自动口型 `Track<τ>` / `.heteromorphic` 切换（Adobe Sensei 先例） | 音素/词 | 替换 ⓓ |
 | 审阅 QA | 人眼 | 代理回放审阅+校验器(漂移报告) | 镜头号 | 增强 ⓓ |
 | 发布 publish | 导出对话框 | 声明式导出配置(file-format §4 已是) | 产物名 | 已替(格式层) |
 
-#### 3.2 软件机制(创作装置)
+#### 3.2 软件机制（创作装置）
 
-| 机制 | 旧形态 | AI 时代替代 | mo2d 状态 |
+| 机制 | 旧形态 | AI 时代替代 | mo2d v9.1 状态 |
 |---|---|---|---|
-| 时间轴/轨道/律表 | 秒锚定的片段+轨道+键 | **最小投影**(SVML:`{frameRate, frameCount}`)+其上的节拍锚;mo2d 已把轨道变成*线*(映射 4)——剩余一步是 tick 之上的锚层 ⓓ | 半替(界面) |
-| 关键帧 keyframes | 手动摆放 | AI 写键(vision §6;已以命令落地) | 已替 |
-| 缓动曲线 | 手动曲线编辑器 | 命名手感集参数+AI 选择 | 接口ⓓ |
-| 图层/混合 | 堆叠+混合模式 | group 关系(B4 落地)+混合待 | 已/📋 blend |
-| 符号/复用 | 符号系统 | 曲线复用(§1.0.1)+group 包 | 已替 |
-| 相机 | 打关键帧的相机 | 相机=盒线+AI 写的轨道(映射 §3.1) | 机制✅/接口ⓓ |
-| 状态机/交互 | 可视状态机编辑器 | **参数+respond 关系**(C7 落地);意图编译器("点了就跳")=C1 领域 | 机制✅/编译ⓓ |
-| 物理 physics | 烘焙曲线或实时模拟 | **定律住在线里**:sim(种子重放)/oscillate/约束——AI 选定律+参数(vision §6.1) | ✅ 保持(定律在参数) |
-| 约束/IK | 求解器编辑器 | 无向 `constraint` 关系(库 §1:三档柔度 `Pin < Driven < Free`,涌现 FK/IK/闭合连杆,已落地) | ✅ |
-| 权重/蒙皮 | 权重绘制 | 线性 bind 落地;多骨骼混合待 | 部分 |
-| 洋葱皮 | 鬼影帧 | 投影线(用户自控显隐) | ✅ 机制 |
-| 素材库/模板 | 素材文件夹 | 样式模板(B2)+group 包+svg.import 层 | ✅ |
-| 导出/发布 | 对话框/预设 | 声明式配置(file-format §4) | ✅ |
-| 预览 | 播放键 | 展示=编辑(§1.5)——预览是连续的 | ✅ |
+| 时间轴 / 轨道 / 律表 | 秒锚定的片段 + 轨道 + 键 | 稀疏 `ActionTimeline` `Track<τ>` 上的**最小投影** + 节拍锚 ⓓ | ✅ 核心 / ⓓ 锚 UI |
+| 关键帧 keyframes | 手动摆放 | AI 经 `Branch` + `SemanticDiff` 发出降级为 `Track<τ>` 键的 `Op` | ✅ 核心 |
+| 缓动曲线 | 手动曲线编辑器 | 命名手感集缓动 + AI 选择 | ⓓ 接口 |
+| 图层 / 混合 | 堆叠 + 混合模式 | `SceneTree` + 正交 `clipFace` + 四态 `BlendMode` | ✅ 核心 |
+| 符号 / 复用 | 符号系统 | `EncapsulatedAsset`（`Builder` vs `Driver`）+ 共享 `CurveComplex` | ✅ 核心 |
+| 相机 | 打关键帧的相机 | 宿主 `camera` 参数 + `Stage3DMatter` 投影 | ✅ 核心 / ⓓ 意图 |
+| 状态机 / 交互 | 可视状态机编辑器 | `FrameSelector` + `PortValue` 驱动 + 多宇宙 `ActionTimeline` | ✅ 核心 / ⓓ 意图 |
+| 物理 physics | 烘焙曲线或实时模拟 | 诚实解耦的有状态 `PhysicsStep`（纯帧求值之外） | ✅ 已隔离 |
+| 约束 / IK | 求解器编辑器 | 无环 `WarpDAG` 内求值的 `SkeletonMatter` 约束 | ✅ 核心 |
+| 权重 / 蒙皮 | 权重绘制 | RK4 `SE(2)` SVF `WarpDAG` 手柄权重 | ✅ 核心 |
+| 洋葱皮 | 鬼影帧 | 按需 `Visualizable` 叠加投影（引擎内零会话态） | ✅ 宿主叠加 |
+| 素材库 / 模板 | 素材文件夹 | `EncapsulatedAsset` 包 + `Matter` 二进制块 | ✅ 核心 |
+| 导出 / 发布 | 对话框/预设 | 声明式快照与渲染配置 | ✅ 核心 |
+| 预览 | 播放键 | 基于 `WorldMachine` 与 `Branch` 预览的连续纯求值 | ✅ 核心 |
 
-#### 3.3 不可替代的(保留集)
+#### 3.3 不可替代的（保留集）
 
-精确、物理定律、确定性、运行时求值——vision §6.1 的 AI 三无对参考线三有。落到环节:**渲染保持代数**(逐帧 AI=一票否决),**物理留在关系**,**运行时交互留在 respond/参数**,**tick 真值保持裸整数(D7)**——其上的每一层锚都*向下编译*为 tick,绝不取代之。
+精确、物理定律、确定性与纯运行时求值留在引擎核心（[`overview.zh-CN.md`](../overview.zh-CN.md)[^vision-doc]）：**渲染保持纯代数**（绝不做逐帧 AI 推理），**变形保持确定性 `WarpDAG` 流**，**时间真值保持离散整数帧**——其上的每一层高级锚都*向下编译*为确定性帧与 `Track<τ>` 关键帧。
 
-### 4. 对 mo2d 的推论(提案 ⓓ,待 owner 确认)
+### 4. 对 mo2d 的推论（探索性创作层提案 ⓓ）
 
-- **P1——节拍锚创作层**:tick 之上的 Script/Beat 层(Selections/Moments 的同类):命名锚绑定到词/节拍/事件;轨道与 respond 绑到锚;编译器在时序源(表演录制、旁白音频或节拍表)给定时把锚降为 tick 键。D7 tick 真值不变——锚是创作层的,向下编译;
-- **P2——时间轴变成投影视图**:时间轴 UI 渲染编译出的键(数据上已是:轨道即线)外加锚泳道——用于检查,不用于创作;
-- **P3——感觉词编译器**:"更弹/更顺"→命名手感集的段缓动(C7 词表扩展);
-- **P4——剧本层**:Script 作为可导入的文档层(SVML 的 script 层),selection 作为 respond/guard 的地址——"在他的台词说到 X 时"成为一个地址;
-- **P5——agent 写源纪律**:每个提案保持 R5——agent 写声明式层,`check` 本地确定,每个决定可溯源(Recipe 的类比:命令流本来就是)。
-
-注意已落地的先例:**C8 手势线就是机制层的 Selections/Moments**——相位边沿锚到事件而非秒;P1 把锚词表从指针事件推广到剧本词/节拍。
+- **P1——节拍锚创作层**：整数帧之上的 Script/Beat 层（类比 SVML Selections/Moments）：命名锚向下编译为稀疏 `ActionTimeline` `Track<τ>` 关键帧，不改变规范帧时钟；
+- **P2——时间轴作为投影视图**：UI 同时展示编译出的 `Track<τ>` 关键帧与语义锚泳道，便于检视与直接覆写；
+- **P3——感觉词编译器**：日常感觉提示（“更脆/更弹”）映射为命名 `Track<τ>` 缓动预设；
+- **P4——剧本层**：可导入剧本层让 selection 按语义而非裸帧号寻址动画窗口与 `FrameSelector` 状态；
+- **P5——agent 写源纪律**：AI 向隔离的 MVCC `Branch` 写入结构化 `Op`，经本地确定性校验并由 `SemanticDiff` + `human_protected_safety` 审阅后合并。
 
 ### 5. 来源
 
-Hypit custom-components[^hypit-components] + docs[^hypit-docs](2026-11-22 抓取);Open Trend 条目[^opentrend-hypit];Remotion[^remotion];mo2d bundle 文档(vision §6.1[^vision-doc]、landscape、line-model[^line-model-doc]、relations[^relations-doc]、[decisions.md](../archive/ecs-v1/decisions.md)[^decisions-doc] D7/D10)。见 frontmatter `sources`。
+Hypit custom-components[^hypit-components] + docs[^hypit-docs]（2026-11-22 抓取）；Open Trend 条目[^opentrend-hypit]；Remotion[^remotion]；以及 mo2d [`overview.zh-CN.md`](../overview.zh-CN.md)[^vision-doc]。见 frontmatter `sources`。

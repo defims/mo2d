@@ -1,10 +1,10 @@
 ---
-type: Design Document
-title: "Moho Concept-by-Concept Mapping: Complete Table of Point/Line Attributes and Relations"
-description: Every concept of Moho Pro 14.4 understood one by one and classified into mo2d's lines/nodes/three attribute levels (line-level/node-level/segment-level)/the predefined relation library/channels/payloads — covering 31 top-level keys, 25 project_data keys, 10 layer types and 49 common keys, the mesh three-layer structure, 61 Bone keys, 34 style keys, and 135 channel codes, producing a complete mo2d-side list of attribute values and relation parameters.
-tags: [moho, mapping, attributes, segment, relations, reference-table]
-status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-20T15:18:13Z" }
+type: Reference
+title: "Moho Concept-by-Concept Mapping & Empirical Format-Fact Inventory"
+description: Empirical format-fact inventory of Moho Pro 14.4 (31 top-level keys, 25 project_data keys, 10 layer types and 49 common keys, mesh substructure, 61 Bone keys, 34 style keys, and 135 channel codes) mapped onto mo2d v9.1's Five Orthogonal Axioms.
+tags: [moho, mapping, format-facts, reference-table]
+status: stable
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T14:58:58Z" }
 sources:
   - id: mohoscripting
     resource: https://mohoscripting.com
@@ -13,29 +13,9 @@ sources:
 
 **English** | [简体中文](moho-mapping.zh-CN.md)
 
-# Moho Concept-by-Concept Mapping: Complete Table of Point/Line Attributes and Relations
+# Moho Concept-by-Concept Mapping & Empirical Format-Fact Inventory
 
-> **v9.0 Alignment & Mapping (2026-12-20):** All clean-room format facts below remain valid industry reference data (strictly observing the Moho corpus & trademark redlines in [`legal-risks.md`](../legal-risks.md)). Inline Era-1 ECS slots (`LineCore`, `RenderNode`, three-level attributes, four operators) are superseded by **[Whitepaper v9.0](../whitepaper-v9.md)**:
-> - **Vector curves, shapes & shared points** → `CurveComplex` (`Vertex`, `CurveEdge` with `PosWeight > 0`, shared-edge `HalfEdge` `Face`, `BilateralColor` Diffusion Curves)
-> - **Groups, Masks & Layer Blending** → Intrinsically acyclic `SceneTree`, orthogonal `clipFace : Option FaceId`, 4-state `BlendMode` (`Normal | Multiply | Screen | Add`)
-> - **Smart Bones / Actions / Head Turns** → `SphereRigMatter` + `.isomorphic` `SimplexWeights` (`BlendSpace`) with 100% exact anchor fidelity (`anchor_reproduction_exact`)
-> - **Switch Layers / Vitruvian Bones** → `.heteromorphic` `BlendDomain` (`oneHotSimplex`) + `SkeletonMatter.activeVariant`
-> - **Bone Rigging, Constraints & Mesh Warp** → `SkeletonMatter` + unified 16-step RK4 $SE(2)$ SVF ODE flow on acyclic `WarpDAG`
-> - **3D Camera / Z-Depth Parallax** → `Stage3DMatter` (`projectPositiveWeight_exact` projecting onto pure 2D layers)
-> - **Timelines / Particles / Images / Bone Dynamics** → `TimelineMatter`, `ParticleMatter`, `BitmapMatter`, and honestly decoupled stateful `PhysicsStep`
-> - **Character Rig Handoff** → `EncapsulatedAsset` (`Capability::Builder` vs `Capability::Driver` `PublicInterface`)
-
-This document takes **every single concept** of Moho Pro 14.4, understands it, and classifies it into a mo2d
-model slot, then compiles a **complete list of attribute values and relation parameters** on the mo2d side.
-All facts come from the empirical archives of the maohou knowledge base
-(8 corpus fixtures saved natively by Moho 14.4, high confidence[^fmt]);
-the mapping judgments are mo2d design content (annotations: absorb = model directly / simplify = swap to a simpler form / degrade = reduce to a tag or parameter / boundary = stays inside the non-line boundary).
-
-> **Provenance of the fact footnotes (2026-12-05)**: the `[^fmt]`…`[^parity]` markers are
-> in-document pointers to fact groups from the maohou knowledge base's clean-room empirical archives
-> (8 self-made Moho 14.4 fixtures + the public Moho scripting community docs[^mohoscripting]); the
-> chain is recorded in [legal-risks.md](../legal-risks.md) §2 R3/R5. A document cannot cite itself, so
-> these pointers are defined here instead of appearing as `sources` entries.
+This reference inventories the empirical format facts of Moho Pro 14.4 (strictly observing the corpus and trademark redlines in [`legal-risks.md`](../legal-risks.md)) and maps them onto mo2d v9.1's Five Orthogonal Axioms ([`whitepaper-v9.md`](../whitepaper-v9.md)). The historical field/key tables in §2–§6 come from the `maohou` clean-room empirical archive (8 self-made fixtures saved natively by Moho 14.4[^fmt] plus public `mohoscripting.com` docs[^mohoscripting]).
 
 [^fmt]: Moho file-format key tables (Point/Curve/Shape/Style/layer/project_data …) — maohou empirical archive.
 [^chan]: Channel-code families and numeric codes — maohou empirical archive.
@@ -46,73 +26,37 @@ the mapping judgments are mo2d design content (annotations: absorb = model direc
 [^achan]: Channel object structure and value types — maohou empirical archive.
 [^parity]: Corpus coverage / zero-instance checks over the 8 fixtures — maohou empirical archive.
 
-## 0. Slot decision rules
+## 0. Provenance & Clean-Room Scope
 
-For each Moho key/concept, ask the six questions in order and land it in one of the ten slots:
+- **Non-copyrightable facts only**: §2–§6 record field names, defaults, value types, and channel codes gathered via `maohou`'s clean-room archive (`[^fmt]`–`[^parity]`) and public community docs[^mohoscripting]. No Moho binary-analysis artifacts or official tutorial files enter this repository.
+- **Mapping legend**: *absorb* = modeled natively by a v9.1 axiom; *simplify* = reduced to a cleaner v9.1 primitive; *degrade* = metadata/tag only; *boundary* = external/media/host concern outside the engine core.
+- **Note on §2–§6 column names**: legacy prose mentions inside the empirical fact tables (`line-level`, `node-level`, `segment-level`, `relation`, `track line`) describe the original comparative taxonomy; the authoritative v9.1 destination is always **§1** below.
 
-1. Is it the **geometric path itself**? → line; points on the path → nodes; the portions between nodes → segments;
-2. Is it direct state **held per segment** (not interpolated between segments)? → segment-level attribute;
-3. Is it a quantity that **varies point by point**? → node-level attribute (interpolated between segments); otherwise uniform along the whole line → line-level attribute;
-4. Does it describe behavior **between two objects**? → relation (one of the nine predefined classes) + relation parameters;
-5. Does it vary over time? → any attribute can get a track (channel);
-6. None of the above → root parameters / payloads (media/logic) / host UI chrome / envelope metadata.
+## 1. Master Concept Mapping: Moho Pro 14.4 → mo2d v9.1
 
-| Slot | mo2d definition |
-|---|---|
-| Line | ordered node sequence + line-level attributes |
-| Node | a point on a line: position + node-level attributes |
-| Line-level attribute | whole-line defaults (brush/width/color/switches...) |
-| Node-level attribute | same-name local override, interpolated between segments, falls back to line-level |
-| Segment-level attribute | the direct state value of each segment, not interpolated between segments (owner: "每条线段也有属性值" — "every segment also has attribute values") |
-| Relation + parameters | the nine predefined relation classes ([relations.md](../archive/ecs-v1/relations.md) §1) |
-| Track | a time line + keyframe nodes (value/interpolation/action) |
-| Root parameters | parameters of the root relation (document-level) |
-| Payloads | media fields / logic |
-| Host UI chrome | editor UI state outside the engine (no engine-internal session state) |
-| Envelope | file-format metadata |
-
-## 1. Master table: concept → slot
-
-| Moho concept | mo2d slot | Disposition |
+| Moho concept | mo2d v9.1 primitive / axiom | Disposition |
 |---|---|---|
-| Curve | **line** | absorb |
-| Point | **node** | absorb |
-| Segment state (segments_on / edges flag / interpolation out-segment) | **segment-level attribute** | absorb (Moho stores it scattered across points/keys; mo2d promotes it to the segment) |
-| Shape | line + rendering interpretation (stroke/fill switches) | simplify |
-| Style (34 keys) | **line-level attribute template** (library) | absorb |
-| Bone | **line** (2-node segment, semantic tag bone) | absorb (length = distance between the two points, not a separate field) |
-| Skeleton | **polyline / multiple polylines + node sharing** | absorb |
-| Bone groups (bones_groups) | named subset of a relation (ownership) | degrade |
-| Binding (Point.parent/parent_bone/strength) | **bind relation** + weight parameters | absorb |
-| Angle constraints (constraints/min/max/fixed_angle) | **constraint relation** | absorb |
-| Control bones (angle/pos/scale_control_*) | **propagate relation** (with delay/scale parameters) | absorb |
-| Smart-bone Action (actions/pose) | **propagate relation** (named lookup table) | absorb and generalize |
-| IK (ik_lock/target_bone/ik_*) | constraint relation (endpoint target) + node parameters | absorb |
-| Bone dynamics (bone_dynamics + force families) | **simulate relation** | absorb |
-| Layer transform (translation/scale/rot/flip/shear, 10 channels) | parameters of the layer relation (channels) + **transform-box line** | absorb |
-| Layer effects (6 groups, 40 sub-channels) | parameters of the layer relation (channels) | absorb |
-| Layer physics (physics, 14 keys) | simulate-relation parameters | absorb |
-| Follow curve (follow_curve/following) | **derive relation** (layer along a line) | absorb |
-| Distortion reference layer (distortion/warp) | **derive relation** (mesh deformation) | absorb |
-| Layer references (layer_ref_* family) | **external-reference relation** | absorb |
-| Layer nesting (Group/Bone/Switch containers) | **ownership relation** (organizational class) | absorb |
-| SwitchLayer (switch_keys) | track (String / discrete-value nodes) | absorb |
-| Camera (camera_track/zoom/roll/pan_tilt) | **transform-box line** (node channels) | absorb |
-| Timeline markers (timeline_markers) | annotation nodes on a track | absorb |
-| Channel objects (all ⟨ch:T⟩) | **track lines** | absorb |
-| Interpolation (interp field family) | **segment attribute** (between keyframe nodes) | absorb |
-| Style color keyframes | line-level attribute channels | absorb |
-| TextLayer | payload (text) + **derive relation** (→ outline lines) | simplify |
-| ImageLayer | payload (bitmap) + bind (anchoring to mesh lines) | absorb |
-| AudioLayer/soundtrack | payload (audio) + tracks (level/jump) | boundary (media field) |
-| Particle layer (ParticleLayer) | simulate relation (emitter lines) | boundary, pending verification (zero instances in corpus) |
-| NoteLayer/PatchLayer | semantic tags + payloads | boundary, pending verification (zero instances in corpus) |
-| project_data project settings | **root parameters** | absorb |
-| documentviewstate/onion skin | **user-controlled projections / host UI chrome** | visible guides/onion-skin = projections; host UI chrome stays outside the engine |
-| _SEL companion channels | host-side inspection selection | drop (no engine-internal session state) |
-| mime/version/uuid/dates | envelope | absorb |
-| layercomps (layer comps) | named views of the ownership relation | degrade |
-| tracking point / poser | node semantic tags + relations | undecided (no sample files) |
+| Curve / Point / shared points | **Axiom 1 `CurveComplex`** (`Vertex`, `CurveEdge` with `PosWeight > 0`, T/Y-junctions) | absorb |
+| Segment state (`segments_on` / edges flag) | `CurveEdge` visibility / `HalfEdge` orientation & face incidence | absorb |
+| Shape / Style (34 keys) | Shared-edge `HalfEdge` `Face` (`FillStyle`) + `BilateralColor` strokes & Diffusion Curves | simplify |
+| Group / Layer nesting / Masking | **Axiom 2 `SceneTree`** (intrinsically acyclic) + orthogonal `clipFace : Option FaceId` + 4-state `BlendMode` | absorb |
+| Bone / Skeleton / Bone groups | **Axiom 3 `SkeletonMatter`** + `Visualizable` 2D control lines (groups = tags/subsets) | absorb |
+| Binding (`parent`/`strength`/flexi-bone) | `SkeletonMatter` weights driving **16-step RK4 `SE(2)` SVF `WarpDAG`** | absorb |
+| Angle constraints / IK / Control bones | `SkeletonMatter` constraint/driver metadata evaluated inside acyclic `WarpDAG` | absorb |
+| Smart-bone Action (`actions`/`pose`) | **`ActionTimeline`** multiverse + **`FrameSelector`** + **`SphereRigMatter`** / `.isomorphic` `BlendSpace` (`SimplexWeights`) | absorb & generalize |
+| SwitchLayer (`switch_keys`) | `.heteromorphic` `BlendDomain` (`oneHotSimplex`) / discrete `Track<τ>` + `SkeletonMatter.activeVariant` | absorb |
+| Distortion / warp mesh (`distortion_layer_uuid`) | Acyclic **`WarpDAG`** SVF ODE flow over `CurveComplex` | absorb |
+| Bone dynamics / layer physics | Honestly decoupled stateful `PhysicsStep` (outside pure frame evaluation) | boundary |
+| Layer transform / effects / camera | `SceneNode` transform/opacity + **`Stage3DMatter`** (positive-weight 2D projection) | simplify |
+| Channel objects (`⟨ch:T⟩`) / Interpolation | **`ActionTimeline`** sparse `Track<τ>` (`VertexDelta`, `SceneVisible`, `SceneOpacity`, `PortValue`) | absorb |
+| TextLayer | Future outline generator emitting `CurveComplex` (read-only or baked) | simplify |
+| ImageLayer | Read-only **`BitmapMatter`** blob (`FillStyle.matterTexture`) | absorb |
+| AudioLayer / soundtrack | External media payload outside pure geometry core | boundary |
+| ParticleLayer | `ParticleMatter` (planned/seed-isolated) | boundary[^parity] |
+| NoteLayer / layercomps / bone tags | Metadata tags / named views / host annotations | degrade[^parity] |
+| `documentviewstate` / onion skin / `_SEL` | Host viewport chrome & on-demand `Visualizable` guides (never engine session state) | drop / host |
+| Character rig handoff | **`EncapsulatedAsset`** (`Capability::Builder` vs `Capability::Driver` `PublicInterface`) | absorb |
+| `mime` / `version` / `uuid` / `project_data` | `.mo2d` document envelope & root settings | absorb |
 
 ## 2. Vector mesh: complete attribute values for lines and nodes
 
@@ -345,63 +289,11 @@ Grid (gridOn/gridSize/gridStyle/gridSnappingOn), safe area / rule-of-thirds line
 playback range (playStart/playEnd), four viewports (zoom/viewOffset/rotation/stereo/outsideView*),
 onion skin (onions_enabled/sellayer/filled/colored/relative/behind + frame0..7 offsets),
 layer panel expanded, selection family (_SEL), metadata editor state, `shown_in_timeline`.
-→ mo2d has **no engine-internal session state** ([line-projection.md](../archive/ecs-v1/line-projection.md) §4):
-guides and onion-skin ghosts are ordinary projections whose visibility is controlled directly by
-the user (rendering whenever visible), while viewport camera / host UI chrome / selection live
-outside the engine as host-process tooling and are never stored in `.mo2d`.
+→ mo2d has **no engine-internal session state**: guides and onion-skin ghosts are on-demand `Visualizable` overlays controlled by the host, while viewport camera, UI layout, and selection live strictly outside the engine and are never stored in `.mo2d`.
 
-## 7. Complete mo2d-side inventories (merged result)
+## 7. Empirical Coverage & Interoperability Notes
 
-### 7.1 Line-level attribute vocabulary (with channel marker ⟨ch⟩)
-
-> **D12 revision (2026-11-24)**: fillOn/strokeOn/fillColor/strokeColor/lineWidth have migrated to the **shape entity's paint** — lines are now pure geometry (see [relations.md](../archive/ecs-v1/relations.md) §1.0.1, option A decided by the owner). The table below keeps the original Moho mapping placement as a historical record of vocabulary evolution.
-
-
-closed, width, cap, fillOn, strokeOn, fillColor⟨ch⟩, strokeColor⟨ch⟩, opacity⟨ch⟩, blend⟨ch⟩,
-trimStart⟨ch⟩, trimEnd⟨ch⟩, colorDrift⟨ch⟩, zOrder⟨ch⟩, offset⟨ch⟩, scale⟨ch⟩, rotation⟨ch⟩, thickness3d⟨ch⟩,
-brush{name (→ external reference), align, jitter, spacing, angleDrift, randomize, mergedAlpha, tint, randOrder, sizeAmp, sizeScale, randomInterval, hueDrift, satDrift, valDrift}
-
-### 7.2 Node-level attribute vocabulary (all can take ⟨ch⟩)
-
-> **D12 revision (2026-11-24; node-level width/color decided 2026-12-01)**: `width`, `color` — and the per-node color family `colorStrength`, `colored` — belong to the **shape entity's paint** (per-boundary-node paint attributes); only `position` and `handle{…}` remain node-level geometry of the line (see [relations.md](../archive/ecs-v1/relations.md) §1.0.1). The inventory below keeps the original placement as a historical record.
-
-position, width, color, colorStrength, colored,
-handle{type (smoothness), offsetIn, offsetOut, weightIn, weightOut}
-
-### 7.3 Segment-level attribute vocabulary (interp can take ⟨ch⟩)
-
-visible, type (straight/curve), fillRole,
-interp{im (0-11, twelve modes), h (hold-frame count), in (on-N's), s (stagger), v1, v2, b[{ao,ai,po,pi}] per-component handles}
-
-### 7.4 Vocabulary of relation types and parameters
-
-| Relation | Parameters (⟨ch⟩ = animatable) |
-|---|---|
-| layer (organizational) | the full §3.1 table (visible/blendMode/transforms⟨ch⟩/effects 6 groups⟨ch⟩/masking/timingOffset...) |
-| group (organizational) | enablePhysics⟨ch⟩, gravity, wind, useBakedPhysics |
-| ownership (organizational) | nesting references, zOrder/layerOrdering⟨ch⟩, bone groups, layercomps views |
-| node-sharing (connective) | sharing mode (skeleton polylines / mesh intersections) |
-| bind | boneRef (parent/parent_bone), strength, flexiBone{elbow,subset}, scalingMode, maxAutoScaling, squashStretch |
-| constraint | angleMin/angleMax (-1.222/1.5708 rad), fixedAngle, ik{lock⟨ch⟩,targetBone⟨ch⟩,globalAngle⟨ch⟩,parentTarget⟨ch⟩,arcSolver,ignoredByIK} |
-| propagate | controlParent{angle,pos,scale}+scale+delay, weights{angle,pos,scale}, action{name, lookup-table track} |
-| derive | widthProfile{sourceLine,repeat}, followCurve{layer,curve,bending}, warp{refLine,frameZero,squashable,triangulated}, text{→ outline} |
-| track (temporal) | value types (6), mute, keyframe nodes{when,val}, segment attributes{im,h,in,s,t,v1,v2,b[]}, actions |
-| simulate | bone family (dynamics⟨ch⟩ + damping/spring/torque + three-component families + wind/gravity fields⟨ch⟩ + motor⟨ch⟩ + collision radius), layer rigid-body family (physics.* 14), particle family (pending sample files) |
-| external-ref | file{path,relativeTo}, layerRef{uuid,sameDoc,modDate}, palette, brush, soundtrack |
-
-### 7.5 Root-parameter vocabulary
-
-The full §6.1 table (canvas 6 + rendering 9 + depth of field 4 + stereo 2 + misc 3 + the color extension).
-
-### 7.6 Payload vocabulary (non-line boundary)
-
-Media: bitmaps (ImageLayer), audio (AudioLayer/soundtrack/level/jump), text (TextLayer text/font families + the bubble 12 keys), notes (NoteLayer);
-Logic: channel expressions (expr), POSE interpolation references, fill rules;
-Brush files / palette files (external assets).
-
-## 8. Gaps and open items
-
-- [ ] ParticleLayer/NoteLayer/PatchLayer/TrackingPoint/Poser: zero instances in the corpus[^parity]; this document maps them conceptually by layer-type enumeration, parameter tables to be completed once sample files exist;
-- [ ] The equivalent formula in mo2d's bind relation for the precise radius semantics of Moho `strength` binding (the flexible weighting of Moho smart binding), to be settled during engineering;
-- [ ] Channel-code rearrangement between 13.5.3 and 14.4[^chan]: mo2d does not use numeric channel codes (tracks attach directly to attributes); tables would be selected by version only for a future .moho import;
-- [ ] The [inference] items (segment shape = easing / camera = transform-box line / TextLayer derived form) await owner confirmation together with [line-model.md](../archive/ecs-v1/line-model.md) §7.
+- **Zero-instance types in the 8 self-made fixtures**[^parity]: `ParticleLayer`, `NoteLayer`, `PatchLayer`, `TrackingPoint`, and `Poser` had zero instances in the empirical fixture set; parameter tables remain conceptual until self-made fixtures are authored.
+- **Binding strength semantics**: Moho's flexible `strength` radius maps conceptually to falloff weights driving `WarpDAG` SVF handles; exact parity formulas belong to a future `.moho` importer specification.
+- **Channel-code numbering (13.5.3 vs 14.4)**[^chan]: mo2d does not store numeric channel codes (`ActionTimeline` `Track<τ>` targets typed `TrackTarget` paths directly). Versioned numeric-code tables apply only if an external `.moho` importer is later chartered under the EULA review gate in [`legal-risks.md`](../legal-risks.md) §2 R3.
+- **Clean-room status**: all format facts retain their `maohou` empirical archive provenance; no official tutorial corpus files are ever referenced in CI or shipped with mo2d.

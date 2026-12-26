@@ -4,7 +4,7 @@ title: "RFC-002：双边扩散曲线渲染、SceneTree 合成与 16 步 RK4 SE(2
 description: mo2d 的 GPU 与 CPU 预言机渲染规范——单遍渐变笔刷、共边半边面零缝隙填色与双边扩散曲线、正交 clipFace 与四态 BlendMode 合成，以及无环 WarpDAG 上的 16 步 RK4 SE(2) SVF 速度场 ODE 流。
 tags: [rfc-002, v9.1, gpu, wgsl, diffusion-curves, sdf, blend-mode, clip-face, rk4, se2-ode-flow, warp-dag, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T14:58:58Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -32,29 +32,49 @@ sources:
 2. **阶段 2 —— `CurveComplex` 瓦片裁剪几何与扩散求值（Compute/Fragment）**：将活跃 `CurveEdge` 与封闭 `Face` 分桶至 $16 \times 16$ 屏幕瓦片，以共享边零缝隙方式栅格化 `Face` 填充（`Solid`、`DiffusionHarmonic` 或 `MatterTexture`），并单遍求值平滑渐变笔刷（`left == right`）或双边扩散边界（`left != right`）。
 3. **阶段 3 —— `SceneTree` 前序合成**：结构遍历归纳 `SceneNode`，应用正交 `clipFace` 遮罩（仅限封闭 `FaceId` 覆盖率）与四态 `BlendMode`（`Normal | Multiply | Screen | Add`）及 `opacity`。重型后期滤镜（辉光、高斯模糊、色散）严格位于本核心管线之外，作为可选下游渲染扩展存在。
 
+### 1.1 单一真值 WGSL 缓冲 ABI（`shaders/*.wgsl` / `crates/mo2d-gpu`）
+
+`crates/mo2d-gpu/src/gpu_v9.rs` 中的 `#[repr(C)]` 紧凑缓冲与 `shaders/{v9_warp_tile_compute,v9_diffusion_fragment}.wgsl` 严格一致（CPU 专用 `topo_epoch` **永不**上传 GPU）：
+
+| WGSL / Rust 结构体 | 大小 | 职责 |
+|---|---|---|
+| `Uniforms` / `GpuUniformsV9` | 80 B | `viewport`、`params`、`bg`、`counts`、`tile_meta` |
+| `SvfHandle` / `GpuSvfHandle` | 32 B | `center_sigma_omega`、`trans_weight_pad` |
+| `CurveEdgeGpu` / `GpuCurveEdge` | 128 B | 内联 `p0_p1`、`p2_w_r0`、`r1_r2_pad`、双端 `left/right` RGBA 与屏幕 `bbox` |
+| `FaceHeaderGpu` / `GpuFaceHeader` | 80 B | `poly_offset/len`、`fill_kind`、`solid_color`、`bbox`、`rest_bbox`、`tex_info` |
+| `BoundarySampleGpu` / `GpuBoundarySample` | 32 B | 拍平的 `pos_soft_pad` 与内侧 `color`（绕向与 MVC 扩散） |
+| `SceneCmdGpu` / `GpuSceneCmd` | 32 B | 前序 `payload_kind`、`item_offset/count`、`blend_mode`、`clip_face_idx`、`opacity` |
+
+计算着色器 `cs_tile_bin_16x16` 生成可扩展多字 `tile_bitmasks`（无 16 项上限）；片元阶段严格只绑定 8 个只读存储缓冲以满足 WebGPU 默认上限。
+
 ---
 
 ## 2. 单一连续变形算子：16 步 RK4 $SE(2)$ SVF ODE 流
 
-旧版 v8.0 采用的逐点 $SE(2)$ 旋量指数混合（`se2_log` / `se2_exp_apply`）已在 `verify/falsify_continuous.ts` 中被数值证伪（$160^\circ$ 弯折处 $\det(J) = -2.0946 < 0$ 发生翻折且存在 $\pm\pi$ 分支跳变）。mo2d v9.0 将骨骼、参考球与位图变形统一收敛至**单一连续变形算子**：
+旧版 v8.0 采用的逐点 $SE(2)$ 旋量指数混合（`se2_log` / `se2_exp_apply`）已在 `verify/falsify_continuous.ts` 中被数值证伪（$160^\circ$ 弯折处 $\det(J) = -2.0946 < 0$ 发生翻折且存在 $\pm\pi$ 分支跳变）。mo2d 将骨骼、参考球与位图变形统一收敛至**单一连续变形算子**：
 
 - 每个控制骨骼/控制柄贡献平滑空间权重 $w_i(\mathbf{x})$ 与去卷绕的角速度/线速度 $\mathbf{v}_i(\mathbf{x}) = \omega_i (\mathbf{x} - \mathbf{c}_i)^\perp + \mathbf{t}_i$。
 - 对自治定常速度场 $\dot{\mathbf{x}} = \sum_i \hat{w}_i(\mathbf{x})\mathbf{v}_i(\mathbf{x})$ 在 $\tau \in [0, 1]$ 上执行 **16 步经典 RK4**（`h = 1/16`）积分，在 $[-210^\circ, +210^\circ]$ 10,000 组大角度弯折扫频中实证全局 $\min \det(J) > 0$（零糖果纸坍缩，见 `verify/falsify_continuous.ts`）。
 
 ```wgsl
-fn se2_ode_flow_rk4(p0: vec2<f32>, warp_range: vec2<u32>) -> vec2<f32> {
+fn se2_ode_flow_rk4(p0: vec2<f32>, handle_count: u32) -> vec2<f32> {
+    if (handle_count == 0u) {
+        return p0;
+    }
     var p = p0;
     let h = 1.0 / 16.0;
-    for (var step: u32 = 0u; step < 16u; step = step + 1u) {
-        let k1 = eval_svf_velocity(p, warp_range);
-        let k2 = eval_svf_velocity(p + 0.5 * h * k1, warp_range);
-        let k3 = eval_svf_velocity(p + 0.5 * h * k2, warp_range);
-        let k4 = eval_svf_velocity(p + h * k3, warp_range);
+    for (var step: u32 = 0u; step < RK4_STEPS; step = step + 1u) {
+        let k1 = eval_svf_velocity(p, handle_count);
+        let k2 = eval_svf_velocity(p + 0.5 * h * k1, handle_count);
+        let k3 = eval_svf_velocity(p + 0.5 * h * k2, handle_count);
+        let k4 = eval_svf_velocity(p + h * k3, handle_count);
         p = p + (h / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4);
     }
     return p;
 }
 ```
+
+片元着色器（`shaders/v9_diffusion_fragment.wgsl`）配套逆向积分器 `se2_ode_flow_rk4_inv`（`h = -1.0 / 16.0`），用于 `MatterTexture` 的逆流纹理采样。
 
 ### 有界误差 GPU 位移缓存诚实声明
 当单瓦片内活跃局部变形核超过 16 个时，GPU 可将累积变形场烘焙为 $32 \times 32$ `RG16F` 双三次 UV 位移网格。遵循公理五，该缓存**明确归类为有界误差的运行时加速层**（`L_∞` 误差由 `verify/falsify_continuous.ts` 量化监控），而非比特精确可逆的真值变更。
@@ -63,7 +83,7 @@ fn se2_ode_flow_rk4(p0: vec2<f32>, warp_range: vec2<u32>) -> vec2<f32> {
 
 ## 3. 二次有理贝塞尔求值与管状包络有效域
 
-对于端点 $\mathbf{P}_0, \mathbf{P}_2$、控制点 $\mathbf{P}_1$ 与静态正权 `pos_weight` $w > 0$ 的 `CurveEdgeRecord`：
+对于端点 $\mathbf{P}_0, \mathbf{P}_2$、控制点 $\mathbf{P}_1$ 与静态正权 `pos_weight` $w > 0$ 的 `CurveEdgeGpu`：
 
 $$\mathbf{B}(u) = \frac{(1-u)^2 \mathbf{P}_0 + 2u(1-u) w \mathbf{P}_1 + u^2 \mathbf{P}_2}{(1-u)^2 + 2u(1-u) w + u^2}$$
 

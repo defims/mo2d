@@ -4,7 +4,7 @@ title: "mo2d 系统架构与数据流"
 description: 从 Lean 4.14.0 形式化内核（formal/Mo2dV9/）到确定性 CPU 预言机 + WebGPU/wgpu 渲染器的端到端运行时架构，涵盖 workspace 依赖拓扑、单帧确定性数据流、双层验证门禁与显式非目标。
 tags: [architecture, dataflow, topology, formal-to-runtime, cpu-oracle, wgpu, damage-rendering, verification, action-timeline, frame-selector, sparse-track, semantic-zoom, zh-CN]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T14:58:58Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.zh-CN.md
@@ -79,7 +79,8 @@ formal/Mo2dV9/  （Lean 4.14.0 构造性规范 + ExportTrace 预言机）
    ├──> crates/mo2d-core/   （零外部依赖 Rust 内核与 CPU 预言机；Cargo default-member）
    │       ├──> crates/mo2d-gpu/   （wgpu + pollster WGSL GPU 加速器）
    │       └──> crates/mo2d-wasm/  （零外部依赖 C-ABI WebAssembly 绑定）
-   └──> packages/mo2d-ts/   （零 DOM 同构 TypeScript 运行时与 StageControllerV9）
+   │                └──（经 wasm_core.ts 桥接 WASM C-ABI）──┐
+   └──> packages/mo2d-ts/   （零 DOM 同构 TS 运行时）   <──┘
            └──> packages/studio-web/  （交互式共创舞台与造车/开车 UI）
 
 shaders/  （单一真值 WGSL：v9_warp_tile_compute.wgsl、v9_diffusion_fragment.wgsl）

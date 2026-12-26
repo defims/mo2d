@@ -3,8 +3,8 @@ type: Reference
 title: "渲染器调研:Rive 管线与 Grease Pencil 对照"
 description: Rive 运行时与渲染器的源码级深调研(加载/advance/draw 流水线、互锁模式、覆盖编码、羽化、ore 绑定层)与 Grease Pencil v3 数据模型——给出 mo2d 的参照系分工(变形→Rive;素材/时序→GPv3;语义→Moho)与可执行借鉴清单。
 tags: [renderer, rive, grease-pencil, reference, survey]
-status: draft
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
+status: stable
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T14:58:58Z" }
 sources:
   - id: rive-runtime
     resource: https://github.com/rive-app/rive-runtime
@@ -34,7 +34,7 @@ sources:
 
 # 渲染器调研:Rive 管线与 Grease Pencil 对照
 
-> **v9.0 架构对齐说明（2026-12-20）：** 下文对 Rive 渲染器与 GPv3 的外部工程事实调研持续有效。在《**[技术白皮书 v9.0](../whitepaper-v9.zh-CN.md)**》与 **[RFC-002](../specs/02-diffusion-render-and-warp-gpu.zh-CN.md)** 下，mo2d 目标渲染器已从 Era 1 的 3D 顶点简单多边形演进为纯 2D `CurveComplex` 瓦片裁剪二次有理贝塞尔 SDF（`PosWeight > 0`）、共边零缝隙 `Face` 填色、双边**扩散曲线**（`BilateralColor`）、四态 `BlendMode`、正交 `clipFace` 与 16 步 RK4 $SE(2)$ SVF `WarpDAG` 计算管线，并继续吸收 Rive 的瓦片覆盖编码与净室增量脏区思想。
+> **v9.1 架构对齐说明：** 下文对 Rive 渲染器与 GPv3 的外部工程事实调研持续有效。在《**[技术白皮书 v9.1](../whitepaper-v9.zh-CN.md)**》与 **[RFC-002](../specs/02-diffusion-render-and-warp-gpu.zh-CN.md)** 下，mo2d 渲染器采用纯 2D `CurveComplex` 瓦片裁剪二次有理贝塞尔 SDF（`PosWeight > 0`）、共边零缝隙 `Face` 填色、双边**扩散曲线**（`BilateralColor`）、四态 `BlendMode`、正交 `clipFace` 与 16 步 RK4 $SE(2)$ SVF `WarpDAG` 计算管线，并吸收 Rive 的瓦片覆盖编码与净室增量脏区思想。
 
 源码级调研(公开 Rive 仓库[^rive-runtime][^rive-renderer][^rive-rs];MIT——已在树核验——依
 [AGENTS.zh-CN.md](../AGENTS.zh-CN.md) 可合法参照)。Blender/GPv3 材料仅公开文档[^gp3-design][^gp-arch][^gp-migration][^gp51](GPL:只取设计思想,零代码)。
@@ -46,7 +46,7 @@ sources:
 | **曲线变形动画**(连续、逐节点通道、骨骼/模拟逐帧拉曲线) | **Rive** | advance→变形→渲染是它的主管线;逐帧新曲线的解析渲染是它的核心能力 |
 | **素材、时间轴语义、逐帧工作流**(drawing 池、实例化、显式 hold) | **GPv3** | 它整个重构就是这个范式 |
 | **变形的语义**(点通道、智能骨骼、绑定) | **Moho**,经 [moho-mapping.zh-CN.md](moho-mapping.zh-CN.md) | 最深的先源,已全量映射 |
-| 逐帧手绘序列(若将来支持) | GPv3 形态 | 原生可表达:一条轨道,其关键帧节点各引用一条 drawing 线——无需换范式 |
+| 逐帧手绘序列(若将来支持) | GPv3 形态 | 原生可表达:一条 `ActionTimeline` 轨道,其离散关键帧切换几何/变体——无需换范式 |
 
 ## 2. Rive 运行时管线(源码:file.cpp / artboard.cpp / scene.rs)
 
@@ -64,9 +64,7 @@ Artboard → StateMachineInstance(输入)→ advance_and_apply(elapsed) -> bool
   → draw(renderer)   // 布尔="有变化"——帧级变化检测烙在 API 合同里
 ```
 
-对照 mo2d 的亮点:**artboard 字节区间表是格式内建的按场景对象懒解码**(我们的
-`.mo2d` BLOB 布局兼容同一想法);脏位+配方系统与 `inval.rs`+缓存拓扑序同形;
-`advance → bool` 是 API 合同级的时间增量纪律。
+对照 mo2d 的亮点:**artboard 字节区间表是格式内建的按场景对象懒解码**;脏位+配方系统对应 mo2d 的 `WorldMachine` 脏区追踪 + `DamageRenderer64x32` 增量瓦片失效;`advance → bool` 是 API 合同级的时间增量纪律。
 
 ## 3. Rive 渲染器(源码:renderer/src + shaders)
 
@@ -138,17 +136,14 @@ GreasePencil(ID)
 
 ## 6. mo2d 借鉴清单(可执行、法务干净)
 
-1. `advance_and_apply -> bool`——变化布尔烙进求值 API 合同(A6 舞台/B2 失效);
-2. `MAPPED_ONCE_AT_INITIALIZATION` 缓冲标志——未来 GPU 资源接口的零拷贝语义;
-3. `Path::extend(from, transform)`——实例化路径复用,shape 关系同曲线共享的
-   渲染侧直通车;
-4. 混合模式编号对齐 Skia(Lottie/SVG 互换免费);
-5. GPv3 hold 盒子+实例深色关键帧——舞台时间轴 UI 语义;
-6. GP 5.1 填充:按 `fill_id` 分组同色笔迹,一组一次带洞 CDT(偶奇)——我们的
-   shape 关系按色批量求值;
-7. GPv2→v3 实证:逐类型刚性结构体是债;引用+属性+扁平数组是 mo2d 的起点方向;
-8. B1 远期可选:PLS/clockwise 覆盖路线(已记录;WebGPU 无标准 PLS 扩展——
-   wgpu 实例化路线保持主选)。
+1. `advance_and_apply -> bool`——变化布尔烙进求值 API 合同(`WorldMachine` 脏区追踪 + `DamageRenderer64x32` 失效);
+2. `MAPPED_ONCE_AT_INITIALIZATION` 缓冲标志——`crates/mo2d-gpu` 缓冲上传的零拷贝语义;
+3. `Path::extend(from, transform)`——跨共享 `CurveComplex` 几何的实例化路径复用;
+4. 混合模式编号对齐标准 Porter-Duff/Skia 语义(与核心四态 `BlendMode` 并行,免费互操作 SVG/Lottie);
+5. GPv3 hold 盒子+实例深色关键帧——`ActionTimeline` 轨道的时间轴 UI 语义参考;
+6. GP 5.1 填充:按 `fill_id` 分组同色笔迹(偶奇带洞)——印证 mo2d 共边 `Face` 批量求值思路;
+7. GPv2→v3 实证:逐类型刚性结构体是债;引用+属性+扁平数组契合 mo2d 的扁平 `CurveComplex` 布局;
+8. 远期 GPU 可选:PLS/clockwise 覆盖路线(已记录;WebGPU 无标准 PLS 扩展——`wgpu` 实例化 SDF/扩散曲线管线保持主选)。
 
 ## 7. 法务注记
 

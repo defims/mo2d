@@ -4,7 +4,7 @@ title: "RFC-004: Human-AI Round-Trip Co-Creation, Stage Interaction, SemanticDif
 description: Normative collaboration, stage interaction, Semantic Zoom expansion, and AI protocol for Axiom 4 — compact topology digests, direct Visualizable canvas interaction, 3-domain Fractal Semantic Zoom (SceneTree, CurveComplex, ActionTimeline+WarpDAG), lossless drag coalescing into SemanticDiff, disjoint auto-rebase, human_protected_safety, topoEpoch guards, MVCC Branch overlays, and Builder vs. Driver PublicInterface capability isolation.
 tags: [rfc-004, v9.1, ai-protocol, ai-interaction, cocreation, semantic-diff, semantic-zoom, mvcc, capabilities, builder-driver, encapsulated-asset, ux]
 status: stable
-generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T08:27:31Z" }
+generated: { by: zcode-agent/gemini-4-neon, at: "2026-12-26T14:58:58Z" }
 sources:
   - id: whitepaper-v9
     resource: /whitepaper-v9.md
@@ -27,12 +27,12 @@ sources:
 
 ---
 
-## 1. Zero-Arithmetic AI Offloading & Compact Topology Digest
+## 1. Zero-Arithmetic AI Offloading & Compact `SceneDigest`
 
-AI agents never compute dense Bézier subdivisions, screen pixels, or matrix inverses by hand. Instead, the runtime exposes a token-compact **v9.0 Scene Digest** structured directly around the Five Axioms:
-- `SceneTree` summary (`nodeId`, `blend`, `clipFace`, `visible`, `payload` refs).
-- `CurveComplex` topological summary (`Face` names/labels, shared `EdgeId`s, `topoEpoch`, `humanProtected` bit, relative bounding metrics).
-- `Matter` & `EncapsulatedAsset` **`PublicInterface`** (`PortSpec` names, value ranges, `BlendDomain` active variants).
+AI agents never compute dense Bézier subdivisions, screen pixels, or matrix inverses by hand. Instead, the runtime exposes a token-compact **`SceneDigest`** across Rust (`build_scene_digest`), WASM (`mo2d_world_digest`), and TypeScript (`buildSceneDigest`):
+- `CurveComplex` counts (`vertex_count`, `edge_count`, `face_count`) and topological `shared_edges: Vec<(EdgeId, Vec<FaceId>)>` (edges shared by $\ge 2$ faces).
+- `SceneTree` node count (`scene_node_count`) and pinned `human_protected_vertices: Vec<VertexId>`.
+- Top-level `public_port_names: Vec<(PortId, String, Scalar, Scalar)>` and `asset_summaries: Vec<(u32, String, usize)>` (`(asset_id, name, public_port_count)`).
 
 ---
 
@@ -41,13 +41,13 @@ AI agents never compute dense Bézier subdivisions, screen pixels, or matrix inv
 When an AI drafts a scene and a human directly sculpts curves or handles on canvas, mo2d guarantees exact mutual comprehension and conflict safety:
 
 1. **Lossless Drag Coalescing (`coalesce_deform_exact`)**:
-   - Hundreds of continuous stylus frames (`Op::Deform` sequence) fold algebraically into a single exact net **`SemanticDiff`** (`VertexDelta` / `PortDelta` + affected `Face`/`Node` semantic labels) that produces the bit-identical world state while shrinking AI context cost by orders of magnitude.
+   - Continuous stylus frames (`DeformEvent` sequence) fold via `coalesce_to_semantic_diff` into a single exact net **`SemanticDiff { raw_event_count, entries: Vec<CoalescedVertexDiff> }`** carrying net `VertexDelta` plus `affected_faces` and `affected_nodes`—producing bit-identical final state while shrinking AI context cost by orders of magnitude.
 2. **Disjoint Automatic Rebase (`disjoint_human_ai_commute`)**:
    - If the human edits entity set $A$ while an AI branch edits disjoint entity set $B$ ($A \cap B = \emptyset$), their operations strictly commute and auto-rebase with zero manual merge conflicts.
 3. **Human-Protected Safety (`human_protected_safety`, `worldStep_human_protected_safety`)**:
-   - Any vertex, edge, face, or port edited or pinned by a human is marked `isHumanProtected = true`. No AI `Op` or branch merge can silently overwrite a human-protected entity; attempts deterministically return `.rejectedHumanProtected` and remain visible in the isolated `Branch` overlay for explicit human review.
+   - Protected sets guard **vertices** (`human_protected: BTreeSet<VertexId>`) and **keyframes** (`human_protected_keyframes: BTreeSet<KeyframeAddress>`). No AI `Op` or branch merge can silently overwrite protected entities; attempts deterministically return **`.rejectedProtected`** (`CheckedMergeOutcome::RejectedProtected` / `WorldStepResult::RejectedHumanProtected`) and remain visible in the isolated `Branch` overlay for explicit human review.
 4. **Per-Entity `topoEpoch` & Descending Multi-Split Guards (`versioned_merge_catches_split`)**:
-   - Every AI edit carries `expectedTopoEpoch`. If a human splits or rewires an edge while AI was thinking, the stale edit is deterministically rejected with `.rejectedStaleTopology` instead of corrupting half-edge seams.
+   - Every AI edit carries `expectedTopoEpoch`. If a human splits or rewires an edge while AI was thinking, the stale edit is deterministically rejected with `.rejectedStaleTopology` (`CheckedMergeOutcome::RejectedStaleTopology`) instead of corrupting half-edge seams.
 
 ---
 

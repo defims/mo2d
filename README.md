@@ -31,7 +31,7 @@ npm run dev
 # 4. OKF v0.2 Bilingual Documentation Compliance
 python3 docs/check-okf.py
 
-# 5. Rust Workspace (active crates: mo2d-core, mo2d-gpu)
+# 5. Rust Workspace (active crates: mo2d-core, mo2d-gpu, mo2d-wasm)
 cargo test --workspace
 ```
 
@@ -42,14 +42,15 @@ cargo test --workspace
 * [`docs/whitepaper-v9.md`](docs/whitepaper-v9.md) — **Technical Whitepaper v9.1**: Five-axiom architecture & Lean 4 theorem ledger.
 * [`docs/overview.md`](docs/overview.md) — **Product Overview & Vision**: Visual Monism, 14 flagship highlights & production workflows.
 * [`formal/Mo2dV9/`](formal/Mo2dV9/) — **Lean 4.14.0 Kernel**: Constructive proof modules + `ExportTrace.lean`.
-* [`docs/specs/01-curve-complex-and-scene-layout.md`](docs/specs/01-curve-complex-and-scene-layout.md) — **RFC-001**: `CurveComplex`, `SceneTree`, `WorldMachine` & tri-equal `Op`.
-* [`docs/specs/02-diffusion-render-and-warp-gpu.md`](docs/specs/02-diffusion-render-and-warp-gpu.md) — **RFC-002**: Bilateral Diffusion Curves, `BlendMode`, `clipFace` & RK4 $SE(2)$ SVF GPU pipeline.
+* [`docs/specs/01-curve-complex-and-scene-layout.md`](docs/specs/01-curve-complex-and-scene-layout.md) — **RFC-001**: `CurveComplex` truth model, `SceneTree`, `WorldMachine` & tri-equal `Op`.
+* [`docs/specs/02-diffusion-render-and-warp-gpu.md`](docs/specs/02-diffusion-render-and-warp-gpu.md) — **RFC-002**: WGSL buffer ABI, bilateral Diffusion Curves, `BlendMode`, `clipFace` & RK4 $SE(2)$ SVF GPU pipeline.
 * [`docs/specs/03-matter-library-and-blendspace.md`](docs/specs/03-matter-library-and-blendspace.md) — **RFC-003**: Standard `Matter` library, `ActionTimeline`/`FrameSelector`, `BlendSpace` & `@std/*` assets.
-* [`docs/specs/04-cocreate-diff-and-asset-protocol.md`](docs/specs/04-cocreate-diff-and-asset-protocol.md) — **RFC-004**: Human↔AI co-creation, `SemanticDiff`, MVCC `Branch` & `EncapsulatedAsset` protocol.
+* [`docs/specs/04-cocreate-diff-and-asset-protocol.md`](docs/specs/04-cocreate-diff-and-asset-protocol.md) — **RFC-004**: Human↔AI co-creation, `SceneDigest`, `SemanticDiff`, MVCC `Branch` & `EncapsulatedAsset` protocol.
 * [`docs/architecture.md`](docs/architecture.md) — **System Architecture & Dataflow**: Workspace dependency topology, single-frame pipeline & gates.
-* [`docs/index.md`](docs/index.md) — Full OKF v0.2 knowledge base (detailed abstracts, file format, glossary, legal, `research/` & `archive/`).
+* [`docs/index.md`](docs/index.md) — Full OKF v0.2 knowledge base (file format, glossary, legal, `research/` & `archive/`).
 * [`crates/mo2d-core/`](crates/mo2d-core/) — **Rust Core Runtime & CPU Oracle**: Zero-dependency `WorldMachine`, `.mo2d/v9.0` & CPU oracle.
 * [`crates/mo2d-gpu/`](crates/mo2d-gpu/) — **WGSL / `wgpu` Accelerator**: Diffusion Curve & RK4 $SE(2)$ SVF GPU renderer with parity gate.
+* [`crates/mo2d-wasm/`](crates/mo2d-wasm/) — **WebAssembly C-ABI Bridge**: Zero-dependency WASM binding exposing `mo2d-core` to `packages/mo2d-ts/` & browsers.
 * [`packages/mo2d-ts/`](packages/mo2d-ts/) — **Isomorphic TypeScript Runtime**: Zero-DOM runtime & `StageControllerV9`.
 * [`packages/studio-web/`](packages/studio-web/) — **Interactive Web Studio**: Co-creation stage & Builder/Driver workspace (port 3000).
 * [`crates/mo2d-legacy/`](crates/mo2d-legacy/README.md) — Archived Era 1 Rust prototype & frozen hash fixtures ([`tentacle.gif`](demo/out/tentacle.gif), [`frozen.json`](crates/mo2d-legacy/demo/frozen.json); standalone `cargo test --manifest-path crates/mo2d-legacy/Cargo.toml`).
